@@ -1,0 +1,22 @@
+target-version = "py312"
+line-length = 110
+extend-exclude = ["apps/web", "datasets/templates/generated"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "BLE", "T20", "TID251", "S102", "S307", "ASYNC"]
+ignore = ["E501"]
+
+[lint.flake8-tidy-imports.banned-api]
+"openai".msg = "Call Token Factory through app.services.nebius_llm (ADR-001); it is the only module that may import openai."
+"sdm".msg = "Go through services/gpu_worker/adapters/tabular_foundation.py (ADR-008); it is the only module that may import sdm."
+"torch".msg = "Go through services/gpu_worker/adapters/tabular_foundation.py (ADR-008); keep tensor code out of every other module."
+"duckdb".msg = "Run SQL through app.services.forensics_sandbox (ADR-004); it applies the read-only guard and records the query_hash."
+"requests".msg = "Use httpx, which is already a dependency and supports async and timeouts."
+"time.sleep".msg = "Use asyncio.sleep in async code; in tests inject a clock instead of sleeping."
+
+[lint.per-file-ignores]
+"apps/api/app/services/nebius_llm.py" = ["TID251"]
+"apps/api/app/services/forensics_sandbox.py" = ["TID251"]
+"services/gpu_worker/adapters/tabular_foundation.py" = ["TID251"]
+"scripts/*.py" = ["T20", "TID251"]
+"datasets/templates/generate_all.py" = ["T20", "S307"]

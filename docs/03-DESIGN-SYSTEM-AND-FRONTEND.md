@@ -2,7 +2,7 @@
 
 ## 1. Design Philosophy
 RowZero's interface is an **Operational Command & Decision Cockpit** modeled after high-trust engineering systems (**Linear**, **Stripe Radar**, **Datadog Live Tail**):
-- **Information-Dense, Zero Clutter:** No marketing hero banners on `/`. Judges land directly inside the live working cockpit with a 1-line dismissible context ribbon at the very top.
+- **Information-Dense, Zero Clutter:** No marketing hero banners on `/`. Judges land directly inside the live working cockpit with a 1-line dismissible context ribbon at the very top. `/` opens on `fintech_checkout`, dark theme, auto-streaming at 900 ms.
 - **Strict `tabular-nums` Discipline:** Every numeric cell, probability bar, millisecond latency badge, and dollar `Delta-EV` figure uses `JetBrains Mono` with `font-variant-numeric: tabular-nums` so numbers stay vertically aligned during real-time streaming.
 - **Hardware & Provenance Transparency:** Visually distinguish **NVIDIA GPU Tensor Scores**, **Counterfactual `Delta-EV` Math**, and **Nebius Token Factory DuckDB-Verified SQL Pills**.
 
@@ -54,14 +54,14 @@ RowZero's interface is an **Operational Command & Decision Cockpit** modeled aft
 ## 3. Navigation & 4-Screen Information Architecture
 
 ### Global Top Bar (`h-12`, sticky, always visible)
-- **Left:** `RowZero` geometric mark + **Workspace Industry Switcher** (`Select` dropdown listing all 6 seeded workspaces with icon + active anchor count + `+ Connect Custom CSV / Postgres`).
+- **Left:** `RowZero` geometric mark + **Workspace Industry Switcher** (`Select` dropdown listing all 6 seeded workspaces with icon + active anchor count + `+ Connect Custom Data`).
 - **Center Navigation Tabs:**
   1. `Command Center` (`/`)
   2. `3-Way Benchmark Arena` (`/arena`)
   3. `Connect Data` (`/connect`)
   4. `Nebius & GPU FinOps` (`/finops`)
 - **Right Live Hardware Telemetry Strip:**
-  - Pill 1 (`--accent-nvidia` dot): `GPU: <device_name> • <latency> ms`
+  - Pill 1, the engine badge: `<engine> • <device_name> • <latency> ms`. Three states, taken from `engine_used` and never anything else: `kumo-tlp+kumo-tabular-large-cuda` (`--accent-nvidia` dot, "NVIDIA GPU"), `kumo-tabular-small-cpu` (`--status-warn` dot, "CPU failover — degraded"), `cpu-dev-fallback` (`--text-muted` dot, "Dev fallback").
   - Pill 2 (`--accent-nebius` dot): `Token Factory: <fast_model_short> / <reasoning_model_short>`
   - Theme toggle (`Dark` / `Light`) & `?` Keyboard Shortcuts modal button.
 
@@ -101,12 +101,14 @@ RowZero's interface is an **Operational Command & Decision Cockpit** modeled aft
        - Animated `Before Risk -> After Risk` bar
        - Breakdown: `At-Risk: $14,200` | `Action Cost: $195` | **`Net ΔEV: +$9,845`**
        - Primary CTA: **`[ ✓ Approve & Execute Rescue (Enter) ]`**
-     - **Interactive "What-If" Lever Sandbox:** Dropdowns for every controllable column; changing any dropdown calls `POST /what-if` and updates predicted risk + `Delta-EV` live in `< 100ms`.
+     - **Interactive "What-If" Lever Sandbox:** Dropdowns for every controllable column; changing any dropdown calls `POST /what-if` and updates predicted risk + `Delta-EV` live (target `< 100 ms`; the UI shows the measured latency).
+     - **Unobserved-class warning:** when the score response lists `unobserved_classes`, show an amber note naming the classes that have no enabled anchor.
      - **Active-Learning Teach Box:** **`[ ✎ Override Label & Teach GPU (O) ]`** expands inline class selector + 1-line rationale input -> submits to `/feedback` -> flashes live holdout F1 lift banner (`Holdout Macro-F1: 0.76 -> 0.89 (+0.13) with +1 anchor`).
    - **Sub-Tab B: `SQL-Verified Forensics (Nemotron)`**
      - CTA: **`[ 🔍 Run Token Factory Cohort Forensics (F) ]`**.
      - Displays step-by-step tool trace (`Executing read-only DuckDB query #1...`, `Synthesizing root cause with Nemotron...`).
      - Renders executive headline, root-cause narrative, and **Verified Metric Cards**. Every metric card has a **`[ ⧉ Verified SQL • #a94f1c ]`** pill; clicking it expands the exact read-only `SELECT ...` statement, rows scanned, execution time (`3.1 ms`), and mini result table.
+     - **Visual Evidence panel:** when the row has an evidence image (thermal logger strip, customs manifest, alert or receipt card, vibration spectrogram), show its thumbnail with a caption and a `Sent to Nemotron-3.5-Super-VL` marker once Forensics runs. Images are rendered from PII-masked values. The narrative may describe the image; every figure still carries a SQL pill.
 
 ---
 
@@ -125,7 +127,7 @@ RowZero's interface is an **Operational Command & Decision Cockpit** modeled aft
 ---
 
 ### Screen 3: `Connect Custom Data Wizard` (`/connect`)
-- **Step 1:** Drag-and-drop CSV/Parquet file (or paste Postgres read-only connection string / load sample custom CSV).
+- **Step 1:** Drag-and-drop a CSV/Parquet file, load the sample CSV, or drop an image (screenshot or photo of a table, dashboard or policy memo). Three pre-loaded sample images are one click away. An image is sent to `Nemotron-3.5-Super-VL`, which returns a draft schema, sample anchors and policy for review in Steps 2–3. Before upload the UI states: "Uploaded images are sent to the model unredacted." A Postgres connection string is offered only when `ALLOW_EXTERNAL_DB_URI=true`; the public demo hides it.
 - **Step 2:** Review Auto-Profiled Schema table — toggle PII masks, pick Target Outcome Column + Value-at-Risk Column, and check 1 to 4 Controllable Action Columns with unit dollar costs.
 - **Step 3:** Tag 3+ Anchor Rows directly in an inline table + type Plain-English Operational Policy -> click **`[ Launch Live Workspace ]`** -> redirects to `/` streaming the user's custom dataset live!
 
@@ -134,7 +136,7 @@ RowZero's interface is an **Operational Command & Decision Cockpit** modeled aft
 ### Screen 4: `Nebius & NVIDIA Infra FinOps` (`/finops`)
 - Live hardware metrics card (`GPU Device`, `Engine Mode`, `Batch Throughput rows/sec`, `VRAM Allocated`, `Direct Token Factory Model IDs`, `Total Session Compute Spend ($)`).
 - **Nebius Spot vs. On-Demand Economics Calculator:** Shows measured compute cost per 10,000 decisions on Nebius Preemptible Spot GPU vs. On-Demand vs. closed-API CSV prompting.
-- **Interactive Spot Preemption & Checkpoint Drill:** Button **`[ ⚡ Simulate Nebius Spot VM Preemption (SIGTERM) ]`** flushes active anchor buffer to S3/MinIO, reloads worker context from checkpoint, displays exact millisecond recovery timeline, and proves zero lost anchors or stream decisions.
+- **Interactive Spot Preemption & Checkpoint Drill:** Button **`[ ⚡ Simulate Nebius Spot VM Preemption (SIGTERM) ]`** flushes active anchor buffer to S3 (RustFS locally), reloads worker context from checkpoint, displays exact millisecond recovery timeline, and proves zero lost anchors or stream decisions.
 
 ---
 

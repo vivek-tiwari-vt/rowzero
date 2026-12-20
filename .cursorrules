@@ -1,5 +1,5 @@
 You are building RowZero 3.0 for the Nebius AI Builder Hackathon (Grand Prize + Best Use of NVIDIA).
-Always read and follow `AGENTS.md` and all files inside `docs/` (`01-PRD.md`, `02-TECHNICAL-SPEC.md`, `03-DESIGN-SYSTEM-AND-FRONTEND.md`, `04-TESTING-EVALS-AND-SUBMISSION.md`, `05-ARCHITECTURE-DECISIONS-ADR.md`, `06-IMPLEMENTATION-TASK-CHECKLIST.md`).
+Always read and follow `AGENTS.md` and all files inside `docs/` (`01-PRD.md`, `02-TECHNICAL-SPEC.md`, `03-DESIGN-SYSTEM-AND-FRONTEND.md`, `04-TESTING-EVALS-AND-SUBMISSION.md`, `05-ARCHITECTURE-DECISIONS-ADR.md`, `06-IMPLEMENTATION-TASK-CHECKLIST.md`, `07-DECISION-LOG.md`). Run Python through the Makefile targets (`uv`, Python 3.12).
 
 Key rules:
 - Never remove root `LICENSE`.

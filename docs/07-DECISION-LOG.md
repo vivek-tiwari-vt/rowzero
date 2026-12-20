@@ -13,18 +13,19 @@ Status labels used below:
 
 | # | Question | Decision | Rationale |
 |---|----------|----------|-----------|
-| 1 | Is `NEBIUS_API_KEY` available now? | **Open — the answer was left as an unedited template.** Observed at 19:23Z: `.env` still holds the placeholder. Working assumption until told otherwise: key absent; build with graceful key-absent degradation in `/health` and deterministic local tests; live probe runs the moment a real key is pasted into `.env`. | Builder Program approval takes up to 2 business days. Nothing in Phases 1–2 needs the key. |
+| 1 | Is `NEBIUS_API_KEY` available now? | **Not yet.** The owner answered on 2026-12-20 (≈19:33Z): "have applied for the credits will get in 2 days". `.env` keeps the placeholder until then (expected ≈2026-12-22). Build with graceful key-absent degradation in `/health` and deterministic local tests; the live probe runs the moment a real key is pasted into `.env`. | Builder Program approval takes up to 2 business days. Nothing in Phases 1–2 needs the key. |
 | 1a | How to discover models? | `GET ${NEBIUS_BASE_URL}/models?verbose=true`, falling back to `/models`. Match slugs case-insensitively and treat `.`, `_` and `-` as equivalent. | `verbose=true` returns modality and pricing. Live slugs mix punctuation. |
 | 2 | Local first, GPU later? | Yes. macOS with `GPU_EXECUTION_BACKEND=auto` on CPython 3.12.11 via `uv`. One short Nebius CUDA session at the end of Phase 2, one in Phase 5 for benchmarks and the video. | GPU credits are scarce ($25); the Mac cannot run TLP. |
 | 3 | Hosted demo through 9 April 2027 vs credits | **Dual-tier failover.** Primary: remote Nebius preemptible GPU worker (`KumoLabsTLP` + `KumoTabular` large). Secondary: always-on co-located `KumoTabular(size="small")` worker. `apps/api` fails over after a 3-second health/timeout. The active engine is always shown in `/health` and the top hardware badge. Ask for extra credits on the Nebius Discord. | The judge URL must stay up 24/7 even when Spot capacity pauses. See ADR-009. |
 | 4 | Local dev loop | Podman, not Docker Desktop. Postgres on host port **5433**. API and GPU worker native via `uv` on Python 3.12; web native via npm/pnpm. Makefile auto-detects `podman compose` / `podman-compose` / `docker compose` and uses `uv run`. Provide `make podman-tune` (runs `podman machine set --memory 2048`) to cap the Podman machine at 2048 MB; Postgres + Redis + MinIO need under 300 MB. | 8 GB M2; port 5432 belongs to another project. See ADR-010. |
-| 5 | Best Use of NVIDIA | `nvidia/Nemotron-3.5-Super-VL` is the primary reasoning/forensics model **and** gets two vision jobs: (b1) `/connect` image-to-schema/anchors/policy with 3 pre-loaded sample screenshots; (b2) deterministic synthetic Visual Evidence artifacts attached to flagged rows and inspected during Forensics alongside DuckDB SQL: cold-chain thermal logger strip / customs manifest image, checkout Slack alert / receipt card, CNC spindle vibration spectrogram, generated with matplotlib/Pillow in `generate_all.py`. | The official rules award this prize to submissions that "meaningfully use NVIDIA Nemotron 3.5 Super VL". See ADR-007. |
+| 5 | Best Use of NVIDIA | `nvidia/Nemotron-3.5-Super-VL` is the primary reasoning/forensics model **and** gets two vision jobs: (b1) `/connect` image-to-schema/anchors/policy with 3 pre-loaded sample screenshots; (b2) deterministic synthetic Visual Evidence artifacts attached to flagged rows and inspected during Forensics alongside DuckDB SQL: cold-chain thermal logger strip / customs manifest image, checkout Slack alert / receipt card, CNC spindle vibration spectrogram, generated with matplotlib in `generate_all.py`. | The official rules award this prize to submissions that "meaningfully use NVIDIA Nemotron 3.5 Super VL". See ADR-007. |
 | 6 | `sdm` weights and fallback | PyPI `structured-data-models` (`import sdm`) with `transformers`, `accelerate`, `sentence-transformers`. `KumoTabular.fit(..., num_estimators=8)` + `.predict(...)` caching for counterfactual sweeps. Smoke-test `KumoTabular(size="small", device="cpu")` in Phase 0; if fast and stable in 8 GB, expose it as `kumo-tabular-small-cpu`. Keep `cpu-dev-fallback` for unit/CI tests. Strict CUDA with pinned HF revisions and `HF_HUB_OFFLINE=1` after warm-up when `GPU_EXECUTION_BACKEND=cuda`. | See ADR-008. |
 | 7 | Default workspace | `fintech_checkout` on `/`, dark theme, auto-streaming at 900 ms. Other five one click away. | Matches the video script's opening and has the richest seed. |
 | 8 | Build order and `/connect` scope | `/` → `/arena` → `/finops` → `/connect`. Public mode accepts CSV/Parquet and image uploads only. External DB URIs are gated behind `ALLOW_EXTERNAL_DB_URI=false`. | SSRF on a zero-login demo. See ADR-011. |
 | 9 | Seed generator vs PRD | The PRD wins. Upgrade `generate_all.py`: full PRD schemas and class counts, per-option constraints, ≥32 labelled anchors per template covering every class, stochastic noise, a marked zero-day segment, ≥200 stream rows, generated visual-evidence PNGs. | The starter streams are trivially separable. See ADR-012. |
 | 10 | Root `LICENSE` | Replace with the verbatim 202-line canonical Apache-2.0 text, copyright line preserved. | The rules require GitHub to detect the licence in the About header; the scaffold's file is abridged (139 lines). |
-| 11 | Git and Phase 0 fixes | Baseline commit on `main`, one commit per phase, no push until told. Fix the `.env` inline-comment parser in `verify_phase0.py`; base image → `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime`; add `apps/api/Dockerfile` and `apps/web/Dockerfile`. **Remote: open — the answer was left as an unedited template.** Observed at 19:23Z: no git remote configured. | — |
+| 11 | Git and Phase 0 fixes | Baseline commit on `main`, one commit per phase, no push until told. Fix the `.env` inline-comment parser in `verify_phase0.py`; base image → `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime`; add `apps/api/Dockerfile` and `apps/web/Dockerfile`. **Remote:** `https://github.com/vivek-tiwari-vt/rowzero.git` (owner, 2026-12-20 ≈19:33Z), registered locally as `origin` at 2026-12-20T19:34:03Z. Nothing pushed. | The owner's rule: no push until told. |
+| 12 | Final "GO" (owner, 2026-12-20 ≈19:33Z) | The owner replied "GO" to the Step 3 message. That accepts the proposed defaults for O-3, O-10, O-11, O-12, O-13 and O-14; the policy that live-gated checklist boxes stay unticked while later phases proceed; the smoke-test bar (peak RSS ≤ 2.5 GB, ≤ 1.5 s for a 65-row predict); and `make podman-tune` staying manual. | Step 3 asked for one GO covering these defaults. |
 
 ---
 
@@ -36,7 +37,7 @@ Local macOS (M2, 8 GB)                      Nebius AI Cloud (judging, to 9 Apr 2
 Podman machine (cap 2048 MB)                Always-on CPU VM
   postgres:16   -> host 5433                  apps/api  (FastAPI)
   redis:7       -> host 6379                  gpu_worker secondary: KumoTabular small (CPU)
-  minio         -> host 9000/9001             postgres, redis
+  objectstore   -> host 9000/9001             postgres, redis
 Native, uv + Python 3.12.11                 Preemptible GPU VM (Spot)
   apps/api        :8000                       gpu_worker primary: KumoLabsTLP +
   gpu_worker      :8090  (auto)                 KumoTabular large, CUDA, SIGTERM -> S3
@@ -100,64 +101,82 @@ Hackathon facts checked against the official rules on 2026-12-20:
 
 | # | Item | Needed by |
 |---|------|-----------|
-| O-1 | `NEBIUS_API_KEY` status (question 1 unanswered). | Phase 3 live checks |
-| O-2 | Public GitHub repo / remote URL (question 11 unanswered). | Phase 5 |
-| O-3 | How plain-English policy text influences the two non-TLP tiers. `KumoTabular` does not read free text. Proposed: the same policy-predicate layer feeds both `kumo-tabular-small-cpu` and `cpu-dev-fallback`, and the badge marks the tier as degraded. | Start of Phase 2 |
-| O-4 | `make podman-tune` restarts the Podman machine, which stops every container in it, including another project's. The helper will be provided but never run automatically. Whether 2048 MB is enough for those other containers is unknown. | Phase 0 |
+| O-1 | `NEBIUS_API_KEY` not available yet. Credits applied for on 2026-12-20; expected ≈2026-12-22. The live `/models` probe and the Phase 3 live checks wait for it. | Phase 3 live checks |
+| O-2 | **Closed 2026-12-20.** Remote is `https://github.com/vivek-tiwari-vt/rowzero.git` (`origin`); not pushed. | — |
+| O-3 | **Accepted default (GO, 2026-12-20).** How plain-English policy text influences the two non-TLP tiers. `KumoTabular` does not read free text. The same policy-predicate layer feeds both `kumo-tabular-small-cpu` and `cpu-dev-fallback`, and the badge marks the tier as degraded. | Start of Phase 2 |
+| O-4 | **Closed 2026-12-20: target provided, never run automatically.** `make podman-tune` restarts the Podman machine, which stops every container in it, including another project's. Whether 2048 MB is enough for those other containers is unknown. | — |
 | O-5 | Cost of an always-on Nebius CPU VM for ~4 weeks against $25 of credits. Not priced yet. | Phase 5 deploy |
-| O-6 | Whether `sdm` installs and runs on macOS arm64 / Python 3.12, and whether it exposes a `bfloat16` option. | Phase 0 smoke test; Phase 2 GPU session |
+| O-6 | macOS arm64 / Python 3.12: **answered, it runs** (see §7). Still open: whether `sdm` exposes a `bfloat16` option. | Phase 2 GPU session |
 | O-7 | Token Factory removes some serverless models on 21 December 2026; the affected list did not render. | First live `/models` probe |
 | O-8 | Image limits (size, format, count) for vision input on Token Factory. | Phase 3 |
-| O-9 | An untracked `analysis/forensic_audit.log` appears in the repo, written by a local hook outside this project. Left untracked; proposed `.gitignore` entry. | Phase 0 |
-| O-10 | The default `docker-compose.yml` builds the 3.4 GB amd64 CUDA image for `gpu_worker`, which is impractical on Apple silicon. Proposed: add a multi-arch `Dockerfile.cpu` for the default compose and keep `Dockerfile.cuda` for `docker-compose.nebius-gpu.yml`. | Phase 0 |
-| O-11 | **Unseen classes.** TLP outputs one probability per class *observed in the context rows*. An arena budget of 4 against fintech's 5 classes, the PRD's 2-anchor minimum, and anchor toggling can each leave a class unpredictable. Proposed: stratified anchor sampling (one per class first, when the budget allows); a class with no enabled anchor is returned with probability 0 and listed in an `unobserved_classes` field that the UI shows as a warning; all three arena lanes receive the same anchors. | Start of Phase 2 |
-| O-12 | **Which model scores `P_safe` in the Delta-EV sweep.** Baseline and perturbed rows must be scored by the same classifier in the same batch or `ΔP_safe` is meaningless. Proposed: within a tier, one classifier does both — `KumoLabsTLP` (`fit` once per bundle, `predict` per batch) on the GPU tier, `KumoTabular` classification on the CPU tier. `KumoTabular` regression is used only for quantiles. | Start of Phase 2 |
-| O-13 | **The `<100 ms` what-if target** is unmeasured for a 4.21 B-parameter model and for the CPU tier. It becomes a measured number at the Phase 2 gates, reported as measured, not assumed to pass. | Phase 2 gates |
-| O-14 | **PII vs vision.** AC-1.1.2 requires redaction before any Token Factory call. Visual Evidence PNGs must be rendered from masked payloads. A screenshot uploaded in `/connect` cannot be redacted before the model sees it; the UI must say so before upload. | Phase 0 (generator), Phase 3, Phase 4 |
-| O-15 | Python version inside `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime`. The spec says 3.12; `sdm` needs ≥3.11. Check during the GPU session. | Phase 2 GPU session |
+| O-9 | **Closed 2026-12-20.** `analysis/` (a local hook outside this project writes `analysis/forensic_audit.log`) is in `.gitignore`. | — |
+| O-10 | **Accepted default (GO, 2026-12-20).** The default `docker-compose.yml` would build the 3.4 GB amd64 CUDA image for `gpu_worker`, which is impractical on Apple silicon. A multi-arch `Dockerfile.cpu` serves the default compose; `Dockerfile.cuda` stays for `docker-compose.nebius-gpu.yml`. | Phase 0 |
+| O-11 | **Accepted default (GO, 2026-12-20). Unseen classes.** TLP outputs one probability per class *observed in the context rows*. An arena budget of 4 against fintech's 5 classes, the PRD's 2-anchor minimum, and anchor toggling can each leave a class unpredictable. Default: stratified anchor sampling (one per class first, when the budget allows); a class with no enabled anchor is returned with probability 0 and listed in an `unobserved_classes` field that the UI shows as a warning; all three arena lanes receive the same anchors. | Start of Phase 2 |
+| O-12 | **Accepted default (GO, 2026-12-20). Which model scores `P_safe` in the Delta-EV sweep.** Baseline and perturbed rows must be scored by the same classifier in the same batch or `ΔP_safe` is meaningless. Default: within a tier, one classifier does both — `KumoLabsTLP` (`fit` once per bundle, `predict` per batch) on the GPU tier, `KumoTabular` classification on the CPU tier. `KumoTabular` regression is used only for quantiles. | Start of Phase 2 |
+| O-13 | **Accepted default (GO, 2026-12-20). The `<100 ms` what-if target** is unmeasured for a 4.21 B-parameter model and for the CPU tier. It becomes a measured number at the Phase 2 gates, reported as measured, not assumed to pass. | Phase 2 gates |
+| O-14 | **Accepted default (GO, 2026-12-20). PII vs vision.** AC-1.1.2 requires redaction before any Token Factory call. Visual Evidence PNGs must be rendered from masked payloads. A screenshot uploaded in `/connect` cannot be redacted before the model sees it; the UI must say so before upload. | Phase 0 (generator), Phase 3, Phase 4 |
+| O-15 | Python version inside `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime` (the spec says 3.12; `sdm` needs ≥3.11), and whether `pip` keeps the image's torch 2.7.0 or pulls 2.16.0 (see §7). Check during the GPU session. | Phase 2 GPU session |
 
 ---
 
 ## 6. Execution plan and phase gates
 
-Commands assume the repo root. `UV = uv run --python 3.12`. A phase is closed only when its gate passes; checklist boxes in `docs/06` are ticked at that point and a commit is made.
+Commands assume the repo root. Gates are `make` targets; the Makefile runs Python through `uv run --python 3.12`. A phase is closed only when its gate passes; checklist boxes in `docs/06` are ticked at that point and a commit is made.
 
 ### Phase 0 — bootstrap and upstream verification
-Closes checklist Phase 0 lines 3–4. New lines to add to `docs/06` are marked (new).
-1. Canonical `LICENSE` (new).
-2. `Makefile`: compose auto-detect, `uv run --python 3.12`, `infra-up`, `podman-tune` (new). Postgres on 5433; `.env.example` gains localhost values, real model IDs, `ALLOW_EXTERNAL_DB_URI=false`.
-3. `verify_phase0.py`: inline-comment parser, probe `sdm`, `/models?verbose=true` with fallback, key-absent INFO path.
-4. `Dockerfile.cuda` base image; `requirements.txt` gains `structured-data-models` and TLP extras; `apps/api/Dockerfile`, `apps/web/Dockerfile`, `Dockerfile.cpu` (new, see O-10).
+Closes the checklist's Phase 0 lines.
+1. Canonical `LICENSE`.
+2. `Makefile`: compose auto-detect, `uv run --python 3.12`, `infra-up`, `podman-tune`. Postgres on 5433; `.env.example` gains localhost values, real model IDs, `ALLOW_EXTERNAL_DB_URI=false`.
+3. `verify_phase0.py`: inline-comment parser, `sdm` signature check, `/models?verbose=true` with fallback, key-absent INFO path.
+4. `Dockerfile.cuda` base image; `requirements-models.txt` holds `structured-data-models` and the TLP extras; `apps/api/Dockerfile`, `apps/web/Dockerfile`, `Dockerfile.cpu` (see O-10).
 5. `generate_all.py` upgraded to the PRD (ADR-012) with a built-in `--check`.
-6. `scripts/smoke_kumo_tabular_cpu.py` (new): load `KumoTabular(size="small", device="cpu")`, fit 32 anchors, predict 65 rows, print load time, latency, peak RSS and quantile key names.
-7. Sync `docs/01`–`04`, `AGENTS.md` and `docs/06` with ADR-007 to ADR-012.
+6. `scripts/smoke_kumo_tabular_cpu.py`: load `KumoTabular(size="small", device="cpu")`, fit 32 anchors, predict 65 rows, print load time, latency, peak RSS and quantile key names.
+7. Sync `docs/01`–`04`, `AGENTS.md` and `docs/06` with ADR-007 to ADR-012; create `docs/FEATURE_MAP.md`.
+8. `ruff.toml` with the banned-API rules of §8.
 
 Gate:
 ```bash
-uv run --python 3.12 scripts/verify_phase0.py
-uv run --python 3.12 --with matplotlib --with pillow datasets/templates/generate_all.py --check
-uv run --python 3.12 --with structured-data-models --with pandas scripts/smoke_kumo_tabular_cpu.py
+make test-scripts
+make verify-phase0
+make seed-check
+make smoke-kumo
 wc -l LICENSE
 make -n dev
 make infra-up
+make infra-check
+uvx ruff check .
 ```
-Pass means: audit prints PASSED; generator check passes for all 6 templates; `LICENSE` is 202 lines; Postgres answers on 5433. The smoke test's proposed pass bar is peak RSS ≤ 2.5 GB and ≤ 1.5 s for a 65-row predict after fit; a miss is not a failure, it only means the Mac stays on `cpu-dev-fallback`.
+Pass means: script tests green; audit prints PASSED (the live `/models` part stays open under O-1); generator check passes for all 6 templates; `LICENSE` is 202 lines; `make infra-check` gets a protocol-level answer from Postgres (5433), Redis and the S3 store, including an S3 put/get/delete; lint clean. The smoke test's pass bar is peak RSS ≤ 2.5 GB and ≤ 1.5 s for a 65-row predict after fit; a miss is not a failure, it only means the Mac stays on `cpu-dev-fallback`.
+
+#### Deviations from the approved Phase 0 plan (2026-12-20)
+- **(a) Split requirements.** The TLP/`sdm` dependencies live in `services/gpu_worker/requirements-models.txt`, separate from `requirements.txt`, so the multi-arch CPU image and local tests do not pull the TLP stack.
+- **(b) `forensics_sandbox.py`.** DuckDB execution is isolated in a new `apps/api/app/services/forensics_sandbox.py`, the only module allowed to import `duckdb`. `forensics_agent.py` calls it. Project rule 4 is then enforced by lint, not by convention.
+- **(c) No direct Pillow dependency.** matplotlib alone renders the evidence PNGs.
+- **(d) Generated seed data is tracked in git** so a fresh clone can seed and start. `generate_all.py --check` compares the JSON/CSV byte-for-byte with what is on disk and checks that the PNGs exist.
+- **(e) Compose uses `${VAR:-default}` interpolation, no `env_file`,** so a clone without `.env` still starts.
+- **(f) PRD naming fixed.** The lever column is `gpu_sku` (the PRD wrote `target_gpu_sku` for the lever and `gpu_sku` for the column), and `device_velocity_1h` (the PRD had a stray space).
+- **(g) Generator split in two files.** `datasets/templates/template_specs.py` holds the six data specs; `generate_all.py` holds the domain-agnostic machinery, the property checks and the image renderer.
+- **(h) Where the PRD is silent, the starter values stay.** Friction rates for `fulfillment_hold_mins` (0.01, 0.04) and `seat_flex_60d` (0.02) come from the starter generator. `preventable_readmission_cost_usd` is a column because it is the clinical value-at-risk column. `RTX_PRO_6000` has no constraint, as in the PRD.
+- **(i) Evidence images are named by a hash of their row** (`evidence/<slug>_<row id>_<hash>.png`) and written only when missing, because PNG bytes differ across machines. `make seed` deletes PNGs no template references; `make seed-check` fails on a missing or unreferenced PNG.
+- **(k) Local object store is RustFS, not MinIO,** and the compose service is named `objectstore`. MinIO's public images no longer exist (§7). `make infra-check` (`scripts/check_infra.py`) was added to the gate.
+- **(l) Image builds are not part of the Phase 0 gate.** `services/gpu_worker/Dockerfile.cpu`, `apps/api/Dockerfile` and `apps/web/Dockerfile` have not been built yet; there is no application code to build. The Phase 0 checklist line was narrowed to the infra services, and the builds are checked by the Phase 5 line "`make dev` boots from a fresh clone".
+- **(j) `.env` re-synced.** The local `.env` was byte-identical to the old template (checked with `cmp`), so it was replaced by the new `.env.example`. No secret was in it.
 
 ### Phase 1 — storage, seeders, profiler
 Closes all checklist Phase 1 lines.
 
 Gate:
 ```bash
-cd apps/api && uv run --python 3.12 --extra dev pytest tests/test_compliance_nebius_direct.py tests/test_profiler_and_pii.py -v
-uv run --python 3.12 --with ruff ruff check apps/api scripts datasets
+make test-api    # at this phase: tests/test_compliance_nebius_direct.py and tests/test_profiler_and_pii.py
+make lint-py
 ```
 
 ### Phase 2 — GPU worker
-Closes all checklist Phase 2 lines, plus (new) the `kumo-tabular-small-cpu` tier and the policy-predicate layer (O-3).
+Closes all checklist Phase 2 lines, including the `kumo-tabular-small-cpu` tier and the policy-predicate layer (O-3).
 
 Gate, local:
 ```bash
-cd services/gpu_worker && uv run --python 3.12 pytest tests -v
+make test-gpu
 ```
 Gate, Nebius GPU session (needs credits; if they have not arrived, Phase 3 starts and this gate stays open and is recorded here):
 ```bash
@@ -169,17 +188,17 @@ Pass means: `/health` reports `kumo-tlp+kumo-tabular-large-cuda`, probabilities 
 Until the GPU session passes, these `docs/06` boxes stay unticked even though later phases proceed: the `tabular_foundation.py` line and "Pass Phase 2 pytest suite".
 
 ### Phase 3 — control plane, forensics, arena
-Closes all checklist Phase 3 lines, plus (new) dual-tier failover client (ADR-009), Nemotron content normalisation and vision calls (ADR-007), `ALLOW_EXTERNAL_DB_URI` guard (ADR-011).
+Closes all checklist Phase 3 lines, including the dual-tier failover client (ADR-009), Nemotron content normalisation and vision calls (ADR-007), `ALLOW_EXTERNAL_DB_URI` guard (ADR-011).
 
 Gate:
 ```bash
-cd apps/api && uv run --python 3.12 --extra dev pytest tests -v
-uv run --python 3.12 --with ruff ruff check apps/api services/gpu_worker scripts datasets
+make test-api
+make lint-py
 ```
 With a key present, additionally: `/api/v1/health` shows `connected: true` and the resolved slugs, and one forensics run returns only metrics whose `query_hash` is in the ledger. Without a key these two live checks stay open under O-1, and these `docs/06` boxes stay unticked: the `nebius_llm.py` line, the `forensics_agent.py` line, the `arena_runner.py` line (its CSV-in-prompt lane is a live LLM call), and "pass full Phase 3 pytest suite".
 
 ### Phase 4 — frontend
-Closes all checklist Phase 4 lines, plus (new) Visual Evidence panel in the Inspector and image drop + 3 sample screenshots in `/connect`.
+Closes all checklist Phase 4 lines, including the Visual Evidence panel in the Inspector and image drop + 3 sample screenshots in `/connect`.
 
 Gate:
 ```bash
@@ -204,13 +223,73 @@ Pass means: 5 Playwright specs green; `docs/BENCHMARK_RESULTS.md` generated from
 
 Append dated entries here during execution: upstream API quirks, measured numbers, design trade-offs.
 
-_(none yet)_
+### 2026-12-20T19:55Z — Phase 0: `sdm` 0.4.0 on macOS arm64, Python 3.12.11, torch 2.16.0 (CPU)
+Source: `make verify-phase0` and `make smoke-kumo` (`scripts/smoke_kumo_tabular_cpu.py`), run on the M2 / 8 GB Mac against the seeded `fintech_checkout` and `supply_chain_tariff` workspaces. Closes the macOS half of O-6.
+
+| Question | Measured answer |
+|---|---|
+| Does `sdm` install and run here? | Yes. `pip` resolves `structured-data-models` 0.4.0 with torch 2.16.0; no GPU, no Hugging Face token. |
+| `KumoTabular.__init__` | `(task=None, size='large', pretrained=True, attention_backend='torch', device=None)`. `attention_backend` is not in the public docs. |
+| `KumoLabsTLP.__init__` | `(pretrained=True, device=None)`. The class imports without the `transformers` extras; the extras are needed only to load it. |
+| `fit` | `fit(x, y, related_tables=None, *, recipe, num_estimators, context_only_columns, estimator_batch_size=1, callbacks, generator, offload)`. |
+| `predict` | `predict(x, related_tables=None, *, callbacks)`; no `generator`, so randomness is fixed at `fit`. |
+| Load time, `size="small"` | 11.4 s classification, 10.9 s regression (weights already cached for the second). |
+| `fit` on 32 anchors, 8 estimators | 0.32 s. |
+| `predict` | 65 rows: 1.45 s on the first call. 1 row: 0.07 s. Regression, 65 rows: 0.23 s. |
+| Peak memory (RSS) | 0.44 GB with both models loaded. |
+| Proposed bar (≤ 2.5 GB, ≤ 1.5 s for 65 rows) | Met, so the Mac can run the `kumo-tabular-small-cpu` tier. The 65-row figure is within 4% of the limit and includes first-call warm-up. |
+| Are predictions repeatable after `fit`? | Yes: max difference 0.0 between two `predict` calls, so `ΔP_safe` carries no estimator noise. |
+| May query rows be converted to a `TableTensor` apart from the anchors? | Yes for this data: max difference 0.0 against the jointly converted table. NVIDIA's best-practices page warns that separate conversion can renumber categories, so the adapter keeps a regression test for it. |
+| A category value no anchor has | Predicts normally; probabilities sum to 1. |
+| Probability columns | One per class observed in the context, named by class value, in no fixed order. Select by name. |
+| Do lever changes move `P_safe`? | Yes. For 8 risky holdout rows, switching `auth_challenge` from `none` to `biometric_3ds` raised `P_safe` on every row (for example 0.485 → 0.641, 0.268 → 0.406), with only two `biometric_3ds` rows among the 32 anchors. |
+| Accuracy | 0.938 on the first 65 holdout rows (majority class share 0.815; these rows are all pre-shift). Not a benchmark. |
+| Quantile columns | 999 columns, `q001` … `q999`. `q100`, `q500`, `q900` exist and are ordered on every row. Median absolute error of `q500` on `expected_delay_hrs`: 1.31 h. |
+
+Not measured: anything on CUDA, `KumoLabsTLP` itself, `bfloat16`, and the `medium`/`large` sizes.
+
+### 2026-12-20T19:55Z — Phase 0: dependency resolution for the CUDA image
+`uv pip compile` over `requirements.txt` + `requirements-models.txt` for Linux x86-64 resolves on Python 3.11 and 3.12 (109 packages): torch 2.16.0, transformers 5.15.1, kernels 0.16.2, accelerate 1.16.0, structured-data-models 0.4.0. A fresh resolve picks torch 2.16.0, while the chosen base image ships torch 2.7.0. `pip` should keep 2.7.0 because it satisfies `sdm`'s `>=2.7`, but if another package forces an upgrade the image would download a second multi-GB torch build. Check `pip list | grep torch` in the first Nebius build (added to O-15).
+
+### 2026-12-20T19:55Z — Phase 0: seed data
+`make seed-check` output: all six templates have 32 / 40 / 200 / 150 rows (anchors / validation / stream / holdout). The holdout majority class is 61–64% of rows. A classifier that sees only the free-text note scores 75–79% on holdout, so notes carry signal but do not give the label away. The starter generator's notes mapped one-to-one to labels.
+
+### 2026-12-20T19:57Z — Phase 0: MinIO images no longer exist; local object store is RustFS
+`make infra-up` failed on `docker.io/minio/minio:latest` with "requested access to the resource is denied"; `quay.io/minio/minio` answers "unauthorized". MinIO archived its open-source server on 25 April 2026 and now ships it as source only; its images cannot be pulled (sources: the RustFS/SeaweedFS comparison on dev.to dated 2026-12-14 and exe.dev's MinIO status page dated 2026-11-19). Several search results date the Docker Hub removal to September 2026; that date was not checked against a primary source. The owner's decision 4 named MinIO; that is no longer possible without building it from unmaintained source.
+
+Change: the compose service is now `objectstore`, image `docker.io/rustfs/rustfs:1.0.7` (Apache-2.0, S3 API on 9000, console on 9001, keys from `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`). Application code only ever sees `S3_ENDPOINT_URL`, so nothing else depends on the choice. Production still uses Nebius Object Storage. The local default keys were renamed `rowzero_local` / `rowzero_local_secret`.
+
+### 2026-12-20T20:04Z — Phase 0: an open host port is not proof a container is reachable
+After the failed first `make infra-up`, ports 5433, 6379 and 9000 accepted TCP connections from the Mac but every request timed out or was reset. Podman's forwarder (`gvproxy`) accepts the connection on the Mac side whether or not anything answers behind it. Measured: a container on the compose network `rowzero_default` could not be reached from the host, the same image on Podman's default network and on a freshly created network could, and containers on `rowzero_default` could reach each other. `podman compose down` (volumes kept), `podman network rm rowzero_default` if the network is still there, then `make infra-up` recreated the network and all three services answered. The cause inside the Podman VM was not established (Podman client 6.2.0, server 6.2.1, applehv); the network had been created by the run in which the MinIO pull failed.
+
+Consequence: `make infra-check` sends a real request to each service (Postgres SSL negotiation, Redis `PING`, S3 put/get/delete) and prints the recovery command when one fails. Result on 2026-12-20: all three pass; RustFS uses about 20 MB, Postgres 18 MB, Redis 3.5 MB. The other project's Postgres on 5432 answered before and after and was not restarted.
+
+---
+
+## 8. Code-quality rules (owner, 2026-12-20)
+
+The owner gave 14 standing rules (source: their wiki note "Code quality practices for agent-written code"). They are not copied here or into `CLAUDE.md` / `AGENTS.md`. This table records only how this repo adapts them and where each is enforced.
+
+| Rule | This repo |
+|---|---|
+| 1, 2, 14 | A correction becomes a lint or a test. `ruff.toml` messages say what to use instead. Agent instruction files stay small. |
+| 4 (footguns), Python | Enforced now in `ruff.toml` (`TID251` banned-api, `S102`/`S307`, `BLE`, `T20`, `ASYNC`): `openai` only in `apps/api/app/services/nebius_llm.py`; `sdm` and `torch` only in `services/gpu_worker/adapters/tabular_foundation.py`; `duckdb` only in `apps/api/app/services/forensics_sandbox.py`; no `requests`, no `time.sleep`, no `eval`/`exec`, no blind `except`, no `print` in app code. |
+| 4 (footguns), web | ESLint, from Phase 4 when `apps/web` is configured: no `useEffect` for data fetching outside the typed hooks folder; no `setTimeout`/`setInterval` outside the stream hook; no raw `fetch` outside the API client; no hex colours outside the token file. |
+| 5 (boundaries) | `apps/web`, `apps/api` and `services/gpu_worker` are the physical layers and never import each other (HTTP only). Inside `apps/api`: routes → services → models/schemas, enforced with import-linter from Phase 1, when the package exists. Web layering with ESLint import rules in Phase 4. |
+| 6 | No comments that justify a workaround. Fix the root cause, or log it in §7 and tell the owner. |
+| 7 | Each phase gate's output is pasted into the phase report; UI phases add screenshots. |
+| 8 | `docs/FEATURE_MAP.md`. |
+| 9 | Hypothesis property tests for the dotenv parser, the constraint evaluator, Delta-EV maths, the OOD score, the SQL guard and the PII masker. |
+| 10 | Docs 01–07 are the spec. New non-trivial work gets a decision-log entry before code. |
+| 11 | Forensics and vision prompts get a fixed eval set with a held-out split and token cost (Phase 3). |
+| 12 | No auto-merge, triggers or background agents in this repo. |
+| 13 | Tracked numbers: reverts per phase, P95 score latency, what-if latency, cold-start time — reported in `docs/BENCHMARK_RESULTS.md`. |
 
 ---
 
 ## Appendix A. Owner's answers, verbatim (received 2026-12-20T19:23Z)
 
-The two `[EDIT THIS: ...]` blocks were received unedited, so items 1 and 11 (remote) are unanswered; see O-1 and O-2.
+The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at ≈19:33Z; see decisions 1, 11 and 12.
 
 ```text
 ### Credentials & Cloud Timing

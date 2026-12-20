@@ -15,10 +15,10 @@ When a zero-day operational shift happens—a brand-new fraud pattern at 9:00 AM
 
 ## 2. Product Vision
 RowZero turns any relational table or stream into an **active, self-adapting decision shield** in minutes:
-- **Universal Schema & Controllability Profiler:** Ingests PostgreSQL tables, JSON webhooks, or CSV/Parquet files; detects types, masks PII, and separates immutable context columns from controllable action levers.
+- **Universal Schema & Controllability Profiler:** Ingests CSV/Parquet files and JSON webhooks; detects types, masks PII, and separates immutable context columns from controllable action levers. Connecting an external PostgreSQL URI is off in the public zero-login demo (`ALLOW_EXTERNAL_DB_URI=false`, ADR-011).
 - **Native GPU Tabular-Language Foundation Layer (`Nebius AI Cloud`):** Runs `NVIDIA Kumo-Labs TLP` (up to 10-class tabular-language classification from few-shot anchor rows + plain-English descriptions) and `NVIDIA KumoTabular` (P10/P50/P90 numeric quantile forecasting) alongside an Out-of-Distribution (OOD) Drift Sentinel.
 - **Constrained `Delta-EV` GPU Counterfactual Sweeper:** Evaluates up to 64 valid single- and two-lever perturbations in one batched GPU pass to select the highest-net-value rescue intervention.
-- **Code-Verified Deep Forensics (`Nebius Token Factory`):** Calls `NVIDIA Nemotron` directly on Nebius Token Factory with a read-only DuckDB SQL & Python verification sandbox so every cited dollar sum, count, or percentage carries an auditable `query_hash`.
+- **Code-Verified Deep Forensics (`Nebius Token Factory`):** Calls `NVIDIA Nemotron` directly on Nebius Token Factory with a read-only DuckDB SQL & Python verification sandbox so every cited dollar sum, count, or percentage carries an auditable `query_hash`. The reasoning model is `nvidia/Nemotron-3.5-Super-VL` (ADR-007), which also does two vision jobs: `/connect` turns a dropped screenshot into a draft schema, sample anchors and policy, and Forensics inspects a flagged row's Visual Evidence image alongside the SQL. No figure is ever taken from an image.
 - **1-Click In-Context Active Learning & 3-Way Live Benchmark Arena:** Operator overrides immediately join the active GPU reference buffer without retraining jobs, while `/arena` proves live accuracy, latency, and cost gains over Cold-Start XGBoost and CSV-in-Prompt LLM baselines.
 
 ---
@@ -33,9 +33,11 @@ RowZero turns any relational table or stream into an **active, self-adapting dec
 ## 4. Six Pre-Built Horizontal Industry Workspaces
 All six templates run on the **exact same domain-agnostic inference, counterfactual, active-learning, and forensic codebase**—zero domain-specific `if template == ...` branches in core scoring logic.
 
+The generated seed files (splits, zero-day markers, evidence images) follow the seed-data contract in `docs/02-TECHNICAL-SPEC.md` §5.1. Lever columns are ordinary feature columns: each row carries the lever setting that was in force.
+
 ### Template 1: `fintech_checkout` — Fintech & E-Commerce Checkout Shield
 - **Value-at-Risk Column:** `cart_total_usd`
-- **Columns:** `event_id` (id), `account_age_mins` (numeric), `cart_total_usd` (numeric), `sku_category` (categorical: `physical_goods`, `digital_gift_card`, `crypto_voucher`, `saas_seat_pack`), `account_tier` (categorical: `free`, `pro`, `enterprise`), `ip_billing_distance_km` (numeric), `cards_attempted_24h` (numeric), `device_ velocity_1h` (numeric), `customer_email` (PII-masked), `analyst_context_note` (free_text).
+- **Columns:** `event_id` (id), `account_age_mins` (numeric), `cart_total_usd` (numeric), `sku_category` (categorical: `physical_goods`, `digital_gift_card`, `crypto_voucher`, `saas_seat_pack`), `account_tier` (categorical: `free`, `pro`, `enterprise`), `ip_billing_distance_km` (numeric), `cards_attempted_24h` (numeric), `device_velocity_1h` (numeric), `auth_challenge` (lever), `fulfillment_hold_mins` (lever), `customer_email` (PII-masked), `analyst_context_note` (free_text).
 - **Default Plain-English Policy:** *"Flag digital_gift_card and crypto_voucher orders between $170 and $320 placed within 35 minutes of signup when ip_billing_distance_km exceeds 350 km or cards_attempted_24h >= 3, EXCEPT verified enterprise tier accounts purchasing employee bulk rewards."*
 - **Outcome Classes (5):** `legitimate` (safe class), `gift_card_triangulation`, `credential_stuffing_ato`, `promo_abuse_ring`, `enterprise_bulk_valid` (safe class).
 - **Controllable Levers:**
@@ -44,7 +46,7 @@ All six templates run on the **exact same domain-agnostic inference, counterfact
 
 ### Template 2: `supply_chain_tariff` — Global Supply Chain & Cold-Chain Tariff Rescue
 - **Value-at-Risk Column:** `cargo_value_usd`
-- **Columns:** `shipment_id` (id), `hs_tariff_code` (categorical: `HS-3002-BIO`, `HS-8471-GPU`, `HS-0709-AGRI`, `HS-9018-MED`), `cargo_value_usd` (numeric), `cold_chain_margin_hrs` (numeric), `origin_port` (categorical), `entry_hub` (categorical: `EWR`, `RTM`, `ORD`, `YYZ`), `port_vessel_queue` (numeric), `carrier_tier` (categorical: `standard`, `priority_air`), `pre_clear_broker` (categorical: `false`, `true`), `customs_bulletin_note` (free_text).
+- **Columns:** `shipment_id` (id), `hs_tariff_code` (categorical: `HS-3002-BIO`, `HS-8471-GPU`, `HS-0709-AGRI`, `HS-9018-MED`), `cargo_value_usd` (numeric), `cold_chain_margin_hrs` (numeric), `origin_port` (categorical), `entry_hub` (categorical: `EWR`, `RTM`, `ORD`, `YYZ`), `port_vessel_queue` (numeric), `carrier_tier` (categorical: `standard`, `priority_air`), `pre_clear_broker` (categorical: `false`, `true`), `expected_delay_hrs` (numeric, regression target), `customs_bulletin_note` (free_text). `entry_hub`, `carrier_tier` and `pre_clear_broker` are the levers.
 - **Default Plain-English Policy:** *"Emergency customs agricultural & biologics inspection hold applies to HS-3002-BIO and HS-0709-AGRI entering EWR or RTM when port_vessel_queue > 12; protect surgical/biologics lots with cold_chain_margin_hrs < 18 from spoilage."*
 - **Outcome Classes (4) + Quantile Target:** Classes: `on_time_clear` (safe), `customs_inspection_hold`, `cold_chain_spoilage_hazard`, `missed_intermodal_handoff`. Continuous regression column: `expected_delay_hrs` (`P10`, `P50`, `P90`).
 - **Controllable Levers:**
@@ -54,7 +56,7 @@ All six templates run on the **exact same domain-agnostic inference, counterfact
 
 ### Template 3: `clinical_readmission` — Healthcare Care-Transition & 30-Day Readmission Triage
 - **Value-at-Risk Column:** `preventable_readmission_cost_usd` (default $14,500 DRG penalty exposure)
-- **Columns:** `encounter_id` (id), `primary_dx_group` (categorical: `heart_failure`, `post_op_ortho`, `copd_flare`, `aki_renal`), `los_days` (numeric), `egfr_delta_pct` (numeric), `bnp_discharge` (numeric), `active_med_count` (numeric), `med_added_count` (numeric), `lives_alone` (categorical: `false`, `true`), `pharmacy_distance_km` (numeric), `patient_phone` (PII-masked), `discharge_nurse_note` (free_text).
+- **Columns:** `encounter_id` (id), `primary_dx_group` (categorical: `heart_failure`, `post_op_ortho`, `copd_flare`, `aki_renal`), `los_days` (numeric), `egfr_delta_pct` (numeric), `bnp_discharge` (numeric), `active_med_count` (numeric), `med_added_count` (numeric), `lives_alone` (categorical: `false`, `true`), `pharmacy_distance_km` (numeric), `followup_protocol` (lever), `pharmacy_fulfillment` (lever), `patient_phone` (PII-masked), `discharge_nurse_note` (free_text).
 - **Default Plain-English Policy:** *"Escalate heart_failure and aki_renal discharges when med_added_count >= 3 or bnp_discharge > 450, especially if discharge_nurse_note mentions diuretic confusion, language barrier, or lack of ride to pharmacy."*
 - **Outcome Classes (4):** `stable_home_recovery` (safe), `med_nonadherence_relapse`, `fluid_overload_decompensation`, `missed_followup_transit_gap`.
 - **Controllable Levers:**
@@ -63,7 +65,7 @@ All six templates run on the **exact same domain-agnostic inference, counterfact
 
 ### Template 4: `saas_churn_guard` — B2B SaaS Revenue & Silent-Churn Interceptor
 - **Value-at-Risk Column:** `quarterly_arr_at_risk_usd`
-- **Columns:** `workspace_id` (id), `quarterly_arr_at_risk_usd` (numeric), `days_to_renewal` (numeric), `active_seat_ratio` (numeric), `seat_delta_30d_pct` (numeric), `api_5xx_rate_pct` (numeric), `exec_sponsor_login_gap_days` (numeric), `full_export_events_7d` (numeric), `csm_ticket_digest` (free_text).
+- **Columns:** `workspace_id` (id), `quarterly_arr_at_risk_usd` (numeric), `days_to_renewal` (numeric), `active_seat_ratio` (numeric), `seat_delta_30d_pct` (numeric), `api_5xx_rate_pct` (numeric), `exec_sponsor_login_gap_days` (numeric), `full_export_events_7d` (numeric), `engineering_intervention` (lever), `commercial_bridge` (lever), `csm_ticket_digest` (free_text).
 - **Default Plain-English Policy:** *"Do not false-alarm on normal holiday seat dips; flag genuine churn when full_export_events_7d >= 2 combines with api_5xx_rate_pct > 1.2% or csm_ticket_digest mentions competitor evaluation within 75 days of renewal."*
 - **Outcome Classes (4):** `healthy_or_seasonal_dip` (safe), `technical_reliability_churn`, `competitor_migration_flight`, `seat_contraction_downsize`.
 - **Controllable Levers:**
@@ -72,17 +74,17 @@ All six templates run on the **exact same domain-agnostic inference, counterfact
 
 ### Template 5: `nebius_gpu_finops` — Cloud & AI GPU Cluster FinOps Autopilot
 - **Value-at-Risk Column:** `projected_waste_or_sla_penalty_usd`
-- **Columns:** `job_id` (id), `workload_kind` (categorical: `lora_ablation`, `batch_eval_sweep`, `prod_realtime_inference`, `multinode_pretrain`), `gpu_sku` (categorical: `H100_80GB`, `L40S_48GB`, `RTX_PRO_6000`), `avg_sm_util_pct` (numeric), `vram_peak_gb` (numeric), `checkpoint_interval_mins` (numeric), `deadline_slack_hrs` (numeric), `spot_discount_pct` (numeric), `scheduler_sla_note` (free_text).
+- **Columns:** `job_id` (id), `workload_kind` (categorical: `lora_ablation`, `batch_eval_sweep`, `prod_realtime_inference`, `multinode_pretrain`), `gpu_sku` (categorical lever: `H100_80GB`, `L40S_48GB`, `RTX_PRO_6000`), `capacity_tier` (categorical lever: `on_demand`, `preemptible_spot`), `avg_sm_util_pct` (numeric), `vram_peak_gb` (numeric), `checkpoint_interval_mins` (numeric), `deadline_slack_hrs` (numeric), `spot_discount_pct` (numeric), `estimated_job_bill_usd` (numeric, regression target), `scheduler_sla_note` (free_text). `checkpoint_interval_mins` is also a lever.
 - **Default Plain-English Policy:** *"Migrate lora_ablation and batch_eval_sweep workloads with checkpoint_interval_mins <= 20 and deadline_slack_hrs >= 3.0 onto Preemptible Spot instances; right-size H100_80GB jobs using < 36 GB VRAM onto L40S_48GB unless scheduler_sla_note flags customer-facing realtime SLA."*
 - **Outcome Classes (4) + Quantile Target:** Classes: `optimal_gpu_placement` (safe), `spot_arbitrage_opportunity`, `vram_overprovisioned_waste`, `preemption_sla_violation_risk`. Continuous target: `estimated_job_bill_usd`.
 - **Controllable Levers:**
   - `capacity_tier`: `on_demand` ($0 switch cost), `preemptible_spot` ($2 checkpoint sync overhead, constraint: `workload_kind != 'prod_realtime_inference' and deadline_slack_hrs >= 2.0`).
-  - `target_gpu_sku`: `H100_80GB` ($0), `L40S_48GB` ($5 container warm cost, constraint: `vram_peak_gb <= 44`), `RTX_PRO_6000` ($5).
+  - `gpu_sku`: `H100_80GB` ($0), `L40S_48GB` ($5 container warm cost, constraint: `vram_peak_gb <= 44`), `RTX_PRO_6000` ($5).
   - `checkpoint_interval_mins`: `0`, `10` ($1.50 S3 I/O), `20` ($0.80 S3 I/O).
 
 ### Template 6: `cnc_yield_guard` — Semiconductor & Precision CNC Yield Guard
 - **Value-at-Risk Column:** `lot_value_usd`
-- **Columns:** `lot_id` (id), `alloy_batch_code` (categorical: `AL-7075-A1`, `AL-7075-K9`, `TI-6AL4V-B4`), `spindle_vibration_rms` (numeric), `chamber_humidity_pct` (numeric), `tool_wear_cycles` (numeric), `coolant_temp_delta_c` (numeric), `lot_value_usd` (numeric), `shift_log_note` (free_text).
+- **Columns:** `lot_id` (id), `alloy_batch_code` (categorical: `AL-7075-A1`, `AL-7075-K9`, `TI-6AL4V-B4`), `spindle_vibration_rms` (numeric), `chamber_humidity_pct` (numeric), `tool_wear_cycles` (numeric), `coolant_temp_delta_c` (numeric), `feed_rate_delta_pct` (lever), `preventive_tool_swap` (lever), `lot_value_usd` (numeric), `shift_log_note` (free_text).
 - **Default Plain-English Policy:** *"Alloy batch AL-7075-K9 exhibits micro-fracture chatter when tool_wear_cycles > 360 and spindle_vibration_rms > 2.4 or shift_log_note mentions high-frequency whine; reduce feed rate or swap tool before scrap."*
 - **Outcome Classes (4):** `within_tolerance_spec` (safe), `micro_fracture_scrap_hazard`, `thermal_expansion_drift`, `accelerometer_noise_artifact` (safe).
 - **Controllable Levers:**
@@ -94,7 +96,7 @@ All six templates run on the **exact same domain-agnostic inference, counterfact
 ## 5. Epics, User Stories & Given/When/Then Acceptance Criteria
 
 ### Epic 1: Schema-Agnostic Ingestion & PII-Safe Controllability Profiling
-- **US-1.1:** As an Integrator, I can upload a CSV/Parquet file or connect a Postgres table/JSON stream and receive an automatic column profile within 3 seconds.
+- **US-1.1:** As an Integrator, I can upload a CSV/Parquet file or post a JSON stream and receive an automatic column profile within 3 seconds. (Connecting a Postgres table by URI needs `ALLOW_EXTERNAL_DB_URI=true`; it is off in the public demo, ADR-011.)
   - **AC-1.1.1:** Given a CSV/Parquet dataset up to 100,000 rows, When `POST /api/v1/workspaces/{id}/ingest` runs, Then every column is classified (`id`, `numeric`, `categorical`, `timestamp`, `free_text`), null rates and cardinalities are computed, and candidate controllable columns vs. immutable features are suggested.
   - **AC-1.1.2:** Given columns containing email addresses, phone numbers, SSNs, or 16-digit card numbers, When profiled, Then `pii_masked: true` is automatically enabled and raw values are redacted/hashed before any external Nebius Token Factory prompt request.
 

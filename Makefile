@@ -1,31 +1,75 @@
-.PHONY: verify-phase0 seed dev gpu-up test test-api test-gpu test-e2e bench lint clean
+.PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker web dev gpu-up \
+        test test-api test-gpu test-scripts test-e2e bench lint lint-py lint-web podman-tune
+
+UV := uv run --python 3.12
+COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
+	elif command -v podman-compose >/dev/null 2>&1; then echo "podman-compose"; \
+	else echo "docker compose"; fi)
 
 verify-phase0:
-	python3 scripts/verify_phase0.py
+	$(UV) --with structured-data-models scripts/verify_phase0.py
 
 seed:
-	python3 datasets/templates/generate_all.py
+	$(UV) --with matplotlib datasets/templates/generate_all.py
+
+seed-check:
+	$(UV) --with matplotlib datasets/templates/generate_all.py --check
+
+smoke-kumo:
+	$(UV) --with structured-data-models --with pandas scripts/smoke_kumo_tabular_cpu.py
+
+infra-up:
+	$(COMPOSE) up -d postgres redis objectstore
+
+infra-check:
+	$(UV) --with boto3 scripts/check_infra.py
+
+infra-down:
+	$(COMPOSE) stop postgres redis objectstore
+
+api:
+	cd apps/api && $(UV) --extra dev uvicorn app.main:app --reload --port 8000
+
+worker:
+	cd services/gpu_worker && $(UV) --with-requirements requirements.txt uvicorn server:app --port 8090
+
+web:
+	cd apps/web && npm run dev
 
 dev: seed
-	docker compose up --build
+	$(COMPOSE) up --build
 
 gpu-up:
-	docker compose -f docker-compose.nebius-gpu.yml up --build -d
+	$(COMPOSE) -f docker-compose.nebius-gpu.yml up --build -d
 
 test-api:
-	cd apps/api && pytest tests -v
+	cd apps/api && $(UV) --extra dev pytest tests -v
 
 test-gpu:
-	cd services/gpu_worker && pytest tests -v
+	cd services/gpu_worker && $(UV) --with-requirements requirements.txt pytest tests -v
+
+test-scripts:
+	$(UV) --with pytest --with hypothesis pytest scripts/tests -v
 
 test-e2e:
 	cd apps/web && npx playwright test
 
-test: test-gpu test-api
+test: test-scripts test-gpu test-api
 
 bench: seed
-	python3 scripts/run_reproducible_benchmarks.py
+	$(UV) scripts/run_reproducible_benchmarks.py
 
-lint:
-	ruff check apps/api services/gpu_worker scripts datasets
+lint-py:
+	uvx ruff check .
+
+lint-web:
 	cd apps/web && npm run typecheck
+
+lint: lint-py lint-web
+
+# Restarts the Podman machine, which stops EVERY container in it (other projects included).
+podman-tune:
+	@printf 'This stops all Podman containers, sets the machine to 2048 MB and restarts it. Continue? [y/N] ' && read ans && [ "$$ans" = y ]
+	podman machine stop
+	podman machine set --memory 2048
+	podman machine start

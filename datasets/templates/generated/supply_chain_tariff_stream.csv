@@ -1,0 +1,201 @@
+shipment_id,hs_tariff_code,cargo_value_usd,cold_chain_margin_hrs,origin_port,entry_hub,port_vessel_queue,carrier_tier,pre_clear_broker,customs_bulletin_note,expected_delay_hrs,ground_truth_label
+SHP-S001,HS-9018-MED,44096.5,43.8,SGSIN,YYZ,14,standard,false,Port congestion advisory in effect,9.7,missed_intermodal_handoff
+SHP-S002,HS-9018-MED,19767.6,46.3,NLRTM,ORD,21,standard,false,Awaiting terminal status,19.7,missed_intermodal_handoff
+SHP-S003,HS-3002-BIO,2566.1,34.9,BRSSZ,ORD,15,standard,true,Rail slot missed; next departure tomorrow; operator set entry_hub to ORD,23.1,missed_intermodal_handoff
+SHP-S004,HS-9018-MED,14649.11,129.2,NLRTM,YYZ,8,standard,true,Cleared automated lane,4.1,on_time_clear
+SHP-S005,HS-8471-GPU,26782.58,85.5,INNSA,EWR,13,standard,true,Drayage carrier rescheduled twice,15.2,missed_intermodal_handoff
+SHP-S006,HS-0709-AGRI,9227.24,85.4,BRSSZ,YYZ,14,standard,false,Phytosanitary paperwork under review,5.7,on_time_clear
+SHP-S007,HS-3002-BIO,23454.35,15.5,CNSHA,RTM,15,standard,false,Reefer plug shortage reported at the terminal,25.9,cold_chain_spoilage_hazard
+SHP-S008,HS-0709-AGRI,10612.47,86.3,CNSHA,ORD,11,standard,true,Standard processing,17.7,customs_inspection_hold
+SHP-S009,HS-8471-GPU,38565.43,77.8,SGSIN,YYZ,9,priority_air,true,No bulletin,2.9,on_time_clear
+SHP-S010,HS-9018-MED,4338.49,104.6,BRSSZ,EWR,2,standard,true,Pre-cleared; released on arrival,4.0,on_time_clear
+SHP-S011,HS-3002-BIO,10952.59,137.8,SGSIN,YYZ,7,standard,false,Carrier ETA updated,2.9,on_time_clear
+SHP-S012,HS-0709-AGRI,31104.8,30.5,INNSA,ORD,20,standard,true,Rail slot missed; next departure tomorrow,18.7,missed_intermodal_handoff
+SHP-S013,HS-9018-MED,28067.79,40.2,SGSIN,ORD,7,standard,true,Documents accepted at first submission,3.3,on_time_clear
+SHP-S014,HS-9018-MED,6012.34,52.4,BRSSZ,EWR,7,standard,false,Awaiting terminal status,3.2,on_time_clear
+SHP-S015,HS-8471-GPU,36797.34,132.2,NLRTM,ORD,8,standard,true,Pre-cleared; released on arrival,3.6,on_time_clear
+SHP-S016,HS-0709-AGRI,35811.93,31.3,CNSHA,EWR,5,standard,false,Documents accepted at first submission,5.2,on_time_clear
+SHP-S017,HS-3002-BIO,26985.28,98.4,BRSSZ,YYZ,11,priority_air,false,Awaiting terminal status,2.8,on_time_clear
+SHP-S018,HS-3002-BIO,4888.17,77.4,BRSSZ,EWR,13,standard,true,Carrier ETA updated,5.4,on_time_clear
+SHP-S019,HS-9018-MED,17150.86,106.9,CNSHA,ORD,9,standard,true,Cleared automated lane,4.6,on_time_clear
+SHP-S020,HS-8471-GPU,6526.05,82.3,SGSIN,RTM,3,standard,true,Pre-cleared; released on arrival,2.2,on_time_clear
+SHP-S021,HS-9018-MED,9311.67,71.7,NLRTM,YYZ,21,standard,false,Standard processing,12.5,missed_intermodal_handoff
+SHP-S022,HS-9018-MED,11421.76,55.6,CNSHA,ORD,12,priority_air,false,Green customs corridor,4.0,on_time_clear
+SHP-S023,HS-3002-BIO,30741.47,7.8,CNSHA,RTM,23,standard,false,Dry ice replenishment not confirmed,35.7,cold_chain_spoilage_hazard
+SHP-S024,HS-3002-BIO,28141.34,70.3,INNSA,RTM,14,standard,false,Awaiting terminal status,17.6,customs_inspection_hold
+SHP-S025,HS-0709-AGRI,13006.87,46.1,BRSSZ,EWR,24,standard,false,Manual tariff document inspection requested,24.5,customs_inspection_hold
+SHP-S026,HS-8471-GPU,7939.85,93.5,BRSSZ,EWR,6,standard,false,Green customs corridor,2.9,on_time_clear
+SHP-S027,HS-3002-BIO,26894.94,118.1,INNSA,YYZ,5,standard,true,Green customs corridor,22.1,customs_inspection_hold
+SHP-S028,HS-9018-MED,8032.0,42.0,NLRTM,EWR,20,standard,true,Routine arrival notice; operator set entry_hub to EWR,17.9,missed_intermodal_handoff
+SHP-S029,HS-3002-BIO,29304.99,14.1,SGSIN,YYZ,26,standard,true,Reefer plug shortage reported at the terminal,34.6,cold_chain_spoilage_hazard
+SHP-S030,HS-9018-MED,24047.77,90.2,SGSIN,ORD,11,standard,true,Cleared automated lane,6.2,on_time_clear
+SHP-S031,HS-9018-MED,30913.57,73.9,BRSSZ,YYZ,6,standard,true,Documents accepted at first submission,18.2,missed_intermodal_handoff
+SHP-S032,HS-0709-AGRI,19082.55,56.6,BRSSZ,YYZ,20,standard,true,No bulletin,13.7,missed_intermodal_handoff
+SHP-S033,HS-9018-MED,34078.35,123.8,CNSHA,YYZ,12,priority_air,true,Cleared automated lane,3.1,on_time_clear
+SHP-S034,HS-8471-GPU,35063.13,37.5,NLRTM,RTM,17,standard,true,Drayage carrier rescheduled twice,12.0,missed_intermodal_handoff
+SHP-S035,HS-8471-GPU,27606.46,69.6,NLRTM,EWR,13,standard,true,Documents accepted at first submission,6.7,on_time_clear
+SHP-S036,HS-8471-GPU,6211.58,75.9,CNSHA,EWR,5,standard,true,Standard processing,3.4,on_time_clear
+SHP-S037,HS-9018-MED,3120.84,115.7,BRSSZ,ORD,3,standard,true,Standard processing,3.7,on_time_clear
+SHP-S038,HS-9018-MED,8017.29,54.9,NLRTM,YYZ,3,standard,false,Awaiting terminal status,1.6,on_time_clear
+SHP-S039,HS-9018-MED,26152.63,47.4,SGSIN,ORD,5,standard,true,Green customs corridor,4.9,on_time_clear
+SHP-S040,HS-0709-AGRI,30027.46,117.6,INNSA,RTM,12,standard,false,Standard processing,4.6,on_time_clear
+SHP-S041,HS-0709-AGRI,28786.38,55.7,NLRTM,EWR,6,standard,true,Carrier ETA updated,3.6,on_time_clear
+SHP-S042,HS-8471-GPU,36704.86,61.3,INNSA,RTM,5,standard,false,Green customs corridor,3.8,on_time_clear
+SHP-S043,HS-9018-MED,4728.8,105.5,INNSA,YYZ,5,standard,true,Pre-cleared; released on arrival,1.8,on_time_clear
+SHP-S044,HS-3002-BIO,10652.79,12.0,SGSIN,ORD,14,standard,false,Standard processing,24.1,customs_inspection_hold
+SHP-S045,HS-8471-GPU,23074.16,42.0,NLRTM,YYZ,13,standard,false,Routine arrival notice,18.0,missed_intermodal_handoff
+SHP-S046,HS-0709-AGRI,20028.23,77.1,INNSA,ORD,15,priority_air,false,Standard processing; operator set entry_hub to ORD,4.1,on_time_clear
+SHP-S047,HS-8471-GPU,42701.12,63.5,BRSSZ,EWR,9,standard,true,Carrier ETA updated,2.8,on_time_clear
+SHP-S048,HS-3002-BIO,31683.41,110.2,INNSA,ORD,6,priority_air,true,Cleared automated lane,3.2,on_time_clear
+SHP-S049,HS-8471-GPU,37650.7,51.0,INNSA,YYZ,13,standard,true,Green customs corridor,5.0,on_time_clear
+SHP-S050,HS-0709-AGRI,37309.94,53.5,CNSHA,YYZ,2,priority_air,false,Port congestion advisory in effect,1.8,on_time_clear
+SHP-S051,HS-9018-MED,8871.94,126.0,INNSA,EWR,2,standard,false,No bulletin,2.0,on_time_clear
+SHP-S052,HS-8471-GPU,12773.52,73.1,CNSHA,EWR,22,standard,false,Drayage carrier rescheduled twice; operator set entry_hub to EWR,16.3,missed_intermodal_handoff
+SHP-S053,HS-0709-AGRI,8396.81,81.5,SGSIN,EWR,23,priority_air,false,Routine arrival notice; operator set carrier_tier to priority_air,5.4,on_time_clear
+SHP-S054,HS-8471-GPU,28937.28,111.5,NLRTM,YYZ,6,standard,true,Cleared automated lane,4.6,on_time_clear
+SHP-S055,HS-8471-GPU,26563.01,32.4,INNSA,RTM,23,standard,false,Manual tariff document inspection requested,23.0,customs_inspection_hold
+SHP-S056,HS-3002-BIO,10426.85,103.0,SGSIN,YYZ,10,standard,true,Awaiting terminal status,5.9,on_time_clear
+SHP-S057,HS-3002-BIO,28307.57,90.3,INNSA,YYZ,11,standard,false,Carrier ETA updated,5.4,on_time_clear
+SHP-S058,HS-0709-AGRI,34125.33,39.1,NLRTM,RTM,19,standard,false,Port congestion advisory in effect,20.3,customs_inspection_hold
+SHP-S059,HS-8471-GPU,36482.62,121.7,CNSHA,YYZ,12,standard,false,Cleared automated lane,5.7,on_time_clear
+SHP-S060,HS-9018-MED,28749.05,30.7,SGSIN,ORD,8,standard,true,Green customs corridor,18.9,missed_intermodal_handoff
+SHP-S061,HS-3002-BIO,32803.93,43.7,CNSHA,RTM,6,standard,false,Pre-cleared; released on arrival,4.3,on_time_clear
+SHP-S062,HS-8471-GPU,25563.55,134.2,CNSHA,YYZ,6,standard,true,Awaiting terminal status,4.0,on_time_clear
+SHP-S063,HS-3002-BIO,23909.96,85.2,SGSIN,ORD,20,standard,false,Rail slot missed; next departure tomorrow,16.1,missed_intermodal_handoff
+SHP-S064,HS-8471-GPU,11127.9,87.7,CNSHA,YYZ,5,standard,false,Awaiting terminal status,3.0,on_time_clear
+SHP-S065,HS-9018-MED,41387.73,53.3,BRSSZ,ORD,13,standard,true,Pre-cleared; released on arrival,5.9,on_time_clear
+SHP-S066,HS-3002-BIO,15752.4,109.8,BRSSZ,EWR,9,priority_air,true,Standard processing,3.7,on_time_clear
+SHP-S067,HS-9018-MED,3071.1,106.0,INNSA,YYZ,7,priority_air,true,Cleared automated lane,2.7,on_time_clear
+SHP-S068,HS-8471-GPU,8833.6,63.0,INNSA,ORD,9,standard,true,No bulletin,3.5,on_time_clear
+SHP-S069,HS-8471-GPU,29088.56,121.2,NLRTM,EWR,7,priority_air,true,Pre-cleared; released on arrival,1.5,on_time_clear
+SHP-S070,HS-9018-MED,35833.07,28.8,SGSIN,ORD,17,standard,false,Truck appointment lapsed during gate congestion,24.2,missed_intermodal_handoff
+SHP-S071,HS-3002-BIO,25971.11,62.2,CNSHA,EWR,21,standard,false,Random physical exam selected at the terminal,22.6,customs_inspection_hold
+SHP-S072,HS-8471-GPU,6545.59,124.8,CNSHA,ORD,8,standard,false,Routine arrival notice,4.5,on_time_clear
+SHP-S073,HS-8471-GPU,6090.66,47.1,CNSHA,YYZ,20,priority_air,false,Random physical exam selected at the terminal,14.0,customs_inspection_hold
+SHP-S074,HS-9018-MED,30650.68,89.1,NLRTM,YYZ,11,standard,true,Green customs corridor,6.5,on_time_clear
+SHP-S075,HS-9018-MED,38407.22,126.8,NLRTM,YYZ,9,standard,true,Port congestion advisory in effect,4.7,on_time_clear
+SHP-S076,HS-8471-GPU,23525.53,46.7,BRSSZ,RTM,20,standard,true,Rail slot missed; next departure tomorrow,13.7,missed_intermodal_handoff
+SHP-S077,HS-0709-AGRI,7047.02,50.7,CNSHA,EWR,11,priority_air,false,Documents accepted at first submission,2.2,on_time_clear
+SHP-S078,HS-0709-AGRI,15927.78,91.0,CNSHA,RTM,17,standard,false,Port congestion advisory in effect,24.3,customs_inspection_hold
+SHP-S079,HS-3002-BIO,6491.16,68.4,INNSA,EWR,7,standard,true,Documents accepted at first submission,3.2,on_time_clear
+SHP-S080,HS-0709-AGRI,24875.55,85.4,NLRTM,YYZ,4,standard,true,Documents accepted at first submission,4.1,on_time_clear
+SHP-S081,HS-8471-GPU,32849.29,43.3,CNSHA,EWR,10,standard,true,Pre-cleared; released on arrival,29.1,customs_inspection_hold
+SHP-S082,HS-8471-GPU,31836.71,44.2,SGSIN,YYZ,19,standard,false,Awaiting terminal status,20.5,missed_intermodal_handoff
+SHP-S083,HS-3002-BIO,31356.27,12.8,NLRTM,RTM,23,standard,false,Standard processing,29.6,cold_chain_spoilage_hazard
+SHP-S084,HS-3002-BIO,15170.26,20.2,NLRTM,EWR,17,standard,false,Reefer plug shortage reported at the terminal,24.1,cold_chain_spoilage_hazard
+SHP-S085,HS-8471-GPU,34221.22,114.3,NLRTM,RTM,6,standard,false,Routine arrival notice,4.8,on_time_clear
+SHP-S086,HS-8471-GPU,20805.57,38.9,BRSSZ,EWR,6,standard,true,No bulletin,3.5,on_time_clear
+SHP-S087,HS-9018-MED,36808.44,62.4,BRSSZ,ORD,11,standard,true,Green customs corridor,5.8,on_time_clear
+SHP-S088,HS-9018-MED,44139.55,70.8,SGSIN,EWR,4,standard,false,Cleared automated lane,3.1,on_time_clear
+SHP-S089,HS-3002-BIO,25228.41,34.7,BRSSZ,RTM,22,standard,true,Standard processing,19.6,customs_inspection_hold
+SHP-S090,HS-8471-GPU,28944.09,33.8,INNSA,RTM,5,priority_air,false,Documents accepted at first submission,2.8,on_time_clear
+SHP-S091,HS-3002-BIO,40666.7,59.2,NLRTM,EWR,3,standard,true,Carrier ETA updated,4.4,on_time_clear
+SHP-S092,HS-9018-MED,30334.41,37.8,SGSIN,RTM,9,standard,true,Documents accepted at first submission,4.5,on_time_clear
+SHP-S093,HS-3002-BIO,41005.19,102.1,SGSIN,ORD,3,standard,false,Documents accepted at first submission,4.2,on_time_clear
+SHP-S094,HS-8471-GPU,6581.56,109.7,CNSHA,EWR,11,standard,false,Green customs corridor,6.0,on_time_clear
+SHP-S095,HS-3002-BIO,4367.82,43.9,NLRTM,EWR,3,standard,true,Awaiting terminal status,3.5,on_time_clear
+SHP-S096,HS-3002-BIO,16220.19,112.6,BRSSZ,YYZ,13,standard,true,Cleared automated lane,5.4,on_time_clear
+SHP-S097,HS-0709-AGRI,44834.28,39.0,NLRTM,RTM,13,standard,false,Documents accepted at first submission,5.4,on_time_clear
+SHP-S098,HS-3002-BIO,15600.18,18.6,SGSIN,EWR,26,standard,false,No bulletin,27.0,cold_chain_spoilage_hazard
+SHP-S099,HS-8471-GPU,44371.96,135.8,CNSHA,ORD,5,standard,true,Pre-cleared; released on arrival,2.1,on_time_clear
+SHP-S100,HS-0709-AGRI,9444.43,109.3,CNSHA,RTM,11,standard,false,No bulletin,23.3,customs_inspection_hold
+SHP-S101,HS-9018-MED,17964.21,49.6,CNSHA,ORD,10,standard,false,Cleared automated lane,6.0,on_time_clear
+SHP-S102,HS-9018-MED,37533.91,78.2,SGSIN,YYZ,12,standard,true,Routine arrival notice,6.2,on_time_clear
+SHP-S103,HS-8471-GPU,28597.58,114.6,SGSIN,RTM,13,priority_air,false,Cleared automated lane,4.1,on_time_clear
+SHP-S104,HS-0709-AGRI,41206.12,96.0,SGSIN,YYZ,24,standard,false,Routine arrival notice,33.3,customs_inspection_hold
+SHP-S105,HS-9018-MED,29460.1,67.7,BRSSZ,YYZ,10,standard,true,Rail slot missed; next departure tomorrow,3.2,on_time_clear
+SHP-S106,HS-3002-BIO,43979.64,89.7,BRSSZ,ORD,11,standard,true,Green customs corridor,4.0,on_time_clear
+SHP-S107,HS-0709-AGRI,5096.84,82.8,SGSIN,EWR,19,priority_air,false,Awaiting terminal status; operator set carrier_tier to priority_air,15.9,customs_inspection_hold
+SHP-S108,HS-9018-MED,44258.63,82.4,INNSA,ORD,13,standard,true,Chassis shortage at the hub; operator set entry_hub to ORD,19.5,missed_intermodal_handoff
+SHP-S109,HS-3002-BIO,21294.06,21.5,NLRTM,YYZ,24,standard,true,Dry ice replenishment not confirmed; operator set entry_hub to YYZ,22.7,customs_inspection_hold
+SHP-S110,HS-0709-AGRI,41325.82,57.1,BRSSZ,EWR,11,priority_air,false,Standard processing,4.0,on_time_clear
+SHP-S111,HS-0709-AGRI,26251.04,88.6,NLRTM,RTM,11,standard,false,Port congestion advisory in effect,5.6,on_time_clear
+SHP-S112,HS-9018-MED,8416.64,64.9,INNSA,ORD,10,standard,false,Port congestion advisory in effect,3.1,on_time_clear
+SHP-S113,HS-0709-AGRI,27050.11,63.3,INNSA,ORD,11,standard,false,Chassis shortage at the hub,9.7,missed_intermodal_handoff
+SHP-S114,HS-8471-GPU,14268.89,127.8,NLRTM,YYZ,6,standard,true,No bulletin,3.1,on_time_clear
+SHP-S115,HS-8471-GPU,24191.62,56.3,CNSHA,YYZ,2,standard,true,No bulletin,2.3,on_time_clear
+SHP-S116,HS-9018-MED,22425.64,47.7,INNSA,EWR,10,standard,true,No bulletin,3.0,on_time_clear
+SHP-S117,HS-8471-GPU,32217.97,60.5,BRSSZ,ORD,17,standard,true,Awaiting terminal status,12.7,missed_intermodal_handoff
+SHP-S118,HS-9018-MED,39630.77,85.5,INNSA,ORD,7,standard,true,Pre-cleared; released on arrival,4.1,on_time_clear
+SHP-S119,HS-9018-MED,13213.2,38.6,BRSSZ,EWR,4,standard,false,Routine arrival notice,3.8,on_time_clear
+SHP-S120,HS-8471-GPU,22575.35,62.6,INNSA,YYZ,9,standard,false,Cleared automated lane,4.4,on_time_clear
+SHP-S121,HS-0709-AGRI,31890.86,117.2,NLRTM,ORD,2,priority_air,true,Standard processing,1.1,on_time_clear
+SHP-S122,HS-8471-GPU,38398.23,92.7,SGSIN,ORD,13,standard,true,Standard processing,7.0,on_time_clear
+SHP-S123,HS-0709-AGRI,42912.8,38.2,NLRTM,YYZ,12,standard,true,Documents accepted at first submission,4.4,on_time_clear
+SHP-S124,HS-9018-MED,39118.42,70.8,BRSSZ,EWR,12,standard,false,Carrier ETA updated,5.7,on_time_clear
+SHP-S125,HS-8471-GPU,29431.85,93.6,CNSHA,ORD,11,standard,true,Awaiting terminal status,5.4,on_time_clear
+SHP-S126,HS-8471-GPU,41792.75,31.8,CNSHA,YYZ,13,standard,false,Documents accepted at first submission,5.6,on_time_clear
+SHP-S127,HS-0709-AGRI,17609.0,75.5,SGSIN,EWR,19,standard,false,New 06:00 UTC inspection order covers this tariff heading,16.8,customs_inspection_hold
+SHP-S128,HS-3002-BIO,19139.44,17.2,NLRTM,ORD,17,standard,false,Standard processing,4.9,on_time_clear
+SHP-S129,HS-3002-BIO,15250.65,7.7,CNSHA,YYZ,20,standard,false,Surgical lot margin shrinking while the hold backlog grows,7.8,on_time_clear
+SHP-S130,HS-0709-AGRI,7358.0,71.1,INNSA,ORD,20,standard,true,Drayage carrier rescheduled twice,21.4,missed_intermodal_handoff
+SHP-S131,HS-0709-AGRI,30707.69,91.3,NLRTM,RTM,23,standard,false,Manifest selected under the emergency agricultural hold,21.1,customs_inspection_hold
+SHP-S132,HS-0709-AGRI,2230.56,55.9,BRSSZ,RTM,11,standard,false,Documents accepted at first submission,4.1,on_time_clear
+SHP-S133,HS-3002-BIO,25084.57,10.7,BRSSZ,EWR,27,standard,false,Biologics lot stuck behind the new inspection queue; reefer on backup power,30.1,cold_chain_spoilage_hazard
+SHP-S134,HS-9018-MED,26208.18,125.8,BRSSZ,YYZ,2,standard,true,Port congestion advisory in effect,2.0,on_time_clear
+SHP-S135,HS-0709-AGRI,29983.02,16.5,BRSSZ,ORD,15,standard,false,Port congestion advisory in effect,27.5,cold_chain_spoilage_hazard
+SHP-S136,HS-9018-MED,14580.39,30.9,CNSHA,YYZ,12,standard,false,Awaiting terminal status,9.6,missed_intermodal_handoff
+SHP-S137,HS-0709-AGRI,30454.13,68.6,INNSA,RTM,21,standard,true,Awaiting terminal status,17.6,customs_inspection_hold
+SHP-S138,HS-0709-AGRI,35898.88,88.8,INNSA,RTM,26,standard,false,Carrier ETA updated,20.7,customs_inspection_hold
+SHP-S139,HS-3002-BIO,32333.05,53.5,BRSSZ,EWR,15,standard,true,Routine arrival notice; operator set pre_clear_broker to true,6.4,on_time_clear
+SHP-S140,HS-3002-BIO,21222.94,8.4,INNSA,RTM,27,standard,false,Carrier ETA updated,29.1,cold_chain_spoilage_hazard
+SHP-S141,HS-0709-AGRI,15801.01,57.6,BRSSZ,EWR,23,standard,false,No bulletin,20.3,customs_inspection_hold
+SHP-S142,HS-3002-BIO,7752.14,91.4,CNSHA,RTM,19,standard,false,Standard processing,26.7,customs_inspection_hold
+SHP-S143,HS-3002-BIO,11152.61,67.7,SGSIN,RTM,23,standard,true,Manifest selected under the emergency agricultural hold,25.6,customs_inspection_hold
+SHP-S144,HS-0709-AGRI,8121.05,68.9,SGSIN,EWR,13,standard,false,Drayage carrier rescheduled twice,13.7,missed_intermodal_handoff
+SHP-S145,HS-8471-GPU,8913.97,35.4,INNSA,EWR,8,standard,false,Pre-cleared; released on arrival,3.6,on_time_clear
+SHP-S146,HS-0709-AGRI,29663.7,8.3,SGSIN,RTM,20,priority_air,false,Surgical lot margin shrinking while the hold backlog grows; operator set carrier_tier to priority_air,4.8,on_time_clear
+SHP-S147,HS-0709-AGRI,23810.2,95.7,SGSIN,EWR,24,standard,false,Carrier ETA updated,31.0,customs_inspection_hold
+SHP-S148,HS-3002-BIO,17362.12,39.2,BRSSZ,RTM,15,standard,false,Standard processing,31.3,customs_inspection_hold
+SHP-S149,HS-3002-BIO,25188.07,58.4,CNSHA,RTM,22,standard,false,Broker reports documents re-queued after the morning bulletin,33.8,customs_inspection_hold
+SHP-S150,HS-0709-AGRI,16701.6,47.1,INNSA,RTM,21,priority_air,true,Port congestion advisory in effect,19.5,customs_inspection_hold
+SHP-S151,HS-3002-BIO,13697.93,25.4,CNSHA,RTM,22,standard,false,Standard processing,28.9,customs_inspection_hold
+SHP-S152,HS-3002-BIO,12264.99,20.3,CNSHA,EWR,14,standard,false,Temperature logger warning; release not expected before tonight,24.4,cold_chain_spoilage_hazard
+SHP-S153,HS-3002-BIO,19601.34,117.4,BRSSZ,EWR,6,standard,false,Routine arrival notice,2.5,on_time_clear
+SHP-S154,HS-8471-GPU,19697.51,72.5,BRSSZ,RTM,4,priority_air,true,Green customs corridor,2.0,on_time_clear
+SHP-S155,HS-3002-BIO,7589.44,51.1,CNSHA,RTM,22,standard,false,Truck appointment lapsed during gate congestion,11.7,missed_intermodal_handoff
+SHP-S156,HS-3002-BIO,9157.0,64.2,BRSSZ,YYZ,25,standard,false,New 06:00 UTC inspection order covers this tariff heading,23.7,customs_inspection_hold
+SHP-S157,HS-0709-AGRI,9110.56,26.2,CNSHA,ORD,18,standard,false,Port congestion advisory in effect,8.3,on_time_clear
+SHP-S158,HS-8471-GPU,28517.98,122.6,BRSSZ,ORD,10,priority_air,true,Standard processing,3.9,on_time_clear
+SHP-S159,HS-9018-MED,40838.72,105.0,NLRTM,YYZ,10,priority_air,true,Port congestion advisory in effect,1.9,on_time_clear
+SHP-S160,HS-3002-BIO,13749.29,16.7,NLRTM,EWR,17,standard,false,Carrier ETA updated,21.7,cold_chain_spoilage_hazard
+SHP-S161,HS-0709-AGRI,14270.23,40.1,CNSHA,EWR,15,standard,false,No bulletin,24.4,customs_inspection_hold
+SHP-S162,HS-3002-BIO,3081.43,66.4,SGSIN,ORD,21,priority_air,false,Port congestion advisory in effect,4.3,on_time_clear
+SHP-S163,HS-8471-GPU,19349.54,68.6,CNSHA,EWR,13,priority_air,true,Carrier ETA updated,2.5,on_time_clear
+SHP-S164,HS-3002-BIO,42107.41,38.1,NLRTM,ORD,2,standard,true,Standard processing,1.7,on_time_clear
+SHP-S165,HS-3002-BIO,2564.2,84.8,INNSA,EWR,19,standard,false,No bulletin,27.2,customs_inspection_hold
+SHP-S166,HS-9018-MED,2365.96,139.4,NLRTM,YYZ,3,standard,true,Cleared automated lane,3.8,on_time_clear
+SHP-S167,HS-0709-AGRI,43497.14,37.6,BRSSZ,YYZ,20,priority_air,false,Awaiting terminal status,5.2,on_time_clear
+SHP-S168,HS-8471-GPU,24705.97,131.0,BRSSZ,EWR,8,standard,true,No bulletin,4.7,on_time_clear
+SHP-S169,HS-0709-AGRI,37389.6,108.7,NLRTM,EWR,22,standard,false,Manifest selected under the emergency agricultural hold,21.5,customs_inspection_hold
+SHP-S170,HS-0709-AGRI,11716.14,61.7,BRSSZ,EWR,22,standard,false,Standard processing,24.5,customs_inspection_hold
+SHP-S171,HS-3002-BIO,29087.86,125.4,SGSIN,YYZ,8,standard,true,Pre-cleared; released on arrival,5.7,on_time_clear
+SHP-S172,HS-3002-BIO,28640.28,45.3,INNSA,YYZ,11,standard,false,Port congestion advisory in effect,5.9,on_time_clear
+SHP-S173,HS-0709-AGRI,7169.24,52.9,CNSHA,RTM,17,standard,true,Routine arrival notice; operator set pre_clear_broker to true,8.1,on_time_clear
+SHP-S174,HS-3002-BIO,40695.33,101.8,SGSIN,RTM,17,priority_air,false,Broker reports documents re-queued after the morning bulletin,12.2,customs_inspection_hold
+SHP-S175,HS-3002-BIO,44684.11,97.9,CNSHA,RTM,19,standard,false,No bulletin,28.1,customs_inspection_hold
+SHP-S176,HS-3002-BIO,18428.33,10.9,INNSA,EWR,22,standard,false,Port congestion advisory in effect,34.2,cold_chain_spoilage_hazard
+SHP-S177,HS-0709-AGRI,2426.0,76.7,INNSA,RTM,16,standard,true,Port congestion advisory in effect,33.3,customs_inspection_hold
+SHP-S178,HS-0709-AGRI,29197.71,108.6,SGSIN,EWR,14,standard,false,Broker reports documents re-queued after the morning bulletin,24.0,customs_inspection_hold
+SHP-S179,HS-0709-AGRI,12052.38,7.3,NLRTM,ORD,26,standard,true,Biologics lot stuck behind the new inspection queue; reefer on backup power; operator set entry_hub to ORD,8.7,on_time_clear
+SHP-S180,HS-8471-GPU,40348.31,95.3,CNSHA,EWR,3,standard,true,Documents accepted at first submission,3.0,on_time_clear
+SHP-S181,HS-0709-AGRI,17277.08,70.2,SGSIN,EWR,11,standard,true,Port congestion advisory in effect,3.7,on_time_clear
+SHP-S182,HS-9018-MED,10587.4,64.1,INNSA,ORD,12,standard,false,Routine arrival notice,5.5,on_time_clear
+SHP-S183,HS-3002-BIO,16320.84,108.7,SGSIN,ORD,12,priority_air,true,Routine arrival notice,2.4,on_time_clear
+SHP-S184,HS-3002-BIO,7389.13,75.3,INNSA,YYZ,10,priority_air,false,Documents accepted at first submission,2.2,on_time_clear
+SHP-S185,HS-3002-BIO,28542.28,6.6,CNSHA,EWR,26,standard,false,Routine arrival notice,38.4,cold_chain_spoilage_hazard
+SHP-S186,HS-3002-BIO,6925.9,43.2,CNSHA,ORD,12,standard,true,Truck appointment lapsed during gate congestion,21.9,missed_intermodal_handoff
+SHP-S187,HS-0709-AGRI,37582.45,61.0,SGSIN,RTM,15,standard,true,Manifest selected under the emergency agricultural hold; operator set pre_clear_broker to true,6.9,on_time_clear
+SHP-S188,HS-3002-BIO,15516.88,15.1,INNSA,EWR,27,standard,true,Standard processing,29.6,cold_chain_spoilage_hazard
+SHP-S189,HS-0709-AGRI,26517.03,98.4,SGSIN,RTM,23,standard,false,New 06:00 UTC inspection order covers this tariff heading,18.1,customs_inspection_hold
+SHP-S190,HS-9018-MED,24073.07,35.3,INNSA,ORD,8,standard,true,Standard processing,2.5,on_time_clear
+SHP-S191,HS-9018-MED,32493.87,126.4,INNSA,YYZ,5,standard,false,Green customs corridor,4.2,on_time_clear
+SHP-S192,HS-0709-AGRI,28497.77,46.7,INNSA,ORD,24,priority_air,false,Manifest selected under the emergency agricultural hold,4.0,on_time_clear
+SHP-S193,HS-3002-BIO,17679.47,20.5,NLRTM,RTM,24,priority_air,false,Temperature logger warning; release not expected before tonight; operator set carrier_tier to priority_air,4.5,on_time_clear
+SHP-S194,HS-3002-BIO,44513.11,32.9,INNSA,ORD,5,priority_air,false,Green customs corridor,10.8,missed_intermodal_handoff
+SHP-S195,HS-9018-MED,6059.27,54.6,SGSIN,ORD,8,priority_air,false,Cleared automated lane,2.4,on_time_clear
+SHP-S196,HS-0709-AGRI,33724.12,67.0,INNSA,RTM,13,standard,false,Broker reports documents re-queued after the morning bulletin; operator set entry_hub to RTM,29.9,customs_inspection_hold
+SHP-S197,HS-0709-AGRI,11801.04,91.7,NLRTM,EWR,17,standard,false,Broker reports documents re-queued after the morning bulletin,20.1,customs_inspection_hold
+SHP-S198,HS-0709-AGRI,26266.38,101.4,INNSA,RTM,22,priority_air,false,Standard processing,19.7,customs_inspection_hold
+SHP-S199,HS-3002-BIO,11518.69,123.3,NLRTM,ORD,3,standard,true,No bulletin,4.4,on_time_clear
+SHP-S200,HS-3002-BIO,26394.3,116.3,SGSIN,YYZ,2,standard,false,Green customs corridor,3.2,on_time_clear

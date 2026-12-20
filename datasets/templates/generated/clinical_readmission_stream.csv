@@ -1,0 +1,201 @@
+encounter_id,primary_dx_group,los_days,egfr_delta_pct,bnp_discharge,active_med_count,med_added_count,lives_alone,pharmacy_distance_km,followup_protocol,pharmacy_fulfillment,preventable_readmission_cost_usd,patient_phone,discharge_nurse_note,ground_truth_label
+ENC-S001,heart_failure,11,-5.0,888,8,4,false,2.8,standard_14d,retail_pickup,15615.0,312-555-0141,Patient eager to go home,fluid_overload_decompensation
+ENC-S002,aki_renal,6,-8.8,525,12,4,false,11.7,standard_14d,retail_pickup,16648.0,312-555-0131,Routine discharge,med_nonadherence_relapse
+ENC-S003,post_op_ortho,6,5.5,252,8,1,true,6.4,standard_14d,retail_pickup,10570.0,312-555-0113,Routine discharge,stable_home_recovery
+ENC-S004,heart_failure,8,-4.5,844,14,3,false,12.1,standard_14d,retail_pickup,13377.0,312-555-0102,Patient eager to go home,fluid_overload_decompensation
+ENC-S005,post_op_ortho,3,-1.0,105,3,1,false,3.4,standard_14d,retail_pickup,9535.0,312-555-0161,Routine discharge,stable_home_recovery
+ENC-S006,heart_failure,11,-16.7,798,14,4,false,19.9,standard_14d,retail_pickup,15455.0,312-555-0158,Mild ankle swelling at discharge,fluid_overload_decompensation
+ENC-S007,post_op_ortho,5,-5.8,285,3,1,true,39.5,standard_14d,retail_pickup,10413.0,312-555-0149,Patient eager to go home,missed_followup_transit_gap
+ENC-S008,copd_flare,4,4.4,140,6,0,false,3.7,standard_14d,retail_pickup,14469.0,312-555-0112,Teach-back completed with family present,stable_home_recovery
+ENC-S009,heart_failure,4,-5.9,507,7,2,false,5.5,standard_14d,retail_pickup,13036.0,312-555-0108,Routine discharge,fluid_overload_decompensation
+ENC-S010,aki_renal,8,-3.1,455,11,3,true,11.9,standard_14d,retail_pickup,12909.0,312-555-0197,Routine discharge,med_nonadherence_relapse
+ENC-S011,heart_failure,1,3.5,205,2,0,false,6.8,standard_14d,retail_pickup,14070.0,312-555-0115,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S012,copd_flare,5,-4.0,279,3,1,false,10.6,standard_14d,retail_pickup,10698.0,312-555-0152,No concerns documented,stable_home_recovery
+ENC-S013,heart_failure,10,-5.0,662,13,3,true,18.3,standard_14d,bedside_meds_to_beds,9145.0,312-555-0126,Patient eager to go home; operator set pharmacy_fulfillment to bedside_meds_to_beds,fluid_overload_decompensation
+ENC-S014,copd_flare,5,-0.2,405,4,0,false,1.8,standard_14d,bedside_meds_to_beds,9903.0,312-555-0178,Family to collect patient this afternoon,stable_home_recovery
+ENC-S015,heart_failure,3,-4.9,328,3,0,true,2.5,standard_14d,retail_pickup,12404.0,312-555-0196,Teach-back completed with family present,stable_home_recovery
+ENC-S016,copd_flare,3,3.0,277,3,0,true,0.9,standard_14d,retail_pickup,16955.0,312-555-0126,Routine discharge,stable_home_recovery
+ENC-S017,heart_failure,4,-7.3,351,6,2,false,11.4,standard_14d,retail_pickup,12127.0,312-555-0106,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S018,copd_flare,7,-8.0,116,4,2,true,22.8,telehealth_48h,retail_pickup,15747.0,312-555-0115,Phone number on file may be out of date,stable_home_recovery
+ENC-S019,post_op_ortho,2,-5.8,178,5,2,false,3.6,standard_14d,retail_pickup,12975.0,312-555-0122,Patient eager to go home,stable_home_recovery
+ENC-S020,heart_failure,6,-6.7,253,3,0,false,2.2,standard_14d,retail_pickup,9339.0,312-555-0131,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S021,aki_renal,9,-10.4,604,13,4,false,20.1,standard_14d,retail_pickup,14337.0,312-555-0123,Family to collect patient this afternoon,fluid_overload_decompensation
+ENC-S022,aki_renal,5,5.1,154,7,1,false,7.7,standard_14d,retail_pickup,10626.0,312-555-0171,Patient eager to go home,stable_home_recovery
+ENC-S023,post_op_ortho,1,-5.2,144,8,0,true,2.6,standard_14d,retail_pickup,11347.0,312-555-0159,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S024,heart_failure,7,-5.6,438,9,4,false,6.9,standard_14d,retail_pickup,16353.0,312-555-0178,Salt restriction discussed; patient eats mostly canned food,fluid_overload_decompensation
+ENC-S025,copd_flare,6,4.7,346,3,1,false,1.2,standard_14d,retail_pickup,13139.0,312-555-0188,Discharge paperwork given,stable_home_recovery
+ENC-S026,post_op_ortho,4,-7.9,160,9,0,false,3.1,standard_14d,retail_pickup,14168.0,312-555-0191,Family to collect patient this afternoon,stable_home_recovery
+ENC-S027,post_op_ortho,5,-7.4,226,8,0,false,10.9,standard_14d,retail_pickup,13216.0,312-555-0176,Family to collect patient this afternoon,stable_home_recovery
+ENC-S028,copd_flare,5,4.9,235,6,1,false,6.8,standard_14d,retail_pickup,11797.0,312-555-0129,Patient eager to go home,stable_home_recovery
+ENC-S029,post_op_ortho,6,-1.2,99,7,0,false,3.0,standard_14d,retail_pickup,9723.0,312-555-0163,No concerns documented,stable_home_recovery
+ENC-S030,copd_flare,4,2.4,295,3,0,false,1.7,standard_14d,retail_pickup,10661.0,312-555-0101,Routine discharge,stable_home_recovery
+ENC-S031,post_op_ortho,5,-1.7,339,2,2,false,9.5,standard_14d,retail_pickup,11770.0,312-555-0137,Teach-back completed with family present,stable_home_recovery
+ENC-S032,heart_failure,5,1.0,133,3,0,true,30.1,standard_14d,retail_pickup,10547.0,312-555-0111,No concerns documented,missed_followup_transit_gap
+ENC-S033,heart_failure,6,-3.1,351,2,1,true,0.6,standard_14d,retail_pickup,16664.0,312-555-0117,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S034,heart_failure,7,-7.2,220,6,2,false,37.4,standard_14d,retail_pickup,16411.0,312-555-0185,Family to collect patient this afternoon,missed_followup_transit_gap
+ENC-S035,heart_failure,5,-6.6,431,7,0,false,14.0,standard_14d,retail_pickup,15524.0,312-555-0163,Missed the last two outpatient visits,missed_followup_transit_gap
+ENC-S036,copd_flare,6,3.0,161,4,1,true,3.5,standard_14d,retail_pickup,13597.0,312-555-0152,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S037,heart_failure,5,3.8,395,7,0,true,3.7,standard_14d,retail_pickup,14220.0,312-555-0118,Family to collect patient this afternoon,stable_home_recovery
+ENC-S038,copd_flare,6,2.8,146,3,1,false,4.2,standard_14d,retail_pickup,11258.0,312-555-0169,Family to collect patient this afternoon,stable_home_recovery
+ENC-S039,copd_flare,7,-9.4,255,15,4,true,27.3,standard_14d,retail_pickup,12011.0,312-555-0190,Pill organiser declined,med_nonadherence_relapse
+ENC-S040,post_op_ortho,1,2.3,386,7,0,false,4.5,standard_14d,retail_pickup,13196.0,312-555-0188,Routine discharge,stable_home_recovery
+ENC-S041,post_op_ortho,1,0.4,75,3,1,false,6.9,standard_14d,retail_pickup,11478.0,312-555-0151,Patient eager to go home,stable_home_recovery
+ENC-S042,heart_failure,6,-6.9,237,2,0,false,9.5,standard_14d,retail_pickup,13450.0,312-555-0192,Teach-back completed with family present,stable_home_recovery
+ENC-S043,post_op_ortho,3,1.7,361,3,0,false,6.4,standard_14d,retail_pickup,14955.0,312-555-0190,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S044,heart_failure,4,-12.6,712,12,2,true,15.9,standard_14d,retail_pickup,12833.0,312-555-0147,Salt restriction discussed; patient eats mostly canned food,fluid_overload_decompensation
+ENC-S045,post_op_ortho,4,-1.8,160,4,0,false,9.9,standard_14d,retail_pickup,13967.0,312-555-0111,Vitals stable at discharge,stable_home_recovery
+ENC-S046,post_op_ortho,4,3.2,70,2,1,true,2.5,standard_14d,retail_pickup,12810.0,312-555-0190,Family to collect patient this afternoon,stable_home_recovery
+ENC-S047,copd_flare,1,-3.0,272,6,1,false,2.4,standard_14d,retail_pickup,14763.0,312-555-0196,Routine discharge,stable_home_recovery
+ENC-S048,copd_flare,5,-3.3,288,9,1,false,39.0,standard_14d,bedside_meds_to_beds,10426.0,312-555-0121,Clinic is two bus changes away,missed_followup_transit_gap
+ENC-S049,heart_failure,4,-10.4,317,15,5,false,16.6,standard_14d,retail_pickup,15596.0,312-555-0146,Patient eager to go home,med_nonadherence_relapse
+ENC-S050,heart_failure,6,-3.5,464,6,1,false,33.8,standard_14d,retail_pickup,16443.0,312-555-0132,Clinic is two bus changes away,missed_followup_transit_gap
+ENC-S051,heart_failure,4,4.2,78,8,2,false,3.2,standard_14d,retail_pickup,14653.0,312-555-0195,Patient eager to go home,stable_home_recovery
+ENC-S052,heart_failure,3,1.3,347,2,1,false,11.7,standard_14d,retail_pickup,13730.0,312-555-0168,Discharge paperwork given,stable_home_recovery
+ENC-S053,copd_flare,4,-2.6,163,7,1,false,6.5,telehealth_48h,retail_pickup,11998.0,312-555-0130,Medications reviewed and understood; operator set followup_protocol to telehealth_48h,stable_home_recovery
+ENC-S054,aki_renal,3,5.0,222,5,1,false,10.0,standard_14d,retail_pickup,11987.0,312-555-0100,Medications reviewed and understood,stable_home_recovery
+ENC-S055,aki_renal,6,-0.6,375,2,0,true,15.3,standard_14d,retail_pickup,16339.0,312-555-0178,Missed the last two outpatient visits,missed_followup_transit_gap
+ENC-S056,aki_renal,5,-4.5,286,15,2,false,13.4,standard_14d,bedside_meds_to_beds,9574.0,312-555-0135,Family to collect patient this afternoon,stable_home_recovery
+ENC-S057,copd_flare,6,-7.6,257,4,1,true,21.2,standard_14d,retail_pickup,11513.0,312-555-0134,No car; relies on a neighbour for appointments,missed_followup_transit_gap
+ENC-S058,heart_failure,1,-5.5,60,4,1,false,11.9,standard_14d,retail_pickup,14929.0,312-555-0189,Medications reviewed and understood,stable_home_recovery
+ENC-S059,copd_flare,5,2.9,286,7,2,true,4.4,standard_14d,retail_pickup,9516.0,312-555-0186,Routine discharge,stable_home_recovery
+ENC-S060,heart_failure,6,-14.1,667,7,4,false,6.7,visiting_rn_48h,retail_pickup,9737.0,312-555-0159,Short of breath on the stairs yesterday,stable_home_recovery
+ENC-S061,post_op_ortho,3,2.8,159,7,2,false,11.9,standard_14d,retail_pickup,9025.0,312-555-0132,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S062,heart_failure,5,-6.8,161,9,2,false,4.4,standard_14d,retail_pickup,13535.0,312-555-0170,Vitals stable at discharge,stable_home_recovery
+ENC-S063,post_op_ortho,3,-2.0,130,9,3,false,9.5,standard_14d,retail_pickup,16382.0,312-555-0151,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S064,heart_failure,7,-11.3,503,13,3,true,7.1,standard_14d,retail_pickup,15146.0,312-555-0148,Family to collect patient this afternoon,fluid_overload_decompensation
+ENC-S065,post_op_ortho,2,-4.9,151,7,0,false,10.0,standard_14d,retail_pickup,16740.0,312-555-0183,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S066,heart_failure,2,-1.4,328,4,0,true,5.3,visiting_rn_48h,retail_pickup,10024.0,312-555-0179,Follow-up appointment booked before leaving; operator set followup_protocol to visiting_rn_48h,stable_home_recovery
+ENC-S067,aki_renal,4,-19.2,444,15,5,true,30.1,visiting_rn_48h,retail_pickup,10983.0,312-555-0118,Asked whether old tablets can be used instead of the new ones,stable_home_recovery
+ENC-S068,post_op_ortho,2,-0.9,180,5,1,true,2.0,standard_14d,retail_pickup,11778.0,312-555-0124,Discharge paperwork given,stable_home_recovery
+ENC-S069,post_op_ortho,2,-3.1,285,4,1,false,2.7,standard_14d,retail_pickup,14706.0,312-555-0116,Routine discharge,stable_home_recovery
+ENC-S070,copd_flare,5,-0.4,351,9,1,false,9.4,standard_14d,retail_pickup,16859.0,312-555-0142,Vitals stable at discharge,stable_home_recovery
+ENC-S071,post_op_ortho,4,-2.2,256,4,1,false,9.1,standard_14d,retail_pickup,16096.0,312-555-0121,No concerns documented,med_nonadherence_relapse
+ENC-S072,post_op_ortho,1,-0.5,74,2,2,false,11.6,standard_14d,bedside_meds_to_beds,16793.0,312-555-0124,No concerns documented; operator set pharmacy_fulfillment to bedside_meds_to_beds,stable_home_recovery
+ENC-S073,copd_flare,6,-0.5,299,9,3,true,8.1,standard_14d,retail_pickup,16381.0,312-555-0193,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S074,post_op_ortho,4,-1.1,83,7,2,false,10.7,visiting_rn_48h,retail_pickup,14003.0,312-555-0130,Routine discharge; operator set followup_protocol to visiting_rn_48h,stable_home_recovery
+ENC-S075,heart_failure,2,1.2,399,5,0,true,2.8,standard_14d,retail_pickup,14172.0,312-555-0106,Patient eager to go home,stable_home_recovery
+ENC-S076,post_op_ortho,4,3.2,221,3,0,true,4.0,standard_14d,retail_pickup,12598.0,312-555-0103,Vitals stable at discharge,stable_home_recovery
+ENC-S077,copd_flare,2,1.2,251,3,1,true,42.7,standard_14d,retail_pickup,9426.0,312-555-0175,No car; relies on a neighbour for appointments,missed_followup_transit_gap
+ENC-S078,aki_renal,2,4.9,201,8,0,true,9.8,visiting_rn_48h,retail_pickup,12888.0,312-555-0175,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S079,aki_renal,1,2.1,419,8,3,false,8.9,standard_14d,retail_pickup,14332.0,312-555-0153,Medications reviewed and understood,fluid_overload_decompensation
+ENC-S080,post_op_ortho,5,4.1,372,5,1,true,0.7,standard_14d,retail_pickup,14331.0,312-555-0142,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S081,copd_flare,4,5.4,213,2,0,false,4.9,standard_14d,retail_pickup,16936.0,312-555-0131,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S082,post_op_ortho,2,3.0,124,9,0,true,3.9,standard_14d,retail_pickup,10461.0,312-555-0103,Routine discharge,stable_home_recovery
+ENC-S083,aki_renal,4,1.6,276,2,0,true,10.5,standard_14d,retail_pickup,16134.0,312-555-0146,Teach-back completed with family present,stable_home_recovery
+ENC-S084,heart_failure,9,-17.1,816,8,2,true,6.4,standard_14d,retail_pickup,11324.0,312-555-0152,Salt restriction discussed; patient eats mostly canned food,fluid_overload_decompensation
+ENC-S085,aki_renal,2,-4.7,338,7,0,false,5.6,standard_14d,retail_pickup,13646.0,312-555-0139,Family to collect patient this afternoon,stable_home_recovery
+ENC-S086,aki_renal,9,-11.2,391,7,5,false,19.9,telehealth_48h,retail_pickup,9244.0,312-555-0127,Asked whether old tablets can be used instead of the new ones,med_nonadherence_relapse
+ENC-S087,copd_flare,6,-1.4,351,7,2,false,4.4,standard_14d,retail_pickup,14320.0,312-555-0105,Patient eager to go home,stable_home_recovery
+ENC-S088,heart_failure,3,-11.4,367,12,3,false,8.8,standard_14d,retail_pickup,16005.0,312-555-0147,Previous admission involved missed doses,med_nonadherence_relapse
+ENC-S089,heart_failure,4,2.7,324,9,2,false,11.2,standard_14d,retail_pickup,10306.0,312-555-0113,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S090,copd_flare,4,0.5,63,6,3,false,9.7,standard_14d,retail_pickup,16538.0,312-555-0115,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S091,aki_renal,7,-15.3,251,8,4,false,11.0,telehealth_48h,retail_pickup,11746.0,312-555-0199,Asked whether old tablets can be used instead of the new ones,med_nonadherence_relapse
+ENC-S092,heart_failure,11,-0.5,705,11,4,false,5.7,telehealth_48h,retail_pickup,9587.0,312-555-0165,Salt restriction discussed; patient eats mostly canned food; operator set followup_protocol to telehealth_48h,fluid_overload_decompensation
+ENC-S093,heart_failure,9,-1.3,557,11,3,false,10.9,standard_14d,retail_pickup,13695.0,312-555-0160,Family to collect patient this afternoon,fluid_overload_decompensation
+ENC-S094,post_op_ortho,5,0.2,320,6,3,false,6.8,standard_14d,retail_pickup,11090.0,312-555-0100,Discharge paperwork given,stable_home_recovery
+ENC-S095,post_op_ortho,4,2.7,247,8,1,false,4.1,standard_14d,retail_pickup,16700.0,312-555-0110,Discharge paperwork given,stable_home_recovery
+ENC-S096,post_op_ortho,4,-6.6,186,2,1,false,11.5,standard_14d,retail_pickup,9030.0,312-555-0140,Vitals stable at discharge,stable_home_recovery
+ENC-S097,heart_failure,5,-5.1,351,5,0,false,0.9,standard_14d,retail_pickup,12240.0,312-555-0127,Family to collect patient this afternoon,stable_home_recovery
+ENC-S098,copd_flare,3,-3.5,415,6,0,false,1.4,standard_14d,retail_pickup,9879.0,312-555-0195,Medications reviewed and understood,stable_home_recovery
+ENC-S099,copd_flare,6,4.7,105,2,1,false,4.7,telehealth_48h,retail_pickup,15573.0,312-555-0126,Teach-back completed with family present; operator set followup_protocol to telehealth_48h,stable_home_recovery
+ENC-S100,heart_failure,3,1.6,311,8,2,true,36.0,standard_14d,retail_pickup,9651.0,312-555-0147,Family to collect patient this afternoon,missed_followup_transit_gap
+ENC-S101,copd_flare,4,3.3,269,9,1,false,11.8,standard_14d,retail_pickup,11903.0,312-555-0148,Medications reviewed and understood,stable_home_recovery
+ENC-S102,heart_failure,6,-6.9,105,6,1,false,8.0,standard_14d,retail_pickup,13174.0,312-555-0127,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S103,aki_renal,3,-2.7,61,5,0,false,0.8,standard_14d,retail_pickup,13722.0,312-555-0155,Patient eager to go home,missed_followup_transit_gap
+ENC-S104,copd_flare,8,-16.2,515,11,4,true,29.4,standard_14d,retail_pickup,14057.0,312-555-0120,Previous admission involved missed doses,med_nonadherence_relapse
+ENC-S105,heart_failure,2,-1.5,155,5,1,false,1.4,standard_14d,bedside_meds_to_beds,14569.0,312-555-0125,Vitals stable at discharge,stable_home_recovery
+ENC-S106,heart_failure,5,-8.3,505,8,4,false,4.5,telehealth_48h,retail_pickup,15302.0,312-555-0162,No concerns documented; operator set followup_protocol to telehealth_48h,fluid_overload_decompensation
+ENC-S107,copd_flare,4,1.7,410,6,1,false,5.4,standard_14d,retail_pickup,13258.0,312-555-0128,Teach-back completed with family present,stable_home_recovery
+ENC-S108,post_op_ortho,6,3.5,151,2,1,true,11.6,standard_14d,retail_pickup,11438.0,312-555-0129,No concerns documented,stable_home_recovery
+ENC-S109,copd_flare,1,-5.6,372,7,2,false,10.7,standard_14d,retail_pickup,12060.0,312-555-0166,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S110,post_op_ortho,5,0.8,235,7,0,false,10.5,standard_14d,retail_pickup,14793.0,312-555-0154,Routine discharge,stable_home_recovery
+ENC-S111,heart_failure,4,-2.0,491,13,4,false,11.7,standard_14d,bedside_meds_to_beds,11591.0,312-555-0185,No concerns documented; operator set pharmacy_fulfillment to bedside_meds_to_beds,fluid_overload_decompensation
+ENC-S112,aki_renal,1,2.4,342,2,3,false,11.0,standard_14d,retail_pickup,10896.0,312-555-0140,Medications reviewed and understood,stable_home_recovery
+ENC-S113,copd_flare,2,-4.4,221,8,0,false,8.0,standard_14d,retail_pickup,12548.0,312-555-0132,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S114,post_op_ortho,6,1.5,412,4,0,false,4.2,standard_14d,retail_pickup,16921.0,312-555-0149,Medications reviewed and understood,stable_home_recovery
+ENC-S115,copd_flare,6,5.5,148,6,1,false,11.5,standard_14d,retail_pickup,14186.0,312-555-0108,Medications reviewed and understood,stable_home_recovery
+ENC-S116,aki_renal,6,-5.1,82,2,0,true,11.1,visiting_rn_48h,retail_pickup,9175.0,312-555-0110,Medications reviewed and understood,stable_home_recovery
+ENC-S117,post_op_ortho,1,2.4,206,9,3,false,8.4,visiting_rn_48h,retail_pickup,11745.0,312-555-0193,Ambulating independently; spouse at home; operator set followup_protocol to visiting_rn_48h,stable_home_recovery
+ENC-S118,post_op_ortho,4,-4.6,183,5,2,false,5.9,telehealth_48h,retail_pickup,10550.0,312-555-0149,Routine discharge,med_nonadherence_relapse
+ENC-S119,copd_flare,7,-18.4,181,10,5,false,27.2,standard_14d,retail_pickup,12532.0,312-555-0149,Family to collect patient this afternoon,med_nonadherence_relapse
+ENC-S120,post_op_ortho,3,-3.2,217,6,1,false,9.4,standard_14d,retail_pickup,11580.0,312-555-0199,Patient eager to go home,stable_home_recovery
+ENC-S121,aki_renal,8,-15.7,451,13,6,true,23.5,standard_14d,retail_pickup,15930.0,312-555-0143,Interpreter unavailable at teach-back; new regimen not confirmed,med_nonadherence_relapse
+ENC-S122,copd_flare,4,-17.1,158,7,3,true,25.8,standard_14d,retail_pickup,11998.0,312-555-0195,No ride to the pharmacy until next week; three new prescriptions,med_nonadherence_relapse
+ENC-S123,post_op_ortho,1,3.3,134,5,1,false,7.9,standard_14d,retail_pickup,15762.0,312-555-0179,Medications reviewed and understood,stable_home_recovery
+ENC-S124,copd_flare,3,-5.1,382,5,0,false,9.0,standard_14d,retail_pickup,12995.0,312-555-0123,Medications reviewed and understood,missed_followup_transit_gap
+ENC-S125,heart_failure,2,-5.9,418,4,1,true,7.2,visiting_rn_48h,retail_pickup,10439.0,312-555-0132,Patient eager to go home; operator set followup_protocol to visiting_rn_48h,stable_home_recovery
+ENC-S126,heart_failure,5,4.4,288,9,1,false,1.0,standard_14d,retail_pickup,13993.0,312-555-0103,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S127,heart_failure,4,4.3,245,5,1,false,7.3,standard_14d,retail_pickup,11577.0,312-555-0160,Discharge paperwork given,stable_home_recovery
+ENC-S128,copd_flare,6,-3.6,373,7,0,false,9.7,standard_14d,retail_pickup,14320.0,312-555-0133,Discharge paperwork given,stable_home_recovery
+ENC-S129,heart_failure,2,-0.5,162,7,0,true,36.7,standard_14d,retail_pickup,12983.0,312-555-0176,No car; relies on a neighbour for appointments,missed_followup_transit_gap
+ENC-S130,copd_flare,8,-19.8,160,8,4,true,18.4,visiting_rn_48h,retail_pickup,15877.0,312-555-0179,Patient eager to go home; operator set followup_protocol to visiting_rn_48h,stable_home_recovery
+ENC-S131,copd_flare,1,0.5,210,7,1,true,7.9,standard_14d,retail_pickup,15953.0,312-555-0160,Teach-back completed with family present,stable_home_recovery
+ENC-S132,heart_failure,7,-5.7,512,13,6,true,16.3,standard_14d,retail_pickup,12397.0,312-555-0132,No ride to the pharmacy until next week; three new prescriptions,med_nonadherence_relapse
+ENC-S133,post_op_ortho,4,-0.2,404,6,0,false,5.2,standard_14d,retail_pickup,13748.0,312-555-0156,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S134,copd_flare,6,-1.5,106,5,0,false,12.0,standard_14d,retail_pickup,14493.0,312-555-0171,Discharge paperwork given,stable_home_recovery
+ENC-S135,heart_failure,4,-7.1,209,9,0,true,4.1,standard_14d,retail_pickup,15750.0,312-555-0154,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S136,aki_renal,6,-18.6,470,8,5,false,34.8,standard_14d,retail_pickup,9315.0,312-555-0188,Interpreter unavailable at teach-back; new regimen not confirmed,med_nonadherence_relapse
+ENC-S137,aki_renal,5,1.4,292,7,1,false,10.4,standard_14d,retail_pickup,12362.0,312-555-0130,Vitals stable at discharge,stable_home_recovery
+ENC-S138,post_op_ortho,3,-2.7,90,5,0,false,8.5,visiting_rn_48h,retail_pickup,11231.0,312-555-0109,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S139,heart_failure,2,-2.7,104,9,2,true,24.3,standard_14d,retail_pickup,16735.0,312-555-0128,Vitals stable at discharge,missed_followup_transit_gap
+ENC-S140,post_op_ortho,3,4.5,316,7,3,true,9.0,standard_14d,retail_pickup,13687.0,312-555-0142,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S141,heart_failure,2,-4.7,399,8,2,true,26.6,standard_14d,retail_pickup,9332.0,312-555-0153,Clinic is two bus changes away,missed_followup_transit_gap
+ENC-S142,post_op_ortho,1,1.9,168,4,2,true,11.5,standard_14d,retail_pickup,14173.0,312-555-0140,Vitals stable at discharge,stable_home_recovery
+ENC-S143,heart_failure,5,-1.7,308,5,1,true,33.3,standard_14d,retail_pickup,13138.0,312-555-0131,Vitals stable at discharge,missed_followup_transit_gap
+ENC-S144,aki_renal,5,2.1,173,6,0,false,4.2,standard_14d,bedside_meds_to_beds,12765.0,312-555-0162,Ambulating independently; spouse at home; operator set pharmacy_fulfillment to bedside_meds_to_beds,stable_home_recovery
+ENC-S145,heart_failure,6,-9.2,758,7,6,false,9.6,standard_14d,bedside_meds_to_beds,16306.0,312-555-0137,Discharge paperwork given,fluid_overload_decompensation
+ENC-S146,copd_flare,6,-5.8,417,5,1,false,2.4,standard_14d,retail_pickup,16462.0,312-555-0116,Medications reviewed and understood,stable_home_recovery
+ENC-S147,post_op_ortho,1,-4.5,398,8,2,true,8.5,standard_14d,retail_pickup,13643.0,312-555-0160,No concerns documented,stable_home_recovery
+ENC-S148,heart_failure,2,-2.6,362,9,2,false,1.3,standard_14d,retail_pickup,9817.0,312-555-0166,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S149,heart_failure,3,-7.0,116,3,2,false,7.6,standard_14d,bedside_meds_to_beds,11389.0,312-555-0190,Patient eager to go home,stable_home_recovery
+ENC-S150,heart_failure,5,-10.9,461,9,6,true,28.6,standard_14d,retail_pickup,12547.0,312-555-0123,Vitals stable at discharge,med_nonadherence_relapse
+ENC-S151,heart_failure,6,-7.3,335,8,2,true,2.0,standard_14d,retail_pickup,12448.0,312-555-0138,Medications reviewed and understood,stable_home_recovery
+ENC-S152,heart_failure,9,-16.7,477,12,6,false,4.5,standard_14d,retail_pickup,15469.0,312-555-0146,Unsure which diuretic dose to take in the morning under the new titration sheet,fluid_overload_decompensation
+ENC-S153,heart_failure,3,-4.2,329,13,5,false,30.8,visiting_rn_48h,retail_pickup,10234.0,312-555-0166,No concerns documented,med_nonadherence_relapse
+ENC-S154,copd_flare,1,-3.8,133,7,0,false,9.3,visiting_rn_48h,retail_pickup,11238.0,312-555-0135,Teach-back completed with family present,stable_home_recovery
+ENC-S155,heart_failure,3,-13.2,224,11,6,false,24.2,telehealth_48h,retail_pickup,11856.0,312-555-0187,Interpreter unavailable at teach-back; new regimen not confirmed; operator set followup_protocol to telehealth_48h,stable_home_recovery
+ENC-S156,aki_renal,8,-19.6,248,15,6,true,23.3,standard_14d,retail_pickup,10440.0,312-555-0141,No ride to the pharmacy until next week; three new prescriptions,med_nonadherence_relapse
+ENC-S157,aki_renal,3,5.2,66,6,3,false,11.5,standard_14d,retail_pickup,11063.0,312-555-0128,Discharge paperwork given,fluid_overload_decompensation
+ENC-S158,heart_failure,1,-1.8,77,4,0,true,6.0,standard_14d,retail_pickup,14340.0,312-555-0177,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S159,aki_renal,9,-6.0,511,8,6,true,20.9,telehealth_48h,retail_pickup,9318.0,312-555-0101,Interpreter unavailable at teach-back; new regimen not confirmed,med_nonadherence_relapse
+ENC-S160,aki_renal,3,-4.4,380,6,1,false,27.9,standard_14d,retail_pickup,9952.0,312-555-0184,Routine discharge,missed_followup_transit_gap
+ENC-S161,copd_flare,2,5.8,461,2,0,false,15.7,telehealth_48h,retail_pickup,16401.0,312-555-0115,Phone number on file may be out of date,stable_home_recovery
+ENC-S162,heart_failure,3,-0.5,334,6,2,false,11.3,standard_14d,bedside_meds_to_beds,14318.0,312-555-0175,Follow-up appointment booked before leaving; operator set pharmacy_fulfillment to bedside_meds_to_beds,stable_home_recovery
+ENC-S163,post_op_ortho,2,-1.3,330,2,0,false,2.2,standard_14d,bedside_meds_to_beds,15888.0,312-555-0199,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S164,aki_renal,9,-2.1,239,14,3,false,19.6,standard_14d,retail_pickup,9077.0,312-555-0115,Discharge paperwork given,med_nonadherence_relapse
+ENC-S165,copd_flare,7,-4.9,385,5,3,true,30.4,standard_14d,retail_pickup,12080.0,312-555-0102,No concerns documented,missed_followup_transit_gap
+ENC-S166,heart_failure,3,-1.4,161,2,1,false,3.1,standard_14d,bedside_meds_to_beds,13018.0,312-555-0104,Teach-back completed with family present; operator set pharmacy_fulfillment to bedside_meds_to_beds,stable_home_recovery
+ENC-S167,heart_failure,9,-8.9,924,12,5,true,23.8,standard_14d,retail_pickup,12698.0,312-555-0162,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S168,copd_flare,6,0.2,187,9,0,true,11.3,standard_14d,retail_pickup,14695.0,312-555-0192,Medications reviewed and understood,stable_home_recovery
+ENC-S169,aki_renal,3,-1.7,149,3,0,false,8.7,standard_14d,retail_pickup,10384.0,312-555-0114,Medications reviewed and understood,stable_home_recovery
+ENC-S170,heart_failure,9,-14.3,795,14,6,true,15.9,visiting_rn_48h,retail_pickup,11415.0,312-555-0152,Routine discharge,fluid_overload_decompensation
+ENC-S171,aki_renal,8,-7.5,386,12,4,false,16.2,standard_14d,retail_pickup,9845.0,312-555-0179,No ride to the pharmacy until next week; three new prescriptions,med_nonadherence_relapse
+ENC-S172,post_op_ortho,4,-0.8,81,3,2,false,9.8,standard_14d,retail_pickup,10620.0,312-555-0134,Family to collect patient this afternoon,stable_home_recovery
+ENC-S173,post_op_ortho,6,1.8,230,6,2,false,11.5,standard_14d,bedside_meds_to_beds,13592.0,312-555-0180,No concerns documented,stable_home_recovery
+ENC-S174,aki_renal,9,-2.3,462,12,5,false,10.7,standard_14d,retail_pickup,9147.0,312-555-0197,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S175,heart_failure,4,1.3,319,9,2,false,11.0,standard_14d,retail_pickup,10509.0,312-555-0153,Routine discharge,stable_home_recovery
+ENC-S176,aki_renal,8,-11.6,263,14,3,true,10.6,standard_14d,bedside_meds_to_beds,10558.0,312-555-0168,Says the new tablets are too many to keep track of,stable_home_recovery
+ENC-S177,aki_renal,8,-17.0,572,11,5,true,8.2,standard_14d,retail_pickup,14455.0,312-555-0174,Patient eager to go home,fluid_overload_decompensation
+ENC-S178,heart_failure,10,-15.3,792,9,3,false,2.5,standard_14d,retail_pickup,12072.0,312-555-0109,Daughter translating; patient did not follow the dosing change,fluid_overload_decompensation
+ENC-S179,post_op_ortho,6,5.4,339,4,0,false,7.5,standard_14d,retail_pickup,11510.0,312-555-0138,No concerns documented,stable_home_recovery
+ENC-S180,post_op_ortho,1,2.4,133,6,2,false,6.6,standard_14d,retail_pickup,16708.0,312-555-0176,Family to collect patient this afternoon,stable_home_recovery
+ENC-S181,heart_failure,5,-4.1,288,9,5,false,13.1,standard_14d,retail_pickup,15914.0,312-555-0107,Vitals stable at discharge,med_nonadherence_relapse
+ENC-S182,heart_failure,11,-2.0,759,13,3,false,20.3,standard_14d,retail_pickup,11029.0,312-555-0106,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S183,post_op_ortho,6,5.8,325,7,0,false,4.4,standard_14d,retail_pickup,11670.0,312-555-0159,Discharge paperwork given,stable_home_recovery
+ENC-S184,copd_flare,4,3.3,350,3,1,true,25.2,standard_14d,bedside_meds_to_beds,14971.0,312-555-0167,Patient eager to go home; operator set pharmacy_fulfillment to bedside_meds_to_beds,missed_followup_transit_gap
+ENC-S185,heart_failure,5,-17.0,899,7,3,false,19.3,standard_14d,retail_pickup,12082.0,312-555-0152,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S186,post_op_ortho,1,1.2,268,2,0,false,11.5,standard_14d,retail_pickup,15959.0,312-555-0170,Vitals stable at discharge,stable_home_recovery
+ENC-S187,heart_failure,3,0.4,409,7,3,true,11.9,standard_14d,retail_pickup,9918.0,312-555-0129,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S188,post_op_ortho,2,0.7,89,7,1,false,9.6,standard_14d,retail_pickup,13197.0,312-555-0185,No concerns documented,stable_home_recovery
+ENC-S189,copd_flare,1,-4.8,197,6,0,false,6.6,standard_14d,retail_pickup,16215.0,312-555-0117,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S190,heart_failure,3,-21.3,456,13,4,true,33.4,standard_14d,bedside_meds_to_beds,16194.0,312-555-0112,Says the new tablets are too many to keep track of; operator set pharmacy_fulfillment to bedside_meds_to_beds,stable_home_recovery
+ENC-S191,copd_flare,7,-1.0,447,4,1,true,35.8,telehealth_48h,retail_pickup,9036.0,312-555-0122,Missed the last two outpatient visits,stable_home_recovery
+ENC-S192,heart_failure,5,-13.9,677,11,6,true,6.6,standard_14d,retail_pickup,9494.0,312-555-0108,Vitals stable at discharge,fluid_overload_decompensation
+ENC-S193,post_op_ortho,1,-1.4,292,7,1,false,1.7,standard_14d,retail_pickup,9642.0,312-555-0119,Follow-up appointment booked before leaving,stable_home_recovery
+ENC-S194,post_op_ortho,6,2.7,83,5,2,false,4.9,standard_14d,retail_pickup,11036.0,312-555-0189,Vitals stable at discharge,stable_home_recovery
+ENC-S195,aki_renal,4,-14.9,283,11,5,false,24.5,standard_14d,retail_pickup,13925.0,312-555-0103,No ride to the pharmacy until next week; three new prescriptions,fluid_overload_decompensation
+ENC-S196,copd_flare,4,-2.1,414,6,1,true,2.5,standard_14d,retail_pickup,15735.0,312-555-0176,Ambulating independently; spouse at home,stable_home_recovery
+ENC-S197,heart_failure,7,-1.1,807,13,5,true,10.0,standard_14d,retail_pickup,14802.0,312-555-0124,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S198,heart_failure,4,-5.3,527,7,4,false,5.7,standard_14d,retail_pickup,9718.0,312-555-0110,Could not repeat back the weight-gain call threshold,fluid_overload_decompensation
+ENC-S199,heart_failure,6,-17.4,766,13,6,true,8.5,standard_14d,retail_pickup,9941.0,312-555-0187,Unsure which diuretic dose to take in the morning under the new titration sheet,fluid_overload_decompensation
+ENC-S200,aki_renal,2,2.1,97,9,1,false,1.0,telehealth_48h,retail_pickup,11832.0,312-555-0138,Medications reviewed and understood; operator set followup_protocol to telehealth_48h,stable_home_recovery

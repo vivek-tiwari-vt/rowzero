@@ -1,0 +1,201 @@
+lot_id,alloy_batch_code,spindle_vibration_rms,chamber_humidity_pct,tool_wear_cycles,coolant_temp_delta_c,feed_rate_delta_pct,preventive_tool_swap,lot_value_usd,shift_log_note,ground_truth_label
+LOT-S001,TI-6AL4V-B4,1.39,54.7,355,3.7,0,false,7616.03,Routine run,within_tolerance_spec
+LOT-S002,TI-6AL4V-B4,1.27,54.8,197,2.5,0,false,5008.18,Chips cleared between lots,within_tolerance_spec
+LOT-S003,AL-7075-K9,1.44,36.8,339,3.6,0,false,5778.27,Routine run,within_tolerance_spec
+LOT-S004,AL-7075-A1,3.0,50.5,115,2.5,0,false,2665.73,Vibration spikes while the spindle was idle,accelerometer_noise_artifact
+LOT-S005,AL-7075-A1,2.02,49.0,319,1.2,0,false,6038.42,Program revision unchanged,within_tolerance_spec
+LOT-S006,AL-7075-K9,0.61,32.2,302,3.3,0,false,3473.31,Nominal spindle load,within_tolerance_spec
+LOT-S007,AL-7075-K9,3.06,32.3,470,2.1,0,false,3900.76,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S008,AL-7075-K9,1.98,71.6,401,6.7,0,false,4364.77,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S009,TI-6AL4V-B4,0.95,47.4,232,1.0,0,false,6803.37,Nominal spindle load,within_tolerance_spec
+LOT-S010,AL-7075-K9,2.99,35.8,178,1.7,0,false,2651.22,Program revision unchanged,accelerometer_noise_artifact
+LOT-S011,AL-7075-K9,0.65,48.8,53,0.7,-22,false,4962.79,Nominal spindle load,within_tolerance_spec
+LOT-S012,AL-7075-A1,3.89,34.1,60,1.1,0,false,5049.09,Routine run,accelerometer_noise_artifact
+LOT-S013,TI-6AL4V-B4,1.28,43.0,331,1.3,0,false,5426.87,Nominal spindle load,within_tolerance_spec
+LOT-S014,AL-7075-A1,2.03,39.9,278,1.4,0,false,4252.54,First-article inspection passed,within_tolerance_spec
+LOT-S015,AL-7075-K9,1.82,45.5,96,2.6,0,false,4775.13,Program revision unchanged,within_tolerance_spec
+LOT-S016,AL-7075-K9,0.74,50.2,151,2.1,0,true,5765.26,Surface finish looks clean,within_tolerance_spec
+LOT-S017,AL-7075-A1,1.38,38.3,122,2.7,0,true,3374.37,First-article inspection passed; operator set preventive_tool_swap to true,within_tolerance_spec
+LOT-S018,AL-7075-A1,1.12,33.6,251,3.3,0,false,3829.39,First-article inspection passed,within_tolerance_spec
+LOT-S019,AL-7075-K9,0.91,38.1,202,1.6,0,false,7536.75,Nominal spindle load,within_tolerance_spec
+LOT-S020,AL-7075-A1,0.69,38.6,312,1.8,0,false,5998.05,Chips cleared between lots,within_tolerance_spec
+LOT-S021,AL-7075-K9,2.26,54.8,415,2.0,0,false,7519.53,Shift handover completed,micro_fracture_scrap_hazard
+LOT-S022,TI-6AL4V-B4,1.42,50.2,133,9.3,-22,false,4603.72,Coolant chiller alarm earlier in the shift,within_tolerance_spec
+LOT-S023,AL-7075-A1,1.86,39.4,376,3.4,0,false,7119.2,Coolant topped up,within_tolerance_spec
+LOT-S024,AL-7075-A1,4.07,39.1,54,3.5,0,false,5227.92,Chips cleared between lots,accelerometer_noise_artifact
+LOT-S025,TI-6AL4V-B4,1.82,52.0,322,2.5,0,false,2733.69,Nominal spindle load,micro_fracture_scrap_hazard
+LOT-S026,AL-7075-K9,4.3,44.6,92,3.3,0,false,4904.81,Chips cleared between lots,accelerometer_noise_artifact
+LOT-S027,AL-7075-A1,0.69,44.0,252,2.9,0,false,4003.68,Shift handover completed,within_tolerance_spec
+LOT-S028,AL-7075-K9,0.62,55.0,166,3.5,0,false,4739.73,Surface finish looks clean,within_tolerance_spec
+LOT-S029,AL-7075-K9,0.76,52.6,58,1.3,0,false,7733.08,Coolant topped up,within_tolerance_spec
+LOT-S030,AL-7075-K9,2.35,48.1,387,7.5,0,false,4419.05,Parts measuring long at the end of the run,thermal_expansion_drift
+LOT-S031,AL-7075-K9,1.79,38.6,373,1.3,0,false,6730.79,Program revision unchanged,within_tolerance_spec
+LOT-S032,AL-7075-K9,0.64,50.8,273,1.7,0,false,3740.71,No log entry,within_tolerance_spec
+LOT-S033,TI-6AL4V-B4,1.35,51.5,168,3.6,0,false,5863.65,First-article inspection passed,within_tolerance_spec
+LOT-S034,TI-6AL4V-B4,1.44,67.6,388,7.9,0,false,7725.51,Parts measuring long at the end of the run,thermal_expansion_drift
+LOT-S035,AL-7075-K9,2.06,61.0,223,6.0,0,false,5770.45,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S036,AL-7075-K9,1.16,50.8,274,9.4,0,false,7802.49,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S037,TI-6AL4V-B4,4.75,50.8,224,2.1,-22,false,2528.25,Routine run,accelerometer_noise_artifact
+LOT-S038,AL-7075-K9,1.82,34.2,141,2.6,0,false,6971.42,Chips cleared between lots,within_tolerance_spec
+LOT-S039,AL-7075-K9,1.56,36.6,332,1.6,0,false,3187.04,No log entry,within_tolerance_spec
+LOT-S040,AL-7075-K9,2.6,38.4,384,2.9,0,false,7677.51,Burr forming on exit edges,micro_fracture_scrap_hazard
+LOT-S041,TI-6AL4V-B4,1.45,47.4,208,1.8,0,false,6679.6,Routine run,within_tolerance_spec
+LOT-S042,AL-7075-A1,1.88,48.0,355,1.3,0,false,5447.17,Shift handover completed,within_tolerance_spec
+LOT-S043,AL-7075-A1,2.05,43.2,176,1.4,0,false,6123.05,Program revision unchanged,within_tolerance_spec
+LOT-S044,AL-7075-K9,0.87,54.2,222,2.6,0,false,3013.11,Optical metrology nominal,within_tolerance_spec
+LOT-S045,TI-6AL4V-B4,2.32,50.4,271,5.7,-12,false,7972.4,Warm-up cycle skipped after the break; operator set feed_rate_delta_pct to -12,within_tolerance_spec
+LOT-S046,TI-6AL4V-B4,2.33,67.6,322,10.5,-12,false,2993.97,Warm-up cycle skipped after the break; operator set feed_rate_delta_pct to -12,within_tolerance_spec
+LOT-S047,TI-6AL4V-B4,0.67,33.7,209,2.9,-22,false,6876.1,Routine run,within_tolerance_spec
+LOT-S048,AL-7075-A1,2.25,52.0,124,2.3,0,false,4109.52,Chips cleared between lots,within_tolerance_spec
+LOT-S049,AL-7075-K9,1.07,48.9,264,4.3,0,false,2606.31,Shift handover completed,within_tolerance_spec
+LOT-S050,AL-7075-A1,1.32,50.6,201,1.0,0,false,4051.34,Coolant topped up,within_tolerance_spec
+LOT-S051,AL-7075-A1,1.31,70.7,266,9.7,0,false,5437.78,Chips cleared between lots,thermal_expansion_drift
+LOT-S052,AL-7075-A1,0.62,48.7,238,1.4,0,false,6155.55,Optical metrology nominal,within_tolerance_spec
+LOT-S053,AL-7075-A1,3.99,50.2,94,4.2,0,false,2898.98,Chips cleared between lots,accelerometer_noise_artifact
+LOT-S054,TI-6AL4V-B4,1.76,54.6,146,1.7,0,false,4985.31,First-article inspection passed,accelerometer_noise_artifact
+LOT-S055,TI-6AL4V-B4,1.65,44.6,349,2.2,0,false,3839.25,Coolant topped up,within_tolerance_spec
+LOT-S056,AL-7075-A1,3.28,39.1,300,4.2,-12,false,3398.13,Routine run; operator set feed_rate_delta_pct to -12,micro_fracture_scrap_hazard
+LOT-S057,AL-7075-K9,1.86,46.3,205,2.1,0,false,3048.58,Routine run,within_tolerance_spec
+LOT-S058,AL-7075-K9,0.99,62.0,326,5.0,0,false,5847.35,Parts measuring long at the end of the run,thermal_expansion_drift
+LOT-S059,AL-7075-K9,0.76,42.8,353,4.1,0,false,5423.28,First-article inspection passed,within_tolerance_spec
+LOT-S060,AL-7075-K9,1.93,39.2,297,2.0,-22,false,5058.45,Surface finish looks clean; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S061,TI-6AL4V-B4,0.83,45.4,258,2.8,0,false,6969.95,Coolant topped up,within_tolerance_spec
+LOT-S062,AL-7075-A1,2.25,40.9,305,3.1,0,false,5824.82,Shift handover completed,micro_fracture_scrap_hazard
+LOT-S063,AL-7075-A1,0.72,45.4,182,1.3,0,false,7172.16,Optical metrology nominal,within_tolerance_spec
+LOT-S064,AL-7075-K9,4.38,31.1,230,3.8,0,false,4925.69,Routine run,accelerometer_noise_artifact
+LOT-S065,AL-7075-A1,2.0,50.5,190,2.0,0,false,6213.17,Surface finish looks clean,within_tolerance_spec
+LOT-S066,AL-7075-K9,1.23,51.7,172,4.1,0,false,5062.46,Optical metrology nominal,within_tolerance_spec
+LOT-S067,AL-7075-K9,1.13,54.0,222,3.7,0,false,4262.04,Coolant topped up,within_tolerance_spec
+LOT-S068,AL-7075-A1,2.22,41.4,322,3.2,0,false,5500.32,Surface finish looks clean,within_tolerance_spec
+LOT-S069,AL-7075-K9,1.75,40.3,81,3.3,0,false,3899.98,Routine run,within_tolerance_spec
+LOT-S070,AL-7075-K9,2.23,36.3,516,4.4,0,false,7024.18,Insert edge looks chipped,micro_fracture_scrap_hazard
+LOT-S071,AL-7075-A1,2.62,51.4,53,3.1,0,false,5562.66,Coolant topped up,accelerometer_noise_artifact
+LOT-S072,AL-7075-A1,3.26,51.5,94,2.0,0,false,4567.08,Accelerometer cable re-seated twice today,accelerometer_noise_artifact
+LOT-S073,AL-7075-A1,1.63,44.1,285,3.1,-22,false,5548.31,Optical metrology nominal; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S074,AL-7075-A1,1.68,56.2,161,5.1,0,false,4760.39,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S075,TI-6AL4V-B4,1.77,36.3,205,1.0,0,false,7960.42,Surface finish looks clean,within_tolerance_spec
+LOT-S076,AL-7075-A1,1.83,42.1,138,0.7,0,false,2628.84,Nominal spindle load,within_tolerance_spec
+LOT-S077,TI-6AL4V-B4,1.54,47.6,220,1.7,0,false,7832.24,Program revision unchanged,within_tolerance_spec
+LOT-S078,TI-6AL4V-B4,1.31,50.8,240,3.5,0,false,6845.3,First-article inspection passed,within_tolerance_spec
+LOT-S079,TI-6AL4V-B4,2.25,39.8,316,2.5,0,false,6706.64,Nominal spindle load,within_tolerance_spec
+LOT-S080,AL-7075-A1,1.5,49.9,320,0.7,0,false,3177.5,Nominal spindle load,within_tolerance_spec
+LOT-S081,TI-6AL4V-B4,3.39,30.5,385,2.7,0,false,5102.12,Routine run,micro_fracture_scrap_hazard
+LOT-S082,AL-7075-A1,0.84,45.1,251,4.1,0,false,4236.78,Program revision unchanged,within_tolerance_spec
+LOT-S083,AL-7075-A1,1.28,52.0,364,3.4,0,false,3892.74,Optical metrology nominal,within_tolerance_spec
+LOT-S084,AL-7075-A1,0.86,51.5,151,2.2,-22,false,4815.55,Surface finish looks clean; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S085,AL-7075-A1,1.59,31.4,279,2.1,0,false,6358.3,Surface finish looks clean,within_tolerance_spec
+LOT-S086,AL-7075-A1,1.25,33.0,233,4.4,0,false,4946.54,No log entry,within_tolerance_spec
+LOT-S087,AL-7075-K9,1.61,35.4,373,3.8,0,false,3013.17,Optical metrology nominal,within_tolerance_spec
+LOT-S088,TI-6AL4V-B4,4.31,54.6,246,1.5,0,false,3870.48,Vibration spikes while the spindle was idle,accelerometer_noise_artifact
+LOT-S089,AL-7075-A1,0.62,49.0,356,1.8,0,true,4653.53,Optical metrology nominal; operator set preventive_tool_swap to true,within_tolerance_spec
+LOT-S090,AL-7075-A1,1.65,34.4,46,0.6,0,false,7902.11,Chips cleared between lots,within_tolerance_spec
+LOT-S091,AL-7075-K9,2.17,47.7,64,3.5,0,false,7584.1,Optical metrology nominal,within_tolerance_spec
+LOT-S092,AL-7075-K9,1.58,51.6,199,0.6,0,false,3249.72,Coolant topped up,within_tolerance_spec
+LOT-S093,TI-6AL4V-B4,2.25,60.0,97,8.9,0,false,3511.26,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S094,AL-7075-A1,0.84,35.5,357,4.2,0,false,7649.07,Shift handover completed,within_tolerance_spec
+LOT-S095,AL-7075-A1,1.75,48.4,202,4.4,0,false,4371.21,Program revision unchanged,within_tolerance_spec
+LOT-S096,TI-6AL4V-B4,2.17,48.0,288,0.6,0,false,4094.66,Nominal spindle load,within_tolerance_spec
+LOT-S097,AL-7075-K9,1.37,36.9,266,0.9,0,false,2946.05,First-article inspection passed,within_tolerance_spec
+LOT-S098,AL-7075-A1,0.92,33.3,120,3.9,0,false,5841.39,Chips cleared between lots,within_tolerance_spec
+LOT-S099,AL-7075-A1,1.74,46.6,63,2.7,0,false,5720.28,No log entry,within_tolerance_spec
+LOT-S100,AL-7075-A1,3.89,54.7,255,1.6,0,false,5157.77,Program revision unchanged,accelerometer_noise_artifact
+LOT-S101,TI-6AL4V-B4,3.81,48.8,203,2.7,-12,false,4620.81,Accelerometer cable re-seated twice today,accelerometer_noise_artifact
+LOT-S102,AL-7075-K9,1.45,54.7,255,2.2,0,false,6087.08,Optical metrology nominal,within_tolerance_spec
+LOT-S103,AL-7075-K9,1.59,48.2,53,1.8,0,false,7857.26,Optical metrology nominal,within_tolerance_spec
+LOT-S104,AL-7075-A1,0.6,30.1,44,3.8,0,false,7839.64,Optical metrology nominal,within_tolerance_spec
+LOT-S105,AL-7075-K9,2.11,46.2,132,1.3,0,false,4328.98,Program revision unchanged,within_tolerance_spec
+LOT-S106,AL-7075-A1,1.09,50.4,176,1.0,0,false,5742.81,Routine run,within_tolerance_spec
+LOT-S107,AL-7075-A1,1.75,44.2,355,2.9,0,false,4178.16,First-article inspection passed,within_tolerance_spec
+LOT-S108,TI-6AL4V-B4,1.07,37.1,98,3.8,0,false,6772.38,Coolant topped up,within_tolerance_spec
+LOT-S109,AL-7075-K9,2.39,35.0,331,4.9,0,false,6311.68,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S110,AL-7075-A1,1.87,43.0,167,2.2,0,false,4362.64,Optical metrology nominal,within_tolerance_spec
+LOT-S111,TI-6AL4V-B4,1.13,35.7,140,2.4,0,false,3895.35,No log entry,within_tolerance_spec
+LOT-S112,AL-7075-A1,2.78,53.4,191,1.1,0,false,6503.75,Sensor mount found loose at handover,accelerometer_noise_artifact
+LOT-S113,AL-7075-K9,1.85,53.8,331,4.0,0,true,2704.58,Surface finish looks clean,within_tolerance_spec
+LOT-S114,AL-7075-K9,1.59,39.3,191,3.9,0,false,3302.51,Nominal spindle load,within_tolerance_spec
+LOT-S115,AL-7075-A1,0.87,52.4,129,0.6,0,false,3686.63,Surface finish looks clean,within_tolerance_spec
+LOT-S116,AL-7075-A1,1.64,44.4,254,0.6,0,false,4788.9,Shift handover completed,within_tolerance_spec
+LOT-S117,TI-6AL4V-B4,0.89,35.0,325,1.5,0,false,2954.82,Coolant topped up,within_tolerance_spec
+LOT-S118,AL-7075-K9,1.68,46.0,262,2.6,0,false,3457.0,Coolant topped up,within_tolerance_spec
+LOT-S119,AL-7075-A1,0.88,40.4,95,2.7,0,true,7783.01,Nominal spindle load,within_tolerance_spec
+LOT-S120,TI-6AL4V-B4,2.3,63.6,378,7.8,0,true,4326.24,Coolant topped up; operator set preventive_tool_swap to true,thermal_expansion_drift
+LOT-S121,AL-7075-A1,2.24,44.6,132,1.4,0,false,6957.57,Nominal spindle load,within_tolerance_spec
+LOT-S122,AL-7075-K9,2.65,49.8,503,5.7,0,false,3670.64,Shift handover completed,micro_fracture_scrap_hazard
+LOT-S123,AL-7075-K9,4.21,30.4,28,2.6,0,false,4556.24,Sensor mount found loose at handover,accelerometer_noise_artifact
+LOT-S124,AL-7075-K9,2.48,37.8,470,4.2,0,false,4298.0,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S125,AL-7075-A1,1.97,44.9,160,4.0,0,false,5045.22,First-article inspection passed,within_tolerance_spec
+LOT-S126,AL-7075-A1,1.55,41.5,360,2.3,0,false,6704.18,No log entry,within_tolerance_spec
+LOT-S127,AL-7075-A1,0.65,31.2,299,1.8,0,false,4482.38,Surface finish looks clean,within_tolerance_spec
+LOT-S128,AL-7075-A1,1.56,48.4,272,6.5,0,false,2577.64,Warm-up cycle skipped after the break,thermal_expansion_drift
+LOT-S129,AL-7075-K9,3.3,53.7,523,2.4,-22,false,5990.9,High-frequency whine on the K9 roughing pass; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S130,AL-7075-A1,3.12,33.2,153,3.4,0,false,7423.24,Program revision unchanged,accelerometer_noise_artifact
+LOT-S131,AL-7075-K9,2.05,66.8,273,10.1,-22,false,6535.76,Program revision unchanged,within_tolerance_spec
+LOT-S132,AL-7075-K9,1.77,30.6,229,4.5,0,false,4748.34,Optical metrology nominal,within_tolerance_spec
+LOT-S133,AL-7075-A1,2.01,53.5,97,7.8,0,false,6169.59,Coolant chiller alarm earlier in the shift,thermal_expansion_drift
+LOT-S134,AL-7075-K9,2.97,33.8,497,5.1,-22,false,3322.22,Chatter marks visible on the first part of the lot; operator set feed_rate_delta_pct to -22,micro_fracture_scrap_hazard
+LOT-S135,AL-7075-A1,1.19,34.3,190,1.2,0,false,7412.4,Optical metrology nominal,within_tolerance_spec
+LOT-S136,AL-7075-K9,3.48,35.8,398,1.4,-22,false,3757.01,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S137,AL-7075-A1,1.31,54.0,147,3.3,0,false,4973.88,Optical metrology nominal,within_tolerance_spec
+LOT-S138,TI-6AL4V-B4,1.35,44.9,155,3.1,0,false,7759.54,Surface finish looks clean,within_tolerance_spec
+LOT-S139,AL-7075-A1,3.06,31.4,199,1.1,0,false,7366.67,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S140,TI-6AL4V-B4,2.31,65.8,96,6.6,0,false,6916.25,Parts measuring long at the end of the run,thermal_expansion_drift
+LOT-S141,AL-7075-K9,1.35,45.8,164,2.0,0,false,7006.34,Surface finish looks clean,within_tolerance_spec
+LOT-S142,AL-7075-A1,1.83,38.9,321,2.1,0,false,4812.43,Surface finish looks clean,within_tolerance_spec
+LOT-S143,AL-7075-A1,2.09,58.4,187,8.0,0,false,6602.99,Chips cleared between lots,thermal_expansion_drift
+LOT-S144,AL-7075-K9,2.43,51.9,464,2.0,0,false,6780.45,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S145,AL-7075-K9,3.16,35.0,415,3.1,-12,false,2892.03,Harmonic squeal started after the new stock was loaded; operator set feed_rate_delta_pct to -12,within_tolerance_spec
+LOT-S146,AL-7075-K9,0.82,44.6,236,3.7,0,false,7724.08,Surface finish looks clean,within_tolerance_spec
+LOT-S147,AL-7075-A1,0.88,33.3,277,2.0,0,false,2977.68,Surface finish looks clean,within_tolerance_spec
+LOT-S148,TI-6AL4V-B4,1.38,35.6,222,2.8,0,false,2538.02,Routine run,micro_fracture_scrap_hazard
+LOT-S149,AL-7075-K9,3.75,35.1,373,1.6,0,false,4214.79,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S150,AL-7075-K9,2.74,30.7,405,1.5,0,true,4089.33,Chatter marks visible on the first part of the lot; operator set preventive_tool_swap to true,within_tolerance_spec
+LOT-S151,AL-7075-K9,2.03,58.9,128,10.4,-22,false,5306.5,Shift handover completed,within_tolerance_spec
+LOT-S152,TI-6AL4V-B4,4.76,31.0,221,4.4,0,false,3142.94,Coolant topped up,accelerometer_noise_artifact
+LOT-S153,AL-7075-K9,1.61,40.5,108,0.6,-12,false,6824.58,Optical metrology nominal; operator set feed_rate_delta_pct to -12,within_tolerance_spec
+LOT-S154,AL-7075-K9,3.7,33.0,476,5.1,-22,false,7602.87,Coolant topped up; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S155,AL-7075-A1,4.69,52.1,32,4.5,0,false,3717.06,Accelerometer cable re-seated twice today,accelerometer_noise_artifact
+LOT-S156,AL-7075-K9,3.0,52.8,368,1.3,0,false,2869.99,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S157,AL-7075-K9,3.6,55.0,426,5.9,0,false,7196.58,Chatter marks visible on the first part of the lot,micro_fracture_scrap_hazard
+LOT-S158,AL-7075-A1,0.76,45.2,208,2.2,0,false,5081.71,Chips cleared between lots,within_tolerance_spec
+LOT-S159,AL-7075-K9,3.8,37.3,482,4.8,0,false,5866.93,Shift handover completed,micro_fracture_scrap_hazard
+LOT-S160,AL-7075-K9,4.71,40.7,112,3.5,0,false,4307.91,Routine run,accelerometer_noise_artifact
+LOT-S161,AL-7075-K9,2.65,36.6,535,2.0,0,false,6091.8,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S162,TI-6AL4V-B4,2.42,61.3,298,9.7,0,false,3210.9,Coolant chiller alarm earlier in the shift,thermal_expansion_drift
+LOT-S163,AL-7075-K9,3.75,34.2,522,3.7,0,false,6501.06,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S164,AL-7075-K9,3.34,40.2,372,5.5,-22,false,3634.79,High-frequency whine on the K9 roughing pass; operator set feed_rate_delta_pct to -22,within_tolerance_spec
+LOT-S165,AL-7075-A1,2.02,48.7,203,4.5,0,true,6142.96,Optical metrology nominal; operator set preventive_tool_swap to true,within_tolerance_spec
+LOT-S166,AL-7075-K9,2.81,35.1,481,5.0,0,false,3394.77,Routine run,micro_fracture_scrap_hazard
+LOT-S167,AL-7075-K9,2.12,41.1,240,4.4,0,false,2796.26,Optical metrology nominal,within_tolerance_spec
+LOT-S168,AL-7075-A1,3.53,35.5,116,3.0,0,false,4761.64,Readings jump when the forklift passes,accelerometer_noise_artifact
+LOT-S169,AL-7075-A1,4.2,43.4,80,2.7,0,false,3137.98,Accelerometer cable re-seated twice today,accelerometer_noise_artifact
+LOT-S170,AL-7075-A1,1.28,53.6,115,4.3,0,false,4843.97,Nominal spindle load,within_tolerance_spec
+LOT-S171,AL-7075-K9,2.83,30.8,388,1.5,0,false,6118.09,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S172,AL-7075-K9,2.92,32.4,396,1.2,-12,false,6467.07,Coolant topped up; operator set feed_rate_delta_pct to -12,micro_fracture_scrap_hazard
+LOT-S173,AL-7075-K9,2.45,52.8,493,3.9,0,false,4302.64,Harmonic squeal started after the new stock was loaded,micro_fracture_scrap_hazard
+LOT-S174,AL-7075-A1,4.33,48.8,42,2.4,0,false,4485.1,Accelerometer cable re-seated twice today,accelerometer_noise_artifact
+LOT-S175,AL-7075-K9,2.93,50.6,526,2.2,0,false,2527.94,No log entry,micro_fracture_scrap_hazard
+LOT-S176,AL-7075-K9,1.33,33.7,112,2.2,0,false,4800.85,Surface finish looks clean,within_tolerance_spec
+LOT-S177,AL-7075-A1,1.3,36.3,289,1.1,0,false,4770.2,Shift handover completed,within_tolerance_spec
+LOT-S178,AL-7075-K9,3.33,31.7,416,2.9,0,false,6424.64,Chips cleared between lots,micro_fracture_scrap_hazard
+LOT-S179,AL-7075-A1,1.65,57.9,328,7.4,0,false,5369.35,Program revision unchanged,thermal_expansion_drift
+LOT-S180,AL-7075-A1,1.83,48.1,156,1.1,0,false,4066.21,First-article inspection passed,within_tolerance_spec
+LOT-S181,AL-7075-A1,1.18,43.3,310,2.1,-22,false,5732.48,Program revision unchanged,within_tolerance_spec
+LOT-S182,AL-7075-K9,3.57,42.8,497,4.0,0,false,3060.32,Shift handover completed,micro_fracture_scrap_hazard
+LOT-S183,AL-7075-A1,2.07,39.9,166,1.9,0,false,4973.39,No log entry,within_tolerance_spec
+LOT-S184,AL-7075-K9,1.76,50.3,317,4.3,0,false,4991.38,Nominal spindle load,within_tolerance_spec
+LOT-S185,AL-7075-K9,2.85,45.3,390,4.4,0,false,6101.33,No log entry,micro_fracture_scrap_hazard
+LOT-S186,AL-7075-A1,3.66,41.0,242,2.2,0,false,4319.26,Chips cleared between lots,accelerometer_noise_artifact
+LOT-S187,TI-6AL4V-B4,4.39,44.0,20,2.8,0,false,7980.44,Sensor mount found loose at handover,accelerometer_noise_artifact
+LOT-S188,TI-6AL4V-B4,4.74,52.3,186,2.7,0,false,6770.7,Readings jump when the forklift passes,accelerometer_noise_artifact
+LOT-S189,AL-7075-K9,1.35,42.6,327,0.9,0,true,5344.74,Nominal spindle load,within_tolerance_spec
+LOT-S190,AL-7075-A1,1.41,54.9,235,1.0,0,false,5688.13,Surface finish looks clean,within_tolerance_spec
+LOT-S191,AL-7075-A1,1.61,52.7,218,2.1,0,false,4567.57,First-article inspection passed,within_tolerance_spec
+LOT-S192,AL-7075-K9,3.28,42.1,456,3.9,-12,false,3936.68,Program revision unchanged; operator set feed_rate_delta_pct to -12,within_tolerance_spec
+LOT-S193,AL-7075-A1,1.7,43.4,140,1.0,0,false,5492.91,Routine run,within_tolerance_spec
+LOT-S194,TI-6AL4V-B4,2.17,32.2,178,2.9,0,false,4745.14,Optical metrology nominal,within_tolerance_spec
+LOT-S195,AL-7075-A1,1.93,35.5,153,2.7,0,false,7194.84,Coolant topped up,within_tolerance_spec
+LOT-S196,TI-6AL4V-B4,1.97,53.7,47,1.4,0,false,7240.58,Shift handover completed,within_tolerance_spec
+LOT-S197,AL-7075-A1,1.89,41.3,90,2.5,0,false,3421.05,Routine run,within_tolerance_spec
+LOT-S198,AL-7075-K9,4.12,51.8,139,2.7,0,false,3598.56,Chips cleared between lots,accelerometer_noise_artifact
+LOT-S199,AL-7075-K9,2.51,70.4,118,5.7,0,false,3107.22,Coolant topped up,thermal_expansion_drift
+LOT-S200,AL-7075-K9,1.73,51.4,186,1.6,0,false,4930.79,Routine run,within_tolerance_spec

@@ -1,12 +1,12 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: docker.io/library/postgres:16-alpine
     environment:
       POSTGRES_USER: rowzero
       POSTGRES_PASSWORD: rowzero
       POSTGRES_DB: rowzero
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,47 +16,64 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: docker.io/library/redis:7-alpine
     ports:
       - "6379:6379"
 
-  minio:
-    image: minio/minio:latest
+  objectstore:
+    image: docker.io/rustfs/rustfs:1.0.7
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: rowzero_minio
-      MINIO_ROOT_PASSWORD: rowzero_minio_secret
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rowzero_local}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rowzero_local_secret}
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
-      - miniodata:/data
+      - objectdata:/data
 
   gpu_worker:
     build:
       context: ./services/gpu_worker
-      dockerfile: Dockerfile.cuda
-    env_file:
-      - .env
+      dockerfile: Dockerfile.cpu
     environment:
       GPU_EXECUTION_BACKEND: ${GPU_EXECUTION_BACKEND:-auto}
-      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+      KUMO_TLP_MODEL_ID: ${KUMO_TLP_MODEL_ID:-nvidia/Kumo-Labs-Tabular-Language-Predictor}
+      KUMO_TABULAR_MODEL_ID: ${KUMO_TABULAR_MODEL_ID:-nvidia/Kumo-Tabular}
+      S3_ENDPOINT_URL: http://objectstore:9000
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rowzero_local}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-rowzero_local_secret}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-rowzero-checkpoints}
+      S3_REGION: ${S3_REGION:-eu-north1}
     ports:
       - "8090:8090"
     stop_grace_period: 10s
     depends_on:
-      - minio
+      - objectstore
 
   api:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
-    env_file:
-      - .env
     environment:
+      NEBIUS_API_KEY: ${NEBIUS_API_KEY:-}
+      NEBIUS_BASE_URL: ${NEBIUS_BASE_URL:-https://api.tokenfactory.nebius.com/v1}
+      NEBIUS_FAST_MODEL_ID: ${NEBIUS_FAST_MODEL_ID:-}
+      NEBIUS_REASONING_MODEL_ID: ${NEBIUS_REASONING_MODEL_ID:-}
       DATABASE_URL: postgresql+asyncpg://rowzero:rowzero@postgres:5432/rowzero
       REDIS_URL: redis://redis:6379/0
       GPU_WORKER_URL: http://gpu_worker:8090
+      GPU_WORKER_FALLBACK_URL: ${GPU_WORKER_FALLBACK_URL:-}
+      S3_ENDPOINT_URL: http://objectstore:9000
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rowzero_local}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-rowzero_local_secret}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-rowzero-checkpoints}
+      S3_REGION: ${S3_REGION:-eu-north1}
+      PUBLIC_DEMO_MODE: ${PUBLIC_DEMO_MODE:-true}
+      RATE_LIMIT_SCORES_PER_15M: ${RATE_LIMIT_SCORES_PER_15M:-300}
+      RATE_LIMIT_FORENSICS_PER_15M: ${RATE_LIMIT_FORENSICS_PER_15M:-30}
+      ALLOW_EXTERNAL_DB_URI: ${ALLOW_EXTERNAL_DB_URI:-false}
+      DATASETS_DIR: /workspace/datasets/templates/generated
     ports:
       - "8000:8000"
     volumes:
@@ -73,8 +90,8 @@ services:
     build:
       context: ./apps/web
       dockerfile: Dockerfile
-    environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
     ports:
       - "3000:3000"
     depends_on:
@@ -82,4 +99,4 @@ services:
 
 volumes:
   pgdata:
-  miniodata:
+  objectdata:

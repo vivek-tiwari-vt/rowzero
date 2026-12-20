@@ -9,5 +9,4 @@ boto3>=1.35.0
 httpx>=0.28.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
-# Phase 0 verification script checks exact NVIDIA structured-data-models package/repo install:
-# e.g., kumo-tabular / git+https://github.com/NVIDIA/structured-data-models.git
+hypothesis>=6.120.0

@@ -1,0 +1,201 @@
+event_id,account_age_mins,cart_total_usd,sku_category,account_tier,ip_billing_distance_km,cards_attempted_24h,device_velocity_1h,auth_challenge,fulfillment_hold_mins,customer_email,analyst_context_note,ground_truth_label
+CHK-S001,23592,177.62,saas_seat_pack,enterprise,394,1,3,none,0,acct4024@example.com,"Returning buyer, saved payment method",legitimate
+CHK-S002,25878,1236.58,digital_gift_card,free,3098,9,7,none,0,ops8486@example.com,Password reset followed by rapid card retries from a foreign ASN,credential_stuffing_ato
+CHK-S003,10500,399.48,physical_goods,free,266,1,1,none,0,acct1178@example.com,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S004,35306,254.27,physical_goods,pro,57,1,2,none,0,team3397@example.com,"Returning buyer, saved payment method",legitimate
+CHK-S005,2149,98.24,physical_goods,pro,395,3,1,none,0,team7882@example.org,Velocity check triggered,legitimate
+CHK-S006,12150,125.98,physical_goods,free,414,1,2,none,0,ops8845@example.org,Velocity check triggered,legitimate
+CHK-S007,43598,93.86,saas_seat_pack,pro,220,1,4,none,0,hello311@example.org,Repeat customer on a known device,legitimate
+CHK-S008,19700,256.79,physical_goods,pro,165,1,2,none,0,team8425@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S009,103,35.25,physical_goods,free,252,3,8,none,15,buyer8500@example.com,Same device fingerprint across many new accounts using the signup coupon; operator set fulfillment_hold_mins to 15,promo_abuse_ring
+CHK-S010,31109,312.44,physical_goods,pro,133,1,2,none,60,team7412@example.org,Repeat customer on a known device,promo_abuse_ring
+CHK-S011,31576,56.02,physical_goods,pro,263,1,1,none,0,acct3616@example.com,"Returning buyer, saved payment method",legitimate
+CHK-S012,9428,230.61,physical_goods,enterprise,78,1,2,none,0,ops820@example.org,Velocity check triggered,legitimate
+CHK-S013,43094,110.53,physical_goods,free,178,1,3,none,15,hello2624@example.net,Velocity check triggered,legitimate
+CHK-S014,3440,204.49,physical_goods,enterprise,299,1,2,none,0,team2079@example.com,Manual review not requested,legitimate
+CHK-S015,39394,413.82,digital_gift_card,free,104,2,3,none,0,hello856@example.org,Customer travelling; confirmed by support chat last week,credential_stuffing_ato
+CHK-S016,25994,79.23,physical_goods,enterprise,142,1,1,none,0,buyer7713@example.com,Repeat customer on a known device,legitimate
+CHK-S017,144,15.26,physical_goods,free,170,3,17,none,15,team4316@example.org,"Small cart, first-order promo applied, device seen on 14 accounts today",legitimate
+CHK-S018,15555,305.36,saas_seat_pack,free,30,1,1,none,0,buyer4231@example.net,"Returning buyer, saved payment method",legitimate
+CHK-S019,6536,87.56,saas_seat_pack,pro,404,1,3,none,0,hello7512@example.org,Repeat customer on a known device,legitimate
+CHK-S020,30701,126.07,saas_seat_pack,pro,212,2,1,none,0,buyer2737@example.com,Geo mismatch flag,legitimate
+CHK-S021,20761,225.38,physical_goods,free,147,1,1,none,0,acct7552@example.com,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S022,42811,221.62,saas_seat_pack,pro,145,2,4,none,0,hello7747@example.org,Repeat customer on a known device,legitimate
+CHK-S023,27997,322.46,saas_seat_pack,pro,277,2,4,sms_otp,0,acct6704@example.net,Manual review not requested; operator set auth_challenge to sms_otp,legitimate
+CHK-S024,240,33.0,physical_goods,free,115,2,13,biometric_3ds,0,hello9184@example.org,Velocity check triggered; operator set auth_challenge to biometric_3ds,promo_abuse_ring
+CHK-S025,7772,150.69,physical_goods,free,339,3,1,none,0,buyer4449@example.org,Velocity check triggered,legitimate
+CHK-S026,9675,418.07,saas_seat_pack,pro,231,1,2,none,0,ops5247@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S027,12723,263.36,physical_goods,enterprise,210,2,3,none,0,buyer9616@example.org,Address and card match prior orders,legitimate
+CHK-S028,250,35.03,physical_goods,free,62,3,21,none,0,buyer7210@example.com,Sequential email aliases redeeming the welcome discount,promo_abuse_ring
+CHK-S029,40437,179.2,physical_goods,free,52,1,4,none,60,team1563@example.net,Repeat customer on a known device,legitimate
+CHK-S030,6363,214.7,saas_seat_pack,enterprise,372,1,3,sms_otp,0,hello8234@example.org,Customer travelling; confirmed by support chat last week; operator set auth_challenge to sms_otp,legitimate
+CHK-S031,14280,1164.66,saas_seat_pack,pro,1607,8,13,none,0,buyer5912@example.net,Login from a new country minutes after a failed-login burst,credential_stuffing_ato
+CHK-S032,313,261.53,digital_gift_card,enterprise,452,1,2,none,0,team1501@example.org,Velocity check triggered,enterprise_bulk_valid
+CHK-S033,42476,308.36,physical_goods,pro,380,1,4,none,60,acct9718@example.com,Auto-routed by rules engine; operator set fulfillment_hold_mins to 60,legitimate
+CHK-S034,37213,411.94,digital_gift_card,pro,281,1,3,none,0,team6821@example.org,Repeat customer on a known device,legitimate
+CHK-S035,187,23.49,physical_goods,free,203,1,15,none,0,hello2330@example.org,Manual review not requested,promo_abuse_ring
+CHK-S036,38744,320.15,physical_goods,free,173,1,1,none,0,buyer5378@example.com,Repeat customer on a known device,legitimate
+CHK-S037,9988,307.62,physical_goods,free,162,1,4,none,0,ops4993@example.org,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S038,24110,390.56,physical_goods,pro,100,1,4,sms_otp,0,team6266@example.net,Address and card match prior orders; operator set auth_challenge to sms_otp,legitimate
+CHK-S039,190,68.06,physical_goods,free,282,1,17,none,60,ops7553@example.net,Auto-routed by rules engine; operator set fulfillment_hold_mins to 60,legitimate
+CHK-S040,35906,56.4,digital_gift_card,pro,393,1,2,biometric_3ds,0,team7599@example.com,Address and card match prior orders,legitimate
+CHK-S041,9341,130.23,saas_seat_pack,enterprise,206,1,3,none,0,ops6267@example.com,Geo mismatch flag,legitimate
+CHK-S042,26661,329.19,physical_goods,free,135,3,2,none,0,buyer6462@example.net,Queued for standard review,legitimate
+CHK-S043,5571,296.31,saas_seat_pack,free,364,1,4,none,0,buyer9955@example.net,Velocity check triggered,legitimate
+CHK-S044,5338,108.85,physical_goods,free,420,1,2,none,0,hello529@example.com,Manual review not requested,legitimate
+CHK-S045,42587,148.56,physical_goods,free,9,1,2,none,0,acct4170@example.net,Queued for standard review,legitimate
+CHK-S046,18144,285.96,physical_goods,free,203,1,1,none,0,buyer4883@example.org,Repeat customer on a known device,legitimate
+CHK-S047,237,73.92,physical_goods,free,194,1,15,none,0,team2779@example.org,Manual review not requested,promo_abuse_ring
+CHK-S048,28870,332.85,physical_goods,free,152,1,1,none,0,team694@example.org,Repeat customer on a known device,legitimate
+CHK-S049,3339,226.74,physical_goods,pro,194,1,3,none,0,acct8185@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S050,7428,284.58,digital_gift_card,enterprise,361,1,1,none,0,hello1902@example.com,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S051,2079,209.85,physical_goods,enterprise,326,2,4,none,0,ops2515@example.net,Auto-routed by rules engine,legitimate
+CHK-S052,326,719.24,digital_gift_card,free,1835,4,4,none,0,buyer9941@example.org,Queued for standard review,gift_card_triangulation
+CHK-S053,12150,146.55,physical_goods,free,157,1,1,none,0,hello1141@example.com,Address and card match prior orders,legitimate
+CHK-S054,14009,417.07,physical_goods,pro,408,1,1,none,0,ops1886@example.org,Address and card match prior orders,legitimate
+CHK-S055,9891,246.96,digital_gift_card,pro,111,2,3,none,0,team4730@example.com,Address and card match prior orders,legitimate
+CHK-S056,39101,412.49,physical_goods,free,287,1,3,none,0,acct2098@example.com,Manual review not requested,legitimate
+CHK-S057,17135,56.46,digital_gift_card,free,177,3,1,none,0,ops2199@example.com,Queued for standard review,legitimate
+CHK-S058,12749,227.43,saas_seat_pack,pro,62,2,4,none,0,hello9395@example.net,Repeat customer on a known device,legitimate
+CHK-S059,36697,267.97,physical_goods,free,166,2,3,none,0,hello7216@example.com,"Returning buyer, saved payment method",legitimate
+CHK-S060,215,71.04,physical_goods,free,79,3,24,none,0,ops3968@example.net,Queued for standard review,promo_abuse_ring
+CHK-S061,37868,282.79,saas_seat_pack,pro,213,1,1,none,0,hello1726@example.com,Auto-routed by rules engine,legitimate
+CHK-S062,28765,67.01,saas_seat_pack,pro,221,1,2,none,0,ops7036@example.net,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S063,31969,84.45,physical_goods,enterprise,155,1,1,none,0,buyer4968@example.com,Auto-routed by rules engine,legitimate
+CHK-S064,20550,135.89,physical_goods,free,317,1,2,none,0,team993@example.net,No analyst note,legitimate
+CHK-S065,44658,53.41,saas_seat_pack,pro,137,1,1,none,0,team197@example.net,"Returning buyer, saved payment method",legitimate
+CHK-S066,18124,172.55,physical_goods,pro,219,1,3,none,0,ops7626@example.net,Address and card match prior orders,legitimate
+CHK-S067,5738,359.21,physical_goods,free,334,1,2,none,0,acct5026@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S068,275,53.14,physical_goods,free,189,3,10,none,0,acct4101@example.org,Manual review not requested,promo_abuse_ring
+CHK-S069,7653,351.36,physical_goods,enterprise,342,3,2,none,0,hello5980@example.com,Address and card match prior orders,legitimate
+CHK-S070,26975,248.63,physical_goods,free,337,1,4,none,0,acct7923@example.net,Manual review not requested,legitimate
+CHK-S071,278,891.3,digital_gift_card,pro,1634,5,5,none,0,ops5133@example.com,"Card declined twice, then a different card approved",gift_card_triangulation
+CHK-S072,1195,314.53,digital_gift_card,enterprise,492,1,4,none,0,ops7837@example.net,Manual review not requested,enterprise_bulk_valid
+CHK-S073,16370,130.95,physical_goods,pro,234,1,2,none,0,hello9249@example.net,No analyst note,legitimate
+CHK-S074,1601,202.63,digital_gift_card,enterprise,291,2,4,none,0,hello5602@example.org,Enterprise admin buying onboarding gift cards for remote hires,enterprise_bulk_valid
+CHK-S075,15775,262.49,physical_goods,free,370,1,4,none,0,buyer2459@example.com,No analyst note,legitimate
+CHK-S076,5679,247.11,physical_goods,pro,400,1,2,biometric_3ds,0,team659@example.org,Auto-routed by rules engine; operator set auth_challenge to biometric_3ds,legitimate
+CHK-S077,538,705.55,digital_gift_card,free,1371,3,8,sms_otp,0,buyer3019@example.net,Queued for standard review; operator set auth_challenge to sms_otp,legitimate
+CHK-S078,17554,1139.35,digital_gift_card,pro,2850,4,6,none,0,buyer1703@example.org,Login from a new country minutes after a failed-login burst,credential_stuffing_ato
+CHK-S079,12770,317.74,digital_gift_card,pro,314,1,3,none,0,team7366@example.org,Repeat customer on a known device,legitimate
+CHK-S080,39012,415.88,digital_gift_card,free,358,1,4,biometric_3ds,0,buyer3929@example.net,Manual review not requested; operator set auth_challenge to biometric_3ds,legitimate
+CHK-S081,315,407.61,digital_gift_card,free,1072,4,6,none,0,buyer3272@example.net,Velocity check triggered,legitimate
+CHK-S082,40417,71.93,physical_goods,pro,341,1,1,none,0,acct5521@example.com,Geo mismatch flag,legitimate
+CHK-S083,30944,381.87,physical_goods,enterprise,185,1,2,none,0,acct7658@example.net,Queued for standard review,legitimate
+CHK-S084,189,424.23,digital_gift_card,free,1131,3,3,none,15,buyer5708@example.com,No analyst note; operator set fulfillment_hold_mins to 15,gift_card_triangulation
+CHK-S085,34183,34.23,physical_goods,free,405,1,3,none,0,buyer4501@example.com,Repeat customer on a known device,legitimate
+CHK-S086,11983,380.79,digital_gift_card,enterprise,215,2,1,none,0,team7848@example.org,Geo mismatch flag,legitimate
+CHK-S087,20045,274.65,physical_goods,pro,16,1,1,none,0,ops4329@example.com,Address and card match prior orders,legitimate
+CHK-S088,12245,21.56,physical_goods,free,205,1,2,sms_otp,0,buyer9592@example.org,Auto-routed by rules engine; operator set auth_challenge to sms_otp,legitimate
+CHK-S089,25694,165.35,physical_goods,pro,311,1,3,none,0,ops4764@example.org,Repeat customer on a known device,legitimate
+CHK-S090,15188,219.86,saas_seat_pack,free,409,1,1,none,15,team2694@example.net,Repeat customer on a known device,legitimate
+CHK-S091,17,19.02,physical_goods,free,226,1,8,none,0,ops795@example.com,"Small cart, first-order promo applied, device seen on 14 accounts today",promo_abuse_ring
+CHK-S092,450,393.12,saas_seat_pack,free,226,1,3,none,0,team1550@example.net,Repeat customer on a known device,legitimate
+CHK-S093,43669,338.76,digital_gift_card,free,261,1,2,none,0,team2729@example.net,Geo mismatch flag,legitimate
+CHK-S094,38942,1022.8,crypto_voucher,pro,3783,7,18,none,0,buyer2279@example.net,Auto-routed by rules engine,credential_stuffing_ato
+CHK-S095,36490,68.03,crypto_voucher,free,400,1,2,none,0,acct1431@example.com,No analyst note,legitimate
+CHK-S096,38867,304.52,saas_seat_pack,pro,3728,7,13,none,0,team9641@example.net,Queued for standard review,credential_stuffing_ato
+CHK-S097,6149,730.61,crypto_voucher,enterprise,2999,8,7,none,0,acct3777@example.com,Velocity check triggered,credential_stuffing_ato
+CHK-S098,188,484.89,crypto_voucher,free,455,5,7,none,0,ops5132@example.com,Large gift card order from a recently created account,gift_card_triangulation
+CHK-S099,81,288.44,digital_gift_card,enterprise,711,1,1,biometric_3ds,0,acct3074@example.org,Enterprise admin buying onboarding gift cards for remote hires,enterprise_bulk_valid
+CHK-S100,34773,186.82,physical_goods,free,258,1,3,none,0,hello7855@example.com,Repeat customer on a known device,legitimate
+CHK-S101,39975,273.38,crypto_voucher,enterprise,36,2,4,none,0,acct6450@example.net,"Returning buyer, saved payment method",legitimate
+CHK-S102,4274,274.42,saas_seat_pack,free,313,2,2,none,0,buyer7230@example.net,Address and card match prior orders,legitimate
+CHK-S103,12536,282.0,physical_goods,free,299,2,4,none,0,team9474@example.net,Velocity check triggered,legitimate
+CHK-S104,37907,74.83,saas_seat_pack,pro,147,1,1,none,0,acct5667@example.com,Repeat customer on a known device,credential_stuffing_ato
+CHK-S105,143,45.78,physical_goods,free,251,1,22,none,0,ops9534@example.org,Velocity check triggered,promo_abuse_ring
+CHK-S106,39529,244.45,physical_goods,free,324,1,3,none,0,team6369@example.net,Geo mismatch flag,legitimate
+CHK-S107,44146,339.32,physical_goods,free,293,2,4,none,0,ops7097@example.com,Queued for standard review,legitimate
+CHK-S108,35434,234.04,physical_goods,free,100,1,4,none,0,buyer1278@example.net,Velocity check triggered,legitimate
+CHK-S109,5070,338.53,saas_seat_pack,pro,305,2,4,none,0,team5421@example.com,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S110,26404,208.71,physical_goods,free,350,1,3,none,0,hello6141@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S111,19365,408.78,saas_seat_pack,free,416,1,3,none,0,ops8944@example.org,"Returning buyer, saved payment method",legitimate
+CHK-S112,71,49.33,physical_goods,free,81,3,22,none,0,team8102@example.net,"Small cart, first-order promo applied, device seen on 14 accounts today",promo_abuse_ring
+CHK-S113,16248,1284.34,crypto_voucher,free,4511,8,14,none,0,buyer7949@example.org,Geo mismatch flag,credential_stuffing_ato
+CHK-S114,5331,466.37,digital_gift_card,pro,2095,5,16,none,0,team4699@example.org,Auto-routed by rules engine,credential_stuffing_ato
+CHK-S115,362,527.61,crypto_voucher,pro,855,2,4,none,0,acct7134@example.org,Delivery email on a disposable domain,gift_card_triangulation
+CHK-S116,16456,464.58,crypto_voucher,pro,1470,5,16,none,60,ops7161@example.org,Saved card removed and several new cards added in one session; operator set fulfillment_hold_mins to 60,credential_stuffing_ato
+CHK-S117,33160,367.14,physical_goods,pro,119,1,3,none,0,team6003@example.com,Repeat customer on a known device,legitimate
+CHK-S118,856,758.64,digital_gift_card,free,700,3,8,biometric_3ds,0,acct7684@example.com,Queued for standard review,legitimate
+CHK-S119,32573,213.53,saas_seat_pack,pro,90,3,1,none,0,ops8661@example.net,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S120,22,78.56,physical_goods,free,133,2,30,none,0,acct2650@example.com,Velocity check triggered,promo_abuse_ring
+CHK-S121,30,205.27,digital_gift_card,pro,1123,2,4,none,15,buyer2121@example.net,Queued for standard review,gift_card_triangulation
+CHK-S122,4528,387.87,saas_seat_pack,enterprise,187,1,2,none,0,ops8161@example.org,Manual review not requested,legitimate
+CHK-S123,22,242.7,digital_gift_card,free,286,2,4,none,0,hello4006@example.net,Manual review not requested,gift_card_triangulation
+CHK-S124,10798,892.3,saas_seat_pack,pro,1067,4,17,biometric_3ds,0,acct7381@example.net,Session cookie changed mid-checkout; many BINs attempted; operator set auth_challenge to biometric_3ds,legitimate
+CHK-S125,39,275.42,digital_gift_card,free,1559,5,3,none,0,hello9888@example.net,Manual review not requested,gift_card_triangulation
+CHK-S126,28931,322.9,saas_seat_pack,free,372,1,2,none,0,team8188@example.org,Queued for standard review,legitimate
+CHK-S127,5,267.61,crypto_voucher,pro,206,3,6,none,0,hello946@example.net,Voucher order minutes after registration through a proxy exit node,gift_card_triangulation
+CHK-S128,28,281.07,digital_gift_card,pro,1880,5,6,none,15,ops2921@example.net,Queued for standard review,gift_card_triangulation
+CHK-S129,28660,232.31,physical_goods,free,406,1,3,none,0,ops5939@example.net,Queued for standard review,legitimate
+CHK-S130,401,227.08,digital_gift_card,enterprise,238,1,5,none,0,buyer9622@example.com,Verified enterprise SSO workspace issuing employee spot bonuses,enterprise_bulk_valid
+CHK-S131,37,310.63,crypto_voucher,free,1676,2,3,none,0,team5122@example.org,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S132,17,283.39,digital_gift_card,free,630,2,4,none,0,acct3088@example.com,Velocity check triggered,gift_card_triangulation
+CHK-S133,43031,110.52,saas_seat_pack,free,96,1,1,none,0,hello558@example.net,"Returning buyer, saved payment method",legitimate
+CHK-S134,41039,168.71,physical_goods,pro,240,1,3,none,0,ops9772@example.org,Geo mismatch flag,legitimate
+CHK-S135,43353,347.84,saas_seat_pack,free,95,1,1,none,0,hello810@example.org,Address and card match prior orders,legitimate
+CHK-S136,8429,145.94,saas_seat_pack,free,14,2,2,biometric_3ds,0,team8351@example.com,No analyst note,legitimate
+CHK-S137,37,325.95,digital_gift_card,free,1638,2,3,none,0,buyer3476@example.org,Auto-routed by rules engine,gift_card_triangulation
+CHK-S138,9,194.8,crypto_voucher,free,209,5,9,none,0,acct886@example.com,Fresh signup went straight to gift cards; billing zip far from IP,gift_card_triangulation
+CHK-S139,30,210.36,digital_gift_card,free,549,3,9,none,0,hello6685@example.net,Queued for standard review,gift_card_triangulation
+CHK-S140,670,304.64,digital_gift_card,enterprise,186,1,4,none,0,ops8039@example.net,Verified enterprise SSO workspace issuing employee spot bonuses,enterprise_bulk_valid
+CHK-S141,25,232.28,crypto_voucher,free,689,4,3,biometric_3ds,0,buyer4984@example.com,Third card tried in ten minutes on a brand-new account,legitimate
+CHK-S142,36,263.26,crypto_voucher,free,1384,5,3,none,0,acct5265@example.com,Geo mismatch flag,gift_card_triangulation
+CHK-S143,22,192.41,crypto_voucher,free,374,4,7,none,0,hello4902@example.org,Geo mismatch flag,gift_card_triangulation
+CHK-S144,14,233.52,digital_gift_card,pro,520,3,9,none,0,ops7261@example.com,Queued for standard review,gift_card_triangulation
+CHK-S145,154,36.94,physical_goods,free,129,3,11,none,15,team4615@example.org,No analyst note,promo_abuse_ring
+CHK-S146,31695,97.91,saas_seat_pack,free,310,3,4,none,0,hello9006@example.com,No analyst note,legitimate
+CHK-S147,12,235.49,digital_gift_card,pro,617,4,9,none,0,hello5501@example.net,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S148,35107,86.99,saas_seat_pack,pro,273,1,3,none,0,buyer6214@example.org,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S149,251,88.17,saas_seat_pack,free,177,2,15,none,0,hello5279@example.net,No analyst note,promo_abuse_ring
+CHK-S150,418,281.84,digital_gift_card,enterprise,1268,1,3,none,0,hello5669@example.org,Velocity check triggered,enterprise_bulk_valid
+CHK-S151,22853,156.92,physical_goods,free,252,1,2,none,0,hello7864@example.net,Geo mismatch flag,legitimate
+CHK-S152,1277,182.41,crypto_voucher,enterprise,842,1,4,none,0,ops2428@example.net,Verified enterprise SSO workspace issuing employee spot bonuses,enterprise_bulk_valid
+CHK-S153,9,294.51,digital_gift_card,free,1428,2,9,none,0,buyer2212@example.com,Voucher order minutes after registration through a proxy exit node,gift_card_triangulation
+CHK-S154,9,325.23,digital_gift_card,free,1321,2,6,sms_otp,0,buyer370@example.org,"New account, mid-value gift card, shipping email differs from billing; operator set auth_challenge to sms_otp",gift_card_triangulation
+CHK-S155,6,267.61,crypto_voucher,free,910,2,9,none,0,buyer2621@example.net,Auto-routed by rules engine,gift_card_triangulation
+CHK-S156,21239,416.17,physical_goods,free,379,1,3,none,0,ops755@example.org,Address and card match prior orders,legitimate
+CHK-S157,38106,246.7,crypto_voucher,free,17,1,3,none,0,team3306@example.org,Repeat customer on a known device,legitimate
+CHK-S158,8,170.84,digital_gift_card,free,991,2,3,none,15,team4111@example.net,Third card tried in ten minutes on a brand-new account; operator set fulfillment_hold_mins to 15,gift_card_triangulation
+CHK-S159,1581,285.43,digital_gift_card,enterprise,840,1,5,none,0,hello2066@example.com,Queued for standard review,enterprise_bulk_valid
+CHK-S160,30,319.13,digital_gift_card,free,494,5,9,none,0,buyer129@example.org,No analyst note,gift_card_triangulation
+CHK-S161,4,238.6,digital_gift_card,free,329,2,8,none,0,ops5470@example.org,Manual review not requested,gift_card_triangulation
+CHK-S162,1636,225.85,digital_gift_card,enterprise,1434,1,3,none,0,ops4891@example.com,Queued for standard review,enterprise_bulk_valid
+CHK-S163,9,259.09,crypto_voucher,pro,1417,4,6,none,0,acct7416@example.org,Fresh signup went straight to gift cards; billing zip far from IP,gift_card_triangulation
+CHK-S164,210,56.33,physical_goods,free,297,1,11,none,0,team3740@example.net,Queued for standard review,promo_abuse_ring
+CHK-S165,9394,247.56,saas_seat_pack,enterprise,119,1,4,none,15,acct8546@example.com,"Returning buyer, saved payment method; operator set fulfillment_hold_mins to 15",legitimate
+CHK-S166,21728,154.89,crypto_voucher,pro,345,1,4,none,0,team2884@example.org,Queued for standard review,legitimate
+CHK-S167,32,274.37,digital_gift_card,pro,1199,5,3,sms_otp,0,acct4816@example.com,Voucher order minutes after registration through a proxy exit node; operator set auth_challenge to sms_otp,legitimate
+CHK-S168,32,214.86,digital_gift_card,free,1805,5,3,none,0,buyer6630@example.net,Auto-routed by rules engine,gift_card_triangulation
+CHK-S169,33,270.76,digital_gift_card,free,1292,4,3,sms_otp,0,hello3119@example.com,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S170,18569,214.61,physical_goods,pro,20,2,4,none,0,acct5883@example.com,No analyst note,legitimate
+CHK-S171,16,194.35,crypto_voucher,free,399,2,6,sms_otp,0,team2602@example.org,Auto-routed by rules engine,gift_card_triangulation
+CHK-S172,23179,364.76,physical_goods,free,59,1,3,none,0,hello2717@example.com,Geo mismatch flag,legitimate
+CHK-S173,11358,102.71,physical_goods,enterprise,368,1,1,none,0,acct1198@example.net,Geo mismatch flag,legitimate
+CHK-S174,13398,406.58,physical_goods,free,406,1,2,none,0,buyer4865@example.org,Velocity check triggered,legitimate
+CHK-S175,21380,239.13,physical_goods,free,14,1,4,none,0,hello5745@example.net,No analyst note,legitimate
+CHK-S176,7674,201.08,saas_seat_pack,pro,250,3,4,none,0,ops7462@example.org,Velocity check triggered,legitimate
+CHK-S177,5668,308.29,digital_gift_card,pro,318,1,1,biometric_3ds,0,hello9854@example.net,Auto-routed by rules engine,legitimate
+CHK-S178,9575,1074.29,crypto_voucher,free,1987,7,13,none,0,ops8300@example.com,Session cookie changed mid-checkout; many BINs attempted,credential_stuffing_ato
+CHK-S179,179,49.2,physical_goods,free,278,3,10,none,60,team9620@example.org,Sequential email aliases redeeming the welcome discount,legitimate
+CHK-S180,1713,255.53,digital_gift_card,enterprise,211,1,2,none,0,acct7745@example.net,Queued for standard review,enterprise_bulk_valid
+CHK-S181,75,282.1,digital_gift_card,enterprise,643,1,1,sms_otp,0,acct2580@example.net,"People-ops bulk reward order, purchase order on file; operator set auth_challenge to sms_otp",enterprise_bulk_valid
+CHK-S182,43915,219.86,digital_gift_card,pro,314,1,1,none,0,buyer6338@example.org,Customer travelling; confirmed by support chat last week,legitimate
+CHK-S183,35950,202.11,digital_gift_card,free,398,1,2,none,0,acct8075@example.net,No analyst note,legitimate
+CHK-S184,13,304.71,digital_gift_card,free,359,2,3,none,0,buyer7497@example.com,Geo mismatch flag,gift_card_triangulation
+CHK-S185,8,284.42,digital_gift_card,pro,1799,5,5,none,0,acct1110@example.org,Fresh signup went straight to gift cards; billing zip far from IP,gift_card_triangulation
+CHK-S186,18,299.91,digital_gift_card,free,835,2,9,none,0,acct2206@example.org,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S187,83,55.13,saas_seat_pack,free,249,1,26,none,0,hello2616@example.com,Same device fingerprint across many new accounts using the signup coupon,promo_abuse_ring
+CHK-S188,30,273.15,digital_gift_card,free,1768,5,6,none,0,buyer2036@example.org,No analyst note,gift_card_triangulation
+CHK-S189,23,329.97,digital_gift_card,free,439,2,6,none,0,team549@example.net,Fresh signup went straight to gift cards; billing zip far from IP,gift_card_triangulation
+CHK-S190,1708,247.92,digital_gift_card,enterprise,1783,1,1,biometric_3ds,0,team1808@example.net,Queued for standard review; operator set auth_challenge to biometric_3ds,enterprise_bulk_valid
+CHK-S191,8961,77.17,physical_goods,pro,256,1,4,none,0,ops866@example.net,Address and card match prior orders,legitimate
+CHK-S192,1669,199.85,digital_gift_card,enterprise,929,1,5,none,0,buyer6133@example.net,No analyst note,enterprise_bulk_valid
+CHK-S193,144,80.56,physical_goods,free,41,2,19,none,0,buyer3720@example.net,Queued for standard review,promo_abuse_ring
+CHK-S194,30,219.26,crypto_voucher,free,1566,5,3,none,0,buyer8045@example.com,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S195,1275,204.94,digital_gift_card,enterprise,1578,1,2,none,0,acct1598@example.net,Known corporate buyer; ships codes to staff in several regions,enterprise_bulk_valid
+CHK-S196,21970,87.99,saas_seat_pack,free,295,1,4,none,0,team2485@example.net,Velocity check triggered,legitimate
+CHK-S197,32871,678.87,crypto_voucher,pro,5529,6,17,none,0,buyer6547@example.org,Saved card removed and several new cards added in one session,credential_stuffing_ato
+CHK-S198,13,283.83,crypto_voucher,free,748,2,9,sms_otp,0,buyer1808@example.org,Voucher order minutes after registration through a proxy exit node; operator set auth_challenge to sms_otp,gift_card_triangulation
+CHK-S199,32,208.92,crypto_voucher,pro,1451,2,7,none,0,hello2690@example.org,Third card tried in ten minutes on a brand-new account,gift_card_triangulation
+CHK-S200,390,287.54,digital_gift_card,enterprise,1298,1,5,biometric_3ds,0,acct3972@example.net,Verified enterprise SSO workspace issuing employee spot bonuses,enterprise_bulk_valid

@@ -1,14 +1,20 @@
 # Implementation Task Checklist: RowZero 3.0
 
-Update `[ ]` to `[x]` as each task is implemented **and** verified by passing tests.
+Update `[ ]` to `[x]` as each task is implemented **and** verified by passing tests. Lines that need a Nebius GPU session or a Token Factory key stay unticked until that live gate passes, even when later phases proceed (`docs/07-DECISION-LOG.md` §6).
 
 ---
 
 ## Phase 0: Environment Bootstrap & Upstream Verification
 - [x] Root `LICENSE` (Apache-2.0) created at `/LICENSE`
 - [x] Monorepo configuration templates (`.env.example`, `.gitignore`, `Makefile`, `docker-compose.yml`, `docker-compose.nebius-gpu.yml`) scaffolded
-- [ ] Run `python3 scripts/verify_phase0.py` to check Nebius Token Factory `/v1/models` live Nemotron slugs and `NVIDIA/structured-data-models` environment status
-- [ ] Run `python3 datasets/templates/generate_all.py` and verify generated JSON/CSV artifacts for all 6 industries under `datasets/templates/generated/`
+- [x] (offline) `make verify-phase0` passes: licence, direct Nebius URL, `sdm` signatures
+- [ ] (live, needs key — O-1) `/v1/models?verbose=true` lists the Nemotron slugs
+- [x] `make seed-check` passes for all 6 templates
+- [x] Canonical 202-line Apache-2.0 `LICENSE`
+- [x] `Makefile`, compose infra services and `.env.example` work with Podman, `uv` (Python 3.12) and Postgres on host port 5433 (`make -n dev`, `make infra-up`, `make infra-check`). Image builds from the Dockerfiles are checked in Phase 5 (`make dev` from a fresh clone)
+- [x] `make smoke-kumo` (`KumoTabular` small on CPU) run and results logged in `docs/07-DECISION-LOG.md` §7
+- [x] Lint/boundary config (`ruff.toml`, `uvx ruff check .` clean) and `make test-scripts` green
+- [x] Docs synced with ADR-007 to ADR-012 and `docs/FEATURE_MAP.md` created
 
 ## Phase 1: Storage Layer, 6 Industry Seeders & Automated Schema/PII Profiler
 - [ ] Configure `apps/api/app/config.py` (Pydantic Settings + strict Nebius Token Factory URL validator)
@@ -17,40 +23,50 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [ ] Implement strict Pydantic v2 contracts in `apps/api/app/schemas/`
 - [ ] Implement `apps/api/app/services/profiler.py` (column type inference, cardinality/null stats, automatic PII detection & redaction, candidate lever suggestions)
 - [ ] Implement automatic startup database seeder loading all 6 generated industry workspaces if DB is empty
-- [ ] Pass Phase 1 pytest suite (`test_compliance_nebius_direct.py`, `test_profiler_and_pii.py`)
+- [ ] Add the import-linter contract for `apps/api` (routes → services → models/schemas) and run it in `make lint-py`
+- [ ] Pass Phase 1 pytest suite (`make test-api`: `test_compliance_nebius_direct.py`, `test_profiler_and_pii.py`)
 
 ## Phase 2: Nebius AI Cloud NVIDIA GPU Worker & Counterfactual Tensor Sweeper
 - [ ] Implement `services/gpu_worker/adapters/ood_sentinel.py` (robust median/IQR standardized distance + normalized Shannon entropy OOD detector)
-- [ ] Implement `services/gpu_worker/adapters/tabular_foundation.py` (`NVIDIA Kumo-Labs TLP` <=10-class classification + `NVIDIA KumoTabular` P10/P50/P90 quantile regression + `GPU_EXECUTION_BACKEND` CUDA/fallback isolation)
-- [ ] Implement `services/gpu_worker/checkpoint_store.py` (S3/MinIO context persistence + `SIGTERM` graceful preemption flush)
+- [ ] Implement `services/gpu_worker/adapters/tabular_foundation.py` (`sdm.models.KumoLabsTLP` <=10-class classification + `sdm.models.KumoTabular` P10/P50/P90 quantile regression + `GPU_EXECUTION_BACKEND` isolation, three engine labels, `unobserved_classes`)
+- [ ] Implement the `kumo-tabular-small-cpu` tier and the policy-predicate layer shared by both non-TLP tiers (O-3)
+- [ ] Implement `services/gpu_worker/checkpoint_store.py` (S3 (RustFS locally) context persistence + `SIGTERM` graceful preemption flush)
 - [ ] Implement `services/gpu_worker/server.py` (`/health`, `/context/sync`, `/score`, `/preemption/simulate`)
-- [ ] Pass Phase 2 pytest suite (`services/gpu_worker/tests/`)
+- [ ] Pass Phase 2 pytest suite locally (`make test-gpu`)
+- [ ] (live, needs Nebius GPU) `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda` passes on a Nebius GPU VM; measured what-if latency logged (O-13)
 
 ## Phase 3: FastAPI Control Plane, `Delta-EV` Optimizer, Direct Token Factory Forensics & 3-Way Arena
-- [ ] Implement `apps/api/app/services/gpu_client.py` (async batched client to `gpu_worker` with latency & hardware telemetry passthrough)
+- [ ] Implement `apps/api/app/services/gpu_client.py` (async batched client to `gpu_worker` with latency & hardware telemetry passthrough, and primary → fallback failover after 3 s, ADR-009)
 - [ ] Implement `apps/api/app/services/counterfactual.py` (safe AST declarative constraint pruning + single-batch 64-candidate `Delta-EV` ranking + `/what-if` endpoint)
 - [ ] Implement `apps/api/app/services/nebius_llm.py` (direct `AsyncOpenAI` client to Nebius Token Factory + startup `/v1/models` Nemotron fast/reasoning model resolver)
-- [ ] Implement `apps/api/app/services/forensics_agent.py` (read-only DuckDB workspace snapshot + SQL injection/DDL guard + `query_hash` ledger + post-generation numeric verification gate)
+- [ ] Implement `apps/api/app/services/forensics_sandbox.py` (the only `duckdb` importer: read-only workspace snapshot + SQL injection/DDL guard + `query_hash` ledger)
+- [ ] Implement `apps/api/app/services/forensics_agent.py` (Nemotron tool loop over the sandbox + post-generation numeric verification gate)
+- [ ] Implement the two vision calls (ADR-007): `/connect` image → draft schema/anchors/policy, and Visual Evidence in Forensics
+- [ ] Enforce `ALLOW_EXTERNAL_DB_URI=false` (ADR-011): external database URIs rejected with a clear error
+- [ ] Build the fixed LLM eval set for forensics and vision prompts (held-out split, token cost reported)
 - [ ] Implement `apps/api/app/services/active_learning.py` (1-click Confirm/Override -> `anchor_rows` -> GPU context refresh -> holdout slice Macro-F1 delta calculation)
 - [ ] Implement `apps/api/app/services/stream_manager.py` (background async stream emitter, `inject_anomaly_burst`, and SSE pub/sub broadcaster)
 - [ ] Implement `apps/api/app/services/arena_runner.py` (live scarce-label evaluation comparing `ColdStartXGBoost`, `CSVPromptLLM`, and `RowZeroHybridGPU`)
 - [ ] Implement `apps/api/app/services/rate_limiter.py` (judge-friendly IP sliding-window rate limiter)
-- [ ] Wire all REST & SSE routes in `apps/api/app/main.py` and pass full Phase 3 pytest suite
+- [ ] Wire all REST & SSE routes in `apps/api/app/main.py` and pass full Phase 3 pytest suite (`make test-api`)
 
 ## Phase 4: Precision Operational Command Frontend (`apps/web`)
 - [ ] Configure Next.js 15 App Router, Tailwind CSS tokens (`globals.css` dark/light palette, `JetBrains Mono` `tabular-nums`), and typed API/SSE hooks
-- [ ] Build Persistent Top Telemetry Bar (6-Industry Workspace Switcher, screen nav tabs, live NVIDIA GPU + Nebius Token Factory status strip, keyboard shortcut modal)
+- [ ] Build Persistent Top Telemetry Bar (6-Industry Workspace Switcher, screen nav tabs, live three-state engine badge + Nebius Token Factory status strip, keyboard shortcut modal)
 - [ ] Build `Command Center` (`/`) Left Rail: Plain-English Policy hot-deploy editor, Active GPU Reference Anchor cards, and Controllable Levers cost editor
 - [ ] Build `Command Center` (`/`) Center Stage: Virtualized live stream grid (`@tanstack/react-table` + `@tanstack/react-virtual`), Play/Pause/Inject Zero-Day Burst toolbar, and live `Net Value Saved ($)` KPI banner
-- [ ] Build `Command Center` (`/`) Right Inspector Tab A: Class distribution bars, Top 3 `Delta-EV` Counterfactual cards, Approve CTA, interactive `<100ms` What-If lever dropdowns, and inline Active-Learning Override popover
+- [ ] Build `Command Center` (`/`) Right Inspector Tab A: Class distribution bars, Top 3 `Delta-EV` Counterfactual cards, Approve CTA, interactive What-If lever dropdowns (target `<100 ms`, measured latency shown), and inline Active-Learning Override popover
 - [ ] Build `Command Center` (`/`) Right Inspector Tab B: Nemotron Forensics runner with live tool trace and clickable **Verified SQL Provenance Pills** expanding raw DuckDB SQL + rows
+- [ ] Build the Visual Evidence panel in the Forensics tab (image thumbnail, sent-to-model marker)
 - [ ] Build `3-Way Benchmark Arena` (`/arena`) with live 3-lane progress and 4 Recharts comparative panels (Macro-F1, Net Dollars Saved, P95 Latency, Cost per 10k)
 - [ ] Build `Connect Custom Data Wizard` (`/connect`) (drag-and-drop CSV/Parquet upload -> auto-profiled PII/lever review -> 3-anchor tagger + policy editor -> live launch)
+- [ ] Add the `/connect` image drop with 3 sample images and the "uploaded images are sent unredacted" notice
 - [ ] Build `Nebius & GPU FinOps` (`/finops`) (Spot vs On-Demand economics calculator + interactive `Simulate Spot VM Preemption` checkpoint recovery drill)
 - [ ] Wire global keyboard shortcuts (`Space`, `B`, `J`, `K`, `Enter`, `O`, `F`, `?`) and pass `npm run typecheck` + `npm run build`
+- [ ] Add ESLint footgun and boundary rules for `apps/web` (`docs/07-DECISION-LOG.md` §8)
 
 ## Phase 5: End-to-End Testing, Empirical Benchmarks & Submission Polish
 - [ ] Implement and pass all 5 Playwright E2E test specs in `apps/web/e2e/`
 - [ ] Implement and run `scripts/run_reproducible_benchmarks.py` across all 6 industry templates, generating `docs/BENCHMARK_RESULTS.md`
-- [ ] Verify `docker compose up --build` boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000`
+- [ ] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000`
 - [ ] Final audit of `README.md`, architecture diagram, and Devpost compliance checklist in `docs/04-TESTING-EVALS-AND-SUBMISSION.md`

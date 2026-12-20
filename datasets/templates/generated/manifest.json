@@ -1,0 +1,94 @@
+{
+ "seed": 20270311,
+ "templates": [
+  {
+   "slug": "fintech_checkout",
+   "name": "Fintech & E-Commerce Checkout Shield",
+   "classes": 5,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/fintech_checkout_CHK-S121_46d8ba20.png",
+    "evidence/fintech_checkout_CHK-S123_a259ef8c.png",
+    "evidence/fintech_checkout_CHK-S125_da0e4e39.png"
+   ]
+  },
+  {
+   "slug": "supply_chain_tariff",
+   "name": "Global Supply Chain & Cold-Chain Tariff Rescue",
+   "classes": 4,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/supply_chain_tariff_SHP-S127_0bb4fe77.png",
+    "evidence/supply_chain_tariff_SHP-S130_c334f53d.png",
+    "evidence/supply_chain_tariff_SHP-S131_d4a9d652.png"
+   ]
+  },
+  {
+   "slug": "clinical_readmission",
+   "name": "Healthcare Care-Transition & 30-Day Readmission Triage",
+   "classes": 4,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/clinical_readmission_ENC-S121_64a62683.png",
+    "evidence/clinical_readmission_ENC-S122_e9aea660.png",
+    "evidence/clinical_readmission_ENC-S124_0ebec308.png"
+   ]
+  },
+  {
+   "slug": "saas_churn_guard",
+   "name": "B2B SaaS Revenue & Silent-Churn Interceptor",
+   "classes": 4,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/saas_churn_guard_WSP-S121_f300c94f.png",
+    "evidence/saas_churn_guard_WSP-S122_d45fff63.png",
+    "evidence/saas_churn_guard_WSP-S123_37f801cd.png"
+   ]
+  },
+  {
+   "slug": "nebius_gpu_finops",
+   "name": "Cloud & AI GPU Cluster FinOps Autopilot",
+   "classes": 4,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/nebius_gpu_finops_GPU-S121_01505be9.png",
+    "evidence/nebius_gpu_finops_GPU-S122_b49ab89f.png",
+    "evidence/nebius_gpu_finops_GPU-S123_b4e82627.png"
+   ]
+  },
+  {
+   "slug": "cnc_yield_guard",
+   "name": "Semiconductor & Precision CNC Yield Guard",
+   "classes": 4,
+   "anchors": 32,
+   "validation": 40,
+   "stream": 200,
+   "holdout": 150,
+   "evidence": [
+    "evidence/cnc_yield_guard_LOT-S122_be0192f3.png",
+    "evidence/cnc_yield_guard_LOT-S124_82b8e7ec.png",
+    "evidence/cnc_yield_guard_LOT-S128_6e0f25c3.png"
+   ]
+  }
+ ],
+ "connect_samples": [
+  "connect_samples/dashboard_churn.png",
+  "connect_samples/memo_policy.png",
+  "connect_samples/table_shipments.png"
+ ]
+}

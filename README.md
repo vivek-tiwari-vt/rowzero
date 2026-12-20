@@ -19,7 +19,7 @@ High-stakes operational data lives in relational tables and live event streams (
 ## Architecture Overview
 
 ```text
-Incoming Postgres / Webhook / CSV Stream + Plain-English Operational Policy
+Incoming CSV/Parquet / Webhook Stream + Plain-English Operational Policy
                                    │
                                    ▼
          ┌───────────────────────────────────────────────────┐
@@ -31,10 +31,10 @@ Incoming Postgres / Webhook / CSV Stream + Plain-English Operational Policy
                             ▼                   ▼
 ┌─────────────────────────────────────┐ ┌──────────────────────────────────────┐
 │   Nebius AI Cloud (NVIDIA GPU VM)   │ │     Nebius Token Factory (Direct)    │
-│ • NVIDIA Kumo-Labs TLP (<=10 class) │ │ • Nemotron Fast Tier: Policy Parser  │
-│ • NVIDIA KumoTabular (P10/P50/P90)  │ │ • Nemotron Reasoning Tier: Forensics │
+│ • NVIDIA Kumo-Labs TLP (<=10 class) │ │ • Nemotron 3.5 Super VL: Forensics   │
+│ • NVIDIA KumoTabular (P10/P50/P90)  │ │   + vision (evidence, /connect)      │
 │ • 64-Action Delta-EV Counterfactual │ │ • Read-Only DuckDB SQL Verification  │
-│ • Mahalanobis/Entropy OOD Sentinel  │ │   (Every metric has a query_hash)    │
+│ • Median-IQR/Entropy OOD Sentinel   │ │   (Every metric has a query_hash)    │
 │ • Spot SIGTERM -> Nebius S3 Sync    │ └──────────────────────────────────────┘
 └─────────────────────────────────────┘
 ```
@@ -59,22 +59,24 @@ cp .env.example .env
 # Add your NEBIUS_API_KEY from the Nebius Builder Program
 ```
 
-### 2. Verify Phase 0 & Generate Deterministic Industry Datasets
+### 2. Verify Phase 0 & Check the Deterministic Industry Datasets
+Needs [`uv`](https://docs.astral.sh/uv/) (it provides Python 3.12) and Podman or Docker; the Makefile detects which.
 ```bash
-python3 scripts/verify_phase0.py
-python3 datasets/templates/generate_all.py
+make verify-phase0
+make seed-check
 ```
 
 ### 3. Launch Full Stack Locally
 ```bash
-docker compose up --build
+make dev
 ```
 - **Web Command Center:** `http://localhost:3000`
 - **API & Health Telemetry:** `http://localhost:8000/api/v1/health`
+- Postgres is published on host port `5433`. For native development: `make infra-up`, `make infra-check`, then `make api`, `make worker`, `make web`.
 
 ### 4. Deploy GPU Worker on Nebius AI Cloud
 ```bash
-docker compose -f docker-compose.nebius-gpu.yml up --build -d
+make gpu-up
 ```
 
 ---
@@ -87,6 +89,8 @@ docker compose -f docker-compose.nebius-gpu.yml up --build -d
 - [`docs/04-TESTING-EVALS-AND-SUBMISSION.md`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md) — Test Suites, Scarce-Label Benchmarks & Devpost Checklist
 - [`docs/05-ARCHITECTURE-DECISIONS-ADR.md`](./docs/05-ARCHITECTURE-DECISIONS-ADR.md) — Architecture Decision Records
 - [`docs/06-IMPLEMENTATION-TASK-CHECKLIST.md`](./docs/06-IMPLEMENTATION-TASK-CHECKLIST.md) — Phase 0–5 Build Checklist
+- [`docs/07-DECISION-LOG.md`](./docs/07-DECISION-LOG.md) — Decisions, resolved model IDs, phase gates
+- [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) — User-facing features and their status
 
 ## License
 Licensed under the **Apache License, Version 2.0** — see [`LICENSE`](./LICENSE).

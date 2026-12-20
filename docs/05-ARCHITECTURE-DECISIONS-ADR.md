@@ -31,7 +31,7 @@ Coding agents MUST respect these architectural decisions and refrain from substi
 
 ## ADR-006: `SIGTERM` Spot-VM Checkpoint Sync to Nebius Object Storage
 - **Context:** Nebius AI Cloud Preemptible Spot GPU VMs save roughly 60%–80% on compute billing (and Nebius judges consistently reward smart Spot/Serverless economics and crash recovery, as seen in past Serverless AI Challenge winners).
-- **Decision:** Persist every `GPUContextBundle` update (policy edits + active-learning anchor overrides) to S3-compatible Nebius Object Storage (MinIO locally) and register a `SIGTERM` handler in `gpu_worker` that flushes in-memory state in `<5s`, paired with `/finops` live preemption recovery simulation.
+- **Decision:** Persist every `GPUContextBundle` update (policy edits + active-learning anchor overrides) to S3-compatible Nebius Object Storage (RustFS locally) and register a `SIGTERM` handler in `gpu_worker` that flushes in-memory state in `<5s`, paired with `/finops` live preemption recovery simulation.
 - **Consequence:** Production-grade preemption resilience and an unforgettable infrastructure demo point for Nebius judges.
 
 ---
@@ -63,7 +63,7 @@ ADR-007 onward were accepted on 2026-12-20 after the Phase 0 audit. Details and 
 
 ## ADR-010: Local Development Topology on an 8 GB Apple-Silicon Mac
 - **Context:** The development machine has 8 GB RAM, Podman instead of Docker, host port 5432 held by another project, and a system `python3` of 3.14.
-- **Decision:** Only Postgres (host port 5433), Redis and MinIO run in containers. `apps/api` and `services/gpu_worker` run natively through `uv` pinned to Python 3.12; `apps/web` runs natively. The Makefile detects `podman compose`, `podman-compose` or `docker compose`. Full-stack compose is a Phase 5 verification, not the daily loop. `make podman-tune` is provided but never run automatically, because it restarts the Podman machine and every container in it.
+- **Decision:** Only Postgres (host port 5433), Redis and an S3-compatible object store (RustFS; MinIO's public images can no longer be pulled) run in containers. `apps/api` and `services/gpu_worker` run natively through `uv` pinned to Python 3.12; `apps/web` runs natively. The Makefile detects `podman compose`, `podman-compose` or `docker compose`. Full-stack compose is a Phase 5 verification, not the daily loop. `make podman-tune` is provided but never run automatically, because it restarts the Podman machine and every container in it.
 - **Consequence:** Fast hot reload inside the memory budget, and the other project's containers are left alone. Local topology differs from production, so the compose path needs its own check before submission.
 
 ## ADR-011: No Server-Side Connections to Visitor-Supplied Hosts in Public Mode
@@ -74,4 +74,4 @@ ADR-007 onward were accepted on 2026-12-20 after the Phase 0 audit. Details and 
 ## ADR-012: The PRD Is the Source of Truth for Seed Data
 - **Context:** The starter `generate_all.py` had fewer classes, columns and levers than `docs/01-PRD.md`, five of six streams emitted two labels on a fixed pattern, and seeds had 3–6 anchors against arena budgets of up to 32. Benchmarks on that data would be trivially separable.
 - **Decision:** The generator is upgraded to the PRD: full schemas and class lists, per-option lever constraints, at least 32 labelled anchors per template covering every class, stochastic noise with overlapping classes, a marked zero-day segment, at least 200 stream rows so 150 held-out rows and 32 anchors never overlap, and deterministic visual-evidence PNGs. It keeps a fixed seed and gains a `--check` mode that asserts these properties.
-- **Consequence:** Arena and benchmark results mean something. The generator now needs `matplotlib` and `Pillow`, so it is no longer standard-library only.
+- **Consequence:** Arena and benchmark results mean something. Rendering a missing evidence image needs `matplotlib`; the data itself is still generated with the standard library only.

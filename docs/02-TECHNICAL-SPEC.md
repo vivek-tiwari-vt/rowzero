@@ -11,12 +11,14 @@ RowZero consists of three decoupled services plus transactional/analytical persi
    - Consumes `GET /api/v1/workspaces/{id}/stream` via `EventSource` (SSE) and sends mutations via typed `fetch` helpers.
 
 2. **`apps/api` (Python 3.12, FastAPI, SQLAlchemy 2.0 Async, DuckDB, Redis):**
-   - Owns workspace state (PostgreSQL 16), analytical cohort snapshots (in-process read-only DuckDB), IP sliding-window rate limiting (Redis with in-memory fallback), schema/PII profiling, constraint-checked counterfactual ranking, and SSE broadcasting.
+   - Owns workspace state (PostgreSQL 16; host port `5433` in native local development, ADR-010), analytical cohort snapshots (in-process read-only DuckDB), IP sliding-window rate limiting (Redis with in-memory fallback), schema/PII profiling, constraint-checked counterfactual ranking, and SSE broadcasting.
    - Connects **directly** to **Nebius Token Factory** (`https://api.tokenfactory.nebius.com/v1`) via `openai.AsyncOpenAI`—zero third-party LLM routers permitted.
+   - Holds two worker URLs (ADR-009): `GPU_WORKER_URL` (primary, remote GPU) and `GPU_WORKER_FALLBACK_URL` (always-on `KumoTabular` small on CPU). `gpu_client.py` switches to the fallback when a health check or request exceeds 3 seconds, probes the primary, and switches back when it recovers. Context bundles are pushed to both.
+   - Never opens connections to visitor-supplied hosts unless `ALLOW_EXTERNAL_DB_URI=true` (default `false`, ADR-011).
 
-3. **`services/gpu_worker` (Python 3.12, PyTorch 2.7+, CUDA 12.4+, FastAPI/Uvicorn):**
+3. **`services/gpu_worker` (Python 3.12, PyTorch 2.7+, CUDA 12.6, FastAPI/Uvicorn):**
    - Deployed on a **Nebius AI Cloud NVIDIA GPU** (Preemptible Spot GPU VM such as L40S / H100 / RTX PRO 6000, or Nebius Serverless AI Endpoint).
-   - Wraps **NVIDIA Structured Data Models** (`Kumo-Labs TLP` for <=10-class tabular-language classification and `KumoTabular` for numeric quantile forecasts) + **OOD Drift Sentinel** + **Batched Counterfactual Tensor Evaluation**.
+   - Wraps **NVIDIA Structured Data Models** (PyPI `structured-data-models`, `import sdm`: `sdm.models.KumoLabsTLP` for <=10-class tabular-language classification and `sdm.models.KumoTabular` for numeric quantile forecasts) + **OOD Drift Sentinel** + **Batched Counterfactual Tensor Evaluation**.
    - Traps `SIGTERM` on Spot preemption and flushes active context bundles to **Nebius Object Storage (S3-compatible)** within 5 seconds.
 
 ---
@@ -24,11 +26,16 @@ RowZero consists of three decoupled services plus transactional/analytical persi
 ## 2. GPU Foundation Adapter & Fallback Isolation (`services/gpu_worker/adapters/tabular_foundation.py`)
 
 ### 2.1 Why an Explicit Adapter Contract Is Required
-`NVIDIA/structured-data-models` (`Kumo-Labs TLP` and `KumoTabular`) was open-sourced in mid-December 2026. During Phase 0 (`scripts/verify_phase0.py`), inspect the exact installed module/class signatures on the target GPU image and bind them inside `TabularFoundationEngine`.
+`NVIDIA/structured-data-models` (`sdm.models.KumoLabsTLP` and `sdm.models.KumoTabular`) was open-sourced in mid-December 2026. `scripts/verify_phase0.py` checks the installed class signatures; `tabular_foundation.py` is the only module that imports `sdm` or `torch` (ADR-008, enforced in `ruff.toml`). Weights: `nvidia/Kumo-Labs-Tabular-Language-Predictor` and `nvidia/Kumo-Tabular`, public, revisions pinned.
 
-To ensure local development and CI tests run on non-GPU laptops without blocking frontend/API work—while guaranteeing real GPU execution in production—implement two explicit modes controlled by `GPU_EXECUTION_BACKEND`:
-- `GPU_EXECUTION_BACKEND=cuda` (Production Nebius AI Cloud): Requires `torch.cuda.is_available() == True` and loads real `Kumo-Labs TLP` & `KumoTabular` weights in `torch.bfloat16`; raises a hard startup error if CUDA or weights are missing.
-- `GPU_EXECUTION_BACKEND=auto` (Local Dev / CI): Uses CUDA + real weights if available; otherwise logs a prominent warning and activates `CalibratedHybridFallbackEngine` (combining vectorized feature similarity over `anchor_df` + semantic policy predicate evaluation) reporting `engine_used="cpu-dev-fallback"` so `/api/v1/health` and UI badges always tell the truth about active hardware.
+To ensure local development and CI tests run on non-GPU laptops without blocking frontend/API work—while guaranteeing real GPU execution in production—`GPU_EXECUTION_BACKEND` selects the mode and the worker reports exactly one of three `engine_used` labels (ADR-008):
+- `kumo-tlp+kumo-tabular-large-cuda` — `GPU_EXECUTION_BACKEND=cuda` (production Nebius AI Cloud). Requires `torch.cuda.is_available() == True` and loads `KumoLabsTLP` and `KumoTabular` large; raises a hard startup error if CUDA or weights are missing. `HF_HUB_OFFLINE=1` after cache warm-up. Whether `sdm` exposes a `bfloat16` option is checked in the GPU session (decision log O-6).
+- `kumo-tabular-small-cpu` — `GPU_EXECUTION_BACKEND=auto` with `sdm` installed and no GPU: real `KumoTabular(size="small", device="cpu")`. Also the always-on failover tier.
+- `cpu-dev-fallback` — `auto` without `sdm` (unit tests, CI): `CalibratedHybridFallbackEngine` (vectorized feature similarity over `anchor_df` + policy-predicate evaluation).
+
+`KumoTabular` does not read free text, so the two non-TLP tiers apply the plain-English policy through the same policy-predicate layer, and the badge marks them as degraded (O-3). `/api/v1/health` and the UI badge always show the engine that actually answered.
+
+Within a tier one classifier scores both the baseline row and every perturbed row of a Delta-EV sweep, in the same batch (`KumoLabsTLP` on the GPU tier, `KumoTabular` classification on the CPU tier); `KumoTabular` regression is used only for quantiles (O-12). The adapter calls `fit(...)` once per context bundle and `predict(...)` per batch; quantiles `q100`/`q500`/`q900` map to `p10`/`p50`/`p90`.
 
 ### 2.2 Python Data Structures
 ```python
@@ -68,8 +75,11 @@ class GPUBatchScoreResponse(BaseModel):
     gpu_inference_ms: float
     gpu_device_name: str
     gpu_vram_allocated_mb: float
-    engine_used: str
+    engine_used: str                            # one of the three labels in §2.1
+    unobserved_classes: list[str] = Field(default_factory=list)  # classes with no enabled anchor; scored 0.0 (O-11)
 ```
+
+Anchors are sampled stratified by class (one per class first, when the budget allows), and all three arena lanes receive the same anchors.
 
 ---
 
@@ -82,7 +92,7 @@ where $\mathcal{B}$ is the active `GPUContextBundle` (anchor rows + plain-Englis
 
 When $1 - P_{	ext{safe}}(x) \ge 	au_{	ext{risk}}$:
 1. **Candidate Enumeration & Constraint Pruning:**
-   Given controllable levers $\mathcal{L} = \{l_1, \dots, l_k\}$, enumerate all single-lever changes and valid two-lever combinations $\mathcal{A}_{	ext{raw}}(x)$ (capped at $M = 64$ sorted by ascending direct cost). Evaluate each lever's declarative constraint AST (safe Python `ast` expression evaluator supporting comparisons and boolean operators over `row.*` fields) to retain only feasible interventions $\mathcal{A}(x) = \{a_1, \dots, a_m\}$.
+   Given controllable levers $\mathcal{L} = \{l_1, \dots, l_k\}$, enumerate all single-lever changes and valid two-lever combinations $\mathcal{A}_{	ext{raw}}(x)$ (capped at $M = 64$ sorted by ascending direct cost). Evaluate each lever option's declarative `constraint_expr` (safe Python `ast` expression evaluator supporting comparisons and boolean operators over the row's fields; never `eval`) to retain only feasible interventions $\mathcal{A}(x) = \{a_1, \dots, a_m\}$.
 2. **Single Batched GPU Forward Pass:**
    Construct perturbed rows $\{x \oplus a_1, \dots, x \oplus a_m\}$ and invoke `gpu_worker /score` in **one batched tensor call** so latency scales sub-linearly with candidate count.
 3. **Net Expected Value Ranking:**
@@ -94,24 +104,29 @@ When $1 - P_{	ext{safe}}(x) \ge 	au_{	ext{risk}}$:
 
 ### 3.2 Out-of-Distribution (OOD) Drift Sentinel (`ood_sentinel.py`)
 Combine standardized numeric feature distance and predictive predictive entropy:
-1. Compute robust median/IQR z-scores $z(x)$ across numeric features relative to active anchors (plus historical reference baseline) and take standardized distance $d_{	ext{num}}(x) = \min\left(1.0, rac{\|z(x)\|_2}{3\sqrt{d_{	ext{num}}}}ight)$.
+1. Compute robust median/IQR z-scores $z(x)$ across numeric features relative to active anchors (plus historical reference baseline) and take standardized distance $d_{	ext{num}}(x) = \min\left(1.0, rac{\|z(x)\|_2}{3\sqrt{d_{	ext{num}}}}
+ight)$.
 2. Compute normalized Shannon entropy of class probabilities $H_{	ext{norm}}(x) = -rac{1}{\ln |\mathcal{C}|} \sum_{c \in \mathcal{C}} P(c \mid x) \ln \max(P(c \mid x), 10^{-9})$.
 3. Combine into `ood_score` $= 0.65 \cdot d_{	ext{num}}(x) + 0.35 \cdot H_{	ext{norm}}(x) \in [0, 1]$. Flag `is_ood = (ood_score >= policy.ood_threshold)`.
 
 ---
 
-## 4. Direct Nebius Token Factory & Code-Verified Forensics (`forensics_agent.py`)
+## 4. Direct Nebius Token Factory & Code-Verified Forensics (`forensics_agent.py`, `forensics_sandbox.py`)
+
+`nebius_llm.py` is the only module that imports `openai`; `forensics_sandbox.py` is the only module that imports `duckdb` (both enforced in `ruff.toml`). `forensics_agent.py` runs the tool loop and calls the sandbox for every query.
 
 ### 4.1 Startup Compliance & Dynamic Model Discovery
 1. Validate `settings.NEBIUS_BASE_URL`: parse hostname and assert it ends with `.nebius.com` or `.nebius.cloud` (rejecting third-party routers like `openrouter.ai`, `together.xyz`, `fireworks.ai`).
-2. Call `await client.models.list()` at FastAPI startup:
-   - Auto-select **Fast Model** (`NEBIUS_FAST_MODEL_ID` override, else match case-insensitive priority: `nemotron-3.5-lightning` -> `nemotron*nano` -> `nemotron*flash` -> `nemotron*super`).
-   - Auto-select **Reasoning Model** (`NEBIUS_REASONING_MODEL_ID` override, else match priority: `nemotron-3-ultra` -> `nemotron*ultra` -> `nemotron*super` -> `nemotron*`).
-   - Expose resolved slugs in `GET /api/v1/health`.
+2. Call `GET /models?verbose=true` at FastAPI startup, falling back to `/models`. Match slugs case-insensitively with `.`, `_` and `-` treated as equal (ADR-007):
+   - Auto-select **Fast Model** (`NEBIUS_FAST_MODEL_ID` override, else priority: `nemotron-3.5-lightning` -> `nemotron*nano` -> `nemotron*flash` -> `nemotron*super`).
+   - Auto-select **Reasoning + Vision Model** (`NEBIUS_REASONING_MODEL_ID` override, else priority: `nemotron-3.5-super-vl` -> `nemotron-3-ultra` -> `nemotron*ultra` -> `nemotron*super` -> `nemotron*`).
+   - Expose resolved slugs in `GET /api/v1/health`. With no key configured, `/health` reports `connected: false` and the app still starts.
+3. Every call normalises `message.content` (`str` or list of parts) and strips `<think>...</think>` before JSON parsing. Structured extraction calls pass `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`; deep forensics with thinking on uses `max_tokens >= 4096`.
+4. Vision (ADR-007): `/connect` sends a dropped image and receives a draft schema, sample anchors and policy; a Forensics run attaches the flagged row's Visual Evidence image. Evidence images are rendered from PII-masked payloads. The model may describe an image; it may not introduce a figure from one.
 
 ### 4.2 Zero-Hallucination DuckDB Verification Protocol
 When investigating decision `D`:
-1. Register the workspace's recent stream table (`workspace_events`) and anchor table (`anchor_events`) inside an isolated in-memory **read-only DuckDB** session (`enable_external_access = false`).
+1. `forensics_sandbox.py` registers the workspace's recent stream table (`workspace_events`) and anchor table (`anchor_events`) inside an isolated in-memory **read-only DuckDB** session (`enable_external_access = false`).
 2. Enforce SQL guardrails before execution: strip comments, require statement to begin with `SELECT` or `WITH`, block DDL/DML keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `INSTALL`, `LOAD`), and append `LIMIT 200` if unbounded.
 3. Every tool call to `run_readonly_sql(sql: str, metric_label: str)` computes `query_hash = sha256(sql.encode()).hexdigest()[:10]` and stores `{ query_hash, metric_label, sql, rows, elapsed_ms }` in `session_ledger`.
 4. Ask Nemotron Reasoning Model for structured JSON output matching `ForensicBrief`:
@@ -142,24 +157,43 @@ Implement via SQLAlchemy 2.0 `DeclarativeBase` (`apps/api/app/models/entities.py
 - `stream_decisions`: `id (UUID PK)`, `workspace_id (FK)`, `policy_id (FK)`, `external_row_id (TEXT)`, `masked_payload (JSONB)`, `predicted_class (TEXT)`, `class_probabilities (JSONB)`, `p_safe (FLOAT)`, `quantile_forecast (JSONB NULLABLE)`, `ood_score (FLOAT)`, `is_ood (BOOL)`, `value_at_risk_usd (FLOAT)`, `recommended_action (JSONB NULLABLE)`, `alternative_actions (JSONB)`, `execution_status (TEXT)`, `gpu_latency_ms (FLOAT)`, `engine_used (TEXT)`, `forensic_report (JSONB NULLABLE)`, `ground_truth_label (TEXT NULLABLE)`, `created_at`.
 - `arena_runs`: `id (UUID PK)`, `workspace_id (FK)`, `anchor_count (INT)`, `test_row_count (INT)`, `xgboost_metrics (JSONB)`, `csv_llm_metrics (JSONB)`, `rowzero_metrics (JSONB)`, `created_at`.
 
+### 5.1 Seed-Data Contract (`datasets/templates/generated/`)
+Written by `datasets/templates/generate_all.py` (ADR-012) and tracked in git; `make seed-check` regenerates in memory, compares JSON/CSV byte-for-byte with disk, and checks the PNGs exist. Fixed seed `20270311`, one RNG per template and split, so changing one split leaves the others unchanged. The six data specs live in `datasets/templates/template_specs.py`.
+
+Files: `<slug>.json`, `<slug>_stream.csv`, `evidence/*.png`, `connect_samples/*.png` (3 sample images for `/connect`), `manifest.json`.
+
+Each `<slug>.json` holds:
+- `slug`, `name`, `id_column`, `target_column` (`ground_truth_label`), `regression_column` (or `null`), `value_at_risk_column`, `free_text_column`, `pii_columns`.
+- `classes`, `safe_classes`, `class_descriptions`, `column_descriptions`, `natural_language_policy`.
+- `controllable_levers`: list of `{column, options: [{value, direct_cost_usd, friction_rate, constraint_expr}]}`. The constraint is per option; `"True"` when there is none.
+- Four disjoint row splits:
+  - `anchors` — 32 rows. The first `len(classes)` rows cover every class once, so any prefix at least that long covers every class. Next comes one row per lever option, so every option appears; the rest cycle through the classes with lever changes applied to about half of the risky rows.
+  - `validation` — 40 rows, the active-learning holdout slice.
+  - `stream` — 200 rows; the zero-day regime starts at index `zero_day.stream_start`.
+  - `holdout` — 150 rows; the last 35% are the zero-day regime, starting at `zero_day.holdout_start`.
+- `zero_day`: `{description, stream_start, holdout_start}`.
+- `evidence`: list of `{row_id, split, image, kind}` for three flagged zero-day stream rows; the images leave out PII columns and the label. File names carry a hash of the row.
+
+Every lever column is a real feature column. A row carries the lever setting that was in force, and its label is the outcome under that setting. Labels are noisy (about 3% flipped) and free-text notes are not one-to-one with labels.
+
 ---
 
 ## 6. REST & Server-Sent Events (SSE) API Specification
 
 Base prefix: `/api/v1`
 
-1. `GET /health` -> `{ status, nebius_token_factory: { connected, base_url, fast_model, reasoning_model }, gpu_worker: { connected, engine_used, device_name, vram_mb, last_checkpoint_at } }`
+1. `GET /health` -> `{ status, nebius_token_factory: { connected, base_url, fast_model, reasoning_model }, gpu_worker: { connected, engine_used, device_name, vram_mb, last_checkpoint_at } }` — `gpu_worker` describes the tier that is answering now (primary or fallback, ADR-009).
 2. `GET /workspaces` -> List all seeded + custom workspaces.
-3. `POST /workspaces` -> Create custom workspace from uploaded CSV/Parquet or JSON schema.
+3. `POST /workspaces` -> Create custom workspace from uploaded CSV/Parquet or JSON schema. An external database URI is rejected with a clear error unless `ALLOW_EXTERNAL_DB_URI=true` (ADR-011).
 4. `GET /workspaces/{slug}` -> Full workspace config, active policy, active anchors, and recent 50 decisions.
-5. `POST /workspaces/{slug}/ingest` -> Upload CSV/Parquet -> returns auto-detected `schema_profile`, PII flags, and candidate controllable levers.
+5. `POST /workspaces/{slug}/ingest` -> Upload CSV/Parquet -> returns auto-detected `schema_profile`, PII flags, and candidate controllable levers. The `/connect` image drop (ADR-007) returns a draft schema, sample anchors and policy from an uploaded image; its request shape is fixed in Phase 3 and recorded here.
 6. `PUT /workspaces/{slug}/policy` -> Update plain-English policy, controllable lever costs, or execution mode -> pushes updated `GPUContextBundle` to GPU worker + S3 checkpoint.
 7. `POST /workspaces/{slug}/score` -> Score 1..64 JSON rows synchronously + compute `Delta-EV` counterfactuals.
-8. `POST /workspaces/{slug}/what-if` -> Interactive counterfactual preview for a single row + manual operator lever overrides (`< 100ms` target).
+8. `POST /workspaces/{slug}/what-if` -> Interactive counterfactual preview for a single row + manual operator lever overrides. `< 100 ms` is a target; the measured number per tier is recorded at the Phase 2 gates (O-13).
 9. `POST /workspaces/{slug}/stream/control` -> `{ action: "start" | "pause" | "inject_anomaly_burst" | "reset", speed_ms: 900 }`.
 10. `GET /workspaces/{slug}/stream` -> SSE stream (`text/event-stream`) emitting `decision_created`, `active_learning_lift`, `finops_telemetry`, `spot_failover_recovered`.
 11. `POST /decisions/{id}/approve` -> Marks recommended (or chosen alternative) rescue action executed and logs simulated dollar recovery.
 12. `POST /decisions/{id}/feedback` -> `{ corrected_label: str, rationale?: str }` -> promotes row into `anchor_rows`, hot-refreshes GPU context, evaluates 40-row validation slice to return `{ f1_before, f1_after, anchor_count }`.
-13. `POST /decisions/{id}/forensics` -> Runs direct Nebius Token Factory Nemotron + DuckDB SQL investigation and returns verified `ForensicBrief` with hydrated SQL ledger.
+13. `POST /decisions/{id}/forensics` -> Runs direct Nebius Token Factory Nemotron + DuckDB SQL investigation and returns verified `ForensicBrief` with hydrated SQL ledger. When the row has a Visual Evidence image it is sent to the model with the tool loop (ADR-007).
 14. `POST /workspaces/{slug}/arena/run` -> Executes 3-Way Live Benchmark (`Cold-Start XGBoost` vs `CSV-in-Prompt LLM` vs `RowZero GPU`) and streams per-batch progress + final comparison summary.
-15. `POST /finops/simulate-preemption` -> Triggers controlled checkpoint flush & worker state reload from S3/MinIO, returning measured recovery duration (`recovery_ms`) and verifying zero dropped rows.
+15. `POST /finops/simulate-preemption` -> Triggers controlled checkpoint flush & worker state reload from S3 (RustFS locally), returning measured recovery duration (`recovery_ms`) and verifying zero dropped rows.

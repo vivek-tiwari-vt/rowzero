@@ -26,3 +26,6 @@ data_local/
 *.duckdb
 *.duckdb.wal
 .DS_Store
+
+# Local hook output
+analysis/
