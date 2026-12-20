@@ -1,0 +1,21 @@
+# Production deployment configuration for Nebius AI Cloud NVIDIA GPU VMs
+services:
+  gpu_worker:
+    build:
+      context: ./services/gpu_worker
+      dockerfile: Dockerfile.cuda
+    env_file:
+      - .env
+    environment:
+      GPU_EXECUTION_BACKEND: cuda
+    ports:
+      - "8090:8090"
+    stop_grace_period: 12s
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

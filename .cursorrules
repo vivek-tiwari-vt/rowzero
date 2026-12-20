@@ -1,0 +1,9 @@
+You are building RowZero 3.0 for the Nebius AI Builder Hackathon (Grand Prize + Best Use of NVIDIA).
+Always read and follow `AGENTS.md` and all files inside `docs/` (`01-PRD.md`, `02-TECHNICAL-SPEC.md`, `03-DESIGN-SYSTEM-AND-FRONTEND.md`, `04-TESTING-EVALS-AND-SUBMISSION.md`, `05-ARCHITECTURE-DECISIONS-ADR.md`, `06-IMPLEMENTATION-TASK-CHECKLIST.md`).
+
+Key rules:
+- Never remove root `LICENSE`.
+- Call Nebius Token Factory directly via `openai` SDK (`NEBIUS_BASE_URL`); no third-party routers.
+- Keep TypeScript `strict: true` (no `any`) and Python 3.12 strict Pydantic v2 typing.
+- Back every forensic statistic with deterministic read-only DuckDB SQL execution and a `query_hash`.
+- Maintain progress checkboxes in `docs/06-IMPLEMENTATION-TASK-CHECKLIST.md`.
