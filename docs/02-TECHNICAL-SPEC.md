@@ -37,27 +37,35 @@ To ensure local development and CI tests run on non-GPU laptops without blocking
 
 Within a tier one classifier scores both the baseline row and every perturbed row of a Delta-EV sweep, in the same batch (`KumoLabsTLP` on the GPU tier, `KumoTabular` classification on the CPU tier); `KumoTabular` regression is used only for quantiles (O-12). The adapter calls `fit(...)` once per context bundle and `predict(...)` per batch; quantiles `q100`/`q500`/`q900` map to `p10`/`p50`/`p90`.
 
+Rules the worker follows (Phase 2):
+- **Column types are fixed by the bundle** (`column_kinds`), never inferred from the rows of a request. A what-if batch is copies of one row, and inferring types from it would type its columns differently from the anchors.
+- **A model holds one fitted context.** The worker keeps every bundle and refits when a request is for another workspace; fit and predict of one request run under one lock, off the event loop. Every fit starts from the same seed, so one bundle always gives the same scores.
+- **Policy-predicate layer** (`adapters/policy_predicates.py`, used by the two non-TLP tiers). Three forms are read from the policy text: `column <comparison> number`, category values named in the text, and phrases after "mentions" or "`<text column>` flags". Each becomes a 0/1 column that replaces the free-text columns in the model's features, for anchors and scored rows alike; the anchors decide what the columns mean. Only columns of the bundle are read. `POST /context/sync` returns the predicates found and the clauses in which none was found.
+- **The GPU tier gets the text itself:** the policy as `description`, plus `column_descriptions` and `class_descriptions`, passed to `KumoLabsTLP.fit`; free-text columns are typed `text`.
+- Outcome columns (`target_column`, `regression_column`) may not be listed in `column_kinds`, and are ignored when they appear in a scored row.
+
 ### 2.2 Python Data Structures
 ```python
 from pydantic import BaseModel, Field
 from typing import Any, Literal
 
 class AnchorRowSpec(BaseModel):
-    row_data: dict[str, Any]
-    label: str | float
+    row_data: dict[str, Any]                    # holds the regression value under `regression_column`
+    label: str                                  # one of the described classes
     rationale: str | None = None
 
 class GPUContextBundle(BaseModel):
     workspace_id: str
     policy_version: int
-    task_type: Literal["classification", "regression", "hybrid"]
+    task_type: Literal["classification", "hybrid"]   # hybrid = classes + quantiles of `regression_column`
     target_column: str
     regression_column: str | None = None
     natural_language_policy: str
     column_descriptions: dict[str, str]
-    class_descriptions: dict[str, str] = Field(default_factory=dict) # Max 10 classes for Kumo-Labs TLP
-    safe_classes: list[str] = Field(default_factory=list)
-    anchors: list[AnchorRowSpec]
+    class_descriptions: dict[str, str] = Field(min_length=2)  # 2..10 classes; more is a 422 naming the limit
+    safe_classes: list[str] = Field(min_length=1)
+    column_kinds: dict[str, Literal["numeric", "categorical", "free_text"]]  # the feature columns, from the profiler
+    anchors: list[AnchorRowSpec] = Field(min_length=2)
 
 class GPUBatchScoreRequest(BaseModel):
     workspace_id: str
@@ -77,7 +85,29 @@ class GPUBatchScoreResponse(BaseModel):
     gpu_vram_allocated_mb: float
     engine_used: str                            # one of the three labels in §2.1
     unobserved_classes: list[str] = Field(default_factory=list)  # classes with no enabled anchor; scored 0.0 (O-11)
+
+class ContextSyncResponse(BaseModel):
+    workspace_id: str
+    policy_version: int
+    anchor_count: int
+    engine_used: str
+    policy_predicates: list[str]                # empty on the GPU tier, which reads the text itself
+    policy_clauses_not_applied: list[str]
+    unobserved_classes: list[str]
+    fit_ms: float
+    checkpoint_ms: float
 ```
+The code is `services/gpu_worker/contracts.py`; every contract rejects unknown keys.
+
+### 2.3 Worker Endpoints & Checkpoints (`server.py`, `worker.py`, `checkpoint_store.py`)
+| Endpoint | Behaviour |
+|---|---|
+| `GET /health` | `status`, `engine_used`, `device_name`, `vram_mb`, `workspaces`, `checkpoint_store`, `last_checkpoint_at` (UTC), `last_restore_ms`. |
+| `POST /context/sync` | Body `GPUContextBundle`. Fits the engine, writes the bundle to the checkpoint store, returns `ContextSyncResponse`. If the write fails the sync fails and the bundle is not served. |
+| `POST /score` | Body `GPUBatchScoreRequest`, returns `GPUBatchScoreResponse`. `404` with the instruction to sync first when the workspace has no bundle. |
+| `POST /preemption/simulate` | Flushes, forgets every bundle, reloads them from the store and refits the live workspace. Returns `flush_ms`, `restore_ms`, `refit_ms`, `recovery_ms`, `bundles_restored`, `anchors_restored`, `zero_loss`, `checkpoint_store`, `engine_used`. |
+
+Checkpoints are one JSON object per workspace, `contexts/<workspace_id>.json`, in `S3_BUCKET_NAME` (path-style addressing). On start the worker reloads every bundle; on `SIGTERM` uvicorn runs the shutdown step, which writes every bundle again before the process exits. Without `S3_ENDPOINT_URL` the store is in memory and `/health` reports `memory (not durable)`.
 
 Anchors are sampled stratified by class (one per class first, when the budget allows), and all three arena lanes receive the same anchors.
 
@@ -108,6 +138,8 @@ Combine standardized numeric feature distance and predictive predictive entropy:
 ight)$.
 2. Compute normalized Shannon entropy of class probabilities $H_{	ext{norm}}(x) = -rac{1}{\ln |\mathcal{C}|} \sum_{c \in \mathcal{C}} P(c \mid x) \ln \max(P(c \mid x), 10^{-9})$.
 3. Combine into `ood_score` $= 0.65 \cdot d_{	ext{num}}(x) + 0.35 \cdot H_{	ext{norm}}(x) \in [0, 1]$. Flag `is_ood = (ood_score >= policy.ood_threshold)`.
+
+As built (Phase 2): the reference is the active anchors only. The scale of a column is the larger of `IQR / 1.349` and the standard deviation, because counts and lever-like columns often have an IQR of 0 among 32 anchors; a constant column is measured against `max(1, |median|)`. Missing or non-numeric cells add no distance. **Known limit of the formula:** distance contributes at most 0.65, so a far-out row the model is certain about scores 0.65 and is not flagged at the default threshold of 0.78; a row is flagged only when it is far and the model is unsure (normalised entropy of at least 0.37).
 
 ---
 

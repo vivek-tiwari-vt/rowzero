@@ -125,6 +125,8 @@ def test_sdm_signature_drift_fails_the_audit(monkeypatch, capsys):
     assert verify_phase0.check_sdm_signatures() is False
     out = capsys.readouterr().out
     assert "`task`" in out and "clear is missing" in out
+    assert "KumoTabular.fit has no `generator` parameter" in out
+    assert "KumoLabsTLP._forward is missing" in out
 
 
 @pytest.mark.parametrize(

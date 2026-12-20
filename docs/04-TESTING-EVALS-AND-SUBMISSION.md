@@ -32,13 +32,19 @@ Run with `make test-api` (SQLite file per test) and `make test-api-pg` (the same
    - Posts an operator override on a zero-day shift row and asserts `anchor_rows` count increments and validation holdout Macro-F1 improves or stays monotonic on the target slice.
 
 ### 1.2 GPU Worker & Checkpoint Tests (`services/gpu_worker/tests/`)
-Run with `make test-gpu` locally (CPU tiers). On the Nebius GPU VM, additionally run the tests marked `cuda` against real weights: `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda`. They assert `engine_used == "kumo-tlp+kumo-tabular-large-cuda"` and record the measured what-if latency.
+Run locally with `make test-gpu` (the `cpu-dev-fallback` tier) and `make test-gpu-kumo` (the same tests on the real `KumoTabular` small model, tier `kumo-tabular-small-cpu`); the pytest header prints the engine under test. The two tests marked `s3` need `make infra-up` and are skipped when the local S3 store is not reachable. On the Nebius GPU VM, additionally run the tests marked `cuda` against real weights: `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda --log-cli-level=INFO`. They assert `engine_used == "kumo-tlp+kumo-tabular-large-cuda"` and log the measured what-if latency.
 1. `test_tabular_adapter_contracts.py`:
    - Tests 2-class, 5-class, and 10-class payloads; asserts probabilities sum to `1.0 ± 1e-4`; asserts >10 classes raises structured validation error; asserts quantile monotonicity (`p10 <= p50 <= p90`).
+   - A row scores the same alone, inside a batch, and inside a lever sweep of copies of itself; two workspaces with different classes can be interleaved; a class without anchors gets probability 0; outcome columns in a scored row are ignored; the six seed workspaces beat the majority class on held-out rows; a 64-row batch fits the 3-second failover budget; property test over messy rows.
 2. `test_ood_sentinel.py`:
-   - Verifies normal in-distribution rows score `< 0.55` while extreme 10-sigma corrupted rows score `>= 0.78`.
+   - Verifies normal in-distribution rows score `< 0.55` while extreme 10-sigma corrupted rows score `>= 0.78`, on synthetic clusters scored with the engine's own probabilities. On the six seed workspaces: no validation row reaches `0.78`, the median is `< 0.55`, and every 10-sigma row is `>= 0.78`. Pins the known limit of spec §3.2 (a far row the model is certain about scores `0.65`).
 3. `test_sigterm_checkpoint_sync.py`:
-   - Writes active context bundle to a mocked S3 store, simulates worker restart, and verifies complete state restoration within 5 seconds.
+   - Writes active context bundles to an in-memory store, simulates worker restart, and verifies complete state restoration within 5 seconds.
+   - `s3`: round trip through the real local S3 store; and a real `SIGTERM` sent to a `uvicorn` worker process after its checkpoint was deleted, asserting the checkpoint is written back before exit in under 5 seconds and that a new process serves the same scores.
+4. `test_policy_predicates.py`:
+   - The six default policies parse into the expected predicates; clauses with nothing checkable are reported; columns outside the bundle are never read; editing a threshold in the policy text changes scores; property test over arbitrary text.
+5. `test_server.py`:
+   - The four endpoints through the ASGI app: `404` for an unknown workspace, `422` for >10 classes, 0 or 129 rows and unknown keys; the preemption drill restores every bundle with identical scores.
 
 ### 1.3 End-to-End Browser Suite (`apps/web/e2e/` via Playwright)
 Run with `make test-e2e`:

@@ -137,17 +137,24 @@ def check_sdm_signatures() -> bool:
     if hasattr(sdm, "TableTensor") and not hasattr(sdm.TableTensor, "from_pandas"):
         problems.append("sdm.TableTensor.from_pandas is missing")
 
-    def check_model(name: str, cls: type, init_params: tuple[str, ...]) -> None:
+    def check_model(
+        name: str, cls: type, init_params: tuple[str, ...], method: str, method_params: tuple[str, ...]
+    ) -> None:
         print(f"[INFO] sdm.models.{name}{inspect.signature(cls.__init__)}")
         for missing in missing_params(cls.__init__, init_params):
             problems.append(f"sdm.models.{name}.__init__ has no `{missing}` parameter")
-        for method in ("fit", "predict", "clear"):
-            if not callable(getattr(cls, method, None)):
-                problems.append(f"sdm.models.{name}.{method} is missing")
+        for required in dict.fromkeys(("fit", "predict", "clear", method)):
+            if not callable(getattr(cls, required, None)):
+                problems.append(f"sdm.models.{name}.{required} is missing")
+        if callable(getattr(cls, method, None)):
+            for missing in missing_params(getattr(cls, method), method_params):
+                problems.append(f"sdm.models.{name}.{method} has no `{missing}` parameter")
 
     if hasattr(sdm, "models"):
         if hasattr(sdm.models, "KumoTabular"):
-            check_model("KumoTabular", sdm.models.KumoTabular, ("task", "size", "device"))
+            check_model(
+                "KumoTabular", sdm.models.KumoTabular, ("task", "size", "device"), "fit", ("num_estimators", "generator")
+            )
         else:
             problems.append("sdm.models.KumoTabular is missing")
         try:
@@ -157,7 +164,13 @@ def check_sdm_signatures() -> bool:
         except AttributeError:
             problems.append("sdm.models.KumoLabsTLP is missing")
         else:
-            check_model("KumoLabsTLP", tlp_cls, ("device",))
+            check_model(
+                "KumoLabsTLP",
+                tlp_cls,
+                ("device",),
+                "_forward",
+                ("description", "column_descriptions", "class_descriptions"),
+            )
 
     for problem in problems:
         print(f"[FAIL] Upstream signature drift: {problem}")

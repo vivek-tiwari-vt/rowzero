@@ -103,7 +103,7 @@ Hackathon facts checked against the official rules on 2026-12-20:
 |---|------|-----------|
 | O-1 | `NEBIUS_API_KEY` not available yet. Credits applied for on 2026-12-20; expected ≈2026-12-22. The live `/models` probe and the Phase 3 live checks wait for it. | Phase 3 live checks |
 | O-2 | **Closed 2026-12-20.** Remote is `https://github.com/vivek-tiwari-vt/rowzero.git` (`origin`); not pushed. | — |
-| O-3 | **Accepted default (GO, 2026-12-20).** How plain-English policy text influences the two non-TLP tiers. `KumoTabular` does not read free text. The same policy-predicate layer feeds both `kumo-tabular-small-cpu` and `cpu-dev-fallback`, and the badge marks the tier as degraded. | Start of Phase 2 |
+| O-3 | **Accepted default (GO, 2026-12-20).** How plain-English policy text influences the two non-TLP tiers. `KumoTabular` does not read free text. The same policy-predicate layer feeds both `kumo-tabular-small-cpu` and `cpu-dev-fallback`, and the badge marks the tier as degraded. **Built 2026-12-20** (§7, Phase 2): the layer adds 0/1 columns; measured effect on held-out accuracy is small and mostly positive. | — |
 | O-4 | **Closed 2026-12-20: target provided, never run automatically.** `make podman-tune` restarts the Podman machine, which stops every container in it, including another project's. Whether 2048 MB is enough for those other containers is unknown. | — |
 | O-5 | Cost of an always-on Nebius CPU VM for ~4 weeks against $25 of credits. Not priced yet. | Phase 5 deploy |
 | O-6 | macOS arm64 / Python 3.12: **answered, it runs** (see §7). Still open: whether `sdm` exposes a `bfloat16` option. | Phase 2 GPU session |
@@ -113,9 +113,11 @@ Hackathon facts checked against the official rules on 2026-12-20:
 | O-10 | **Accepted default (GO, 2026-12-20).** The default `docker-compose.yml` would build the 3.4 GB amd64 CUDA image for `gpu_worker`, which is impractical on Apple silicon. A multi-arch `Dockerfile.cpu` serves the default compose; `Dockerfile.cuda` stays for `docker-compose.nebius-gpu.yml`. | Phase 0 |
 | O-11 | **Accepted default (GO, 2026-12-20). Unseen classes.** TLP outputs one probability per class *observed in the context rows*. An arena budget of 4 against fintech's 5 classes, the PRD's 2-anchor minimum, and anchor toggling can each leave a class unpredictable. Default: stratified anchor sampling (one per class first, when the budget allows); a class with no enabled anchor is returned with probability 0 and listed in an `unobserved_classes` field that the UI shows as a warning; all three arena lanes receive the same anchors. | Start of Phase 2 |
 | O-12 | **Accepted default (GO, 2026-12-20). Which model scores `P_safe` in the Delta-EV sweep.** Baseline and perturbed rows must be scored by the same classifier in the same batch or `ΔP_safe` is meaningless. Default: within a tier, one classifier does both — `KumoLabsTLP` (`fit` once per bundle, `predict` per batch) on the GPU tier, `KumoTabular` classification on the CPU tier. `KumoTabular` regression is used only for quantiles. | Start of Phase 2 |
-| O-13 | **Accepted default (GO, 2026-12-20). The `<100 ms` what-if target** is unmeasured for a 4.21 B-parameter model and for the CPU tier. It becomes a measured number at the Phase 2 gates, reported as measured, not assumed to pass. | Phase 2 gates |
+| O-13 | **Accepted default (GO, 2026-12-20). The `<100 ms` what-if target** is unmeasured for a 4.21 B-parameter model and for the CPU tier. It becomes a measured number at the Phase 2 gates, reported as measured, not assumed to pass. **CPU tier measured 2026-12-20** (§7): one row 66–150 ms, 64 rows 160–400 ms; the target is not met for a sweep. GPU tier still unmeasured. | Phase 2 GPU session |
 | O-14 | **Accepted default (GO, 2026-12-20). PII vs vision.** AC-1.1.2 requires redaction before any Token Factory call. Visual Evidence PNGs must be rendered from masked payloads. A screenshot uploaded in `/connect` cannot be redacted before the model sees it; the UI must say so before upload. | Phase 0 (generator), Phase 3, Phase 4 |
 | O-15 | Python version inside `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime` (the spec says 3.12; `sdm` needs ≥3.11), and whether `pip` keeps the image's torch 2.7.0 or pulls 2.16.0 (see §7). Check during the GPU session. | Phase 2 GPU session |
+| O-16 | **Owner's call. The drift (OOD) score does not react to the seeded zero-day rows.** On both CPU tiers 0 of 80 zero-day rows per workspace reach the 0.78 threshold, and their mean score equals that of the rows before them (§7, Phase 2). They are new combinations of ordinary values, not numeric outliers, and the formula of spec §3.2 measures numeric distance and model uncertainty. Also by that formula a far-out row the model is certain about tops out at 0.65. If the demo should show a drift alarm during the zero-day burst, either the seed data or the formula has to change. Nothing was changed. | Before Phase 3 stream work |
+| O-17 | **Owner's call. The test bar for normal rows was narrowed.** `docs/04` asked that in-distribution rows score `< 0.55`. That holds for synthetic clusters. On the seed data single validation rows reach 0.77 (fallback engine) and 0.64 (KumoTabular), so the seed-data test asserts: median `< 0.55`, no row at or above 0.78, every 10-sigma row at or above 0.78. | Review |
 
 ---
 
@@ -184,16 +186,29 @@ Closes all checklist Phase 2 lines, including the `kumo-tabular-small-cpu` tier 
 
 Gate, local:
 ```bash
-make test-gpu
+make infra-up        # the two tests marked s3 need the local S3 store
+make test-gpu        # cpu-dev-fallback tier
+make test-gpu-kumo   # the same tests on the real KumoTabular small model (kumo-tabular-small-cpu)
+make lint-py
 ```
 Gate, Nebius GPU session (needs credits; if they have not arrived, Phase 3 starts and this gate stays open and is recorded here):
 ```bash
 docker compose -f docker-compose.nebius-gpu.yml up --build -d
-GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda
+GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda --log-cli-level=INFO
 ```
 Pass means: `/health` reports `kumo-tlp+kumo-tabular-large-cuda`, probabilities sum to 1 ± 1e-4, `p10 ≤ p50 ≤ p90`, SIGTERM restore under 5 s, and measured what-if latency is recorded (O-13).
 
-Until the GPU session passes, these `docs/06` boxes stay unticked even though later phases proceed: the `tabular_foundation.py` line and "Pass Phase 2 pytest suite".
+Until the GPU session passes, these `docs/06` boxes stay unticked even though later phases proceed: the `tabular_foundation.py` line and the live `-m cuda` line. The local suite has its own line, ticked on 2026-12-20.
+
+#### Deviations from the approved Phase 2 plan (2026-12-20)
+- **(a) `GPUContextBundle` gained `column_kinds`** (feature column → `numeric` / `categorical` / `free_text`, from the Phase 1 profiler). Without it the worker would infer types per request, and a what-if batch of copies of one row is typed differently from the 32 anchors.
+- **(b) `task_type` is `classification` or `hybrid`; `regression` alone was dropped,** and `AnchorRowSpec.label` is a class name only. `P_safe` needs classes, and all six templates have them. The regression value is read from `row_data[regression_column]`.
+- **(c) The GPU tier is written but has never run.** `KumoLabsTLP` was not loaded on the 8 GB Mac. Its call shape (`description`, `column_descriptions`, `class_descriptions` as `fit` keywords; free text typed `text`) comes from the library's docstring and source, and `verify_phase0.py` now checks those parameter names. The `-m cuda` tests are written and skip locally.
+- **(d) OOD scale.** Spec §3.2 says median/IQR. The scale used is the larger of `IQR / 1.349` and the standard deviation (see §7); spec §3.2 now says so.
+- **(e) What "restore within 5 s" covers.** Measured separately in §7: the flush on SIGTERM, and reading the checkpoints back plus refitting. Loading model weights in a new process is outside the 5 s and is reported on its own.
+- **(f) The SIGTERM flush runs in the FastAPI shutdown step,** not in a hand-written signal handler: uvicorn owns the signal handlers and turns SIGTERM into that step.
+- **(g) Bundles are checkpointed on every `/context/sync`,** so the SIGTERM flush is a second write of the same data. The test deletes the checkpoint first, to prove the flush itself writes.
+- **(h) No worker-side import-linter contract.** The only boundary in the worker (who may import `sdm` and `torch`) is already enforced by the banned-import rule in `ruff.toml`.
 
 ### Phase 3 — control plane, forensics, arena
 Closes all checklist Phase 3 lines, including the dual-tier failover client (ADR-009), Nemotron content normalisation and vision calls (ADR-007), `ALLOW_EXTERNAL_DB_URI` guard (ADR-011).
@@ -280,6 +295,32 @@ Consequence: `make infra-check` sends a real request to each service (Postgres S
 - **`uv run` in `apps/api` writes `uv.lock`,** which is committed so the API's dependency versions are pinned.
 - **Known limits.** Phone and SSN values stored as bare integers are recognised only by column name. A column in which fewer than half the values are PII is not masked as a column; PII patterns inside its text cells are still replaced. Names and street addresses are not detected. Two API processes starting at the same moment on an empty database would both try to seed; the unique `slug` makes the second one fail at startup. Card numbers of 17 or more digits lose precision if a file stores them as numbers with a blank cell.
 - **To carry into Phase 2 and 3.** Stream, validation and holdout rows hold `ground_truth_label` and, where there is one, the regression column; both are outcomes and must be removed from the features in every arena lane and in scoring. Rows read from the generated JSON are not redacted; they must go through `redact_row` with the same key as the anchors before they reach the worker, the database or a prompt. A boolean column read from CSV holds `True`/`False`, while seeded lever options are the strings `'true'`/`'false'`.
+
+### 2026-12-20T20:50Z — Phase 2: GPU worker on the two CPU tiers
+- **Results.** `make test-gpu`: 70 passed, 8 skipped (the `cuda` tests), engine `cpu-dev-fallback`, 6 s. `make test-gpu-kumo`: 70 passed, 8 skipped, engine `kumo-tabular-small-cpu`, 50 s. Both runs include the two `s3` tests against RustFS. `make lint-py` clean. `make verify-phase0` passes with the new parameter checks against `sdm` 0.4.0.
+- **`sdm` behaviour found while building.**
+  - A model keeps one fitted context in private state (`fit` calls `clear()` first), so one model cannot hold two workspaces. The worker refits on a workspace switch.
+  - Results differ between two fits of the same data unless `generator=` is seeded; the order of the probability columns also changes between fits. The adapter seeds every fit and reads probabilities by class name.
+  - `KumoLabsTLP` takes `description`, `column_descriptions` and `class_descriptions` as extra `fit` keywords (they are parameters of its `_forward`); `predict` takes none. It runs its estimators one at a time, each through the language model. The library source shows no class limit, so the 10-class limit is enforced by the worker contract.
+  - Speed scales with `num_estimators`: for 8 fintech rows, 1 estimator fits in 36 ms and predicts in 18 ms; 8 estimators fit in 246 ms and predict in 120 ms. The adapter uses 8, as the Phase 0 smoke test did. This is the latency knob if the CPU tier must be faster.
+- **Measured what-if latency (O-13), M2 CPU, 32 anchors.** `cpu-dev-fallback`: 2–4 ms for 64 rows. `kumo-tabular-small-cpu`: one row 66–90 ms on classification workspaces and about 150 ms on the two hybrid ones (the regressor is a second model); 64 rows 160–270 ms and 350–400 ms; a fit takes 220–680 ms. So on the CPU tier a single what-if row meets the 100 ms target only on classification workspaces, and a 64-candidate Delta-EV sweep does not meet it on any. The GPU tier is unmeasured.
+- **Accuracy on 150 held-out rows per workspace** (majority class 0.61–0.64): `cpu-dev-fallback` 0.907, 0.753, 0.727, 0.933, 0.747, 0.827; `kumo-tabular-small-cpu` 0.907, 0.787, 0.773, 0.907, 0.793, 0.900 (fintech, supply chain, clinical, SaaS, FinOps, CNC). On the 40 validation rows FinOps on KumoTabular is 0.675, below its majority class of 0.750.
+- **Does the policy-predicate layer help (O-3)?** Held-out accuracy with the policy columns against without. Fallback engine: better on 5 of 6 (largest: SaaS 0.813 → 0.933), worse on FinOps (0.773 → 0.747). KumoTabular: better on 4, equal on 1, worse on fintech (0.933 → 0.907); the gains are 0.01–0.04. The layer is kept on both tiers. The six default policies yield 3 to 7 predicates each. Two things in them are not read: "between $170 and $320" and "within 35 minutes of signup" name no column. `policy_clauses_not_applied` lists only clauses where nothing at all was found, so those two are not reported either.
+- **OOD sentinel.**
+  - With the scale taken from the IQR alone, 25% of the SaaS validation rows and 5% of the fintech ones were flagged as drift (count columns have an IQR near 0 among 32 anchors). With the larger of IQR-sigma and standard deviation, no validation row of any workspace is flagged and every 10-sigma row is (lowest score 0.81).
+  - The spec's bar "in-distribution rows `< 0.55`" holds for synthetic clusters. On the seed data it holds for the median, not for every row: the highest validation score is 0.77 on the fallback engine and 0.64 on KumoTabular.
+  - **Limit of the formula:** distance is worth at most 0.65, so a far-out row the model is certain about is not flagged at 0.78. A test pins this.
+  - **The seeded zero-day rows are not flagged as drift on either CPU tier** (0 of 80 in every workspace; their mean score equals that of the rows before them). They are new combinations of ordinary values, not numeric outliers. If the demo is meant to show a drift alarm on the zero-day burst, this formula will not produce it. To settle in Phase 3.
+- **Checkpoints, measured on RustFS with all six workspaces.** Writing one bundle: 3–32 ms. SIGTERM to process exit, including the flush: 0.21 s (fallback), 0.29 s (KumoTabular). In-process drill on KumoTabular: flush 25 ms, reload 36 ms, refit 341 ms, 403 ms in all. After a restart the six bundles are read back in 60–73 ms and the first score takes 17 ms (fallback) or 453 ms (KumoTabular, includes the refit). A new process is healthy after 1.5 s (fallback) or 5.7–5.9 s (KumoTabular: loading the weights), so a cold restart of the model tier takes longer than 5 s on this Mac even though flush and restore are well under it.
+- **uvicorn exits with status `-15` after a clean SIGTERM shutdown:** it finishes the shutdown step and then re-raises the signal. The flush is proven by the checkpoint reappearing in S3, not by the exit status.
+- **Booleans.** The worker writes `True`/`False` cells as `true`/`false`, the form the seeded lever options use (carried over from Phase 1).
+- **ruff `src`** now also lists `services/gpu_worker/tests`, so the tests' shared helpers sort as first-party.
+- **`make worker` and `make worker-kumo` read `.env`** (`uv run --env-file`), so the local worker uses the S3 settings; without them it would keep checkpoints in memory.
+- **The test helper's column kinds match the real profiler.** `profile_frame` over all four splits of each template gives the same kind for every feature column the tests send. The profiler also has the kinds `id` and `timestamp`, which the worker contract does not accept: the API must leave such columns out of `column_kinds` (as it must for PII, target and regression columns), otherwise the sync is a 422. The policy's numeric columns (`cards_attempted_24h`, `med_added_count`, ...) are profiled `numeric`, so their comparisons are read.
+- **Levers move the score.** On 112–128 risky rows per workspace (fallback engine), setting a protective lever option raises `P_safe` on most rows: fintech `biometric_3ds` on 91% (mean +0.09), CNC tool swap on 71% (+0.09), FinOps `L40S_48GB` on 51% (+0.10). Weak or mixed: clinical levers (+0.01 or less) and SaaS (+0.02 or less). A test asserts the fintech case on both tiers.
+- **Seeded generator and CUDA.** The library's random draws during fit are in-place on tensors of the data device, and its docstring asks for a generator "on `x.device`", so the adapter creates the generator on the model's device. Checked by reading `sdm` 0.4.0, not by running on CUDA.
+- **Not checked.** Anything on CUDA; `KumoLabsTLP`; the worker Docker images; the worker under concurrent requests (the lock is there, no load test); pure-regression workspaces (dropped, deviation b); a bucket with more than six checkpoints.
+- **To carry into Phase 3.** `gpu_client.py` must send `column_kinds` from the stored profile and must not list PII-masked, id, timestamp or outcome columns in it; the 3-second failover budget holds for 64 rows on the CPU tier (under 0.4 s) but a refit after a workspace switch adds up to 0.7 s; the Delta-EV latency shown in the UI must be the measured `gpu_inference_ms`.
 
 ---
 

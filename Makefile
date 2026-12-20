@@ -1,5 +1,5 @@
-.PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker web dev gpu-up \
-        test test-api test-api-pg test-gpu test-scripts test-e2e bench lint lint-py lint-web podman-tune
+.PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench lint lint-py lint-web podman-tune
 
 UV := uv run --python 3.12
 COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
@@ -31,7 +31,10 @@ api:
 	cd apps/api && $(UV) --extra dev uvicorn app.main:app --reload --port 8000
 
 worker:
-	cd services/gpu_worker && $(UV) --with-requirements requirements.txt uvicorn server:app --port 8090
+	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt uvicorn server:app --port 8090
+
+worker-kumo:
+	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt --with structured-data-models uvicorn server:app --port 8090
 
 web:
 	cd apps/web && npm run dev
@@ -50,6 +53,9 @@ test-api-pg:
 
 test-gpu:
 	cd services/gpu_worker && $(UV) --with-requirements requirements.txt pytest tests -v
+
+test-gpu-kumo:
+	cd services/gpu_worker && $(UV) --with-requirements requirements.txt --with structured-data-models pytest tests -v
 
 test-scripts:
 	$(UV) --with pytest --with hypothesis pytest scripts/tests -v

@@ -27,13 +27,14 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [x] Pass Phase 1 pytest suite (`make test-api` and `make test-api-pg`: `test_compliance_nebius_direct.py`, `test_profiler_and_pii.py`, `test_seeder.py`)
 
 ## Phase 2: Nebius AI Cloud NVIDIA GPU Worker & Counterfactual Tensor Sweeper
-- [ ] Implement `services/gpu_worker/adapters/ood_sentinel.py` (robust median/IQR standardized distance + normalized Shannon entropy OOD detector)
+- [x] Implement `services/gpu_worker/adapters/ood_sentinel.py` (robust median/IQR standardized distance + normalized Shannon entropy OOD detector)
 - [ ] Implement `services/gpu_worker/adapters/tabular_foundation.py` (`sdm.models.KumoLabsTLP` <=10-class classification + `sdm.models.KumoTabular` P10/P50/P90 quantile regression + `GPU_EXECUTION_BACKEND` isolation, three engine labels, `unobserved_classes`)
-- [ ] Implement the `kumo-tabular-small-cpu` tier and the policy-predicate layer shared by both non-TLP tiers (O-3)
-- [ ] Implement `services/gpu_worker/checkpoint_store.py` (S3 (RustFS locally) context persistence + `SIGTERM` graceful preemption flush)
-- [ ] Implement `services/gpu_worker/server.py` (`/health`, `/context/sync`, `/score`, `/preemption/simulate`)
-- [ ] Implement the worker contracts of spec §2.2 (`GPUContextBundle`, `GPUBatchScoreRequest`, `GPUBatchScoreResponse`) in the worker, with the matching client-side contracts in `apps/api/app/schemas/` when `gpu_client.py` is written (Phase 3)
-- [ ] Pass Phase 2 pytest suite locally (`make test-gpu`)
+- [x] Implement the `kumo-tabular-small-cpu` tier and the policy-predicate layer shared by both non-TLP tiers (O-3)
+- [x] Implement `services/gpu_worker/checkpoint_store.py` (S3 (RustFS locally) context persistence + `SIGTERM` graceful preemption flush)
+- [x] Implement `services/gpu_worker/server.py` (`/health`, `/context/sync`, `/score`, `/preemption/simulate`)
+- [x] Implement the worker contracts of spec §2.2 (`GPUContextBundle`, `GPUBatchScoreRequest`, `GPUBatchScoreResponse`) in the worker (`services/gpu_worker/contracts.py`)
+- [ ] Add the matching client-side contracts in `apps/api/app/schemas/` when `gpu_client.py` is written (Phase 3)
+- [x] Pass Phase 2 pytest suite locally (`make test-gpu` and `make test-gpu-kumo`, with `make infra-up` for the `s3` tests)
 - [ ] (live, needs Nebius GPU) `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda` passes on a Nebius GPU VM; measured what-if latency logged (O-13)
 
 ## Phase 3: FastAPI Control Plane, `Delta-EV` Optimizer, Direct Token Factory Forensics & 3-Way Arena
