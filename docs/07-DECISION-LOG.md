@@ -167,9 +167,17 @@ Closes all checklist Phase 1 lines.
 
 Gate:
 ```bash
-make test-api    # at this phase: tests/test_compliance_nebius_direct.py and tests/test_profiler_and_pii.py
-make lint-py
+make test-api    # at this phase: tests/test_compliance_nebius_direct.py, tests/test_profiler_and_pii.py, tests/test_seeder.py
+make test-api-pg # the same suite on Postgres 5433, database rowzero_test (needs make infra-up)
+make lint-py     # ruff, then the import-linter contract
 ```
+
+#### Deviations from the approved Phase 1 plan (2026-12-20)
+- **(a) Only the anchors are stored in Postgres.** Spec §5 has no table for the `validation`, `stream` and `holdout` splits, so they are read from the generated JSON through `load_templates()`. Where rows of a custom upload are kept is decided in Phase 3.
+- **(b) PII is masked before storage,** not only before a prompt (AC-1.1.2 asks for the latter). Raw PII never reaches the database. Tokens are keyed with `PII_HASH_SECRET`; the value in `.env.example` is a local default and must be replaced in a shared deployment.
+- **(c) Contracts are added with their callers.** `app/schemas/` holds the profile, lever and seed-file contracts. The worker contracts of spec §2.2 and the endpoint contracts arrive in Phases 2 and 3; the checklist line was narrowed to say so.
+- **(d) No route yet.** `app/main.py` creates the tables and seeds on startup. The `routes` layer is declared optional in the import contract until Phase 3 adds it.
+- **(e) Tests run on two databases.** `make test-api` uses a SQLite file per test; `make test-api-pg` runs the same tests on Postgres.
 
 ### Phase 2 — GPU worker
 Closes all checklist Phase 2 lines, including the `kumo-tabular-small-cpu` tier and the policy-predicate layer (O-3).
@@ -263,6 +271,15 @@ Change: the compose service is now `objectstore`, image `docker.io/rustfs/rustfs
 After the failed first `make infra-up`, ports 5433, 6379 and 9000 accepted TCP connections from the Mac but every request timed out or was reset. Podman's forwarder (`gvproxy`) accepts the connection on the Mac side whether or not anything answers behind it. Measured: a container on the compose network `rowzero_default` could not be reached from the host, the same image on Podman's default network and on a freshly created network could, and containers on `rowzero_default` could reach each other. `podman compose down` (volumes kept), `podman network rm rowzero_default` if the network is still there, then `make infra-up` recreated the network and all three services answered. The cause inside the Podman VM was not established (Podman client 6.2.0, server 6.2.1, applehv); the network had been created by the run in which the MinIO pull failed.
 
 Consequence: `make infra-check` sends a real request to each service (Postgres SSL negotiation, Redis `PING`, S3 put/get/delete) and prints the recovery command when one fails. Result on 2026-12-20: all three pass; RustFS uses about 20 MB, Postgres 18 MB, Redis 3.5 MB. The other project's Postgres on 5432 answered before and after and was not restarted.
+
+### 2026-12-20T20:19Z — Phase 1: storage, seeder, profiler
+- **Results.** `make test-api`: 58 passed on SQLite. `make test-api-pg`: 58 passed on Postgres 16. `make lint-py`: ruff clean, import contract kept. With a deliberate `models -> services` import, `lint-imports` reported "Broken contracts" and exited 1 (ruff also failed on it first, so `make lint-py` exited 2); the import was then removed. Starting the app twice against the development database gave 6 workspaces, 6 policies and 192 anchors both times, with `uuid`, `jsonb` and `timestamp with time zone` columns.
+- **Profiling speed.** 100,000 rows by 13 columns (the fintech stream repeated 500 times) profile in 0.66 to 0.72 s on the M2, against the 3-second criterion.
+- **Found by the property tests.** (1) The first email pattern missed legal local-part characters such as `*` and `!`, so such an address written inside a note was not scrubbed; the pattern now covers the full set. (2) A numeric column whose few values were all different was suggested as a lever; a candidate must now have values that repeat. Found by review and then pinned with tests: (3) one blank cell turns an integer column into floats, so a card number read as `4111111111111111.0` and matched nothing; integral floats are now read as integers. (4) A blank cell in a PII column arrived as NaN and was turned into a token; blanks now stay empty (`None`), which also keeps NaN out of JSONB.
+- **ruff needs `src`.** Run from the repository root, ruff sorted `app.*` imports as third-party until `src = ["apps/api", "services/gpu_worker"]` was added to `ruff.toml`.
+- **`uv run` in `apps/api` writes `uv.lock`,** which is committed so the API's dependency versions are pinned.
+- **Known limits.** Phone and SSN values stored as bare integers are recognised only by column name. A column in which fewer than half the values are PII is not masked as a column; PII patterns inside its text cells are still replaced. Names and street addresses are not detected. Two API processes starting at the same moment on an empty database would both try to seed; the unique `slug` makes the second one fail at startup. Card numbers of 17 or more digits lose precision if a file stores them as numbers with a blank cell.
+- **To carry into Phase 2 and 3.** Stream, validation and holdout rows hold `ground_truth_label` and, where there is one, the regression column; both are outcomes and must be removed from the features in every arena lane and in scoring. Rows read from the generated JSON are not redacted; they must go through `redact_row` with the same key as the anchors before they reach the worker, the database or a prompt. A boolean column read from CSV holds `True`/`False`, while seeded lever options are the strings `'true'`/`'false'`.
 
 ---
 

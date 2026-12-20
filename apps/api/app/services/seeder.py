@@ -1,0 +1,64 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.entities import AnchorRow, Policy, Workspace
+from app.schemas.seed import SeedTemplate
+from app.services.profiler import profile_frame, redact_row
+
+GENERATED = Path("templates") / "generated"
+
+
+def load_templates(datasets_dir: Path) -> list[SeedTemplate]:
+    generated = datasets_dir / GENERATED
+    manifest = json.loads((generated / "manifest.json").read_text(encoding="utf-8"))
+    return [
+        SeedTemplate.model_validate_json((generated / f"{entry['slug']}.json").read_text(encoding="utf-8"))
+        for entry in manifest["templates"]
+    ]
+
+
+async def seed_if_empty(session: AsyncSession, datasets_dir: Path, pii_key: bytes) -> int:
+    """Load the generated industry templates into an empty database. Returns the number of workspaces added."""
+    if await session.scalar(select(func.count()).select_from(Workspace)):
+        return 0
+    templates = load_templates(datasets_dir)
+    for template in templates:
+        rows = template.anchors + template.validation + template.stream + template.holdout
+        profile = profile_frame(pd.DataFrame(rows), target_column=template.target_column)
+        workspace = Workspace(
+            slug=template.slug,
+            name=template.name,
+            industry_template=template.slug,
+            value_at_risk_column=template.value_at_risk_column,
+            schema_profile=profile.model_dump(),
+            controllable_levers=[lever.model_dump() for lever in template.controllable_levers],
+        )
+        session.add(workspace)
+        await session.flush()
+        session.add(
+            Policy(
+                workspace_id=workspace.id,
+                version=1,
+                natural_language_rules=template.natural_language_policy,
+                target_column=template.target_column,
+                regression_column=template.regression_column,
+                class_definitions=template.class_descriptions,
+                safe_classes=template.safe_classes,
+            )
+        )
+        for anchor in template.anchors:
+            features = {name: value for name, value in anchor.items() if name != template.target_column}
+            session.add(
+                AnchorRow(
+                    workspace_id=workspace.id,
+                    row_payload=redact_row(features, profile, pii_key),
+                    assigned_label=anchor[template.target_column],
+                    source="seed",
+                )
+            )
+    await session.commit()
+    return len(templates)

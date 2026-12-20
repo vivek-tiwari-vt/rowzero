@@ -14,18 +14,21 @@ All suites run through `make` targets, which use `uv run --python 3.12` (never t
 - `make lint-py`: `ruff` with the banned-API rules.
 
 ### 1.1 Backend Unit & Compliance Tests (`apps/api/tests/`)
-Run with `make test-api`:
+Run with `make test-api` (SQLite file per test) and `make test-api-pg` (the same suite on Postgres 5433 in a database named `rowzero_test`; the fixture refuses any database whose name does not end in `_test`, because it drops every table afterwards). `make lint-py` also runs the import-linter contract `main -> routes -> services -> db -> models/schemas -> config`:
 1. `test_compliance_nebius_direct.py`:
    - Verifies root `/LICENSE` exists, is non-empty, and contains `Apache License`.
    - Verifies `validate_nebius_base_url()` accepts official Nebius Token Factory hosts and raises `ValueError` on `openrouter.ai`, `together.xyz`, `fireworks.ai`, or arbitrary third-party routers.
 2. `test_profiler_and_pii.py`:
    - Tests CSV/Parquet ingestion across all 6 industry schemas, asserting email/phone/card columns auto-flag `pii_masked=True` and redacted payloads never leak raw PII strings.
-3. `test_counterfactual_delta_ev.py`:
+   - Property tests: generated emails, phones, SSNs and card numbers never survive `redact_row`, as a column or inside a note. Profiling 100,000 rows must finish in under 3 seconds (AC-1.1.1).
+3. `test_seeder.py`:
+   - Starts the app twice and asserts 6 workspaces, one active policy each and 32 seed anchors each, with no raw PII and no label inside a stored anchor payload.
+4. `test_counterfactual_delta_ev.py`:
    - Verifies exact `Delta-EV` math, verifies declarative constraint pruning (e.g., never recommending `preemptible_spot` when `deadline_slack_hrs < 2.0` or `prod_realtime_inference`), and verifies tie-breaking by lowest direct cost.
-4. `test_forensics_duckdb_sandbox.py`:
+5. `test_forensics_duckdb_sandbox.py`:
    - Verifies read-only DuckDB blocks `DROP`, `INSERT`, `COPY`, `ATTACH`, and external file reads.
    - Verifies the post-generation numeric verification gate rejects ungrounded metric objects lacking a valid session `query_hash`.
-5. `test_active_learning_loop.py`:
+6. `test_active_learning_loop.py`:
    - Posts an operator override on a zero-day shift row and asserts `anchor_rows` count increments and validation holdout Macro-F1 improves or stays monotonic on the target slice.
 
 ### 1.2 GPU Worker & Checkpoint Tests (`services/gpu_worker/tests/`)

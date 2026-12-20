@@ -4,6 +4,8 @@ User-facing features and the one name each goes by. A feature's row is updated i
 
 | Feature | Where | Phase | Status |
 |---|---|---|---|
+| Six seeded industry workspaces | Loaded at API startup when the database is empty (`services/seeder.py`) | 1 | built |
+| Column profiling and PII masking | `services/profiler.py`; reached through `/connect` once the ingest endpoint exists (Phase 3) | 1 | built (service only) |
 | Workspace switcher | Top bar; `GET /workspaces` | 4 | planned |
 | Engine / Token Factory status strip | Top bar; `GET /health` | 4 | planned |
 | Keyboard shortcuts | Global; `?` modal | 4 | planned |

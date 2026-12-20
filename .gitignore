@@ -29,3 +29,5 @@ data_local/
 
 # Local hook output
 analysis/
+.hypothesis/
+.import_linter_cache/

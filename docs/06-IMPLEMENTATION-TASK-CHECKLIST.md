@@ -17,14 +17,14 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [x] Docs synced with ADR-007 to ADR-012 and `docs/FEATURE_MAP.md` created
 
 ## Phase 1: Storage Layer, 6 Industry Seeders & Automated Schema/PII Profiler
-- [ ] Configure `apps/api/app/config.py` (Pydantic Settings + strict Nebius Token Factory URL validator)
-- [ ] Configure `apps/api/app/db.py` (SQLAlchemy 2.0 async engine + startup table initialization)
-- [ ] Implement SQLAlchemy entities (`Workspace`, `Policy`, `AnchorRow`, `StreamDecision`, `ArenaRun`) in `apps/api/app/models/entities.py`
-- [ ] Implement strict Pydantic v2 contracts in `apps/api/app/schemas/`
-- [ ] Implement `apps/api/app/services/profiler.py` (column type inference, cardinality/null stats, automatic PII detection & redaction, candidate lever suggestions)
-- [ ] Implement automatic startup database seeder loading all 6 generated industry workspaces if DB is empty
-- [ ] Add the import-linter contract for `apps/api` (routes → services → models/schemas) and run it in `make lint-py`
-- [ ] Pass Phase 1 pytest suite (`make test-api`: `test_compliance_nebius_direct.py`, `test_profiler_and_pii.py`)
+- [x] Configure `apps/api/app/config.py` (Pydantic Settings + strict Nebius Token Factory URL validator)
+- [x] Configure `apps/api/app/db.py` (SQLAlchemy 2.0 async engine + startup table initialization)
+- [x] Implement SQLAlchemy entities (`Workspace`, `Policy`, `AnchorRow`, `StreamDecision`, `ArenaRun`) in `apps/api/app/models/entities.py`
+- [x] Implement strict Pydantic v2 contracts in `apps/api/app/schemas/` for the column profile, levers and the seed-template file. The worker and endpoint contracts are added with the code that uses them (Phases 2 and 3)
+- [x] Implement `apps/api/app/services/profiler.py` (column type inference, cardinality/null stats, automatic PII detection & redaction, candidate lever suggestions)
+- [x] Implement automatic startup database seeder loading all 6 generated industry workspaces if DB is empty
+- [x] Add the import-linter contract for `apps/api` (routes → services → models/schemas) and run it in `make lint-py`
+- [x] Pass Phase 1 pytest suite (`make test-api` and `make test-api-pg`: `test_compliance_nebius_direct.py`, `test_profiler_and_pii.py`, `test_seeder.py`)
 
 ## Phase 2: Nebius AI Cloud NVIDIA GPU Worker & Counterfactual Tensor Sweeper
 - [ ] Implement `services/gpu_worker/adapters/ood_sentinel.py` (robust median/IQR standardized distance + normalized Shannon entropy OOD detector)
@@ -32,6 +32,7 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [ ] Implement the `kumo-tabular-small-cpu` tier and the policy-predicate layer shared by both non-TLP tiers (O-3)
 - [ ] Implement `services/gpu_worker/checkpoint_store.py` (S3 (RustFS locally) context persistence + `SIGTERM` graceful preemption flush)
 - [ ] Implement `services/gpu_worker/server.py` (`/health`, `/context/sync`, `/score`, `/preemption/simulate`)
+- [ ] Implement the worker contracts of spec §2.2 (`GPUContextBundle`, `GPUBatchScoreRequest`, `GPUBatchScoreResponse`) in the worker, with the matching client-side contracts in `apps/api/app/schemas/` when `gpu_client.py` is written (Phase 3)
 - [ ] Pass Phase 2 pytest suite locally (`make test-gpu`)
 - [ ] (live, needs Nebius GPU) `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda` passes on a Nebius GPU VM; measured what-if latency logged (O-13)
 
@@ -41,6 +42,7 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [ ] Implement `apps/api/app/services/nebius_llm.py` (direct `AsyncOpenAI` client to Nebius Token Factory + startup `/v1/models` Nemotron fast/reasoning model resolver)
 - [ ] Implement `apps/api/app/services/forensics_sandbox.py` (the only `duckdb` importer: read-only workspace snapshot + SQL injection/DDL guard + `query_hash` ledger)
 - [ ] Implement `apps/api/app/services/forensics_agent.py` (Nemotron tool loop over the sandbox + post-generation numeric verification gate)
+- [ ] Implement the request and response contracts for every `/api/v1` endpoint in `apps/api/app/schemas/` (unknown keys rejected)
 - [ ] Implement the two vision calls (ADR-007): `/connect` image → draft schema/anchors/policy, and Visual Evidence in Forensics
 - [ ] Enforce `ALLOW_EXTERNAL_DB_URI=false` (ADR-011): external database URIs rejected with a clear error
 - [ ] Build the fixed LLM eval set for forensics and vision prompts (held-out split, token cost reported)

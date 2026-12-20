@@ -176,6 +176,16 @@ Each `<slug>.json` holds:
 
 Every lever column is a real feature column. A row carries the lever setting that was in force, and its label is the outcome under that setting. Labels are noisy (about 3% flipped) and free-text notes are not one-to-one with labels.
 
+Seeding (`apps/api/app/services/seeder.py`): on startup, when `workspaces` is empty, each generated template becomes one workspace, one active policy (version 1, `copilot`, auto-approve limit $25) and its 32 anchors (`source='seed'`). The `validation`, `stream` and `holdout` splits have no table; they are read from the generated JSON through `load_templates()`, which validates every file against the `SeedTemplate` contract (`apps/api/app/schemas/seed.py`, unknown keys rejected).
+
+### 5.2 Schema Profiling & PII Rules (`apps/api/app/services/profiler.py`)
+- **Input:** `.csv` or `.parquet`, at most 100,000 rows; anything else is rejected with a message that says what to upload.
+- **Column kind:** `id` (every value unique and either an identifier-shaped string or an integer column named `id`/`*_id`), `timestamp` (datetime type, or at least 90% of values parse as ISO 8601), `free_text` (three or more words on average, or more than 50 distinct strings), `categorical` (other strings and booleans), `numeric`.
+- **Stats:** null rate and distinct count per column.
+- **PII:** a column is flagged and `pii_masked=true` when at least half of its values are an email address, a phone number, a US SSN or a card number (13 to 19 digits that pass the Luhn check). Phone and SSN values stored as bare integers are flagged only when the column name says so (`phone`, `mobile`, `tel`, `ssn`, `social`).
+- **Redaction (`redact_row`):** a value in a PII column becomes `<kind:12 hex>`, an HMAC-SHA256 of the value under `PII_HASH_SECRET`, so equal values keep equal tokens and SQL can still count them. Email, phone, SSN and card patterns written inside any other text cell are replaced the same way. A blank cell stays empty. Whole numbers that a blank cell turned into floats are read as integers. Seed anchors are redacted before they are stored, so raw PII never reaches the database or a prompt.
+- **Lever candidates:** categorical or numeric columns with 2 to 8 distinct values that repeat, excluding the target, `id` and PII columns. This is a suggestion list for the operator, not a decision.
+
 ---
 
 ## 6. REST & Server-Sent Events (SSE) API Specification

@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker web dev gpu-up \
-        test test-api test-gpu test-scripts test-e2e bench lint lint-py lint-web podman-tune
+        test test-api test-api-pg test-gpu test-scripts test-e2e bench lint lint-py lint-web podman-tune
 
 UV := uv run --python 3.12
 COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
@@ -45,6 +45,9 @@ gpu-up:
 test-api:
 	cd apps/api && $(UV) --extra dev pytest tests -v
 
+test-api-pg:
+	cd apps/api && TEST_DATABASE_URL=postgresql+asyncpg://rowzero:rowzero@localhost:5433/rowzero_test $(UV) --extra dev pytest tests -v
+
 test-gpu:
 	cd services/gpu_worker && $(UV) --with-requirements requirements.txt pytest tests -v
 
@@ -61,6 +64,7 @@ bench: seed
 
 lint-py:
 	uvx ruff check .
+	cd apps/api && $(UV) --extra dev lint-imports
 
 lint-web:
 	cd apps/web && npm run typecheck

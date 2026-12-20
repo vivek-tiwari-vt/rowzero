@@ -125,3 +125,16 @@ def test_sdm_signature_drift_fails_the_audit(monkeypatch, capsys):
     assert verify_phase0.check_sdm_signatures() is False
     out = capsys.readouterr().out
     assert "`task`" in out and "clear is missing" in out
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evilnebius.com/v1",
+        "https://api.tokenfactory.nebius.com.evil.io/v1",
+        "https://api.nebius.com@evil.io/v1",
+        "https://openrouter.ai/api/v1",
+    ],
+)
+def test_lookalike_hosts_fail_the_url_check(url):
+    assert verify_phase0.check_nebius_url(url) is False

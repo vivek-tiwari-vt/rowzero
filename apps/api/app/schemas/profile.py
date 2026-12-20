@@ -1,0 +1,41 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+ColumnKind = Literal["id", "numeric", "categorical", "timestamp", "free_text"]
+PiiKind = Literal["email", "phone", "ssn", "card"]
+LeverValue = str | int | float
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ColumnProfile(Contract):
+    name: str
+    kind: ColumnKind
+    null_rate: float = Field(ge=0, le=1)
+    cardinality: int = Field(ge=0)
+    pii_kind: PiiKind | None = None
+    pii_masked: bool = False
+    lever_candidate: bool = False
+
+
+class SchemaProfile(Contract):
+    row_count: int = Field(ge=0)
+    columns: list[ColumnProfile]
+
+    def column(self, name: str) -> ColumnProfile:
+        return next(column for column in self.columns if column.name == name)
+
+
+class LeverOption(Contract):
+    value: LeverValue
+    direct_cost_usd: float = Field(ge=0)
+    friction_rate: float = Field(ge=0, le=1)
+    constraint_expr: str = "True"
+
+
+class ControllableLever(Contract):
+    column: str
+    options: list[LeverOption] = Field(min_length=2)

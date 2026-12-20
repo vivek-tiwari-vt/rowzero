@@ -29,9 +29,29 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "hypothesis>=6.100.0",
+    "import-linter>=2.1",
     "ruff>=0.8.0",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "apps/api layers: main -> routes -> services -> db -> models/schemas -> config"
+type = "layers"
+containers = ["app"]
+layers = [
+    "main",
+    "(routes)",
+    "services",
+    "db",
+    "models | schemas",
+    "config",
+]
