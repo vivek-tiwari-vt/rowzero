@@ -22,6 +22,7 @@ from app.schemas.api import (
     LaneMetrics,
     LlmUsage,
 )
+from app.schemas.gpu import GPUContextBundle
 from app.schemas.profile import Contract
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
@@ -45,6 +46,11 @@ class LaneRun:
     confidence: list[float] = field(default_factory=list)
     p_safe: list[float] = field(default_factory=list)
     latency_ms: list[float] = field(default_factory=list)
+    ood_score: list[float] = field(default_factory=list)
+
+    def extend(self, other: "LaneRun") -> None:
+        for name in ("predicted", "confidence", "p_safe", "latency_ms", "ood_score"):
+            getattr(self, name).extend(getattr(other, name))
 
 
 def expected_calibration_error(confidence: list[float], correct: list[bool]) -> float:
@@ -186,6 +192,46 @@ def csv_prompt(anchors: list[AnchorRow], policy: Policy, kinds: dict[str, str], 
     )
 
 
+async def csv_batch(
+    llm: NebiusLLM,
+    usage: LlmUsage,
+    gate: asyncio.Semaphore,
+    anchors: list[AnchorRow],
+    policy: Policy,
+    kinds: dict[str, str],
+    rows: list[WorkspaceRow],
+) -> LaneRun:
+    answers = await asyncio.gather(
+        *(
+            llm_row(llm, csv_prompt(anchors, policy, kinds, row.masked_payload), policy, usage, gate)
+            for row in rows
+        )
+    )
+    return LaneRun(
+        predicted=[label for label, _, _ in answers],
+        confidence=[confidence for _, confidence, _ in answers],
+        p_safe=[
+            confidence if label in policy.safe_classes else 1 - confidence for label, confidence, _ in answers
+        ],
+        latency_ms=[elapsed for _, _, elapsed in answers],
+    )
+
+
+async def rowzero_batch(
+    gpu: GpuClient, bundle: GPUContextBundle, rows: list[WorkspaceRow], meter: Meter
+) -> LaneRun:
+    before = meter.gpu_inference_ms
+    scores = await score_features(gpu, bundle, [row.masked_payload for row in rows], meter, persist=False)
+    per_row_ms = (meter.gpu_inference_ms - before) / len(rows)
+    return LaneRun(
+        predicted=[score.predicted_class for score in scores],
+        confidence=[max(score.class_probabilities.values()) for score in scores],
+        p_safe=[score.p_safe for score in scores],
+        latency_ms=[per_row_ms] * len(scores),
+        ood_score=[score.ood_score for score in scores],
+    )
+
+
 async def llm_row(
     llm: NebiusLLM, prompt: str, policy: Policy, usage: LlmUsage, gate: asyncio.Semaphore
 ) -> tuple[str, float, float]:
@@ -240,8 +286,7 @@ async def run_arena(
         batch = await asyncio.to_thread(
             xgboost_batch, model, classes, policy.safe_classes, encoded.iloc[start : start + BATCH]
         )
-        for name in ("predicted", "confidence", "p_safe", "latency_ms"):
-            getattr(trees, name).extend(getattr(batch, name))
+        trees.extend(batch)
         yield progress("cold_start_xgboost", trees, tests, workspace, policy)
     lanes.append(
         lane_metrics(
@@ -259,19 +304,9 @@ async def run_arena(
         usage, gate, prompted = LlmUsage(), asyncio.Semaphore(LLM_CONCURRENCY), LaneRun()
         try:
             for start in range(0, len(tests), BATCH):
-                answers = await asyncio.gather(
-                    *(
-                        llm_row(
-                            llm, csv_prompt(anchors, policy, kinds, row.masked_payload), policy, usage, gate
-                        )
-                        for row in tests[start : start + BATCH]
-                    )
+                prompted.extend(
+                    await csv_batch(llm, usage, gate, anchors, policy, kinds, tests[start : start + BATCH])
                 )
-                for label, confidence, elapsed in answers:
-                    prompted.predicted.append(label)
-                    prompted.confidence.append(confidence)
-                    prompted.p_safe.append(confidence if label in policy.safe_classes else 1 - confidence)
-                    prompted.latency_ms.append(elapsed)
                 yield progress("csv_prompt_llm", prompted, tests, workspace, policy)
             priced = settings.llm_input_usd_per_mtok > 0 or settings.llm_output_usd_per_mtok > 0
             spent = (
@@ -304,17 +339,7 @@ async def run_arena(
     bundle = build_bundle(workspace, policy, anchors, workspace_id=f"arena:{workspace.slug}:{len(anchors)}")
     meter, ours = Meter(), LaneRun()
     for start in range(0, len(tests), BATCH):
-        batch_rows = tests[start : start + BATCH]
-        before = meter.gpu_inference_ms
-        scores = await score_features(
-            gpu, bundle, [row.masked_payload for row in batch_rows], meter, persist=False
-        )
-        per_row_ms = (meter.gpu_inference_ms - before) / len(batch_rows)
-        for score in scores:
-            ours.predicted.append(score.predicted_class)
-            ours.confidence.append(max(score.class_probabilities.values()))
-            ours.p_safe.append(score.p_safe)
-            ours.latency_ms.append(per_row_ms)
+        ours.extend(await rowzero_batch(gpu, bundle, tests[start : start + BATCH], meter))
         yield progress("rowzero_gpu", ours, tests, workspace, policy)
     lanes.append(
         lane_metrics(

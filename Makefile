@@ -1,7 +1,8 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types
 
 UV := uv run --python 3.12
+BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
 COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
 	elif command -v podman-compose >/dev/null 2>&1; then echo "podman-compose"; \
 	else echo "docker compose"; fi)
@@ -58,7 +59,7 @@ test-gpu-kumo:
 	cd services/gpu_worker && $(UV) --with-requirements requirements.txt --with structured-data-models pytest tests -v
 
 test-scripts:
-	$(UV) --with pytest --with hypothesis pytest scripts/tests -v
+	$(BENCH_RUN) pytest ../../scripts/tests -v
 
 eval-llm:
 	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev python -m evals.run
@@ -76,7 +77,10 @@ test-e2e:
 test: test-scripts test-gpu test-api
 
 bench: seed
-	$(UV) scripts/run_reproducible_benchmarks.py
+	$(BENCH_RUN) python ../../scripts/run_reproducible_benchmarks.py --engine cpu-dev-fallback $(BENCH_ARGS)
+
+bench-kumo: seed
+	$(BENCH_RUN) --with structured-data-models python ../../scripts/run_reproducible_benchmarks.py --engine kumo-tabular-small-cpu $(BENCH_ARGS)
 
 lint-py:
 	uvx ruff check .
