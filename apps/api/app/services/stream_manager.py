@@ -87,8 +87,13 @@ class StreamManager:
 
     async def step(self, slug: str) -> DecisionOut | None:
         """Scores the next stream row, stores the decision and broadcasts it. None when the stream is used up."""
+        async with self.stream(slug).lock:
+            return await self.locked_step(slug)
+
+    async def locked_step(self, slug: str) -> DecisionOut | None:
+        """step, for a caller that already holds the stream's lock."""
         stream = self.stream(slug)
-        async with stream.lock, self.sessions() as session:
+        async with self.sessions() as session:
             workspace = await get_workspace(session, slug)
             row = await session.scalar(
                 select(WorkspaceRow).where(
@@ -106,10 +111,10 @@ class StreamManager:
             decision = to_decision(evaluation, workspace, policy, row.external_row_id, row.evidence_image)
             session.add(decision)
             await session.commit()
+            stream.position += 1
             await session.refresh(decision)
             created = decision_out(decision, workspace)
             kpis = await workspace_kpis(session, workspace)
-            stream.position += 1
         self.publish(slug, "decision_created", created)
         self.publish(slug, "finops_telemetry", meter.telemetry())
         self.publish(slug, "workspace_kpis", kpis)
@@ -144,8 +149,8 @@ class StreamManager:
             await self.stop(slug)
         elif action == "reset":
             await self.stop(slug)
-            stream.position = 0
-            async with self.sessions() as session:
+            async with stream.lock, self.sessions() as session:
+                stream.position = 0
                 workspace = await get_workspace(session, slug)
                 await session.execute(
                     delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
@@ -153,19 +158,20 @@ class StreamManager:
                 await session.commit()
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))
         elif action == "inject_anomaly_burst":
-            async with self.sessions() as session:
-                workspace = await get_workspace(session, slug)
-                first_zero_day = await session.scalar(
-                    select(func.min(WorkspaceRow.position)).where(
-                        WorkspaceRow.workspace_id == workspace.id,
-                        WorkspaceRow.split == "stream",
-                        WorkspaceRow.is_zero_day,
+            async with stream.lock:
+                async with self.sessions() as session:
+                    workspace = await get_workspace(session, slug)
+                    first_zero_day = await session.scalar(
+                        select(func.min(WorkspaceRow.position)).where(
+                            WorkspaceRow.workspace_id == workspace.id,
+                            WorkspaceRow.split == "stream",
+                            WorkspaceRow.is_zero_day,
+                        )
                     )
-                )
-            stream.position = max(stream.position, first_zero_day or 0)
-            for _ in range(BURST_ROWS):
-                if await self.step(slug) is None:
-                    break
+                stream.position = max(stream.position, first_zero_day or 0)
+                for _ in range(BURST_ROWS):
+                    if await self.locked_step(slug) is None:
+                        break
         state = await self.state(slug)
         self.publish(slug, "stream_status", state)
         return state

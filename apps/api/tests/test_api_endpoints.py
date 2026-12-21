@@ -618,6 +618,61 @@ async def test_the_stream_scores_rows_in_order_and_broadcasts_them(
     ).status_code == 404
 
 
+def slow_scoring(api: Api) -> tuple[asyncio.Event, asyncio.Event]:
+    """Makes every score wait for `release`; `inside` is set once a score has begun."""
+    inside, release = asyncio.Event(), asyncio.Event()
+    gpu = api.app.state.gpu
+    score = gpu.score
+
+    async def slow(*args, **kwargs):
+        inside.set()
+        await release.wait()
+        return await score(*args, **kwargs)
+
+    gpu.score = slow
+    return inside, release
+
+
+async def stream_ids(api: Api) -> list[str]:
+    async with api.app.state.sessions() as session:
+        return list(
+            await session.scalars(
+                select(StreamDecision.external_row_id).order_by(StreamDecision.created_at, StreamDecision.id)
+            )
+        )
+
+
+async def test_a_reset_during_a_burst_runs_wholly_after_it(api: Api) -> None:
+    streams = api.app.state.streams
+    inside, release = slow_scoring(api)
+    burst = asyncio.create_task(streams.control(FINTECH, "inject_anomaly_burst", 50))
+    await asyncio.wait_for(inside.wait(), timeout=10)
+    reset = asyncio.create_task(streams.control(FINTECH, "reset", 50))
+    await asyncio.sleep(0.1)
+    release.set()
+    await asyncio.wait_for(asyncio.gather(burst, reset), timeout=30)
+
+    ids = await stream_ids(api)
+    assert len(ids) == len(set(ids))
+    assert ids == [] and streams.stream(FINTECH).position == 0
+
+
+async def test_two_bursts_at_once_score_ten_distinct_consecutive_rows(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    fintech = template(templates, FINTECH)
+    streams = api.app.state.streams
+    inside, release = slow_scoring(api)
+    bursts = [asyncio.create_task(streams.control(FINTECH, "inject_anomaly_burst", 50)) for _ in range(2)]
+    await asyncio.wait_for(inside.wait(), timeout=10)
+    release.set()
+    await asyncio.wait_for(asyncio.gather(*bursts), timeout=30)
+
+    start = fintech.zero_day.stream_start
+    assert await stream_ids(api) == [row[fintech.id_column] for row in fintech.stream[start : start + 10]]
+    assert streams.stream(FINTECH).position == start + 10
+
+
 async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api, worker: Worker) -> None:
     streams = api.app.state.streams
     queue = streams.subscribe(FINTECH)
