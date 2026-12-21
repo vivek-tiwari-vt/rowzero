@@ -25,8 +25,8 @@ export function SubToolbar({ controls, railOpen, onRail, overviewOpen, onOvervie
   const mark = useGuideMark<HTMLDivElement>("stream");
   const live = controls.running && connection === "open";
   return (
-    <div className="flex h-toolbar shrink-0 items-center justify-between gap-4 border-b bg-panel px-4">
-      <div className="flex items-center gap-2">
+    <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b bg-panel px-2 py-1 md:h-toolbar md:flex-nowrap md:px-4 md:py-0">
+      <div className="flex w-full items-center gap-2 md:w-auto">
         <Button variant="ghost" icon={PanelLeft} aria-label={railOpen ? "Hide policy panel" : "Show policy panel"} aria-expanded={railOpen} onClick={onRail} />
         <span role="status" className="inline-flex items-center" title={live ? "Rows are arriving" : "Stream is not running"}>
           <span aria-hidden className={cn("inline-block size-dot rounded-full", live ? "live-dot bg-safe" : "border border-muted")} />
@@ -40,12 +40,14 @@ export function SubToolbar({ controls, railOpen, onRail, overviewOpen, onOvervie
           <ResetStream onReset={controls.reset} pending={controls.pending} />
         </div>
       </div>
-      <ModeControl />
-      <div className="flex items-center gap-4">
-        {overviewOpen ? null : <KpiLine />}
-        <Button variant="ghost" icon={overviewOpen ? ChevronUp : ChevronDown} aria-expanded={overviewOpen} aria-controls="overview" onClick={onOverview}>
-          Overview
-        </Button>
+      <div className="flex w-full items-center justify-between gap-2 md:contents">
+        <ModeControl />
+        <div className="flex items-center gap-4">
+          {overviewOpen ? null : <KpiLine />}
+          <Button variant="ghost" icon={overviewOpen ? ChevronUp : ChevronDown} aria-label="Overview" aria-expanded={overviewOpen} aria-controls="overview" onClick={onOverview}>
+            <span className="hidden md:inline">Overview</span>
+          </Button>
+        </div>
       </div>
     </div>
   );

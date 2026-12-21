@@ -12,9 +12,9 @@ export function ContextRibbon() {
   const [dismissed, setDismissed] = useState(false);
   if (pathname !== "/" || dismissed) return null;
   return (
-    <div className="flex h-row items-center justify-between gap-4 border-b bg-panel px-4 text-dense text-secondary">
+    <div className="hidden h-row items-center justify-between gap-4 border-b bg-panel px-4 text-dense text-secondary md:flex">
       <p>
-        A live risk desk for tabular data: rows stream in, the GPU scores them, and each risky row carries a priced rescue. Press{" "}
+        A live risk desk for tabular data: rows stream in, the model scores them, and each risky row carries a priced rescue. Press{" "}
         <Kbd>B</Kbd> to inject a drift burst.
       </p>
       <Button variant="ghost" icon={X} aria-label="Dismiss" onClick={() => setDismissed(true)} />

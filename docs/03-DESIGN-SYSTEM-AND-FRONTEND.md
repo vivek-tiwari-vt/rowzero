@@ -343,7 +343,7 @@ The charts that exist:
   - **Engine badge**, labelled from `engine_used`: `kumo-tlp+kumo-tabular-large-cuda` is a filled `nvidia` dot and "NVIDIA GPU"; `kumo-tabular-small-cpu` is a ringed `nvidia` dot and "Kumo Tabular, CPU"; `cpu-dev-fallback` is a hollow `muted` dot and "Dev fallback"; any other value is shown verbatim in mono. Then the device name in `secondary` and the latency in `.num`. A `warn` chip "Failover" is added only when the worker's `tier` is not `primary`.
   - **Token Factory badge:** `nebius` dot and the two short model names when connected; hollow dot and "Token Factory not connected" when not.
   - **Notifications bell** with an unread count (3.1), theme toggle, `?` for the shortcuts modal. These three are always visible.
-- **Ribbon:** one dismissible line under the bar on `/`.
+- **Ribbon:** one dismissible line under the bar on `/`, from 768 px.
 
 ### 3.1 Notification centre
 
@@ -372,7 +372,10 @@ For a visitor who opens the link cold, on a phone or a laptop, and has never see
 
 The product is a desk tool; a phone gets a usable reading view, not a second design.
 
-- **Top bar** becomes two rows: the mark, the workspace switcher (its name truncates) and the bell, theme and `Guide` buttons; then the four tabs in one row that scrolls sideways with no visible scrollbar. The engine and Token Factory badges and the `?` button are not shown; FinOps states the engine and the Token Factory status in its Hardware tile.
+- **Top bar** becomes two rows: the mark, the workspace switcher (its name truncates) and the bell, theme and `Guide` buttons; then the four tabs in one row, all four visible at 375 px (a narrower screen scrolls the row sideways with no visible scrollbar). The engine and Token Factory badges and the `?` button are not shown; FinOps states the engine and the Token Factory status in its Hardware tile.
+- **Ribbon.** Not shown: its line does not fit and the key it names does not exist on a phone. The guide does its job.
+- **Command center toolbar** wraps to two rows: the stream controls, then the execution mode and the `Overview` toggle (chevron only).
+- **Overview band.** When not one chart fits beside the KPI block, the band is a strip that scrolls sideways inside its own frame, with all four tiles at a readable width.
 - **Screens** stack to one column. The decision grid scrolls sideways inside its own frame; the inspector is the full-width sheet it already is.
 
 ---
@@ -427,7 +430,7 @@ The selected row is `--accent-soft` with a 2 px `--accent` bar at its left edge.
 ### 4.2 Arena (`/arena`)
 - Controls in one row: workspace name, anchor budget (4, 8, 16, 32), `Include zero-day shift`, the filled `Run benchmark`.
 - **Three lane tiles** in a row, each with its lane colour dot, name, one-line description, status, a progress bar while running, and when done four figures (Macro-F1, net saved, false alarms, P95). The lane with the highest net saved has its figure in `display`. A skipped lane shows the API's reason.
-- **Past runs.** Every finished run is stored. On opening the screen the newest stored run for the workspace fills the lane tiles, the latency, cost and exposure tiles and the confusion matrices, with a line saying when it ran ("Showing the run from 21 Dec 2026, 18:40 UTC"). A `Past runs` tile holds a learning curve (Macro-F1 against anchor budget, one line per lane that ran, the newest run at each budget) and a table of runs newest first (time, anchors, test rows, Macro-F1 and net saved per lane); choosing a row shows that run. The two rolling charts are drawn only while a run is live, and say so for a stored run.
+- **Past runs.** Every finished run is stored. On opening the screen the newest stored run for the workspace fills the lane tiles, the latency, cost and exposure tiles and the confusion matrices, with a line saying when it ran ("Showing the run from 21 Dec 2026, 18:40 UTC"). Then a `Past runs` tile, first in the charts grid while a stored run is shown and last otherwise, holds a learning curve (Macro-F1 against anchor budget, one line per lane that ran, the newest run at each budget) and a table of runs newest first (time, anchors, test rows, Macro-F1 and net saved per lane); choosing a row shows that run. The two rolling charts need a live run's progress events, so they are left out for a stored run; an empty frame is not worth the top of the screen.
 - **Charts**, a two-column grid of tiles: Rolling Macro-F1; Cumulative net saved; P95 latency; Cost per 10,000 decisions; Exposure caught and missed; then one confusion matrix per lane that ran. Before the first run every tile shows its empty frame and the sentence "Run the benchmark to fill this".
 
 ### 4.3 Connect data (`/connect`)

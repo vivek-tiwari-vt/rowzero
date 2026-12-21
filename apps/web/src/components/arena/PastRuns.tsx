@@ -16,10 +16,11 @@ interface Props {
   /** The run id on screen in the tiles above. */
   shown: string | null;
   onShow: (run: ArenaRunRecord) => void;
+  className?: string;
 }
 
 /** Stored runs: Macro-F1 against anchor budget, and one table row per run. Choosing a row shows that run in the tiles. */
-export function PastRuns({ runs, shown, onShow }: Props) {
+export function PastRuns({ runs, shown, onShow, className }: Props) {
   const curve = learningCurve(runs);
   const rows = runRows(runs);
   const lanes = LANES.filter(({ id }) => id !== "csv_prompt_llm" || rows.some((row) => row.lanes[id] !== null));
@@ -34,7 +35,7 @@ export function PastRuns({ runs, shown, onShow }: Props) {
   ];
 
   return (
-    <Tile title="Past runs" scope={`${integer(runs.length)} stored`} className="min-[1180px]:col-span-2">
+    <Tile title="Past runs" scope={`${integer(runs.length)} stored`} className={cn("min-[1180px]:col-span-2", className)}>
       <LineTrend
         rows={curve}
         xKey="anchors"

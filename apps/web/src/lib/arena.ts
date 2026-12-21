@@ -108,13 +108,11 @@ export function winnerLane(summary: ArenaResult | null): ArenaLane | null {
   return best?.lane ?? null;
 }
 
-export const DRAWN_LIVE = "Drawn while a run is live";
 export const RUN_TO_FILL = "Run the benchmark to fill this";
 
 /** What an empty chart frame says, or null when the chart has data. `progress` charts are fed by events, `summary` charts by the final summary. */
 export function emptyNote(state: ArenaState, source: "progress" | "summary"): string | null {
   if (source === "progress" ? hasProgress(state) : state.summary !== null) return null;
-  if (state.storedAt !== null) return DRAWN_LIVE;
   if (state.status === "idle") return RUN_TO_FILL;
   if (state.status === "running") return source === "progress" ? "Fills as the lanes score rows" : "Fills when the run finishes";
   return source === "progress" ? "No lane reported progress" : "The run ended without a summary";

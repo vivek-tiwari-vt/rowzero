@@ -18,7 +18,7 @@ export function ModeControl() {
   const { policy } = detail;
   const options = modeOptions(policy.auto_approve_max_cost_usd);
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
       <SegmentedControl
         label="Execution mode"
         options={options}

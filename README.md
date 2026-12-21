@@ -89,7 +89,7 @@ This starts `docker-compose.nebius-gpu.yml`. It has not been run on a Nebius GPU
 | `cd apps/web && npm run typecheck` | `tsc --noEmit` |
 | `cd apps/web && npm run lint` | ESLint, no warnings allowed |
 | `cd apps/web && npm test` | Node tests for `apps/web/src/lib` |
-| `make test-e2e` | Playwright against the real API and worker, nothing mocked: 41 tests. With no key, 40 pass and 1 (the live forensic brief) is skipped |
+| `make test-e2e` | Playwright against the real API and worker, nothing mocked: 50 tests. With no key, 49 pass and 1 (the live forensic brief) is skipped |
 | `make bench` | Regenerates the seed data, then runs `scripts/run_reproducible_benchmarks.py` on `cpu-dev-fallback` and writes `docs/BENCHMARK_RESULTS.md` |
 | `make bench-kumo` | The same on `kumo-tabular-small-cpu`, with the worker as a child process |
 

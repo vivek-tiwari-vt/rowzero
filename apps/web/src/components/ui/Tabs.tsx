@@ -13,8 +13,8 @@ export const tabClass = (active: boolean) =>
   );
 
 /** The 2 px accent underline. Every tab of one list renders it when active under the same `group`, and it slides between them. */
-export function TabUnderline({ group }: { group: string }) {
-  return <motion.span layoutId={group} transition={SLIDE} aria-hidden className="absolute inset-x-3 -bottom-px h-0.5 bg-accent-text" />;
+export function TabUnderline({ group, className }: { group: string; className?: string }) {
+  return <motion.span layoutId={group} transition={SLIDE} aria-hidden className={cn("absolute inset-x-3 -bottom-px h-0.5 bg-accent-text", className)} />;
 }
 
 interface Props<T extends string> {

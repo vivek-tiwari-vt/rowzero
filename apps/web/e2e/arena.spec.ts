@@ -60,8 +60,11 @@ test("a finished run is stored: the screen reopens on it and lists each run, new
     await expect(lane(page, "RowZero").getByText("Done", { exact: true })).toBeVisible(finished);
   };
 
+  const rolling = ["Rolling Macro-F1", "Cumulative net saved"].map((name) => page.getByRole("heading", { name }));
+
   await page.goto("/arena");
   await runAt("4");
+  for (const heading of rolling) await expect(heading).toBeVisible();
 
   await page.reload();
   await expect(showing).toBeVisible();
@@ -69,9 +72,10 @@ test("a finished run is stored: the screen reopens on it and lists each run, new
   await expect(lane(page, "RowZero").getByText("Done", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Past runs" })).toBeVisible();
   await expect(past.getByRole("button")).toHaveCount(before + 1);
-  await expect(page.getByText("Drawn while a run is live").first()).toBeVisible();
+  for (const heading of rolling) await expect(heading).toHaveCount(0);
 
   await runAt("8");
+  for (const heading of rolling) await expect(heading).toBeVisible();
   await expect(past.getByRole("button")).toHaveCount(before + 2);
   const rows = past.getByRole("button");
   await expect(past.getByRole("row").nth(1).getByRole("cell", { name: "8", exact: true })).toBeVisible();
@@ -82,4 +86,5 @@ test("a finished run is stored: the screen reopens on it and lists each run, new
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(rows.first()).toHaveAttribute("aria-pressed", "false");
   await expect(showing).toBeVisible();
+  for (const heading of rolling) await expect(heading).toHaveCount(0);
 });

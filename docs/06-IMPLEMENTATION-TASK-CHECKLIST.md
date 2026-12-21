@@ -74,7 +74,8 @@ Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm
 - [x] Add ESLint footgun and boundary rules for `apps/web` (`docs/07-DECISION-LOG.md` §8)
 
 ## Phase 5: End-to-End Testing, Empirical Benchmarks & Submission Polish
-- [x] Implement and pass the Playwright suite in `apps/web/e2e/` (`make test-e2e`): seven specs, 41 tests, real API and worker; 40 pass with no key
+- [x] Implement and pass the Playwright suite in `apps/web/e2e/` (`make test-e2e`): eight specs, 50 tests, real API and worker; 49 pass with no key
+- [x] Guided tour, phone reading view, stored Arena runs (`GET /workspaces/{slug}/arena/runs`) and `make demo-seed`, shared over one public link (`docs/07-DECISION-LOG.md`, 2026-12-21T23:30Z)
 - [ ] (live, needs `NEBIUS_API_KEY`) The connected forensic-brief test in `forensics.spec.ts` passes
 - [x] Implement and run `scripts/run_reproducible_benchmarks.py` across all 6 industry templates on `cpu-dev-fallback` (`make bench`) and `kumo-tabular-small-cpu` (`make bench-kumo`), generating `docs/BENCHMARK_RESULTS.md`
 - [ ] (live, needs `NEBIUS_API_KEY`) Benchmark rows for the CSV-in-prompt LLM lane and the forensic brief

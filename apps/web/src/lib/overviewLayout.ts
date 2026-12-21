@@ -60,5 +60,14 @@ export function overviewLayout(width: number): OverviewLayout {
   };
 }
 
+/**
+ * The width the band lays its tiles out in, given its frame's measured width. When not even one chart tile gets `TILE_MIN`
+ * beside the KPI block, the band is a strip wider than the frame: all four tiles, each chart tile `RIBBON_NAMES_FROM` wide.
+ */
+export function overviewContentWidth(width: number): number {
+  if (width === 0 || width - KPI_BLOCK - GAP >= TILE_MIN) return width;
+  return KPI_BLOCK + 3 * (GAP + RIBBON_NAMES_FROM);
+}
+
 /** "last 48 rows" when it fits, "48 rows" when it does not. */
 export const rowsScope = (count: number, longScope: boolean): string => `${longScope ? "last " : ""}${count} rows`;

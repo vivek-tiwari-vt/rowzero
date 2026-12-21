@@ -104,7 +104,6 @@ test("showing a stored run fills the summary, clears progress, and says it is st
   assert.equal(laneView(state, "rowzero_gpu").kind, "done");
   assert.deepEqual(laneView(state, "csv_prompt_llm"), { kind: "skipped", detail: "No key" });
   assert.equal(winnerLane(state.summary), "rowzero_gpu");
-  assert.equal(emptyNote(state, "progress"), "Drawn while a run is live");
   assert.equal(emptyNote(state, "summary"), null);
 });
 

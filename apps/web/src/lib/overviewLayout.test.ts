@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KPI_BLOCK, overviewLayout, RIBBON_MAX_COLUMNS, RIBBON_MIN_COLUMNS, RIBBON_NAME_COLUMN, RIBBON_NAMES_FROM, rowsScope, TILE_MIN } from "./overviewLayout.ts";
+import { KPI_BLOCK, overviewContentWidth, overviewLayout, RIBBON_MAX_COLUMNS, RIBBON_MIN_COLUMNS, RIBBON_NAME_COLUMN, RIBBON_NAMES_FROM, rowsScope, TILE_MIN } from "./overviewLayout.ts";
 
 const shown = (width: number) => {
   const layout = overviewLayout(width);
@@ -48,6 +48,17 @@ test("overviewLayout: loop over widths, ribbon first and then value at risk give
     if (width > 1) assert.ok(Number(layout.ribbon) >= Number(previous.ribbon) && Number(layout.valueAtRisk) >= Number(previous.valueAtRisk), `tiles only appear as the band widens, at ${width}`);
     previous = layout;
   }
+});
+
+test("overviewContentWidth: a band too narrow for one chart tile becomes a strip with all four tiles", () => {
+  assert.equal(overviewContentWidth(0), 0);
+  const fits = KPI_BLOCK + 8 + TILE_MIN;
+  assert.equal(overviewContentWidth(fits), fits);
+  assert.equal(overviewContentWidth(1008), 1008);
+  const strip = overviewContentWidth(fits - 1);
+  assert.equal(overviewContentWidth(343), strip);
+  assert.deepEqual(shown(strip), [true, true, true]);
+  assert.equal(Math.floor((strip - KPI_BLOCK - 24) / 3), RIBBON_NAMES_FROM);
 });
 
 test("rowsScope says what the figure was computed over", () => {
