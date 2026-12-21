@@ -332,6 +332,7 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request) -> WhatIfRes
         override_blocked_by=blocked,
         recommended_action=ranked[0] if ranked else None,
         alternative_actions=ranked[1:],
+        sweep=priced[: len(options)],
         candidates_scored=len(options),
         telemetry=meter.telemetry(),
     )

@@ -474,6 +474,17 @@ export interface components {
             /** Values */
             values?: (string | number)[];
         };
+        /**
+         * ConfusionMatrix
+         * @description counts[i][j]: rows whose true class is labels[i] and predicted class is labels[j]. A final `other` label,
+         *     present only when a prediction fell outside the classes, is a column with no row.
+         */
+        ConfusionMatrix: {
+            /** Counts */
+            counts: number[][];
+            /** Labels */
+            labels: string[];
+        };
         /** ControllableLever */
         ControllableLever: {
             /** Column */
@@ -642,6 +653,8 @@ export interface components {
         };
         /** LaneMetrics */
         LaneMetrics: {
+            /** @default null */
+            confusion: components["schemas"]["ConfusionMatrix"] | null;
             /**
              * Cost Per 10K Usd
              * @default null
@@ -1059,6 +1072,8 @@ export interface components {
             /** Override Blocked By */
             override_blocked_by: string[];
             recommended_action: components["schemas"]["RescueAction"] | null;
+            /** Sweep */
+            sweep: components["schemas"]["RescueAction"][];
             telemetry: components["schemas"]["Telemetry"];
         };
         /** WorkspaceCreated */

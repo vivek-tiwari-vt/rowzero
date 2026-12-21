@@ -264,6 +264,7 @@ class WhatIfResponse(Contract):
     override_blocked_by: list[str]
     recommended_action: RescueAction | None
     alternative_actions: list[RescueAction]
+    sweep: list[RescueAction]
     candidates_scored: int
     telemetry: Telemetry
 
@@ -349,6 +350,14 @@ class ArenaRequest(Contract):
     include_zero_day: bool = True
 
 
+class ConfusionMatrix(Contract):
+    """counts[i][j]: rows whose true class is labels[i] and predicted class is labels[j]. A final `other` label,
+    present only when a prediction fell outside the classes, is a column with no row."""
+
+    labels: list[str]
+    counts: list[list[int]]
+
+
 class LaneMetrics(Contract):
     lane: ArenaLane
     status: Literal["completed", "skipped"]
@@ -363,6 +372,7 @@ class LaneMetrics(Contract):
     false_alarms: int | None = None
     net_saved_usd: float | None = None
     tokens_per_decision: float | None = None
+    confusion: ConfusionMatrix | None = None
 
 
 class ArenaSummary(Contract):

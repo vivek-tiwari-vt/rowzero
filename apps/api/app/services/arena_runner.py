@@ -13,7 +13,15 @@ from xgboost import XGBClassifier
 
 from app.config import Settings
 from app.models.entities import AnchorRow, ArenaRun, Policy, Workspace, WorkspaceRow
-from app.schemas.api import ArenaLane, ArenaProgress, ArenaRequest, ArenaSummary, LaneMetrics, LlmUsage
+from app.schemas.api import (
+    ArenaLane,
+    ArenaProgress,
+    ArenaRequest,
+    ArenaSummary,
+    ConfusionMatrix,
+    LaneMetrics,
+    LlmUsage,
+)
 from app.schemas.profile import Contract
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
@@ -49,6 +57,16 @@ def expected_calibration_error(confidence: list[float], correct: list[bool]) -> 
             for index in np.unique(bins)
         )
     )
+
+
+def confusion_matrix(truth: list[str], predicted: list[str], classes: list[str]) -> ConfusionMatrix:
+    """Counts true class (row) against predicted class (column); an answer outside the classes is the `other` column."""
+    other = any(said not in classes for said in predicted)
+    labels = classes + ["other"] * other
+    counts = [[0] * len(labels) for _ in classes]
+    for real, said in zip(truth, predicted, strict=True):
+        counts[classes.index(real)][labels.index(said) if said in classes else len(classes)] += 1
+    return ConfusionMatrix(labels=labels, counts=counts)
 
 
 def cheapest_action_cost(row: dict[str, Any], workspace: Workspace) -> float:
@@ -104,6 +122,7 @@ def lane_metrics(
         false_alarms=sum(hit and not bad for hit, bad in zip(flagged, unsafe, strict=True)),
         net_saved_usd=caught - spent,
         tokens_per_decision=tokens_per_decision,
+        confusion=confusion_matrix(truth, run.predicted, list(policy.class_definitions)),
     )
 
 

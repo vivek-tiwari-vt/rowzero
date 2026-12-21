@@ -405,6 +405,35 @@
         "title": "ColumnProfile",
         "type": "object"
       },
+      "ConfusionMatrix": {
+        "additionalProperties": false,
+        "description": "counts[i][j]: rows whose true class is labels[i] and predicted class is labels[j]. A final `other` label,\npresent only when a prediction fell outside the classes, is a column with no row.",
+        "properties": {
+          "counts": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "labels",
+          "counts"
+        ],
+        "title": "ConfusionMatrix",
+        "type": "object"
+      },
       "ControllableLever": {
         "additionalProperties": false,
         "properties": {
@@ -963,6 +992,17 @@
       "LaneMetrics": {
         "additionalProperties": false,
         "properties": {
+          "confusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfusionMatrix"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "cost_per_10k_usd": {
             "anyOf": [
               {
@@ -2109,6 +2149,13 @@
               }
             ]
           },
+          "sweep": {
+            "items": {
+              "$ref": "#/components/schemas/RescueAction"
+            },
+            "title": "Sweep",
+            "type": "array"
+          },
           "telemetry": {
             "$ref": "#/components/schemas/Telemetry"
           }
@@ -2119,6 +2166,7 @@
           "override_blocked_by",
           "recommended_action",
           "alternative_actions",
+          "sweep",
           "candidates_scored",
           "telemetry"
         ],

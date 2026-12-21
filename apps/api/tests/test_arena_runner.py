@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.schemas.seed import SeedTemplate
-from app.services.arena_runner import compute_cost, expected_calibration_error
+from app.services.arena_runner import compute_cost, confusion_matrix, expected_calibration_error
 from tests.conftest import Api, ScriptedTokenFactory
 from tests.test_api_endpoints import sse_events
 
@@ -32,6 +32,37 @@ def test_calibration_error_is_the_weighted_gap_between_confidence_and_accuracy()
 def test_calibration_error_stays_between_zero_and_one(answers: list[tuple[float, bool]]) -> None:
     error = expected_calibration_error([said for said, _ in answers], [hit for _, hit in answers])
     assert -1e-9 <= error <= 1 + 1e-9
+
+
+def test_confusion_matrix_counts_true_class_by_predicted_class() -> None:
+    classes = ["ok", "review", "fraud"]
+    truth = ["ok", "ok", "ok", "review", "fraud", "fraud"]
+    predicted = ["ok", "review", "ok", "review", "ok", "fraud"]
+    matrix = confusion_matrix(truth, predicted, classes)
+    assert matrix.labels == classes
+    assert matrix.counts == [[2, 1, 0], [0, 1, 0], [1, 0, 1]]
+
+
+def test_an_answer_outside_the_classes_is_the_other_column_only_when_it_happens() -> None:
+    classes = ["ok", "fraud"]
+    matrix = confusion_matrix(["ok", "fraud", "fraud"], ["ok", "", "martian"], classes)
+    assert matrix.labels == ["ok", "fraud", "other"]
+    assert matrix.counts == [[1, 0, 0], [0, 0, 2]]
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["a", "b", "c"]), st.sampled_from(["a", "b", "c", "", "zzz"])),
+        min_size=1,
+        max_size=80,
+    )
+)
+def test_confusion_counts_sum_to_the_rows_and_each_row_to_its_support(answers: list[tuple[str, str]]) -> None:
+    truth, predicted = [real for real, _ in answers], [said for _, said in answers]
+    matrix = confusion_matrix(truth, predicted, ["a", "b", "c"])
+    assert sum(map(sum, matrix.counts)) == len(answers)
+    assert [sum(row) for row in matrix.counts] == [truth.count(name) for name in ["a", "b", "c"]]
+    assert all(len(row) == len(matrix.labels) for row in matrix.counts)
 
 
 def test_compute_cost_needs_a_configured_price() -> None:

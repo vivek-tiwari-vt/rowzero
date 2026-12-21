@@ -8,7 +8,9 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.entities import AnchorRow, Policy, StreamDecision, WorkspaceRow
+from app.schemas.api import RescueAction
 from app.schemas.seed import SeedTemplate
+from app.services.counterfactual import rank
 from tests.conftest import Api
 from worker import Worker
 
@@ -213,6 +215,14 @@ async def test_what_if_prices_the_operators_own_lever_setting(
     )
     assert plain["baseline"]["value_at_risk_usd"] == row["projected_waste_or_sla_penalty_usd"]
     assert set(plain["baseline"]["quantiles"]) == {"p10", "p50", "p90"}
+
+    assert (await api.client.post(path, json={"row": row, "overrides": {}})).json()["sweep"] == plain["sweep"]
+    assert len(plain["sweep"]) == plain["candidates_scored"]
+    assert plain["recommended_action"] in plain["sweep"]
+    ranked = rank([RescueAction.model_validate(action) for action in plain["sweep"]])
+    assert [action.model_dump() for action in ranked] == (
+        [plain["recommended_action"]] + plain["alternative_actions"]
+    )
 
     chosen = (
         await api.client.post(path, json={"row": row, "overrides": {"capacity_tier": "preemptible_spot"}})
@@ -676,6 +686,8 @@ async def test_the_arena_runs_its_lanes_and_leaves_the_live_workspace_alone(
             )
         )
         assert lane["net_saved_usd"] <= lane["exposure_caught_usd"]
+        assert sum(map(sum, lane["confusion"]["counts"])) == lane["rows"]
+    assert lanes["csv_prompt_llm"]["confusion"] is None
     assert "cpu-dev-fallback" in lanes["rowzero_gpu"]["detail"]
 
     assert worker.store.objects.keys("contexts/") == keys_before, "the arena context is never checkpointed"
