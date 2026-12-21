@@ -1,6 +1,6 @@
 # Feature Map: RowZero 3.0
 
-User-facing features and the one name each goes by. A feature's row is updated in the same commit that changes the feature. Status: `planned`, `built` (tests pass), `live-verified` (checked against the Nebius GPU and Token Factory).
+User-facing features and the one name each goes by. A feature's row is updated in the same commit that changes the feature. Status: `planned`, `built` (tests pass), `live-verified` (checked against the Nebius GPU and Token Factory). Nothing is `live-verified` yet: the Token Factory key is a placeholder and the CUDA tier has never run. The words in brackets say what a `built` row still lacks: `needs a key` (shows "Token Factory is not connected" until `NEBIUS_API_KEY` is set), `needs the Nebius GPU`, or `known limit`. `e2e` means a Playwright spec in `apps/web/e2e/` covers it (`make test-e2e`, 39 tests; 38 pass and 1 is skipped with no key).
 
 | Feature | Where | Phase | Status |
 |---|---|---|---|
@@ -28,26 +28,27 @@ User-facing features and the one name each goes by. A feature's row is updated i
 | Health and asset endpoints | `GET /health`; `/api/v1/assets/evidence`, `/api/v1/assets/connect_samples`. Test: `tests/test_api_endpoints.py` | 3 | built |
 | LLM eval set (forensics and vision) | `apps/api/evals/` (`make eval-llm`). Test: `tests/test_llm_evals.py` | 3 | built (harness; live run needs a key) |
 | Delta-EV coverage measurement | `scripts/measure_delta_ev_coverage.py` (`make measure-coverage`); output `docs/measurements/delta_ev_coverage.json` | 3 | built |
-| Workspace switcher | Top bar; `GET /workspaces` | 4 | planned |
-| Engine / Token Factory status strip | Top bar; `GET /health` | 4 | planned |
-| Keyboard shortcuts | Global; `?` modal | 4 | planned |
-| Policy hot-deploy editor | `/` left rail; `PUT /workspaces/{slug}/policy` | 4 | planned |
-| Anchor cards | `/` left rail | 4 | planned |
-| Lever cost editor | `/` left rail; `PUT /workspaces/{slug}/policy` | 4 | planned |
-| Live stream grid | `/` centre; `GET /workspaces/{slug}/stream` (SSE) | 4 | planned |
-| Zero-day burst | `/` toolbar; `POST /workspaces/{slug}/stream/control` | 4 | planned |
-| Net Value Saved banner | `/` toolbar | 4 | planned |
-| Row Inspector: class bars | `/` right drawer, tab A | 4 | planned |
-| Row Inspector: Delta-EV cards | `/` right drawer, tab A; `POST /workspaces/{slug}/score`, `POST /decisions/{id}/approve` | 4 | planned |
-| Shell: workspace switcher, engine badge, Token Factory status, theme, shortcuts | Every page (`apps/web/src/components/shell/`); `GET /health`, `GET /workspaces` | 4 | built |
-| Command center: live decision grid and totals | `/` (`apps/web/src/components/command/DecisionGrid.tsx`, `KpiLine.tsx`, `state/stream.tsx`); `GET /workspaces/{slug}/stream`, `POST …/stream/control`; keys `Space`, `B`, `J`, `K` | 4 | built |
-| Command center: policy, anchors and lever costs | `/` left rail (`apps/web/src/components/command/PolicyEditor.tsx`, `AnchorList.tsx`, `LeverList.tsx`); `PUT /workspaces/{slug}/policy`, `PATCH …/anchors/{id}` | 4 | built |
-| Row Inspector: priced rescue and approval | `/` inspector, Rescue tab (`apps/web/src/components/command/ActionCard.tsx`), key `Enter`; `POST /decisions/{id}/approve` | 4 | built |
-| Row Inspector: What-If | `/` inspector, Rescue tab (`apps/web/src/components/command/WhatIf.tsx`); `POST /workspaces/{slug}/what-if`. Seen working in the browser | 4 | built |
-| Row Inspector: Override & Teach | `/` inspector, Rescue tab (`apps/web/src/components/command/TeachForm.tsx`), key `O`; `POST /decisions/{id}/feedback` | 4 | built |
-| Forensics with SQL provenance pills | `/` inspector, Forensics tab (`apps/web/src/components/command/ForensicsTab.tsx`, `TraceList.tsx`, `lib/forensics.ts`); `POST /decisions/{id}/forensics`. Without a Token Factory key the tab shows the API's 503 message; a real report has not been rendered yet | 4 | built (no-key state only) |
-| Visual Evidence | `/` inspector, Forensics tab (`apps/web/src/components/command/EvidenceImage.tsx`) | 4 | built (not seen with a real report) |
-| Benchmark Arena | `/arena` (`apps/web/src/components/arena/`, `hooks/useArenaRun.ts`, `lib/arena.ts`); `POST /workspaces/{slug}/arena/run`. XGBoost and RowZero lanes seen running; the LLM lane is skipped without a key | 4 | built |
-| Connect wizard (CSV/Parquet + image drop) | `/connect` (`apps/web/src/components/connect/`, `lib/connectDraft.ts`); `POST /workspaces`, `POST /workspaces/{slug}/ingest`. The image path needs a Token Factory key | 4 | built (table path) |
-| FinOps calculator | `/finops` (`apps/web/src/components/finops/CostSection.tsx`, `lib/finopsCost.ts`): the visitor's Spot and On-Demand prices applied to the measured time per row | 4 | built |
-| Spot preemption drill | `/finops` (`apps/web/src/components/finops/DrillSection.tsx`); `POST /finops/simulate-preemption`. Seen working in the browser | 4 | built |
+| Shell: workspace switcher, engine badge, Token Factory badge | Every page (`apps/web/src/components/shell/`); `GET /health`, `GET /workspaces`. e2e: `command-center.spec.ts`, `forensics.spec.ts` (badge reads not connected) | 4 | built |
+| Notification centre | Top bar bell, panel and toasts (`components/shell/NotificationBell.tsx`, `NotificationPanel.tsx`, `ToastStack.tsx`, `state/notifications.tsx`, `lib/notifications.ts`): same-kind events merge while unread, `Show first row`, key `N`. Unit test: `lib/notifications.test.ts`. e2e: `command-center.spec.ts` | 4 | built |
+| Light and dark themes | Theme toggle in the top bar (`components/shell/ThemeToggle.tsx`, `state/theme.tsx`). e2e: `layout.spec.ts` loads every screen in both themes. The theme-change animation is not covered (the suite runs with reduced motion) | 4 | built |
+| Keyboard shortcuts | `?` modal (`components/shell/ShortcutsModal.tsx`, `lib/shortcuts.ts`): `Space`, `B`, `J`, `K`, `Enter`, `O`, `F`, `N`, `?`, `Esc`. Unit test: `lib/shortcuts.test.ts`. e2e covers `N`; `Enter` to approve was not re-tested with focus on the grid (decision log, 2026-12-21T15:50Z) | 4 | built |
+| Command center: live decision grid | `/` (`components/command/DecisionGrid.tsx`, `state/stream.tsx`); `GET /workspaces/{slug}/stream`, `POST …/stream/control`. e2e: `command-center.spec.ts` (play, pause, reset) | 4 | built |
+| Command center: overview band | `/` (`components/command/OverviewBand.tsx`): four KPI tiles with sparklines (`KpiTiles.tsx`), risk map (`RiskMapTile.tsx`), class ribbon (`ClassRibbonTile.tsx`), value at risk (`ValueAtRiskTile.tsx`). e2e: `command-center.spec.ts` (risk map and value-at-risk chart) | 4 | built |
+| Drift burst and drift ring | `/` toolbar `Inject drift burst`, key `B`; the grid's OOD column shows a `warn` tick from 0.55 and a pulsing ring at the policy's `ood_threshold`. The burst works; the ring has never been seen firing, because the drift score does not separate the zero-day rows (O-16). Not asserted in any spec | 4 | built (known limit: O-16) |
+| Command center: policy, anchors and lever costs | `/` left rail (`PolicyEditor.tsx`, `AnchorList.tsx`, `LeverList.tsx`); `PUT /workspaces/{slug}/policy`, `PATCH …/anchors/{id}`. Anchor class-balance bar in the rail. e2e: `what-if-and-teach.spec.ts` (anchor count) | 4 | built |
+| Execution modes | `/` toolbar `Shadow`, `Copilot`, `Autonomous` (`ModeControl.tsx`). Autonomous was used in the browser review; no spec switches modes | 4 | built |
+| Row Inspector: priced rescue and approval | `/` inspector, Rescue tab (`ActionCard.tsx`, `ActionsSection.tsx`), key `Enter`; `POST /decisions/{id}/approve`. e2e: `what-if-and-teach.spec.ts` | 4 | built |
+| Row Inspector: priced lever grid | `/` inspector, Rescue tab (`PricedOptions.tsx`): every option from the what-if sweep as a heatmap with the measured sweep time and candidate count; a cell prices that combination. e2e: `command-center.spec.ts` | 4 | built |
+| Row Inspector: What-If | `/` inspector, Rescue tab (`WhatIf.tsx`); `POST /workspaces/{slug}/what-if`. e2e: `what-if-and-teach.spec.ts` (risk after, cost, signed Net ΔEV, worker ms) | 4 | built |
+| Row Inspector: Override and Teach | `/` inspector, Rescue tab (`TeachForm.tsx`), key `O`; `POST /decisions/{id}/feedback`. e2e: `what-if-and-teach.spec.ts` (anchor count rises by one) | 4 | built |
+| Forensics with SQL provenance pills | `/` inspector, Forensics tab (`ForensicsTab.tsx`, `ForensicsTimeline.tsx`, `lib/forensics.ts`); `POST /decisions/{id}/forensics`. e2e covers the not-connected state; the connected test is skipped without a key. A real report has not been rendered | 4 | built (needs a key) |
+| Visual Evidence | `/` inspector, Forensics tab (`EvidenceImage.tsx`) | 4 | built (needs a key; not seen with a real report) |
+| Benchmark Arena | `/arena` (`components/arena/`, `hooks/useArenaRun.ts`, `lib/arena.ts`); `POST /workspaces/{slug}/arena/run`. Lane tiles, rolling Macro-F1 and P95 charts, exposure bars (`ExposureTile.tsx`) and a confusion matrix per lane (`ConfusionTile.tsx`). e2e: `arena.spec.ts` (XGBoost and RowZero lanes; LLM lane `Skipped` with the API's reason) | 4 | built (LLM lane needs a key) |
+| Arena dollar figure | The lane tile's net saved. It barely separates a good model from a bad one: net dollars and Macro-F1 disagree about the better of XGBoost and RowZero in 7 of 24 cells on each tier (O-18) | 4 | built (known limit: O-18) |
+| Connect wizard: CSV or Parquet | `/connect` (`components/connect/`, `lib/connectDraft.ts`); `POST /workspaces`, `POST /workspaces/{slug}/ingest`. Step 2 shows the column-quality bars and step 3 the class-balance bar over the sample rows. e2e: `connect-custom-csv.spec.ts` (CSV only; no Parquet upload in any spec) | 4 | built |
+| Connect wizard: image upload | `/connect`, Add data step; three sample images. Needs Token Factory; no spec uploads an image | 4 | built (needs a key; not run against a live key) |
+| FinOps: hardware, latency histogram, cost | `/finops` (`HardwareTile.tsx`, `LatencyTile.tsx`, `CostTile.tsx`, `lib/finopsCost.ts`): the histogram of recent decision latency with P50 and P95, and the visitor's Spot and On-Demand prices applied to the measured time per row. CSV-in-prompt has no measured value (decision log: not run without a key). e2e: `finops.spec.ts` (histogram). The hardware tile shows the engine the worker reports; the GPU strip has never shown a Nebius GPU | 4 | built (needs the Nebius GPU for the GPU strip) |
+| FinOps: spot preemption drill | `/finops` (`DrillTile.tsx`, `hooks/useFinopsDrill.ts`); `POST /finops/simulate-preemption`. Timeline of recovery against the worker's in-memory checkpoint store in e2e; the S3 store is covered by the two `s3` worker tests. e2e: `finops.spec.ts` | 4 | built (CPU tiers) |
+| Responsive layout | All four screens at 900, 1280 and 1440 px, no sideways or downward page scroll; at 900 px the inspector is a sheet closed by its button or `Esc`. e2e: `layout.spec.ts` (24 route, width and theme cases plus the sheet case). The supported floor is 900 px | 4 | built |
+| End-to-end browser suite | `apps/web/e2e/` (seven specs, 39 tests), `make test-e2e`; real API, worker and production web build, nothing mocked. No key: 38 pass, 1 skipped | 5 | built |
+| Reproducible benchmark | `scripts/run_reproducible_benchmarks.py`; `make bench` (`cpu-dev-fallback`), `make bench-kumo` (`kumo-tabular-small-cpu`); output `docs/BENCHMARK_RESULTS.md`. Results exist for those two tiers. The CSV-in-prompt LLM lane, the forensic brief latency and the CUDA tier `kumo-tlp+kumo-tabular-large-cuda` are not run. Test: `scripts/tests/test_benchmark.py` | 5 | built (two CPU tiers; LLM lane needs a key; CUDA tier needs the Nebius GPU) |
