@@ -1,12 +1,21 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import AnchorRow, Policy, StreamDecision, Workspace, WorkspaceRow
-from app.schemas.api import AnchorOut, DecisionOut, PolicyOut, WorkspaceKpis, WorkspaceSummary
+from app.models.entities import AnchorRow, ArenaRun, Policy, StreamDecision, Workspace, WorkspaceRow
+from app.schemas.api import (
+    AnchorOut,
+    ArenaRunRecord,
+    DecisionOut,
+    LaneMetrics,
+    PolicyOut,
+    WorkspaceKpis,
+    WorkspaceSummary,
+)
 from app.schemas.gpu import GPUContextBundle
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
+RECENT_ARENA_RUNS = 20
 NO_ACTION = "no_action"
 EXECUTED = ("auto_executed", "approved")
 
@@ -96,6 +105,28 @@ async def recent_decisions(session: AsyncSession, workspace: Workspace) -> list[
             .limit(RECENT_DECISIONS)
         )
     )
+
+
+async def recent_arena_runs(session: AsyncSession, workspace: Workspace) -> list[ArenaRunRecord]:
+    runs = await session.scalars(
+        select(ArenaRun)
+        .where(ArenaRun.workspace_id == workspace.id)
+        .order_by(ArenaRun.created_at.desc(), ArenaRun.id)
+        .limit(RECENT_ARENA_RUNS)
+    )
+    return [
+        ArenaRunRecord(
+            run_id=run.id,
+            created_at=run.created_at,
+            anchor_count=run.anchor_count,
+            test_row_count=run.test_row_count,
+            lanes=[
+                LaneMetrics.model_validate(metrics)
+                for metrics in (run.xgboost_metrics, run.csv_llm_metrics, run.rowzero_metrics)
+            ],
+        )
+        for run in runs
+    ]
 
 
 def policy_out(policy: Policy) -> PolicyOut:

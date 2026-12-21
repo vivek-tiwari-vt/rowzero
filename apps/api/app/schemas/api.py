@@ -384,6 +384,16 @@ class ArenaSummary(Contract):
     lanes: list[LaneMetrics]
 
 
+class ArenaRunRecord(Contract):
+    """A finished Arena run as stored. `lanes` is always cold_start_xgboost, csv_prompt_llm, rowzero_gpu."""
+
+    run_id: UUID
+    created_at: datetime
+    anchor_count: int
+    test_row_count: int
+    lanes: list[LaneMetrics]
+
+
 class ArenaProgress(Contract):
     """A lane's metrics over the test rows it has answered so far, computed like its final LaneMetrics."""
 

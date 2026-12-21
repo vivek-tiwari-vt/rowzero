@@ -37,6 +37,8 @@ export interface TrendProps<T extends TrendRow> {
   /** Figures on the x axis; leave out to hide the axis. */
   xFormat?: (value: number) => string;
   xDomain?: readonly [number | "dataMin", number | "dataMax"];
+  /** Exact x positions to label, for an axis whose values are a few set steps. */
+  xTicks?: readonly number[];
   yDomain?: readonly [number | "auto", number | "auto"];
   /** A vertical line at its true x, labelled. */
   reference?: { x: number; label: string; token: string };
@@ -114,6 +116,7 @@ export function Trend<T extends TrendRow>({
   extraRows,
   xFormat,
   xDomain,
+  xTicks,
   yDomain,
   reference,
   markers = "none",
@@ -174,6 +177,7 @@ export function Trend<T extends TrendRow>({
             dataKey={xKey}
             type="number"
             domain={xDomain ? [xDomain[0], xDomain[1]] : ["dataMin", "dataMax"]}
+            ticks={xTicks ? [...xTicks] : undefined}
             hide={xFormat === undefined}
             tickFormatter={xFmt}
             allowDecimals={false}

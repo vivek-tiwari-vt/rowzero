@@ -220,6 +220,20 @@
     inset: -2px;
   }
 
+  /* The part of the screen a tour step is explaining. */
+  [data-guide-active] {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  /* A row that scrolls sideways without showing its scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   /* Scroll containers that overflow sideways fade their edges instead of a hard cut. */
   .fade-x {
     mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);

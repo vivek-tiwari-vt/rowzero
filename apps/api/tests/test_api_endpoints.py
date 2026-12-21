@@ -512,7 +512,8 @@ async def test_an_uploaded_table_becomes_a_scoring_workspace(api: Api) -> None:
             f"{V1}/workspaces/support_desk/stream/control", json={"action": "inject_anomaly_burst"}
         )
     ).json()
-    assert state == {"running": False, "position": 5, "total": 48, "speed_ms": 900}
+    # The 20 scored rows are the last of the stream, so the stream is already used up and a burst adds none.
+    assert state == {"running": False, "position": 48, "total": 48, "speed_ms": 900}
 
     duplicate = await api.client.post(f"{V1}/workspaces", **upload(frame, CUSTOM))
     assert duplicate.status_code == 409 and "already exists" in duplicate.json()["detail"]
@@ -715,7 +716,7 @@ async def test_a_reset_while_the_run_is_scoring_ends_empty(api: Api) -> None:
 async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api, worker: Worker) -> None:
     streams = api.app.state.streams
     queue = streams.subscribe(FINTECH)
-    streams.stream(FINTECH).position = 199
+    streams.stream(FINTECH).position, streams.stream(FINTECH).restored = 199, True
     await streams.control(FINTECH, "start", 50)
     events = []
     while not events or events[-1][0] != "stream_status" or events[-1][1]["running"]:

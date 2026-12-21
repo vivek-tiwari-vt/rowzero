@@ -1,4 +1,4 @@
-import type { ArenaEvent, ArenaProgress, ArenaSummary, LaneMetrics } from "./api/types.ts";
+import type { ArenaEvent, ArenaProgress, ArenaRunRecord, ArenaSummary, LaneMetrics } from "./api/types.ts";
 
 export type ArenaLane = ArenaProgress["lane"];
 
@@ -16,24 +16,35 @@ export interface LanePoint {
   net: number;
 }
 
+/** What the tiles read: a live summary, or a stored run, which has no zero-day figures. */
+export type ArenaResult = Pick<ArenaSummary, "run_id" | "anchor_count" | "test_row_count" | "lanes"> & { zero_day_start?: number | null };
+
 export interface ArenaState {
   slug: string | null;
   status: "idle" | "running" | "finished";
   points: Record<ArenaLane, LanePoint[]>;
-  summary: ArenaSummary | null;
+  summary: ArenaResult | null;
   error: string | null;
+  /** When the stored run on screen ran; null for a live run. A stored run has no progress events. */
+  storedAt: string | null;
 }
 
 const emptyPoints = (): Record<ArenaLane, LanePoint[]> => ({ cold_start_xgboost: [], csv_prompt_llm: [], rowzero_gpu: [] });
 
-export const initialArenaState: ArenaState = { slug: null, status: "idle", points: emptyPoints(), summary: null, error: null };
+export const initialArenaState: ArenaState = { slug: null, status: "idle", points: emptyPoints(), summary: null, error: null, storedAt: null };
 
-export type ArenaAction = { type: "start"; slug: string } | { type: "event"; event: ArenaEvent } | { type: "end" };
+export type ArenaAction = { type: "start"; slug: string } | { type: "show"; slug: string; run: ArenaRunRecord } | { type: "event"; event: ArenaEvent } | { type: "end" };
 
 export function arenaReducer(state: ArenaState, action: ArenaAction): ArenaState {
   switch (action.type) {
     case "start":
-      return { slug: action.slug, status: "running", points: emptyPoints(), summary: null, error: null };
+      return { slug: action.slug, status: "running", points: emptyPoints(), summary: null, error: null, storedAt: null };
+    case "show": {
+      if (state.status === "running" && state.slug === action.slug) return state;
+      const { run } = action;
+      const summary = { run_id: run.run_id, anchor_count: run.anchor_count, test_row_count: run.test_row_count, lanes: run.lanes };
+      return { slug: action.slug, status: "finished", points: emptyPoints(), summary, error: null, storedAt: run.created_at };
+    }
     case "end":
       return state.status === "running" ? { ...state, status: "finished" } : state;
     case "event": {
@@ -89,7 +100,7 @@ export function rowTotal(state: ArenaState): number {
 export const hasProgress = (state: ArenaState) => LANES.some(({ id }) => state.points[id].length > 0);
 
 /** The completed lane with the highest net saved; the first of equals. Null when no completed lane reported one. */
-export function winnerLane(summary: ArenaSummary | null): ArenaLane | null {
+export function winnerLane(summary: ArenaResult | null): ArenaLane | null {
   let best: { lane: ArenaLane; net: number } | null = null;
   for (const entry of summary?.lanes ?? []) {
     if (entry.status === "completed" && entry.net_saved_usd !== null && (best === null || entry.net_saved_usd > best.net)) best = { lane: entry.lane, net: entry.net_saved_usd };
@@ -97,11 +108,13 @@ export function winnerLane(summary: ArenaSummary | null): ArenaLane | null {
   return best?.lane ?? null;
 }
 
+export const DRAWN_LIVE = "Drawn while a run is live";
 export const RUN_TO_FILL = "Run the benchmark to fill this";
 
 /** What an empty chart frame says, or null when the chart has data. `progress` charts are fed by events, `summary` charts by the final summary. */
 export function emptyNote(state: ArenaState, source: "progress" | "summary"): string | null {
   if (source === "progress" ? hasProgress(state) : state.summary !== null) return null;
+  if (state.storedAt !== null) return DRAWN_LIVE;
   if (state.status === "idle") return RUN_TO_FILL;
   if (state.status === "running") return source === "progress" ? "Fills as the lanes score rows" : "Fills when the run finishes";
   return source === "progress" ? "No lane reported progress" : "The run ended without a summary";
@@ -111,10 +124,55 @@ export function emptyNote(state: ArenaState, source: "progress" | "summary"): st
 export const score = (value: number | null): string => (value === null ? "—" : value.toFixed(2));
 
 /** One figure per lane from the summary; null where the lane is missing or the API reported none. */
-export function laneFigures(summary: ArenaSummary | null, field: "p95_latency_ms" | "cost_per_10k_usd"): Record<ArenaLane, number | null> | null {
+export function laneFigures(summary: ArenaResult | null, field: "p95_latency_ms" | "cost_per_10k_usd"): Record<ArenaLane, number | null> | null {
   if (!summary) return null;
   const figure = (lane: ArenaLane) => summary.lanes.find((entry) => entry.lane === lane)?.[field] ?? null;
   return { cold_start_xgboost: figure("cold_start_xgboost"), csv_prompt_llm: figure("csv_prompt_llm"), rowzero_gpu: figure("rowzero_gpu") };
+}
+
+const laneOf = (run: ArenaRunRecord, lane: ArenaLane) => run.lanes.find((entry) => entry.lane === lane);
+
+/** One point of the learning curve: Macro-F1 of each lane that ran, at one anchor budget. */
+export type CurveRow = { anchors: number } & Partial<Record<ArenaLane, number>>;
+
+/** Runs are newest first. One row per budget, from the newest run at it, in ascending budget order; a lane that did not complete or has no Macro-F1 is left out of its row. */
+export function learningCurve(runs: readonly ArenaRunRecord[]): CurveRow[] {
+  const newest = new Map<number, ArenaRunRecord>();
+  for (const run of runs) if (!newest.has(run.anchor_count)) newest.set(run.anchor_count, run);
+  return [...newest.values()]
+    .sort((a, b) => a.anchor_count - b.anchor_count)
+    .map((run) => {
+      const row: CurveRow = { anchors: run.anchor_count };
+      for (const { id } of LANES) {
+        const metrics = laneOf(run, id);
+        if (metrics?.status === "completed" && metrics.macro_f1 != null) row[id] = metrics.macro_f1;
+      }
+      return row;
+    });
+}
+
+export interface RunRow {
+  id: string;
+  createdAt: string;
+  anchors: number;
+  testRows: number;
+  /** Null where the lane was skipped or the API reported no figure. */
+  lanes: Record<ArenaLane, { macroF1: number | null; net: number | null } | null>;
+}
+
+/** One table row per stored run, in the order given (newest first). */
+export function runRows(runs: readonly ArenaRunRecord[]): RunRow[] {
+  const cell = (run: ArenaRunRecord, lane: ArenaLane) => {
+    const metrics = laneOf(run, lane);
+    return metrics?.status === "completed" ? { macroF1: metrics.macro_f1 ?? null, net: metrics.net_saved_usd ?? null } : null;
+  };
+  return runs.map((run) => ({
+    id: run.run_id,
+    createdAt: run.created_at,
+    anchors: run.anchor_count,
+    testRows: run.test_row_count,
+    lanes: { cold_start_xgboost: cell(run, "cold_start_xgboost"), csv_prompt_llm: cell(run, "csv_prompt_llm"), rowzero_gpu: cell(run, "rowzero_gpu") },
+  }));
 }
 
 /** Moves label baselines apart so neighbours are at least `gap` px apart, keeping them inside [min, max]. Order by input value is kept. */

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError, runArena } from "@/lib/api/client";
-import type { ArenaRequest } from "@/lib/api/types";
+import type { ArenaRequest, ArenaRunRecord } from "@/lib/api/types";
 import { arenaReducer, initialArenaState } from "@/lib/arena";
+import { useArenaRuns } from "./useArenaRuns";
 
 /** The API's default; the screen does not offer it as a control. */
 const TEST_ROWS = 100;
 
 export type ArenaOptions = Pick<ArenaRequest, "anchor_count" | "include_zero_day">;
 
-/** Runs the benchmark for one workspace and reduces its events. Leaving the page or the workspace aborts the stream. */
+/** Runs the benchmark for one workspace and reduces its events. Leaving the page or the workspace aborts the stream. A screen with no run of its own shows the newest stored one. */
 export function useArenaRun(slug: string) {
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
   const [failure, setFailure] = useState<{ slug: string; error: ApiError } | null>(null);
@@ -21,6 +22,18 @@ export function useArenaRun(slug: string) {
     },
     [slug],
   );
+
+  const current = state.slug === slug ? state : initialArenaState;
+  const liveDone = current.status === "finished" && current.storedAt === null;
+  const runs = useArenaRuns(slug, liveDone);
+  const newest = runs[0];
+  const idle = current.status === "idle";
+
+  useEffect(() => {
+    if (idle && newest) dispatch({ type: "show", slug, run: newest });
+  }, [idle, newest, slug]);
+
+  const show = useCallback((stored: ArenaRunRecord) => dispatch({ type: "show", slug, run: stored }), [slug]);
 
   const run = useCallback(
     async (options: ArenaOptions) => {
@@ -45,6 +58,5 @@ export function useArenaRun(slug: string) {
 
   const stop = useCallback(() => controller.current?.abort(), []);
 
-  const current = state.slug === slug ? state : initialArenaState;
-  return { state: current, error: failure?.slug === slug ? failure.error : null, running: current.status === "running", run, stop };
+  return { state: current, error: failure?.slug === slug ? failure.error : null, running: current.status === "running", runs, run, stop, show };
 }

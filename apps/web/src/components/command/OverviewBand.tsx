@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useGuideMark } from "@/hooks/useGuideMark";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import type { Decision, WorkspaceDetail, WorkspaceKpis } from "@/lib/api/types";
 import { KPI_BLOCK, overviewLayout } from "@/lib/overviewLayout";
@@ -20,6 +21,7 @@ interface Props {
 /** The 216 px band: KPI tiles, risk map, class ribbon and value at risk, all fed by the stream. */
 export function OverviewBand({ detail, decisions, kpis, selectedId, onSelectRow }: Props) {
   const measured = useElementWidth();
+  const mark = useGuideMark<HTMLDivElement>("overview");
   const layout = overviewLayout(measured.width);
   if (!detail) {
     return (
@@ -32,6 +34,7 @@ export function OverviewBand({ detail, decisions, kpis, selectedId, onSelectRow 
   return (
     <section ref={measured.ref} id="overview" aria-label="Overview" className="h-band shrink-0 border-b px-4 py-2">
       <div
+        {...mark}
         className="grid h-full gap-2"
         style={{ gridTemplateColumns: `${KPI_BLOCK}px repeat(${1 + Number(layout.ribbon) + Number(layout.valueAtRisk)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr)" }}
       >

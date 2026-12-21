@@ -52,3 +52,13 @@ export function compactId(id: string, head = 6, tail = 3): string {
 export function modelShort(id: string): string {
   return id.slice(id.lastIndexOf("/") + 1);
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (value: number) => String(value).padStart(2, "0");
+
+/** `21 Dec 2026, 18:40 UTC`. The API sends UTC, sometimes without a zone suffix, so a bare time is read as UTC rather than local. */
+export function utcStamp(iso: string): string {
+  const date = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(date.getTime())) return DASH;
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+}

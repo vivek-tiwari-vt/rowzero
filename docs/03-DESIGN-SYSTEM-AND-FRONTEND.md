@@ -355,6 +355,26 @@ One system for everything the app tells the visitor; the old toast region is rem
 - **Bell.** A dot-count badge in `accent` (max "9+"); `aria-label` states the unread count. Opens the panel: 360 px wide, up to 480 px tall, header "Notifications" with `Mark all read`, a four-segment filter (`All`, `Risk`, `Done`, `System`), the list newest first, and an empty sentence. Opening the panel marks what is shown as read. The newest 50 are kept, in memory, for the session.
 - **Toasts.** `risk` and `done` notifications also appear as a toast at the bottom right: at most three visible, stacked (2.6 item 5), each leaves after 5 s (a CSS animation; hover pauses it), and a click on its action runs it. `system` notifications do not toast. Toasts sit in a polite live region.
 
+### 3.2 Guide (the walkthrough)
+
+For a visitor who opens the link cold, on a phone or a laptop, and has never seen the product. One card explains one part of the screen at a time, in plain words, and moves the app to that part.
+
+- **Opens** by itself on a first visit (a `rowzero.guide` entry in local storage records that it was ended), from the `Guide` button in the top bar, and from any link that carries `?guide=1`.
+- **The card.** `panel` surface, 1 px border, tile radius, popover shadow. Top line: the step count ("3 of 12", `.num`, `secondary`) and an `End tour` close button. Then the title (`title`, semibold) and one short paragraph (`body`). Bottom line: a segmented progress bar, one segment per step (the tour is a sequence, so the count is information), `Back` (ghost) and `Next` (filled); the last step's button reads `Done`.
+- **Where it sits.** 768 px and wider: fixed at the bottom left, 380 px wide, 16 px from the edges, above the screen and below modals; toasts keep the bottom right. Narrower: it is the last row of the shell column, not an overlay, so the screen above it shrinks and nothing is covered; at most 40% of the viewport height, scrolling inside if the text is longer.
+- **The target.** The part being explained gets a 2 px `--accent-text` outline with a 2 px offset and is scrolled into view. A step with no target (the first and the last) shows the card alone. A step on another screen navigates there first and keeps `?ws`.
+- **Keys.** `→` and `←` move, `Esc` ends. The card is a non-modal dialog named "Guided tour"; its text is a polite live region; focus moves to `Next` when the tour opens and returns to the `Guide` button when it ends.
+- **Motion.** The text cross-fades on a step change (2.6 timings); nothing else moves. With reduced motion the change is instant and scrolling is not smooth.
+- **Words.** Each step says what the thing is and what it does for the visitor, in two or three sentences. It claims only what `docs/BENCHMARK_RESULTS.md` measured: the engine is named as it runs (CPU, not GPU, on a laptop), the forensic brief and the language-model lane are described as needing a Nebius key, and no step says the out-of-distribution score catches the drift burst (O-16).
+- **Steps, in order:** what RowZero is; the workspace switcher; the stream controls; the overview band; the decision grid; the inspector (the tour selects the newest row if none is selected); anchors and policy; the notification bell; Arena; FinOps; Connect data; the close.
+
+### 3.3 Narrow screens (under 768 px)
+
+The product is a desk tool; a phone gets a usable reading view, not a second design.
+
+- **Top bar** becomes two rows: the mark, the workspace switcher (its name truncates) and the bell, theme and `Guide` buttons; then the four tabs in one row that scrolls sideways with no visible scrollbar. The engine and Token Factory badges and the `?` button are not shown; FinOps states the engine and the Token Factory status in its Hardware tile.
+- **Screens** stack to one column. The decision grid scrolls sideways inside its own frame; the inspector is the full-width sheet it already is.
+
 ---
 
 ## 4. Screens
@@ -407,6 +427,7 @@ The selected row is `--accent-soft` with a 2 px `--accent` bar at its left edge.
 ### 4.2 Arena (`/arena`)
 - Controls in one row: workspace name, anchor budget (4, 8, 16, 32), `Include zero-day shift`, the filled `Run benchmark`.
 - **Three lane tiles** in a row, each with its lane colour dot, name, one-line description, status, a progress bar while running, and when done four figures (Macro-F1, net saved, false alarms, P95). The lane with the highest net saved has its figure in `display`. A skipped lane shows the API's reason.
+- **Past runs.** Every finished run is stored. On opening the screen the newest stored run for the workspace fills the lane tiles, the latency, cost and exposure tiles and the confusion matrices, with a line saying when it ran ("Showing the run from 21 Dec 2026, 18:40 UTC"). A `Past runs` tile holds a learning curve (Macro-F1 against anchor budget, one line per lane that ran, the newest run at each budget) and a table of runs newest first (time, anchors, test rows, Macro-F1 and net saved per lane); choosing a row shows that run. The two rolling charts are drawn only while a run is live, and say so for a stored run.
 - **Charts**, a two-column grid of tiles: Rolling Macro-F1; Cumulative net saved; P95 latency; Cost per 10,000 decisions; Exposure caught and missed; then one confusion matrix per lane that ran. Before the first run every tile shows its empty frame and the sentence "Run the benchmark to fill this".
 
 ### 4.3 Connect data (`/connect`)

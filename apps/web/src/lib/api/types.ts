@@ -32,9 +32,11 @@ export type ColumnProfile = Schemas["ColumnProfile"];
 export type Lever = Schemas["ControllableLever"];
 export type LeverOption = Schemas["LeverOption"];
 export type ArenaRequest = Schemas["ArenaRequest"];
-export type ArenaSummary = Schemas["ArenaSummary"];
+/** The API always sends every lane field, null when unmeasured; the generated type marks the nullable ones optional. */
+export type LaneMetrics = Required<Schemas["LaneMetrics"]>;
+export type ArenaSummary = Omit<Schemas["ArenaSummary"], "lanes"> & { lanes: LaneMetrics[] };
+export type ArenaRunRecord = Omit<Schemas["ArenaRunRecord"], "lanes"> & { lanes: LaneMetrics[] };
 export type ArenaProgress = Schemas["ArenaProgress"];
-export type LaneMetrics = Schemas["LaneMetrics"];
 export type PreemptionDrill = Schemas["PreemptionDrill"];
 export type ActiveLearningLift = Schemas["ActiveLearningLift"];
 export type WorkspaceKpis = Schemas["WorkspaceKpis"];

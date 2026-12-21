@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compact, compactId, integer, modelShort, ms, pct, usd, usdDelta } from "./format.ts";
+import { compact, compactId, integer, modelShort, ms, pct, usd, usdDelta, utcStamp } from "./format.ts";
 
 test("usd and signed deltas", () => {
   assert.equal(usd(14200), "$14,200");
@@ -46,4 +46,11 @@ test("compact keeps three significant digits and abbreviates thousands", () => {
   assert.equal(compact(1234567), "1.23M");
   assert.equal(compact(-8.127), "−8.13");
   assert.equal(compact(Number.NaN), "—");
+});
+
+test("utcStamp reads a bare API time as UTC and converts an offset", () => {
+  assert.equal(utcStamp("2026-12-21T18:40:05.123456"), "21 Dec 2026, 18:40 UTC");
+  assert.equal(utcStamp("2026-12-21T18:40:00Z"), "21 Dec 2026, 18:40 UTC");
+  assert.equal(utcStamp("2026-01-05T01:02:00+02:00"), "4 Jan 2026, 23:02 UTC");
+  assert.equal(utcStamp("nope"), "—");
 });

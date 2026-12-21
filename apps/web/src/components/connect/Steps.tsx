@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
+import { useGuideMark } from "@/hooks/useGuideMark";
 import { cn } from "@/lib/cn";
 
 export type Step = 1 | 2 | 3;
@@ -14,8 +15,9 @@ interface Props {
 
 /** The three steps as one progress line: a rail per step that fills as the visitor gets there. Numbered, because they are a real sequence. */
 export function Steps({ step, open, onStep }: Props) {
+  const mark = useGuideMark<HTMLElement>("connect");
   return (
-    <nav aria-label="Progress">
+    <nav {...mark} aria-label="Progress">
       <ol className="grid grid-cols-3 gap-4">
         {LABELS.map((label, at) => {
           const number = (at + 1) as Step;

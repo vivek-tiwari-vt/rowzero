@@ -183,6 +183,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{slug}/arena/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Arena Runs
+         * @description The 20 most recent finished Arena runs of the workspace, newest first.
+         */
+        get: operations["arena_runs_api_v1_workspaces__slug__arena_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{slug}/ingest": {
         parameters: {
             query?: never;
@@ -423,6 +443,28 @@ export interface components {
              */
             test_rows: number;
         };
+        /**
+         * ArenaRunRecord
+         * @description A finished Arena run as stored. `lanes` is always cold_start_xgboost, csv_prompt_llm, rowzero_gpu.
+         */
+        ArenaRunRecord: {
+            /** Anchor Count */
+            anchor_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Lanes */
+            lanes: components["schemas"]["LaneMetrics"][];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Test Row Count */
+            test_row_count: number;
+        };
         /** ArenaSummary */
         ArenaSummary: {
             /** Anchor Count */
@@ -653,55 +695,30 @@ export interface components {
         };
         /** LaneMetrics */
         LaneMetrics: {
-            /** @default null */
-            confusion: components["schemas"]["ConfusionMatrix"] | null;
-            /**
-             * Cost Per 10K Usd
-             * @default null
-             */
-            cost_per_10k_usd: number | null;
+            confusion?: components["schemas"]["ConfusionMatrix"] | null;
+            /** Cost Per 10K Usd */
+            cost_per_10k_usd?: number | null;
             /** Detail */
             detail: string;
-            /**
-             * Ece
-             * @default null
-             */
-            ece: number | null;
-            /**
-             * Exposure Caught Usd
-             * @default null
-             */
-            exposure_caught_usd: number | null;
-            /**
-             * Exposure Missed Usd
-             * @default null
-             */
-            exposure_missed_usd: number | null;
-            /**
-             * False Alarms
-             * @default null
-             */
-            false_alarms: number | null;
+            /** Ece */
+            ece?: number | null;
+            /** Exposure Caught Usd */
+            exposure_caught_usd?: number | null;
+            /** Exposure Missed Usd */
+            exposure_missed_usd?: number | null;
+            /** False Alarms */
+            false_alarms?: number | null;
             /**
              * Lane
              * @enum {string}
              */
             lane: "cold_start_xgboost" | "csv_prompt_llm" | "rowzero_gpu";
-            /**
-             * Macro F1
-             * @default null
-             */
-            macro_f1: number | null;
-            /**
-             * Net Saved Usd
-             * @default null
-             */
-            net_saved_usd: number | null;
-            /**
-             * P95 Latency Ms
-             * @default null
-             */
-            p95_latency_ms: number | null;
+            /** Macro F1 */
+            macro_f1?: number | null;
+            /** Net Saved Usd */
+            net_saved_usd?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
             /**
              * Rows
              * @default 0
@@ -712,11 +729,8 @@ export interface components {
              * @enum {string}
              */
             status: "completed" | "skipped";
-            /**
-             * Tokens Per Decision
-             * @default null
-             */
-            tokens_per_decision: number | null;
+            /** Tokens Per Decision */
+            tokens_per_decision?: number | null;
         };
         /** LedgerQuery */
         LedgerQuery: {
@@ -1425,6 +1439,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arena_runs_api_v1_workspaces__slug__arena_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaRunRecord"][];
                 };
             };
             /** @description Validation Error */

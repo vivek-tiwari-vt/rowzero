@@ -1,13 +1,12 @@
 import { StackedBar } from "@/components/charts/StackedBar";
 import { Tile } from "@/components/ui/Tile";
-import type { ArenaSummary } from "@/lib/api/types";
-import { LANES } from "@/lib/arena";
+import { LANES, type ArenaResult } from "@/lib/arena";
 import { exposureSegments } from "@/lib/chartData";
 import { integer } from "@/lib/format";
 import { LaneDot } from "./LaneDot";
 
 /** Dollars at risk the lane caught and missed on the test rows, one bar per lane. */
-export function ExposureTile({ summary, note }: { summary: ArenaSummary | null; note: string | null }) {
+export function ExposureTile({ summary, note }: { summary: ArenaResult | null; note: string | null }) {
   return (
     <Tile title="Exposure caught and missed" scope={summary ? `${integer(summary.test_row_count)} test rows` : undefined}>
       {summary === null ? (

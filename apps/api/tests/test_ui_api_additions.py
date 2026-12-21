@@ -9,6 +9,7 @@ from sqlalchemy import delete, select, update
 from app.models.entities import AnchorRow, WorkspaceRow
 from app.schemas.api import ARENA_EVENTS, STREAM_EVENTS
 from app.schemas.seed import SeedTemplate
+from app.services.stream_manager import StreamManager
 from tests.conftest import Api
 from tests.test_api_endpoints import sse_events, template
 from worker import Worker
@@ -288,3 +289,53 @@ async def test_kpis_follow_scoring_approval_autonomous_mode_and_reset(
 def test_every_stream_and_arena_event_has_a_contract() -> None:
     assert set(STREAM_EVENTS) >= {"stream_error", "active_learning_lift", "workspace_kpis"}
     assert set(ARENA_EVENTS) == {"arena_progress", "arena_summary", "arena_error"}
+
+
+def restarted(api: Api) -> StreamManager:
+    """What an API restart leaves: a new manager over the same database."""
+    return StreamManager(api.app.state.sessions, api.app.state.gpu)
+
+
+async def stored_ids(api: Api) -> list[str]:
+    return [item["external_row_id"] for item in (await detail(api))["recent_decisions"]]
+
+
+async def test_a_restarted_stream_goes_on_after_the_last_row_it_scored(api: Api) -> None:
+    before = api.app.state.streams
+    for _ in range(3):
+        await before.step(FINTECH)
+    fresh = restarted(api)
+    assert (await fresh.state(FINTECH)).position == 3
+    next_row = await fresh.step(FINTECH)
+    assert next_row.external_row_id not in (await stored_ids(api))[1:], "a row is never scored twice"
+    assert (await fresh.state(FINTECH)).position == 4
+
+
+async def test_a_restarted_stream_remembers_where_a_drift_burst_moved_it(api: Api) -> None:
+    before = api.app.state.streams
+    await before.step(FINTECH)
+    await before.control(FINTECH, "inject_anomaly_burst", 900)
+    moved = (await before.state(FINTECH)).position
+    assert moved > 5
+    fresh = restarted(api)
+    assert (await fresh.state(FINTECH)).position == moved
+    assert (await fresh.step(FINTECH)) is not None
+    assert (await fresh.state(FINTECH)).position == moved + 1
+
+
+async def test_the_first_step_after_a_restart_restores_before_it_scores(api: Api) -> None:
+    for _ in range(2):
+        await api.app.state.streams.step(FINTECH)
+    fresh = restarted(api)
+    await fresh.step(FINTECH)
+    assert (await fresh.state(FINTECH)).position == 3
+    ids = await stored_ids(api)
+    assert len(ids) == len(set(ids)) == 3
+
+
+async def test_a_reset_after_a_restart_ends_at_zero_with_no_decisions(api: Api) -> None:
+    await api.app.state.streams.step(FINTECH)
+    fresh = restarted(api)
+    assert (await fresh.control(FINTECH, "reset", 900)).position == 0
+    assert (await detail(api))["kpis"]["rows_scored"] == 0
+    assert (await fresh.state(FINTECH)).position == 0

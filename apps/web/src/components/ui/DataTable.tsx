@@ -20,7 +20,8 @@ interface Props {
 /** A plain semantic table: hairline rows, 32 px rows, a `micro` muted header. Wide tables scroll sideways inside it. */
 export function DataTable({ caption, columns, children, className }: Props) {
   return (
-    <div className={cn("overflow-x-auto", className)}>
+    // `relative` keeps the screen-reader caption inside this frame; unpositioned, it stretches the page.
+    <div className={cn("relative overflow-x-auto", className)}>
       <table className="w-full border-collapse text-base">
         <caption className="sr-only">{caption}</caption>
         <thead>

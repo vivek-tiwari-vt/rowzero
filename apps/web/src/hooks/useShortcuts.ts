@@ -7,8 +7,9 @@ const TYPING = "input, textarea, select, [contenteditable]:not([contenteditable=
 // Space and Enter belong to a focused control; the shortcut must not steal them from it.
 const ACTIVATES = "button, a[href], summary, [role='button'], [role='tab'], [role='menuitem'], [role='option']";
 
-/** Keyboard shortcuts keyed by name (`space`, `enter`, `escape`, `j`, `?`). Ignored while typing or with Ctrl/Cmd/Alt held. */
-export function useShortcuts(map: ShortcutMap, enabled = true) {
+/** Keyboard shortcuts keyed by name (`space`, `enter`, `escape`, `j`, `?`). Ignored while typing or with Ctrl/Cmd/Alt held.
+ * With `first`, the handlers run before every other shortcut and those others do not see the key. */
+export function useShortcuts(map: ShortcutMap, enabled = true, first = false) {
   const latest = useRef(map);
   useEffect(() => {
     latest.current = map;
@@ -28,7 +29,7 @@ export function useShortcuts(map: ShortcutMap, enabled = true) {
       event.preventDefault();
       handler(event);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
+    window.addEventListener("keydown", onKeyDown, first);
+    return () => window.removeEventListener("keydown", onKeyDown, first);
+  }, [enabled, first]);
 }

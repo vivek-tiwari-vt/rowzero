@@ -26,6 +26,7 @@ Event = tuple[str, dict[str, Any]]
 @dataclass
 class Stream:
     position: int = 0
+    restored: bool = False
     speed_ms: int = 900
     task: asyncio.Task | None = None
     subscribers: set[asyncio.Queue] = field(default_factory=set)
@@ -39,8 +40,8 @@ class Stream:
 class StreamManager:
     """Replays each workspace's stream rows through the scorer and broadcasts what happens to SSE subscribers.
 
-    One stream per workspace, shared by everyone watching it. Positions live in memory: after an API restart
-    a stream starts again from its first row.
+    One stream per workspace, shared by everyone watching it. A position lives in memory and is rebuilt from the
+    stored decisions the first time a stream is used after start-up. `restore` needs the stream's lock.
     """
 
     def __init__(self, sessions: async_sessionmaker[AsyncSession], gpu: GpuClient) -> None:
@@ -76,7 +77,31 @@ class StreamManager:
             .where(WorkspaceRow.workspace_id == workspace_id, WorkspaceRow.split == "stream")
         )
 
+    async def restore(self, slug: str) -> None:
+        """Sets the position to one past the last stream row that has a stored decision. Once per stream."""
+        stream = self.stream(slug)
+        if stream.restored:
+            return
+        async with self.sessions() as session:
+            workspace = await get_workspace(session, slug)
+            last = await session.scalar(
+                select(func.max(WorkspaceRow.position)).where(
+                    WorkspaceRow.workspace_id == workspace.id,
+                    WorkspaceRow.split == "stream",
+                    WorkspaceRow.external_row_id.in_(
+                        select(StreamDecision.external_row_id).where(
+                            StreamDecision.workspace_id == workspace.id
+                        )
+                    ),
+                )
+            )
+        stream.position = 0 if last is None else last + 1
+        stream.restored = True
+
     async def state(self, slug: str) -> StreamState:
+        if not self.stream(slug).restored:
+            async with self.stream(slug).lock:
+                await self.restore(slug)
         async with self.sessions() as session:
             workspace = await get_workspace(session, slug)
             total = await self.total(session, workspace.id)
@@ -93,6 +118,7 @@ class StreamManager:
     async def locked_step(self, slug: str) -> DecisionOut | None:
         """step, for a caller that already holds the stream's lock."""
         stream = self.stream(slug)
+        await self.restore(slug)
         async with self.sessions() as session:
             workspace = await get_workspace(session, slug)
             row = await session.scalar(
@@ -150,7 +176,7 @@ class StreamManager:
         elif action == "reset":
             await self.stop(slug)
             async with stream.lock, self.sessions() as session:
-                stream.position = 0
+                stream.position, stream.restored = 0, True
                 workspace = await get_workspace(session, slug)
                 await session.execute(
                     delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
@@ -159,6 +185,7 @@ class StreamManager:
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))
         elif action == "inject_anomaly_burst":
             async with stream.lock:
+                await self.restore(slug)
                 async with self.sessions() as session:
                     workspace = await get_workspace(session, slug)
                     first_zero_day = await session.scalar(

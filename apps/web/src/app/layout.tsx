@@ -6,6 +6,7 @@ import { Suspense, type ReactNode } from "react";
 import { MotionRoot } from "@/components/shell/MotionRoot";
 import { Shell } from "@/components/shell/Shell";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { GuideProvider } from "@/state/guide";
 import { HealthProvider } from "@/state/health";
 import { NotificationsProvider } from "@/state/notifications";
 import { StreamProvider } from "@/state/stream";
@@ -32,7 +33,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <HealthProvider>
                   <WorkspaceProvider>
                     <StreamProvider>
-                      <Shell>{children}</Shell>
+                      <GuideProvider>
+                        <Shell>{children}</Shell>
+                      </GuideProvider>
                     </StreamProvider>
                   </WorkspaceProvider>
                 </HealthProvider>

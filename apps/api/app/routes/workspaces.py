@@ -14,6 +14,7 @@ from app.schemas.api import (
     AnchorUpdated,
     ArenaError,
     ArenaRequest,
+    ArenaRunRecord,
     IngestResponse,
     PolicyUpdate,
     PolicyUpdated,
@@ -57,6 +58,7 @@ from app.services.workspaces import (
     get_workspace,
     live_bundle,
     policy_out,
+    recent_arena_runs,
     recent_decisions,
     summary,
     workspace_kpis,
@@ -385,3 +387,10 @@ async def arena(slug: str, body: ArenaRequest, request: Request) -> EventSourceR
                 yield {"event": "arena_error", "data": ArenaError(message=str(error)).model_dump_json()}
 
     return EventSourceResponse(events())
+
+
+@router.get("/{slug}/arena/runs")
+async def arena_runs(slug: str, request: Request) -> list[ArenaRunRecord]:
+    """The 20 most recent finished Arena runs of the workspace, newest first."""
+    async with request.app.state.sessions() as session:
+        return await recent_arena_runs(session, await get_workspace(session, slug))

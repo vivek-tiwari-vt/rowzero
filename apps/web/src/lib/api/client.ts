@@ -6,6 +6,7 @@ import type {
   ArenaEvent,
   ArenaEventMap,
   ArenaRequest,
+  ArenaRunRecord,
   FeedbackRequest,
   FeedbackResponse,
   ForensicBrief,
@@ -144,6 +145,8 @@ export const submitFeedback = (id: string, body: FeedbackRequest) =>
 export const runForensics = (id: string) => call<ForensicBrief>("POST", `/decisions/${seg(id)}/forensics`);
 
 export const simulatePreemption = () => call<PreemptionDrill>("POST", "/finops/simulate-preemption");
+
+export const listArenaRuns = (slug: string, signal?: AbortSignal) => call<ArenaRunRecord[]>("GET", `/workspaces/${seg(slug)}/arena/runs`, { signal });
 
 const ARENA_EVENTS: ReadonlySet<string> = new Set<keyof ArenaEventMap>(["arena_progress", "arena_summary", "arena_error"]);
 

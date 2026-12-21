@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
 
 UV := uv run --python 3.12
 BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
@@ -70,6 +70,10 @@ measure-coverage:
 gen-api-types:
 	cd apps/api && UPDATE_OPENAPI=1 $(UV) --extra dev pytest tests/test_openapi_snapshot.py -q
 	cd apps/web && npm run gen:api
+
+# Fills a demo profile through a running API (pass SEED_ARGS='--rows 60 --skip-arena' to change it).
+demo-seed:
+	$(UV) scripts/seed_demo.py $(SEED_ARGS)
 
 test-e2e:
 	cd apps/web && npx playwright test

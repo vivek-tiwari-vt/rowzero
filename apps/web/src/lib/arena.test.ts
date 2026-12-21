@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ArenaSummary, LaneMetrics } from "./api/types.ts";
-import { arenaReducer, chartRows, emptyNote, initialArenaState, laneView, rowTotal, spreadLabels, winnerLane, type ArenaState } from "./arena.ts";
+import type { ArenaRunRecord, ArenaSummary, LaneMetrics } from "./api/types.ts";
+import { arenaReducer, chartRows, emptyNote, initialArenaState, laneView, learningCurve, runRows, rowTotal, spreadLabels, winnerLane, type ArenaState } from "./arena.ts";
 
 const progress = (lane: "cold_start_xgboost" | "rowzero_gpu", done: number, f1 = 0.5) =>
   ({ type: "event", event: { event: "arena_progress", data: { lane, done, total: 100, macro_f1: f1, net_saved_usd: done * 10 } } }) as const;
@@ -82,4 +82,56 @@ test("an empty chart frame says what will fill it", () => {
   assert.equal(emptyNote(arenaReducer(started, { type: "end" }), "summary"), "The run ended without a summary");
   const done = arenaReducer(started, { type: "event", event: { event: "arena_summary", data: { lanes: [], test_row_count: 1, zero_day_start: null } as unknown as ArenaSummary } });
   assert.equal(emptyNote(done, "summary"), null);
+});
+
+const stored = (id: string, at: string, anchors: number, lanes: Partial<Record<string, [number, number] | "skipped">>) =>
+  ({
+    run_id: id,
+    created_at: at,
+    anchor_count: anchors,
+    test_row_count: 100,
+    lanes: ["cold_start_xgboost", "csv_prompt_llm", "rowzero_gpu"].map((lane) => {
+      const entry = lanes[lane];
+      return !entry || entry === "skipped" ? { lane, status: "skipped", detail: "No key" } : { lane, status: "completed", detail: "", macro_f1: entry[0], net_saved_usd: entry[1] };
+    }),
+  }) as unknown as ArenaRunRecord;
+
+test("showing a stored run fills the summary, clears progress, and says it is stored", () => {
+  const run = stored("a", "2026-12-21T18:40:00", 8, { cold_start_xgboost: [0.5, 10], rowzero_gpu: [0.9, 50] });
+  const state = arenaReducer(initialArenaState, { type: "show", slug: "w", run });
+  assert.deepEqual([state.status, state.storedAt, state.summary?.run_id, rowTotal(state)], ["finished", "2026-12-21T18:40:00", "a", 100]);
+  assert.equal(state.summary?.zero_day_start, undefined);
+  assert.equal(laneView(state, "rowzero_gpu").kind, "done");
+  assert.deepEqual(laneView(state, "csv_prompt_llm"), { kind: "skipped", detail: "No key" });
+  assert.equal(winnerLane(state.summary), "rowzero_gpu");
+  assert.equal(emptyNote(state, "progress"), "Drawn while a run is live");
+  assert.equal(emptyNote(state, "summary"), null);
+});
+
+test("a live run replaces a stored one, and a stored run never replaces a running one", () => {
+  const run = stored("a", "2026-12-21T18:40:00", 8, { rowzero_gpu: [0.9, 50] });
+  const shown = arenaReducer(initialArenaState, { type: "show", slug: "w", run });
+  const live = arenaReducer(shown, { type: "start", slug: "w" });
+  assert.deepEqual([live.status, live.storedAt, live.summary], ["running", null, null]);
+  assert.equal(arenaReducer(live, { type: "show", slug: "w", run }), live);
+  assert.equal(emptyNote(live, "progress"), "Fills as the lanes score rows");
+});
+
+test("the learning curve takes the newest run at each budget, ascending, and leaves skipped lanes out", () => {
+  const runs = [
+    stored("new8", "2026-12-21T19:00:00", 8, { cold_start_xgboost: [0.6, 1], rowzero_gpu: [0.9, 2] }),
+    stored("4", "2026-12-21T18:50:00", 4, { rowzero_gpu: [0.7, 3] }),
+    stored("old8", "2026-12-21T18:40:00", 8, { cold_start_xgboost: [0.1, 1], rowzero_gpu: [0.2, 2], csv_prompt_llm: [0.3, 3] }),
+  ];
+  assert.deepEqual(learningCurve(runs), [
+    { anchors: 4, rowzero_gpu: 0.7 },
+    { anchors: 8, cold_start_xgboost: 0.6, rowzero_gpu: 0.9 },
+  ]);
+  assert.deepEqual(learningCurve([]), []);
+});
+
+test("run rows keep the order and give null for a lane that did not complete", () => {
+  const rows = runRows([stored("a", "2026-12-21T18:40:00", 8, { cold_start_xgboost: [0.5, -4], csv_prompt_llm: "skipped" })]);
+  assert.deepEqual(rows[0].lanes, { cold_start_xgboost: { macroF1: 0.5, net: -4 }, csv_prompt_llm: null, rowzero_gpu: null });
+  assert.deepEqual([rows[0].id, rows[0].anchors, rows[0].testRows], ["a", 8, 100]);
 });

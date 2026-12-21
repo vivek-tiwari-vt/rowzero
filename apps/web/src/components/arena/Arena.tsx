@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Note } from "@/components/ui/Note";
 import { useArenaRun } from "@/hooks/useArenaRun";
+import { useGuideMark } from "@/hooks/useGuideMark";
+import { utcStamp } from "@/lib/format";
 import { LANES, laneView, winnerLane } from "@/lib/arena";
 import { useWorkspace } from "@/state/workspace";
 import { ArenaCharts } from "./ArenaCharts";
@@ -13,7 +15,8 @@ import { LaneTile } from "./LaneTile";
 /** `/arena`: does RowZero beat the baselines on few labels. Results stay until the next run. */
 export function Arena() {
   const { activeSlug, detail } = useWorkspace();
-  const { state, error, running, run, stop } = useArenaRun(activeSlug);
+  const { state, error, running, runs, run, stop, show } = useArenaRun(activeSlug);
+  const mark = useGuideMark<HTMLDivElement>("arena");
   const [anchors, setAnchors] = useState(8);
   const [zeroDay, setZeroDay] = useState(true);
   const winner = winnerLane(state.summary);
@@ -38,12 +41,13 @@ export function Arena() {
               {state.error}
             </Note>
           ) : null}
-          <div className="grid grid-cols-3 gap-4">
+          {state.storedAt ? <p className="text-dense text-secondary">Showing the run from {utcStamp(state.storedAt)}</p> : null}
+          <div {...mark} className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {LANES.map(({ id, name, description }) => (
               <LaneTile key={id} lane={id} name={name} description={description} view={laneView(state, id)} best={winner === id} />
             ))}
           </div>
-          <ArenaCharts state={state} />
+          <ArenaCharts state={state} runs={runs} onShow={show} />
         </div>
       </div>
     </div>

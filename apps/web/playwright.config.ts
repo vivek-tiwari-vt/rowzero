@@ -1,7 +1,9 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 import { E2E_DB } from "./e2e/support/env";
+import { GUIDE_KEY, GUIDE_SEEN } from "./src/lib/guide";
 
 const external = process.env.E2E_BASE_URL;
+const baseURL = external ?? "http://localhost:3000";
 const MINUTE = 60_000;
 
 const python = { stdout: "pipe", stderr: "pipe", reuseExistingServer: false, timeout: 5 * MINUTE } as const;
@@ -55,7 +57,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: "list",
   use: {
-    baseURL: external ?? "http://localhost:3000",
+    baseURL,
+    // Every test starts with the guided tour already ended; guide.spec.ts starts empty.
+    storageState: { cookies: [], origins: [{ origin: new URL(baseURL).origin, localStorage: [{ name: GUIDE_KEY, value: GUIDE_SEEN }] }] },
     reducedMotion: "reduce",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

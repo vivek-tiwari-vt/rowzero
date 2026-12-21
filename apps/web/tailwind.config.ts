@@ -116,7 +116,7 @@ const config: Config = {
       },
       maxHeight: { notify: "480px" },
       minHeight: { control: "28px", row: "32px", dvh: "100dvh" },
-      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px" },
+      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px", guide: "380px" },
       minWidth: { control: "28px" },
       maxWidth: { prose: "72ch", menu: "280px", modal: "480px" },
       size: { dot: "6px" },

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { API_URL, WORKSPACE } from "./support/env";
 import { tokenFactoryConnected } from "./support/desk";
 
 const lane = (page: Page, name: string) =>
@@ -43,4 +44,42 @@ test("the benchmark runs at the smallest anchor budget and fills every chart", a
     await expect(page.getByRole("table", { name: label }).getByRole("cell", { name: /^Rows \d+/ }).first()).toBeAttached();
   }
   if (!connected) await expect(page.getByRole("img", { name: /^CSV-in-prompt LLM confusion matrix/ })).toHaveCount(0);
+});
+
+test("a finished run is stored: the screen reopens on it and lists each run, newest first", async ({ page, request }) => {
+  const stored = await request.get(`${API_URL}/workspaces/${WORKSPACE}/arena/runs`);
+  expect(stored.ok(), "GET arena/runs").toBe(true);
+  const before = ((await stored.json()) as unknown[]).length;
+  const finished = { timeout: 240_000 };
+  const showing = page.getByText(/^Showing the run from \d{1,2} \w{3} \d{4}, \d\d:\d\d UTC$/);
+  const past = page.getByRole("table", { name: "Stored benchmark runs, newest first" });
+  const runAt = async (budget: string) => {
+    await page.getByRole("radio", { name: budget, exact: true }).click();
+    await page.getByRole("button", { name: "Run benchmark" }).click();
+    await expect(showing).toBeHidden();
+    await expect(lane(page, "RowZero").getByText("Done", { exact: true })).toBeVisible(finished);
+  };
+
+  await page.goto("/arena");
+  await runAt("4");
+
+  await page.reload();
+  await expect(showing).toBeVisible();
+  await expect(lane(page, "Cold-start XGBoost").getByText("Done", { exact: true })).toBeVisible();
+  await expect(lane(page, "RowZero").getByText("Done", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Past runs" })).toBeVisible();
+  await expect(past.getByRole("button")).toHaveCount(before + 1);
+  await expect(page.getByText("Drawn while a run is live").first()).toBeVisible();
+
+  await runAt("8");
+  await expect(past.getByRole("button")).toHaveCount(before + 2);
+  const rows = past.getByRole("button");
+  await expect(past.getByRole("row").nth(1).getByRole("cell", { name: "8", exact: true })).toBeVisible();
+  await expect(past.getByRole("row").nth(2).getByRole("cell", { name: "4", exact: true })).toBeVisible();
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(showing).toBeVisible();
 });

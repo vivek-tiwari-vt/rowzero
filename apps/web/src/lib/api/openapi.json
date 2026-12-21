@@ -267,6 +267,46 @@
         "title": "ArenaRequest",
         "type": "object"
       },
+      "ArenaRunRecord": {
+        "additionalProperties": false,
+        "description": "A finished Arena run as stored. `lanes` is always cold_start_xgboost, csv_prompt_llm, rowzero_gpu.",
+        "properties": {
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LaneMetrics"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "test_row_count": {
+            "title": "Test Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "anchor_count",
+          "test_row_count",
+          "lanes"
+        ],
+        "title": "ArenaRunRecord",
+        "type": "object"
+      },
       "ArenaSummary": {
         "additionalProperties": false,
         "properties": {
@@ -1000,8 +1040,7 @@
               {
                 "type": "null"
               }
-            ],
-            "default": null
+            ]
           },
           "cost_per_10k_usd": {
             "anyOf": [
@@ -1012,7 +1051,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Cost Per 10K Usd"
           },
           "detail": {
@@ -1028,7 +1066,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Ece"
           },
           "exposure_caught_usd": {
@@ -1040,7 +1077,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Exposure Caught Usd"
           },
           "exposure_missed_usd": {
@@ -1052,7 +1088,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Exposure Missed Usd"
           },
           "false_alarms": {
@@ -1064,7 +1099,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "False Alarms"
           },
           "lane": {
@@ -1085,7 +1119,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Macro F1"
           },
           "net_saved_usd": {
@@ -1097,7 +1130,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Net Saved Usd"
           },
           "p95_latency_ms": {
@@ -1109,7 +1141,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "P95 Latency Ms"
           },
           "rows": {
@@ -1134,7 +1165,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Tokens Per Decision"
           }
         },
@@ -2740,6 +2770,50 @@
           }
         },
         "summary": "Arena"
+      }
+    },
+    "/api/v1/workspaces/{slug}/arena/runs": {
+      "get": {
+        "description": "The 20 most recent finished Arena runs of the workspace, newest first.",
+        "operationId": "arena_runs_api_v1_workspaces__slug__arena_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArenaRunRecord"
+                  },
+                  "title": "Response Arena Runs Api V1 Workspaces  Slug  Arena Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Arena Runs"
       }
     },
     "/api/v1/workspaces/{slug}/ingest": {

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Note } from "@/components/ui/Note";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useGuideMark } from "@/hooks/useGuideMark";
 import { useAutoStart } from "@/hooks/useAutoStart";
 import { useApproveRun, useForensicsRun } from "@/hooks/useDecisionActions";
 import { useMinWidth } from "@/hooks/useMinWidth";
@@ -15,6 +16,7 @@ import type { Decision } from "@/lib/api/types";
 import { canApprove } from "@/lib/decision";
 import { RAIL_DOCKS_FROM, RAIL_OPEN_FROM } from "@/lib/gridLayout";
 import { classIdentity } from "@/lib/palette";
+import { useGuide } from "@/state/guide";
 import { useHealth } from "@/state/health";
 import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
@@ -56,9 +58,14 @@ export function CommandCenter() {
   const inspectorDocked = useMinWidth(DOCKED);
   const railDocks = useMinWidth(RAIL_DOCKS_FROM);
   const railOpenByDefault = useMinWidth(RAIL_OPEN_FROM);
-  const railOpen = railDocks ? (railChoice ?? railOpenByDefault) : railSheet;
-  const inspectorVisible = inspectorDocked || inspectorSheet;
-  const sheetOpen = (!railDocks && railSheet) || (!inspectorDocked && inspectorSheet);
+  // The tour opens the rail and the inspector for its own steps, whatever the visitor chose.
+  const { stepId } = useGuide();
+  const gridMark = useGuideMark<HTMLDivElement>("grid");
+  const railOpen = stepId === "anchors" || (railDocks ? (railChoice ?? railOpenByDefault) : railSheet);
+  const inspectorShown = inspectorSheet || stepId === "inspector";
+  const inspectorVisible = inspectorDocked || inspectorShown;
+  const sheetOpen = (!railDocks && railOpen) || (!inspectorDocked && inspectorShown);
+  const inspected = selected ?? (stepId === "inspector" ? (state.decisions[0] ?? null) : null);
 
   useAutoStart(activeSlug, detail?.stream, start);
 
@@ -121,7 +128,7 @@ export function CommandCenter() {
 
   const inspector = (onClose?: () => void) => (
     <Inspector
-      decision={selected}
+      decision={inspected}
       detail={detail}
       tab={tab}
       onTab={setTab}
@@ -174,7 +181,7 @@ export function CommandCenter() {
               }}
             />
           ) : null}
-          <div className="min-h-0 flex-1">
+          <div {...gridMark} className="min-h-0 flex-1">
             {context ? (
               <DecisionGrid
                 decisions={state.decisions}
@@ -204,14 +211,14 @@ export function CommandCenter() {
           </aside>
         ) : null}
         <AnimatePresence>
-          {!railDocks && railSheet ? (
+          {!railDocks && railOpen ? (
             <Sheet key="rail" side="left" label="Policy and anchors" onClose={() => setRailSheet(false)}>
               <LeftRail detail={detail} onClose={() => setRailSheet(false)} />
             </Sheet>
           ) : null}
         </AnimatePresence>
         <AnimatePresence>
-          {!inspectorDocked && inspectorSheet ? (
+          {!inspectorDocked && inspectorShown ? (
             <Sheet key="inspector" side="right" label="Inspector" onClose={() => setInspectorSheet(false)}>
               {inspector(() => setInspectorSheet(false))}
             </Sheet>

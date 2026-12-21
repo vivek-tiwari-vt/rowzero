@@ -3,16 +3,18 @@ import { BarRows } from "@/components/charts/BarRows";
 import { LineTrend } from "@/components/charts/LineTrend";
 import type { TrendSeries } from "@/components/charts/Trend";
 import { Tile } from "@/components/ui/Tile";
+import type { ArenaRunRecord } from "@/lib/api/types";
 import { chartRows, emptyNote, laneFigures, LANES, rowTotal, score, type ArenaState } from "@/lib/arena";
 import { laneBars, laneToken } from "@/lib/chartData";
 import { integer, ms, usd } from "@/lib/format";
+import { PastRuns } from "./PastRuns";
 import { ConfusionPlaceholder, ConfusionTile } from "./ConfusionTile";
 import { ExposureTile } from "./ExposureTile";
 
 const SERIES: TrendSeries[] = LANES.map(({ id, name }) => ({ key: id, name, token: laneToken[id] }));
 
 /** The chart tiles of `/arena`. Lines and area follow the progress events; everything else fills from the summary. */
-export function ArenaCharts({ state }: { state: ArenaState }) {
+export function ArenaCharts({ state, runs, onShow }: { state: ArenaState; runs: readonly ArenaRunRecord[]; onShow: (run: ArenaRunRecord) => void }) {
   const { summary } = state;
   const total = rowTotal(state);
   const scope = total > 0 ? `${integer(total)} test rows` : undefined;
@@ -73,6 +75,7 @@ export function ArenaCharts({ state }: { state: ArenaState }) {
         if (summary && metrics?.status !== "completed") return null;
         return metrics ? <ConfusionTile key={id} lane={id} name={name} metrics={metrics} /> : <ConfusionPlaceholder key={id} lane={id} name={name} note={summaryNote ?? ""} />;
       })}
+      {runs.length > 0 ? <PastRuns runs={runs} shown={summary?.run_id ?? null} onShow={onShow} /> : null}
     </div>
   );
 }

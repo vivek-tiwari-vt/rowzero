@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Tabs } from "@/components/ui/Tabs";
 import type { ApiError } from "@/lib/api/errors";
 import type { Decision, WorkspaceDetail } from "@/lib/api/types";
+import { useGuideMark } from "@/hooks/useGuideMark";
 import { EASE_OUT } from "@/lib/motion";
 import { ForensicsTab } from "./ForensicsTab";
 import { RescueTab } from "./RescueTab";
@@ -37,13 +38,14 @@ interface Props {
 
 /** The two tabs and their panel; the caller supplies the docked column or the sheet around it. */
 export function Inspector({ decision, detail, tab, onTab, approve, teachOpen, onTeach, forensics, onClose }: Props) {
+  const mark = useGuideMark<HTMLDivElement>("inspector");
   return (
     <>
       <div className="flex shrink-0 items-center border-b pr-2">
         <Tabs items={TABS} value={tab} onChange={onTab} label="Inspector" className="flex-1 border-b-0 px-2" />
         {onClose ? <Button variant="ghost" icon={X} aria-label="Close inspector" onClick={onClose} /> : null}
       </div>
-      <div role="tabpanel" aria-label={tab === "rescue" ? "Rescue" : "Forensics"} className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div {...mark} role="tabpanel" aria-label={tab === "rescue" ? "Rescue" : "Forensics"} className="min-h-0 flex-1 overflow-y-auto p-4">
         {!detail ? (
           <div className="flex flex-col gap-3" aria-busy>
             <Skeleton className="h-6" />
