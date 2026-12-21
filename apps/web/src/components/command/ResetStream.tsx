@@ -1,10 +1,11 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
 
-/** Asks once, because a reset deletes every stored decision of the shared stream. */
+/** Asks once, because a reset deletes every stored decision of the shared stream. Below 1180 px only the icon shows. */
 export function ResetStream({ onReset, pending }: { onReset: () => Promise<unknown>; pending: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -13,8 +14,8 @@ export function ResetStream({ onReset, pending }: { onReset: () => Promise<unkno
       onClose={() => setOpen(false)}
       className="w-menu"
       trigger={
-        <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
-          Reset stream
+        <Button variant="ghost" icon={RotateCcw} aria-label="Reset stream" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="sr-only min-[1180px]:not-sr-only">Reset stream</span>
         </Button>
       }
     >

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { tabClass } from "@/components/ui/Tabs";
+import { useId } from "react";
+import { TabUnderline, tabClass } from "@/components/ui/Tabs";
 import { useWorkspace } from "@/state/workspace";
 
 const TABS = [
@@ -15,6 +16,7 @@ const TABS = [
 export function NavTabs() {
   const pathname = usePathname();
   const { activeSlug } = useWorkspace();
+  const group = useId();
   return (
     <nav aria-label="Screens" className="flex h-full shrink-0 items-stretch gap-2 whitespace-nowrap">
       {TABS.map((tab) => {
@@ -27,6 +29,7 @@ export function NavTabs() {
             className={tabClass(active)}
           >
             {tab.label}
+            {active ? <TabUnderline group={group} /> : null}
           </Link>
         );
       })}

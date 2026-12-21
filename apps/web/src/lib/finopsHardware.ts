@@ -1,5 +1,5 @@
 import type { Health, Telemetry } from "./api/types.ts";
-import { engineState, type EngineDot } from "./engine.ts";
+import { engineState, isFailover, type EngineDot } from "./engine.ts";
 import { integer, ms } from "./format.ts";
 
 export interface HardwareRow {
@@ -7,6 +7,8 @@ export interface HardwareRow {
   value: string;
   mono?: boolean;
   dot?: EngineDot;
+  /** Set on the engine row when the worker runs on a tier other than primary. */
+  failover?: boolean;
 }
 
 /** `2026-12-21T14:03:09+00:00` becomes `2026-12-21 14:03 UTC`; text that is not a date is shown as received. */
@@ -20,15 +22,15 @@ export function hardwareRows(health: Health | null, telemetry: Telemetry | null)
   const worker = health?.gpu_worker;
   const rows: HardwareRow[] = [];
   const engine = telemetry?.engine_used ?? worker?.engine_used ?? null;
+  const tier = telemetry?.tier ?? worker?.tier;
   if (engine) {
     const state = engineState(engine);
-    rows.push({ label: "Engine", value: state.label, mono: state.verbatim, dot: state.dot });
+    rows.push({ label: "Engine", value: state.label, mono: state.verbatim, dot: state.dot, failover: isFailover(tier) });
   } else if (worker && !worker.connected) {
     rows.push({ label: "Engine", value: "No GPU worker", dot: "hollow" });
   }
   const device = telemetry?.gpu_device_name ?? worker?.device_name;
   if (device) rows.push({ label: "Device", value: device });
-  const tier = telemetry?.tier ?? worker?.tier;
   if (tier) rows.push({ label: "Tier", value: tier, mono: true });
   const vram = telemetry?.gpu_vram_allocated_mb ?? worker?.vram_mb;
   if (vram !== undefined && vram !== null && device !== "cpu") rows.push({ label: "VRAM", value: `${integer(vram)} MB` });

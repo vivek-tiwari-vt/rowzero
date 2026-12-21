@@ -18,3 +18,24 @@ export function shortcutName(event: KeyLike): string | null {
   if (event.shiftKey && isLetter) return null;
   return event.key.toLowerCase();
 }
+
+export interface ShortcutInfo {
+  /** The name `shortcutName` gives the key press, and the key of the handler map in `useShortcuts`. */
+  names: readonly string[];
+  /** What is printed on the keycaps. */
+  keys: readonly string[];
+  action: string;
+}
+
+/** Every shortcut the app binds, in the order the shortcuts modal lists them. */
+export const SHORTCUTS: readonly ShortcutInfo[] = [
+  { names: ["space"], keys: ["Space"], action: "Play or pause the stream" },
+  { names: ["b"], keys: ["B"], action: "Inject drift burst" },
+  { names: ["j", "k"], keys: ["J", "K"], action: "Next or previous row" },
+  { names: ["enter"], keys: ["Enter"], action: "Approve the recommended action" },
+  { names: ["o"], keys: ["O"], action: "Open the Teach form" },
+  { names: ["f"], keys: ["F"], action: "Run forensics" },
+  { names: ["n"], keys: ["N"], action: "Open notifications" },
+  { names: ["?"], keys: ["?"], action: "Show shortcuts" },
+  { names: ["escape"], keys: ["Esc"], action: "Close" },
+];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ArenaSummary, LaneMetrics } from "./api/types.ts";
-import { arenaReducer, chartRows, initialArenaState, laneView, rowTotal, spreadLabels, type ArenaState } from "./arena.ts";
+import { arenaReducer, chartRows, emptyNote, initialArenaState, laneView, rowTotal, spreadLabels, winnerLane, type ArenaState } from "./arena.ts";
 
 const progress = (lane: "cold_start_xgboost" | "rowzero_gpu", done: number, f1 = 0.5) =>
   ({ type: "event", event: { event: "arena_progress", data: { lane, done, total: 100, macro_f1: f1, net_saved_usd: done * 10 } } }) as const;
@@ -61,4 +61,25 @@ test("spreadLabels keeps 14 px between baselines, in value order, inside the bou
 
 test("laneView is idle before the first run", () => {
   assert.deepEqual(laneView(initialArenaState, "rowzero_gpu"), { kind: "idle" });
+});
+
+test("the winner is the completed lane with the highest net saved; skipped and unreported lanes never win", () => {
+  const lane = (id: string, status: string, net: number | null) => ({ lane: id, status, net_saved_usd: net }) as LaneMetrics;
+  const summary = (lanes: LaneMetrics[]) => ({ lanes }) as ArenaSummary;
+  assert.equal(winnerLane(null), null);
+  assert.equal(winnerLane(summary([lane("cold_start_xgboost", "completed", 100), lane("rowzero_gpu", "completed", 250)])), "rowzero_gpu");
+  assert.equal(winnerLane(summary([lane("cold_start_xgboost", "completed", -5), lane("csv_prompt_llm", "skipped", 900)])), "cold_start_xgboost");
+  assert.equal(winnerLane(summary([lane("cold_start_xgboost", "completed", null)])), null);
+  assert.equal(winnerLane(summary([lane("cold_start_xgboost", "completed", 7), lane("rowzero_gpu", "completed", 7)])), "cold_start_xgboost");
+});
+
+test("an empty chart frame says what will fill it", () => {
+  assert.equal(emptyNote(initialArenaState, "progress"), "Run the benchmark to fill this");
+  assert.equal(emptyNote(started, "progress"), "Fills as the lanes score rows");
+  assert.equal(emptyNote(started, "summary"), "Fills when the run finishes");
+  const withPoints = arenaReducer(started, progress("rowzero_gpu", 25));
+  assert.equal(emptyNote(withPoints, "progress"), null);
+  assert.equal(emptyNote(arenaReducer(started, { type: "end" }), "summary"), "The run ended without a summary");
+  const done = arenaReducer(started, { type: "event", event: { event: "arena_summary", data: { lanes: [], test_row_count: 1, zero_day_start: null } as unknown as ArenaSummary } });
+  assert.equal(emptyNote(done, "summary"), null);
 });

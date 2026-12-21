@@ -1,14 +1,15 @@
 import "@fontsource-variable/ibm-plex-sans/wght.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
 import "./globals.css";
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
+import { MotionRoot } from "@/components/shell/MotionRoot";
 import { Shell } from "@/components/shell/Shell";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { HealthProvider } from "@/state/health";
+import { NotificationsProvider } from "@/state/notifications";
 import { StreamProvider } from "@/state/stream";
 import { ThemeProvider } from "@/state/theme";
-import { ToastProvider } from "@/state/toast";
 import { WorkspaceProvider } from "@/state/workspace";
 
 export const metadata: Metadata = {
@@ -23,18 +24,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        {/* useSearchParams (the ?ws= slug) needs a Suspense boundary for static builds. */}
-        <Suspense fallback={null}>
-          <ThemeProvider>
-            <ToastProvider>
-              <WorkspaceProvider>
-                <StreamProvider>
-                  <Shell>{children}</Shell>
-                </StreamProvider>
-              </WorkspaceProvider>
-            </ToastProvider>
-          </ThemeProvider>
-        </Suspense>
+        <MotionRoot>
+          {/* useSearchParams (the ?ws= slug) needs a Suspense boundary for static builds. */}
+          <Suspense fallback={null}>
+            <ThemeProvider>
+              <NotificationsProvider>
+                <HealthProvider>
+                  <WorkspaceProvider>
+                    <StreamProvider>
+                      <Shell>{children}</Shell>
+                    </StreamProvider>
+                  </WorkspaceProvider>
+                </HealthProvider>
+              </NotificationsProvider>
+            </ThemeProvider>
+          </Suspense>
+        </MotionRoot>
       </body>
     </html>
   );

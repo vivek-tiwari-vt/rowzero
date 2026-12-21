@@ -1,5 +1,6 @@
 import { DataCell, DataRow, DataTable, type DataColumn } from "@/components/ui/DataTable";
 import { Input } from "@/components/ui/Input";
+import { Tile } from "@/components/ui/Tile";
 import type { Action, Draft } from "@/lib/connectDraft";
 import { costOf } from "@/lib/connectDraft";
 import { AddOption } from "./AddOption";
@@ -20,12 +21,11 @@ export function LeverCosts({ draft, dispatch }: { draft: Draft; dispatch: (actio
       : "What it costs to move a row to each option. A blank cost is $0. The options are the values in the sample rows; add any the rows do not show.";
   return (
     <Group title="Unit costs" note={note}>
-      <div className="flex flex-col gap-4">
+      <div className="grid gap-4 md:grid-cols-2">
         {marked.map(([name, options]) => {
           const column = draft.columns.find((item) => item.name === name);
           return (
-            <div key={name} className="flex flex-col">
-              <p className="min-h-control font-mono text-base text-primary">{name}</p>
+            <Tile key={name} title={name} scope={`${options.length} options`}>
               <DataTable caption={`Unit costs for ${name}`} columns={COLUMNS}>
                 {options.map((option) => (
                   <DataRow key={String(option.value)}>
@@ -45,7 +45,7 @@ export function LeverCosts({ draft, dispatch }: { draft: Draft; dispatch: (actio
                 ))}
               </DataTable>
               {draft.kind === "image" && column ? <AddOption column={column} onAdd={(value) => dispatch({ type: "option", column: name, value })} /> : null}
-            </div>
+            </Tile>
           );
         })}
       </div>

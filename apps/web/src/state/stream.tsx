@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { useStreamNotices } from "@/hooks/useStreamNotices";
 import { useWorkspaceStream } from "@/hooks/useWorkspaceStream";
 import { useWorkspace } from "./workspace";
 
@@ -11,7 +12,8 @@ const Context = createContext<StreamContext | null>(null);
 /** One live connection for the active workspace, shared by the shell badge and the screens. */
 export function StreamProvider({ children }: { children: ReactNode }) {
   const { activeSlug, detail } = useWorkspace();
-  const stream = useWorkspaceStream(activeSlug, detail?.recent_decisions, detail?.kpis);
+  const onSignal = useStreamNotices();
+  const stream = useWorkspaceStream(activeSlug, detail?.recent_decisions, detail?.kpis, onSignal);
   return <Context.Provider value={stream}>{children}</Context.Provider>;
 }
 

@@ -1,17 +1,19 @@
 "use client";
 
-import { CostSection } from "./CostSection";
-import { DrillSection } from "./DrillSection";
-import { HardwareSection } from "./HardwareSection";
+import { CostTile } from "./CostTile";
+import { DrillTile } from "./DrillTile";
+import { HardwareTile } from "./HardwareTile";
+import { LatencyTile } from "./LatencyTile";
 
-/** `/finops`: three settings-style rows separated by space and a hairline. */
+/** `/finops`: what is scoring, how fast, what it costs, and whether it survives preemption. */
 export function FinOps() {
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="flex flex-col gap-8 p-6">
-        <HardwareSection />
-        <CostSection />
-        <DrillSection />
+    <div className="h-full overflow-y-auto bg-canvas p-4">
+      <div className="grid grid-cols-1 gap-4 min-[1024px]:grid-cols-2">
+        <HardwareTile />
+        <LatencyTile />
+        <CostTile />
+        <DrillTile />
       </div>
     </div>
   );

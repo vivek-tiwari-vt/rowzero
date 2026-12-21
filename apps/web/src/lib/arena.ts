@@ -88,6 +88,25 @@ export function rowTotal(state: ArenaState): number {
 
 export const hasProgress = (state: ArenaState) => LANES.some(({ id }) => state.points[id].length > 0);
 
+/** The completed lane with the highest net saved; the first of equals. Null when no completed lane reported one. */
+export function winnerLane(summary: ArenaSummary | null): ArenaLane | null {
+  let best: { lane: ArenaLane; net: number } | null = null;
+  for (const entry of summary?.lanes ?? []) {
+    if (entry.status === "completed" && entry.net_saved_usd !== null && (best === null || entry.net_saved_usd > best.net)) best = { lane: entry.lane, net: entry.net_saved_usd };
+  }
+  return best?.lane ?? null;
+}
+
+export const RUN_TO_FILL = "Run the benchmark to fill this";
+
+/** What an empty chart frame says, or null when the chart has data. `progress` charts are fed by events, `summary` charts by the final summary. */
+export function emptyNote(state: ArenaState, source: "progress" | "summary"): string | null {
+  if (source === "progress" ? hasProgress(state) : state.summary !== null) return null;
+  if (state.status === "idle") return RUN_TO_FILL;
+  if (state.status === "running") return source === "progress" ? "Fills as the lanes score rows" : "Fills when the run finishes";
+  return source === "progress" ? "No lane reported progress" : "The run ended without a summary";
+}
+
 /** Macro-F1 is a fraction: two decimals. */
 export const score = (value: number | null): string => (value === null ? "—" : value.toFixed(2));
 

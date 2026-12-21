@@ -72,3 +72,15 @@ test("parseStreamEvent rejects unknown names and bad JSON", () => {
   assert.equal(parseStreamEvent("nope", "{}"), null);
   assert.equal(parseStreamEvent("stream_error", "{oops"), null);
 });
+
+test("only the rows of the latest decision event are fresh; other events keep them", () => {
+  let state = streamReducer(initialStreamState, { type: "event", event: { event: "decision_created", data: decision("a") } });
+  assert.deepEqual(state.fresh, ["a"]);
+  state = streamReducer(state, { type: "event", event: { event: "decision_created", data: decision("b") } });
+  assert.deepEqual(state.fresh, ["b"]);
+  state = streamReducer(state, { type: "event", event: { event: "workspace_kpis", data: { actions_executed: 0, net_value_saved_usd: 0, risky_rows: 0, rows_scored: 2 } } });
+  assert.deepEqual(state.fresh, ["b"]);
+  state = streamReducer(state, { type: "seed", decisions: [decision("old")] });
+  assert.deepEqual(state.fresh, ["b"]);
+  assert.deepEqual(streamReducer(state, { type: "clear" }).fresh, []);
+});

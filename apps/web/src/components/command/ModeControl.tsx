@@ -5,13 +5,14 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { usePolicyUpdate } from "@/hooks/usePolicyActions";
 import { describeError } from "@/lib/api/errors";
 import { modeOptions } from "@/lib/decision";
-import { useToast } from "@/state/toast";
+import { fromMode } from "@/lib/notifications";
+import { useNotifications } from "@/state/notifications";
 import { useWorkspace } from "@/state/workspace";
 
 export function ModeControl() {
   const { activeSlug, detail, refresh } = useWorkspace();
   const update = usePolicyUpdate(activeSlug);
-  const toast = useToast();
+  const { notify } = useNotifications();
   if (!detail) return <Skeleton className="h-control w-switcher" />;
 
   const { policy } = detail;
@@ -27,7 +28,7 @@ export function ModeControl() {
           const saved = await update.run({ execution_mode: mode });
           if (!saved) return;
           await refresh();
-          toast.push(`Mode set to ${options.find((option) => option.value === mode)?.label ?? mode}`, "neutral");
+          notify(fromMode(options.find((option) => option.value === mode)?.label ?? mode));
         }}
       />
       {update.error ? (

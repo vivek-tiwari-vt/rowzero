@@ -2,6 +2,7 @@ import type {
   ActiveLearningLift,
   Decision,
   PreemptionDrill,
+  StreamControl,
   StreamEvent,
   StreamState,
   Telemetry,
@@ -41,7 +42,18 @@ export interface StreamViewState {
   lift: ActiveLearningLift | null;
   failover: PreemptionDrill | null;
   error: string | null;
+  /** Ids of the rows that arrived in the latest `decision_created` event: the grid marks them `data-fresh`. */
+  fresh: readonly string[];
 }
+
+/** What the stream layer tells the notification layer. */
+export type StreamSignal =
+  | { type: "event"; event: StreamEvent }
+  | { type: "connection"; connection: Connection }
+  /** A control call the API accepted; `state` is its answer. */
+  | { type: "control"; action: StreamControl["action"]; state: StreamState }
+  /** The workspace changed: nothing known about the previous stream carries over. */
+  | { type: "clear" };
 
 export type StreamAction =
   | { type: "event"; event: StreamEvent }
@@ -61,6 +73,7 @@ export const initialStreamState: StreamViewState = {
   lift: null,
   failover: null,
   error: null,
+  fresh: [],
 };
 
 function upsert(decisions: Decision[], decision: Decision): Decision[] {
@@ -82,7 +95,7 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
         decisions: event.data.position === 0 ? [] : state.decisions,
       };
     case "decision_created":
-      return { ...state, decisions: upsert(state.decisions, event.data) };
+      return { ...state, decisions: upsert(state.decisions, event.data), fresh: [event.data.id] };
     case "finops_telemetry":
       return { ...state, telemetry: event.data };
     case "workspace_kpis":

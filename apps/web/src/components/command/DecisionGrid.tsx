@@ -11,6 +11,7 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { useStickyScroll } from "@/hooks/useStickyScroll";
 import type { Decision } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
+import { maxDeltaEv } from "@/lib/decision";
 import { gridLayout, RESCUE_MIN } from "@/lib/gridLayout";
 import { buildColumns, flexibleColumn, RIGHT_ALIGNED, type GridContext } from "./gridColumns";
 
@@ -18,8 +19,10 @@ const ROW_HEIGHT = 32;
 
 interface Props {
   decisions: Decision[];
-  context: Omit<GridContext, "signalsWidth">;
+  context: Omit<GridContext, "signalsWidth" | "deltaScale" | "loaded">;
   selectedId: string | null;
+  /** Ids of the rows of the latest stream event: they get the fresh-row wash. */
+  fresh: readonly string[];
   onSelect: (id: string) => void;
   /** Moves the selection by `step` rows and returns the new row's index, or null when nothing moved. */
   onMove: (step: number) => number | null;
@@ -28,13 +31,15 @@ interface Props {
   onPlay: () => void;
 }
 
-export function DecisionGrid({ decisions, context, selectedId, onSelect, onMove, loading, onPlay }: Props) {
+export function DecisionGrid({ decisions, context, selectedId, fresh, onSelect, onMove, loading, onPlay }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const measured = useElementWidth();
   const { signals, quantiles, signalsWidth } = gridLayout(measured.width, context.hasQuantiles);
+  const deltaScale = useMemo(() => maxDeltaEv(decisions), [decisions]);
+  const loaded = decisions.length;
   const columns = useMemo(
-    () => buildColumns({ ...context, signalsWidth }, { signals, quantiles, signalsWidth }),
-    [context, signals, quantiles, signalsWidth],
+    () => buildColumns({ ...context, signalsWidth, deltaScale, loaded }, { signals, quantiles, signalsWidth }),
+    [context, signals, quantiles, signalsWidth, deltaScale, loaded],
   );
   const table = useReactTable({ data: decisions, columns, getCoreRowModel: getCoreRowModel(), getRowId: (decision) => decision.id });
   const rows = table.getRowModel().rows;
@@ -124,10 +129,11 @@ export function DecisionGrid({ decisions, context, selectedId, onSelect, onMove,
                 role="row"
                 aria-rowindex={item.index + 2}
                 aria-selected={selected}
+                data-fresh={fresh.includes(row.id)}
                 onClick={() => onSelect(row.id)}
                 className={cn(
                   "absolute left-0 top-0 grid w-full cursor-pointer items-center border-b",
-                  selected ? "bg-elevated" : "hover:bg-panel",
+                  selected ? "bg-accent-soft" : "hover:bg-panel",
                 )}
                 style={{ height: ROW_HEIGHT, transform: `translateY(${item.start}px)`, gridTemplateColumns: template }}
               >

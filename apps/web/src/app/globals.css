@@ -3,71 +3,159 @@
 @tailwind utilities;
 
 :root {
-  /* Surfaces: depth by lightness, lighter is nearer */
-  --bg-canvas: oklch(0.165 0.006 220);
-  --bg-panel: oklch(0.195 0.007 220);
-  --bg-elevated: oklch(0.23 0.008 220);   /* menus, modals, selected row */
-  --bg-subtle: oklch(0.27 0.009 220);     /* hover, inputs, bar tracks */
+  /* Surfaces: the owner's blue-black, lighter is nearer */
+  --bg-canvas: oklch(0.150 0.011 267);
+  --bg-panel: oklch(0.192 0.019 265);
+  --bg-elevated: oklch(0.227 0.025 266);  /* menus, modals, selected row, tiles on panel */
+  --bg-subtle: oklch(0.266 0.034 266);    /* hover, inputs, tracks, empty heat cell */
   --bg-paper: oklch(0.985 0 0);           /* mat behind evidence images, both themes */
+  --scrim: oklch(0.12 0.015 267 / 0.66);  /* flat dim behind a modal or an overlay sheet */
 
   --border-subtle: oklch(1 0 0 / 0.07);
   --border-strong: oklch(1 0 0 / 0.14);
 
-  --text-primary: oklch(0.96 0.004 220);
-  --text-secondary: oklch(0.76 0.008 220);
-  --text-muted: oklch(0.66 0.01 220);
+  --text-primary: oklch(0.970 0.006 264);
+  --text-secondary: oklch(0.74 0.030 261);
+  --text-muted: oklch(0.66 0.035 262);
 
-  /* Interaction is luminance, not hue */
-  --accent: var(--text-primary);          /* primary button fill, active tab, selection bar, focus ring */
-  --accent-contrast: var(--bg-canvas);    /* text on --accent */
+  /* Interaction: indigo */
+  --accent: oklch(0.56 0.21 277);              /* filled button, switch on, selection bar */
+  --accent-contrast: oklch(1 0 0);             /* text on --accent */
+  --accent-text: oklch(0.76 0.13 277);         /* active tab, links, focus ring, chart brand line */
+  --accent-soft: oklch(0.56 0.21 277 / 0.16);  /* selected row, active nav pill, fresh-row wash */
 
-  /* Hue is data */
-  --status-critical: oklch(0.70 0.18 25);
-  --status-critical-bg: oklch(0.70 0.18 25 / 0.14);
-  --status-warn: oklch(0.81 0.14 80);
-  --status-warn-bg: oklch(0.81 0.14 80 / 0.14);
-  --status-safe: oklch(0.77 0.13 155);
-  --status-safe-bg: oklch(0.77 0.13 155 / 0.13);
+  /* Status: reserved, always with a word and an icon */
+  --status-critical: oklch(0.70 0.19 15);
+  --status-critical-bg: oklch(0.70 0.19 15 / 0.14);
+  --status-warn: oklch(0.83 0.15 80);
+  --status-warn-bg: oklch(0.83 0.15 80 / 0.14);
+  --status-safe: oklch(0.77 0.15 160);
+  --status-safe-bg: oklch(0.77 0.15 160 / 0.13);
 
-  /* Provenance marks: a 6 px dot beside a text label, nowhere else */
-  --accent-nvidia: #76B900;               /* NVIDIA GPU produced this */
-  --accent-nebius: oklch(0.80 0.10 215);  /* Nebius Token Factory produced this */
+  /* Provenance */
+  --accent-nvidia: #76B900;
+  --accent-nebius: oklch(0.754 0.139 232);
+
+  /* Data, categorical: fixed order, never cycled */
+  --series-1: #808aff;
+  --series-2: #b79909;
+  --series-3: #e652a3;
+  --series-4: #e57c20;
+  --series-5: #0fadc9;
+  --series-6: #7cae20;
+  --series-none: var(--text-muted);
+  --lane-rowzero: var(--series-1);
+  --lane-xgboost: var(--series-4);
+  --lane-llm: var(--series-5);
+
+  /* Data, sequential ember: risk and money at risk. Lightness rises with the value. */
+  --heat-0: var(--bg-subtle);
+  --heat-1: oklch(0.30 0.09 290);
+  --heat-2: oklch(0.38 0.14 305);
+  --heat-3: oklch(0.47 0.18 330);
+  --heat-4: oklch(0.57 0.20 355);
+  --heat-5: oklch(0.68 0.19 30);
+  --heat-6: oklch(0.79 0.16 65);
+  --heat-7: oklch(0.90 0.14 98);
+
+  /* Data, sequential glacier: neutral magnitude (probability, counts, time) */
+  --cool-0: var(--bg-subtle);
+  --cool-1: oklch(0.30 0.06 262);
+  --cool-2: oklch(0.38 0.09 258);
+  --cool-3: oklch(0.47 0.12 252);
+  --cool-4: oklch(0.57 0.13 242);
+  --cool-5: oklch(0.67 0.12 228);
+  --cool-6: oklch(0.78 0.10 208);
+  --cool-7: oklch(0.89 0.08 190);
+
+  /* Data, diverging: loss to gain through a neutral midpoint (Net ΔEV) */
+  --div-neg-3: oklch(0.66 0.20 16);
+  --div-neg-2: oklch(0.50 0.14 16);
+  --div-neg-1: oklch(0.36 0.08 16);
+  --div-0: var(--bg-subtle);
+  --div-pos-1: oklch(0.36 0.06 180);
+  --div-pos-2: oklch(0.52 0.10 178);
+  --div-pos-3: oklch(0.72 0.13 175);
+
+  --ramp-ink-low: var(--text-primary);    /* text on ramp steps 0 to 4 and on div steps 0, ±1, ±2 */
+  --ramp-ink-high: oklch(0.15 0.011 267); /* text on ramp steps 5 to 7 and on div steps ±3 */
 
   --shadow-float: 0 0 0 1px var(--border-strong), 0 12px 32px oklch(0 0 0 / 0.5);
+  --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.04);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 120ms;   /* hover, press, colour */
   --dur-base: 200ms;   /* popover, expand, tab content */
-  --dur-slow: 280ms;   /* modal, check draw; nothing is slower */
+  --dur-slow: 280ms;   /* modal, check draw; nothing is slower than 300 ms but the loops */
 
   color-scheme: dark;
 }
 
 .light {
-  --bg-canvas: oklch(0.975 0.003 220);
-  --bg-panel: oklch(0.995 0.001 220);
+  --bg-canvas: oklch(0.984 0.003 247);
+  --bg-panel: oklch(1 0 0);
   --bg-elevated: oklch(1 0 0);
-  --bg-subtle: oklch(0.945 0.004 220);
+  --bg-subtle: oklch(0.955 0.008 250);
+  --scrim: oklch(0.21 0.04 265 / 0.4);
 
   --border-subtle: oklch(0 0 0 / 0.08);
   --border-strong: oklch(0 0 0 / 0.16);
 
-  --text-primary: oklch(0.21 0.01 220);
-  --text-secondary: oklch(0.42 0.01 220);
-  --text-muted: oklch(0.51 0.01 220);
+  --text-primary: oklch(0.21 0.040 265);
+  --text-secondary: oklch(0.45 0.037 257);
+  --text-muted: oklch(0.52 0.040 257);
 
-  --status-critical: oklch(0.53 0.20 25);
-  --status-critical-bg: oklch(0.53 0.20 25 / 0.10);
+  --accent: oklch(0.51 0.23 277);
+  --accent-text: oklch(0.47 0.22 277);
+  --accent-soft: oklch(0.51 0.23 277 / 0.10);
+
+  --status-critical: oklch(0.53 0.21 18);
+  --status-critical-bg: oklch(0.53 0.21 18 / 0.10);
   --status-warn: oklch(0.53 0.12 70);
   --status-warn-bg: oklch(0.53 0.12 70 / 0.12);
-  --status-safe: oklch(0.49 0.12 155);
-  --status-safe-bg: oklch(0.49 0.12 155 / 0.10);
+  --status-safe: oklch(0.49 0.12 160);
+  --status-safe-bg: oklch(0.49 0.12 160 / 0.10);
 
   --accent-nvidia: oklch(0.58 0.17 128);
-  --accent-nebius: oklch(0.55 0.11 220);
+  --accent-nebius: oklch(0.55 0.13 235);
+
+  --series-1: #5252d8;
+  --series-2: #c49800;
+  --series-3: #c62685;
+  --series-4: #da6600;
+  --series-5: #0087ad;
+  --series-6: #599305;
+
+  /* Ramps run the other way on a light surface: darker is more */
+  --heat-1: oklch(0.93 0.06 98);
+  --heat-2: oklch(0.86 0.11 80);
+  --heat-3: oklch(0.77 0.15 55);
+  --heat-4: oklch(0.67 0.19 28);
+  --heat-5: oklch(0.56 0.20 355);
+  --heat-6: oklch(0.45 0.18 325);
+  --heat-7: oklch(0.34 0.13 300);
+
+  --cool-1: oklch(0.94 0.03 200);
+  --cool-2: oklch(0.87 0.06 212);
+  --cool-3: oklch(0.78 0.09 225);
+  --cool-4: oklch(0.68 0.12 238);
+  --cool-5: oklch(0.57 0.14 248);
+  --cool-6: oklch(0.46 0.14 256);
+  --cool-7: oklch(0.35 0.11 262);
+
+  --div-neg-3: oklch(0.55 0.21 18);
+  --div-neg-2: oklch(0.72 0.13 18);
+  --div-neg-1: oklch(0.88 0.06 18);
+  --div-pos-1: oklch(0.90 0.05 178);
+  --div-pos-2: oklch(0.74 0.10 178);
+  --div-pos-3: oklch(0.52 0.11 180);
+
+  --ramp-ink-low: var(--text-primary);
+  --ramp-ink-high: oklch(1 0 0);
 
   --shadow-float: 0 0 0 1px var(--border-subtle), 0 1px 1px oklch(0 0 0 / 0.04),
     0 4px 8px oklch(0 0 0 / 0.05), 0 16px 32px oklch(0 0 0 / 0.07);
+  --shadow-tile: 0 1px 2px oklch(0 0 0 / 0.04);
 
   color-scheme: light;
 }
@@ -100,7 +188,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 
@@ -118,6 +206,7 @@
 
 @layer components {
   .num {
+    font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
 
@@ -178,11 +267,45 @@
     animation: rise var(--dur-slow) var(--ease-out);
   }
   dialog.layer-modal::backdrop {
-    background: oklch(0 0 0 / 0.55);
+    background: var(--scrim);
   }
 
+  /* A toast holds for 5 s, then fades; hovering the stack pauses every toast's clock. */
   .toast-life {
-    animation: toast-out var(--dur-base) var(--ease-out) 4s forwards;
+    animation: toast-out var(--dur-base) var(--ease-out) 5s forwards;
+  }
+  .toast-stack:hover .toast-life {
+    animation-play-state: paused;
+  }
+
+  /* Fresh-row wash: the row that arrived in the latest stream event fades from accent-soft over 900 ms. */
+  [data-fresh="true"] {
+    animation: fresh-wash 900ms var(--ease-out) backwards;
+  }
+
+  /* Loop 1: the stream indicator breathes while rows are arriving. */
+  .live-dot {
+    animation: breathe 2s ease-in-out infinite;
+  }
+
+  /* Loop 2: an OOD cell at or above the policy threshold pulses a ring. */
+  .ood-ring {
+    animation: ring-pulse 1.6s var(--ease-out) infinite;
+  }
+
+  /* A dot with a ring around it: the engine runs on the CPU tier but still produced the answer. */
+  .dot-ringed {
+    box-shadow: 0 0 0 1px var(--bg-panel), 0 0 0 2px var(--accent-nvidia);
+  }
+
+  /* Theme wipe: the new theme spreads from the toggle (View Transitions); the default cross-fade is switched off. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(root) {
+    z-index: 1;
   }
 
   /* Approve confirmation: the check draws itself. */
@@ -233,6 +356,16 @@
 @keyframes toast-out {
   to { opacity: 0; }
 }
+@keyframes fresh-wash {
+  from { background-color: var(--accent-soft); }
+}
+@keyframes breathe {
+  50% { opacity: 0.35; }
+}
+@keyframes ring-pulse {
+  from { box-shadow: 0 0 0 0 var(--status-critical); }
+  to { box-shadow: 0 0 0 6px transparent; }
+}
 @keyframes draw {
   to { stroke-dashoffset: 0; }
 }
@@ -248,6 +381,6 @@
 
   /* A toast still has to leave: it fades with no movement, and onAnimationEnd still fires. */
   .toast-life {
-    animation: toast-out 1ms linear 4s forwards !important;
+    animation: toast-out 1ms linear 5s forwards !important;
   }
 }

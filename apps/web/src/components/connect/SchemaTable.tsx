@@ -1,53 +1,61 @@
+import { AlignLeft, Clock, EyeOff, Hash, KeyRound, Tags, type LucideIcon } from "lucide-react";
+import { BarRows } from "@/components/charts/BarRows";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Chip } from "@/components/ui/Chip";
 import { DataCell, DataRow, DataTable, type DataColumn } from "@/components/ui/DataTable";
-import { Pill } from "@/components/ui/Pill";
 import { Radio } from "@/components/ui/Radio";
+import { columnQualityBars } from "@/lib/chartData";
 import type { ColumnProfile } from "@/lib/api/types";
 import { MAX_LEVERS, type Action, type Draft } from "@/lib/connectDraft";
-import { integer } from "@/lib/format";
 
-const KIND: Record<ColumnProfile["kind"], string> = {
-  id: "Identifier",
-  numeric: "Number",
-  categorical: "Category",
-  timestamp: "Timestamp",
-  free_text: "Text",
+const KIND: Record<ColumnProfile["kind"], { label: string; icon: LucideIcon }> = {
+  id: { label: "Identifier", icon: KeyRound },
+  numeric: { label: "Number", icon: Hash },
+  categorical: { label: "Category", icon: Tags },
+  timestamp: { label: "Timestamp", icon: Clock },
+  free_text: { label: "Text", icon: AlignLeft },
 };
 
+const COLUMNS: DataColumn[] = [
+  { key: "name", label: "Column" },
+  { key: "kind", label: "Type" },
+  { key: "quality", label: "Empty and distinct" },
+  { key: "target", label: "Target" },
+  { key: "value", label: "Value at risk" },
+  { key: "lever", label: "Lever" },
+];
+
+/** The profiled columns. A column the server masks says so and has no switch. */
 export function SchemaTable({ draft, dispatch }: { draft: Draft; dispatch: (action: Action) => void }) {
   const full = Object.keys(draft.levers).length >= MAX_LEVERS;
-  const anyPii = draft.columns.some((column) => column.pii_kind);
-  const columns: DataColumn[] = [
-    { key: "name", label: "Column" },
-    { key: "kind", label: "Type" },
-    { key: "values", label: "Values", align: "right" },
-    ...(anyPii ? [{ key: "mask", label: "Personal data" }] : []),
-    { key: "target", label: "Target" },
-    { key: "value", label: "Value at risk" },
-    { key: "lever", label: "Lever" },
-  ];
   return (
-    <DataTable caption="Columns of the data" columns={columns}>
+    <DataTable caption="Columns of the data" columns={COLUMNS} className="fade-x -mx-4 px-4">
       {draft.columns.map((column) => {
         const marked = column.name in draft.levers;
         const isTarget = draft.target === column.name;
+        const kind = KIND[column.kind];
         return (
           <DataRow key={column.name}>
-            <DataCell className="font-mono text-dense text-primary">{column.name}</DataCell>
-            <DataCell className="text-secondary">{KIND[column.kind]}</DataCell>
-            <DataCell align="right" className="text-secondary">
-              {integer(column.cardinality)}
+            <DataCell className="font-mono text-dense text-primary">
+              <span className="block max-w-menu truncate" title={column.name}>
+                {column.name}
+              </span>
             </DataCell>
-            {anyPii ? (
-              <DataCell>
+            <DataCell>
+              <span className="flex flex-col items-start gap-1 py-1">
+                <Chip icon={kind.icon} className="bg-subtle text-secondary">
+                  {kind.label}
+                </Chip>
                 {column.pii_kind ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span className="text-dense text-secondary">{column.pii_kind}</span>
-                    <Pill>masked</Pill>
-                  </span>
+                  <Chip icon={EyeOff} tone="safe">
+                    Masked {column.pii_kind}
+                  </Chip>
                 ) : null}
-              </DataCell>
-            ) : null}
+              </span>
+            </DataCell>
+            <DataCell>
+              <BarRows rows={columnQualityBars(column, draft.rowCount)} max={1} label={`Quality of ${column.name}`} />
+            </DataCell>
             <DataCell>
               <Radio name="target" label={`Target column ${column.name}`} checked={isTarget} onChange={() => dispatch({ type: "target", column: column.name })} />
             </DataCell>

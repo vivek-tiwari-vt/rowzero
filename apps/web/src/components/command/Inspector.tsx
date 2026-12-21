@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { X } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/Button";
@@ -8,7 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Tabs } from "@/components/ui/Tabs";
 import type { ApiError } from "@/lib/api/errors";
 import type { Decision, WorkspaceDetail } from "@/lib/api/types";
-import { cn } from "@/lib/cn";
+import { EASE_OUT } from "@/lib/motion";
 import { ForensicsTab } from "./ForensicsTab";
 import { RescueTab } from "./RescueTab";
 
@@ -19,6 +20,8 @@ const TABS = [
   { value: "forensics", label: "Forensics" },
 ] as const;
 
+const FADE = { duration: 0.12, ease: EASE_OUT } as const;
+
 interface Props {
   decision: Decision | null;
   detail: WorkspaceDetail | null;
@@ -28,20 +31,17 @@ interface Props {
   teachOpen: boolean;
   onTeach: () => void;
   forensics: { pendingId: string | null; failure: { id: string; error: ApiError } | null; run: (id: string) => Promise<unknown> };
-  /** Below 1024 px the inspector is a sheet over the grid and gets a close button. */
-  sheet: boolean;
-  onClose: () => void;
+  /** Set in the overlay sheet below 1180 px: the header gets a close button. */
+  onClose?: () => void;
 }
 
-export function Inspector({ decision, detail, tab, onTab, approve, teachOpen, onTeach, forensics, sheet, onClose }: Props) {
+/** The two tabs and their panel; the caller supplies the docked column or the sheet around it. */
+export function Inspector({ decision, detail, tab, onTab, approve, teachOpen, onTeach, forensics, onClose }: Props) {
   return (
-    <aside
-      aria-label="Inspector"
-      className={cn("flex w-inspector shrink-0 flex-col border-l bg-panel", sheet && "absolute inset-y-0 right-0 z-30 max-w-full shadow-float")}
-    >
+    <>
       <div className="flex shrink-0 items-center border-b pr-2">
         <Tabs items={TABS} value={tab} onChange={onTab} label="Inspector" className="flex-1 border-b-0 px-2" />
-        {sheet ? <Button variant="ghost" icon={X} aria-label="Close inspector" onClick={onClose} /> : null}
+        {onClose ? <Button variant="ghost" icon={X} aria-label="Close inspector" onClick={onClose} /> : null}
       </div>
       <div role="tabpanel" aria-label={tab === "rescue" ? "Rescue" : "Forensics"} className="min-h-0 flex-1 overflow-y-auto p-4">
         {!detail ? (
@@ -52,17 +52,21 @@ export function Inspector({ decision, detail, tab, onTab, approve, teachOpen, on
           </div>
         ) : !decision ? (
           <EmptyState message="Select a row to see its rescue and run forensics." />
-        ) : tab === "rescue" ? (
-          <RescueTab decision={decision} detail={detail} approve={approve} teachOpen={teachOpen} onTeach={onTeach} />
         ) : (
-          <ForensicsTab
-            decision={decision}
-            pending={forensics.pendingId === decision.id}
-            failure={forensics.failure?.id === decision.id ? forensics.failure.error : null}
-            onRun={() => void forensics.run(decision.id)}
-          />
+          <motion.div key={decision.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={FADE}>
+            {tab === "rescue" ? (
+              <RescueTab decision={decision} detail={detail} approve={approve} teachOpen={teachOpen} onTeach={onTeach} />
+            ) : (
+              <ForensicsTab
+                decision={decision}
+                pending={forensics.pendingId === decision.id}
+                failure={forensics.failure?.id === decision.id ? forensics.failure.error : null}
+                onRun={() => void forensics.run(decision.id)}
+              />
+            )}
+          </motion.div>
         )}
       </div>
-    </aside>
+    </>
   );
 }

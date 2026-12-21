@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { approveDecision, runForensics, submitFeedback, whatIf } from "@/lib/api/client";
 import type { Decision } from "@/lib/api/types";
+import { fromApproval } from "@/lib/notifications";
+import { useNotifications } from "@/state/notifications";
 import { useAction } from "./useAction";
 
 export const useFeedback = () => useAction(submitFeedback);
@@ -9,16 +11,20 @@ export const useWhatIf = () => useAction(whatIf);
 /** Approves one action of one decision; `pending` and `failure` say which card they belong to. */
 export function useApproveRun(onDone: (decision: Decision) => void) {
   const action = useAction(approveDecision);
+  const { notify } = useNotifications();
   const [target, setTarget] = useState<{ id: string; index: number } | null>(null);
   const { run: call } = action;
   const run = useCallback(
     async (id: string, index: number) => {
       setTarget({ id, index });
       const decision = await call(id, index);
-      if (decision) onDone(decision);
+      if (decision) {
+        onDone(decision);
+        notify(fromApproval(decision));
+      }
       return decision;
     },
-    [call, onDone],
+    [call, onDone, notify],
   );
   return {
     run,

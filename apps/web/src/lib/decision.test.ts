@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Decision, RescueAction } from "./api/types.ts";
-import { actionsOf, atRiskUsd, canApprove, describeChanges, executedIndex, modeOptions, stateView, teachSummary } from "./decision.ts";
+import { actionsOf, atRiskUsd, canApprove, describeChanges, executedIndex, maxDeltaEv, modeOptions, stateView, teachSummary } from "./decision.ts";
 
 const action = (changes: RescueAction["changes"]) => ({ changes }) as RescueAction;
 
@@ -62,4 +62,16 @@ test("teach summary states before, after and lift, and copes with missing figure
   );
   assert.match(teachSummary({ f1_before: null, f1_after: 0.7, validation_rows: 40 }), /from not available to 0\.700, over/);
   assert.match(teachSummary({ f1_before: 0.7, f1_after: 0.65, validation_rows: 1 }), /lift of −0\.050/);
+});
+
+test("maxDeltaEv is the largest magnitude among recommended actions, 0 without one", () => {
+  const rescue = (delta: number) => ({ recommended_action: { delta_ev_usd: delta } as RescueAction });
+  assert.equal(maxDeltaEv([]), 0);
+  assert.equal(maxDeltaEv([{ recommended_action: null }]), 0);
+  assert.equal(maxDeltaEv([rescue(120), rescue(-450), rescue(300), { recommended_action: null }]), 450);
+  for (let count = 0; count <= 30; count += 1) {
+    const deltas = Array.from({ length: count }, (_, at) => (at % 2 === 0 ? 1 : -1) * (at * 37 + 5));
+    const expected = deltas.length === 0 ? 0 : Math.max(...deltas.map(Math.abs));
+    assert.equal(maxDeltaEv(deltas.map(rescue)), expected);
+  }
 });

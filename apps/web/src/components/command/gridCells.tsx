@@ -1,12 +1,13 @@
+import { HeatCell } from "@/components/charts/HeatCell";
 import { Num } from "@/components/ui/Num";
-import { ProgressBar } from "@/components/ui/ProgressBar";
-import { StatusDot, type DotState } from "@/components/ui/StatusDot";
 import type { Decision, Lever, SchemaProfile } from "@/lib/api/types";
 import { describeChanges } from "@/lib/decision";
-import { compact, usdDelta, pct } from "@/lib/format";
-import { oodBand, type OodBand } from "@/lib/ood";
+import { compact, integer, pct } from "@/lib/format";
+import { OOD_WATCH, oodBand, type OodBand } from "@/lib/ood";
+import { classToken, cssVar, type SeriesKey } from "@/lib/palette";
 import { fitSignals, pickSignals } from "@/lib/signals";
-import { StateLabel } from "./StateLabel";
+import { DeltaChip } from "./DeltaChip";
+import { StateChip } from "./StateChip";
 
 export function RowCell({ decision }: { decision: Decision }) {
   return <span className="block truncate font-mono text-dense text-primary">{decision.external_row_id}</span>;
@@ -41,15 +42,21 @@ export function SignalsCell({
   );
 }
 
-export function PredictionCell({ decision }: { decision: Decision }) {
+/** The class dot, its name and probability, and a 4 px bar of that probability, all in the class colour. */
+export function PredictionCell({ decision, identity }: { decision: Decision; identity: Readonly<Record<string, SeriesKey>> }) {
   const probability = decision.class_probabilities[decision.predicted_class] ?? 0;
+  const color = cssVar(classToken(identity, decision.predicted_class));
+  const share = Math.min(1, Math.max(0, Number.isFinite(probability) ? probability : 0));
   return (
     <span className="flex flex-col gap-1">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 truncate text-dense text-primary">{decision.predicted_class}</span>
+      <span className="flex items-center gap-2">
+        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color }} />
+        <span className="min-w-0 flex-1 truncate text-dense text-primary">{decision.predicted_class}</span>
         <Num className="shrink-0 text-dense text-secondary">{pct(probability)}</Num>
       </span>
-      <ProgressBar value={probability} label={`Probability of ${decision.predicted_class}`} />
+      <span role="progressbar" aria-label={`Probability of ${decision.predicted_class}`} aria-valuemin={0} aria-valuemax={1} aria-valuenow={share} className="block h-track overflow-hidden rounded-sm bg-subtle">
+        <span className="block h-full rounded-sm" style={{ width: `${share * 100}%`, background: color }} />
+      </span>
     </span>
   );
 }
@@ -65,36 +72,34 @@ export function QuantileCell({ decision }: { decision: Decision }) {
   );
 }
 
-const DOT: Record<OodBand, DotState> = { nominal: "hollow", watch: "warn", drift: "critical" };
 const WORD: Record<OodBand, string> = { nominal: "In distribution", watch: "Drifting", drift: "Out of distribution" };
 
 export function OodCell({ decision, threshold }: { decision: Decision; threshold: number }) {
   const band = oodBand(decision.ood_score, threshold);
   return (
-    <span className="inline-flex items-center justify-end gap-2">
-      <StatusDot state={DOT[band]} />
+    <span className="inline-flex items-center justify-end gap-1">
+      <HeatCell value={decision.ood_score} threshold={threshold} watch={OOD_WATCH} label={`${WORD[band]}, OOD score ${decision.ood_score.toFixed(2)}`} />
       <Num className="text-dense text-primary">{decision.ood_score.toFixed(2)}</Num>
-      <span className="sr-only">{WORD[band]}</span>
     </span>
   );
 }
 
-export function RescueCell({ decision }: { decision: Decision }) {
+export function RescueCell({ decision, deltaScale, loaded }: { decision: Decision; deltaScale: number; loaded: number }) {
   const action = decision.recommended_action;
   if (!action) return null;
   const changes = describeChanges(action.changes, decision.masked_payload);
   const first = changes[0];
   const text = first ? `${first.from} → ${first.to}${changes.length > 1 ? ` +${changes.length - 1}` : ""}` : "";
   return (
-    <span className="flex items-baseline justify-end gap-2">
+    <span className="flex items-center justify-end gap-2">
       <span className="min-w-0 flex-1 truncate text-right font-mono text-micro text-secondary" title={changes.map((c) => `${c.column} ${c.from} → ${c.to}`).join(", ")}>
         {text}
       </span>
-      <Num className="shrink-0 text-dense font-semibold text-primary">{usdDelta(action.delta_ev_usd)}</Num>
+      <DeltaChip value={action.delta_ev_usd} maxAbs={deltaScale} scope={`the largest of the ${integer(loaded)} loaded rows`} />
     </span>
   );
 }
 
 export function StateCell({ decision }: { decision: Decision }) {
-  return <StateLabel status={decision.execution_status} />;
+  return <StateChip status={decision.execution_status} />;
 }

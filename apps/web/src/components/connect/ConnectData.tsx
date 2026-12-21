@@ -5,7 +5,8 @@ import { useConnectIngest } from "@/hooks/useConnectIngest";
 import { useConnectLaunch } from "@/hooks/useConnectLaunch";
 import { useStepFocus } from "@/hooks/useStepFocus";
 import { EMPTY, baseName, buildCreate, checkFile, checkSchema, errorHome, fromIngest, reduce } from "@/lib/connectDraft";
-import { useToast } from "@/state/toast";
+import { fromLaunch } from "@/lib/notifications";
+import { useNotifications } from "@/state/notifications";
 import { useWorkspace } from "@/state/workspace";
 import { AddData } from "./AddData";
 import { AnchorStep } from "./AnchorStep";
@@ -22,7 +23,7 @@ export function ConnectData() {
   const ingest = useConnectIngest();
   const launch = useConnectLaunch();
   const { workspaces } = useWorkspace();
-  const toast = useToast();
+  const { notify } = useNotifications();
   const taken = workspaces.map((workspace) => workspace.slug);
 
   const read = async (input: File | string) => {
@@ -40,7 +41,7 @@ export function ConnectData() {
   const create = async () => {
     const { config, file } = buildCreate(draft);
     const created = await launch.run(config, file);
-    if (created) toast.push(`Created ${created.workspace.name} with ${created.anchors_created} anchors and ${created.stream_rows} stream rows`, "safe");
+    if (created) notify(fromLaunch(created));
   };
 
   const schemaReady = draft.kind !== null && checkSchema(draft) === null;
@@ -48,7 +49,7 @@ export function ConnectData() {
   const home = launchError ? errorHome(launchError) : null;
 
   return (
-    <div ref={focus.top} className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8">
+    <div ref={focus.top} className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
       <Steps step={step} open={[true, draft.kind !== null, schemaReady]} onStep={setStep} />
       {step === 1 ? (
         <AddData

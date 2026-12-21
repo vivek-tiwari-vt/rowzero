@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Note } from "@/components/ui/Note";
@@ -12,64 +13,84 @@ import { useRowSelection } from "@/hooks/useRowSelection";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import type { Decision } from "@/lib/api/types";
 import { canApprove } from "@/lib/decision";
+import { RAIL_DOCKS_FROM, RAIL_OPEN_FROM } from "@/lib/gridLayout";
+import { classIdentity } from "@/lib/palette";
+import { useHealth } from "@/state/health";
 import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
 import { DecisionGrid } from "./DecisionGrid";
 import type { GridContext } from "./gridColumns";
 import { Inspector, type InspectorTab } from "./Inspector";
 import { LeftRail } from "./LeftRail";
+import { OverviewBand } from "./OverviewBand";
+import { Sheet } from "./Sheet";
 import { SubToolbar } from "./SubToolbar";
 import { useStreamControls } from "./useStreamControls";
 
-const WIDE = 1440;
-const DESKTOP = 1024;
+/** From here the inspector is docked; below it, a sheet. */
+const DOCKED = 1180;
 
 const hasRescue = (decision: Decision) => decision.recommended_action !== null;
 
-/** `/`: sub-toolbar, left rail, live decision grid and inspector. Every zone scrolls on its own. */
+/** `/`: sub-toolbar, overview band, left rail, live decision grid and inspector. Every zone scrolls on its own. */
 export function CommandCenter() {
   const { activeSlug, detail, status, error, refresh } = useWorkspace();
   const { state, start, replaceDecision } = useStream();
   const controls = useStreamControls();
-  const { selected, select, move } = useRowSelection(state.decisions, hasRescue);
+  const [inspectorSheet, setInspectorSheet] = useState(false);
+  const [tab, setTab] = useState<InspectorTab>("rescue");
+  const openRescue = useCallback(() => {
+    setInspectorSheet(true);
+    setTab("rescue");
+  }, []);
+  const { selected, select, move } = useRowSelection(state.decisions, hasRescue, openRescue);
   const approve = useApproveRun(replaceDecision);
   const forensics = useForensicsRun(state.decisions, replaceDecision);
+  const { health } = useHealth();
+  const factoryConnected = health === null || health.nebius_token_factory.connected;
 
-  const [tab, setTab] = useState<InspectorTab>("rescue");
   const [teachOpen, setTeachOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(true);
   const [railChoice, setRailChoice] = useState<boolean | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const wide = useMinWidth(WIDE);
-  const desktop = useMinWidth(DESKTOP);
-  const railOpen = railChoice ?? wide;
-  const sheet = !desktop;
-  const inspectorVisible = desktop || sheetOpen;
+  const [railSheet, setRailSheet] = useState(false);
+  const inspectorDocked = useMinWidth(DOCKED);
+  const railDocks = useMinWidth(RAIL_DOCKS_FROM);
+  const railOpenByDefault = useMinWidth(RAIL_OPEN_FROM);
+  const railOpen = railDocks ? (railChoice ?? railOpenByDefault) : railSheet;
+  const inspectorVisible = inspectorDocked || inspectorSheet;
+  const sheetOpen = (!railDocks && railSheet) || (!inspectorDocked && inspectorSheet);
 
   useAutoStart(activeSlug, detail?.stream, start);
+
+  const showInspector = (next: InspectorTab) => {
+    setInspectorSheet(true);
+    setTab(next);
+  };
 
   useShortcuts({
     space: () => void controls.playPause(),
     b: () => void controls.burst(),
     o: () => {
       if (!selected) return;
-      setSheetOpen(true);
-      setTab("rescue");
+      showInspector("rescue");
       setTeachOpen(true);
     },
     f: () => {
       if (!selected) return;
-      setSheetOpen(true);
-      setTab("forensics");
-      if (forensics.pendingId === null) void forensics.run(selected.id);
+      showInspector("forensics");
+      if (factoryConnected && forensics.pendingId === null) void forensics.run(selected.id);
     },
     enter: () => {
       if (!selected || tab !== "rescue" || !inspectorVisible) return;
       if (selected.recommended_action && canApprove(selected.execution_status)) void approve.run(selected.id, 0);
     },
-    escape: () => setSheetOpen(false),
+    escape: () => {
+      setInspectorSheet(false);
+      setRailSheet(false);
+    },
   });
 
-  const context = useMemo<Omit<GridContext, "signalsWidth"> | null>(
+  const context = useMemo<Omit<GridContext, "signalsWidth" | "deltaScale" | "loaded"> | null>(
     () =>
       detail
         ? {
@@ -79,7 +100,7 @@ export function CommandCenter() {
             oodThreshold: detail.policy.ood_threshold,
             hasQuantiles: detail.policy.regression_column !== null,
             policyText: detail.policy.natural_language_rules,
-            signalsWidth: 0,
+            identity: classIdentity(Object.keys(detail.policy.class_definitions), detail.policy.safe_classes),
           }
         : null,
     [detail],
@@ -98,12 +119,37 @@ export function CommandCenter() {
     );
   }
 
+  const inspector = (onClose?: () => void) => (
+    <Inspector
+      decision={selected}
+      detail={detail}
+      tab={tab}
+      onTab={setTab}
+      approve={approve}
+      teachOpen={teachOpen}
+      onTeach={() => setTeachOpen(!teachOpen)}
+      forensics={forensics}
+      onClose={onClose}
+    />
+  );
+  const fresh = controls.running ? state.fresh : [];
+
   return (
-    <div className="relative flex h-full flex-col overflow-hidden">
-      <SubToolbar controls={controls} railOpen={railOpen} onRail={() => setRailChoice(!railOpen)} />
-      <div className="flex min-h-0 flex-1">
-        {railOpen ? <LeftRail detail={detail} /> : null}
-        <section aria-label="Live decisions" className="flex min-w-0 flex-1 flex-col bg-canvas">
+    <div className="flex h-full flex-col overflow-hidden">
+      <SubToolbar
+        controls={controls}
+        railOpen={railOpen}
+        onRail={() => (railDocks ? setRailChoice(!railOpen) : setRailSheet(!railSheet))}
+        overviewOpen={overviewOpen}
+        onOverview={() => setOverviewOpen(!overviewOpen)}
+      />
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {railDocks && railOpen ? (
+          <aside aria-label="Policy and anchors" inert={sheetOpen} className="flex w-rail shrink-0 flex-col border-r bg-panel">
+            <LeftRail detail={detail} />
+          </aside>
+        ) : null}
+        <section aria-label="Live decisions" inert={sheetOpen} className="flex min-w-0 flex-1 flex-col bg-canvas">
           {state.error ? (
             <div className="p-4 pb-0">
               <Note tone="critical" title="The stream stopped" role="alert">
@@ -116,15 +162,28 @@ export function CommandCenter() {
               <ErrorNote error={controls.error} />
             </div>
           ) : null}
+          {overviewOpen ? (
+            <OverviewBand
+              detail={detail}
+              decisions={state.decisions}
+              kpis={state.kpis}
+              selectedId={selected?.id ?? null}
+              onSelectRow={(id) => {
+                select(id);
+                setInspectorSheet(true);
+              }}
+            />
+          ) : null}
           <div className="min-h-0 flex-1">
             {context ? (
               <DecisionGrid
                 decisions={state.decisions}
                 context={context}
                 selectedId={selected?.id ?? null}
+                fresh={fresh}
                 onSelect={(id) => {
                   select(id);
-                  setSheetOpen(true);
+                  setInspectorSheet(true);
                 }}
                 onMove={move}
                 loading={state.connection === "connecting" && state.decisions.length === 0}
@@ -139,20 +198,25 @@ export function CommandCenter() {
             )}
           </div>
         </section>
-        {inspectorVisible ? (
-          <Inspector
-            decision={selected}
-            detail={detail}
-            tab={tab}
-            onTab={setTab}
-            approve={approve}
-            teachOpen={teachOpen}
-            onTeach={() => setTeachOpen(!teachOpen)}
-            forensics={forensics}
-            sheet={sheet}
-            onClose={() => setSheetOpen(false)}
-          />
+        {inspectorDocked ? (
+          <aside aria-label="Inspector" inert={sheetOpen} className="flex w-inspector shrink-0 flex-col border-l bg-panel">
+            {inspector()}
+          </aside>
         ) : null}
+        <AnimatePresence>
+          {!railDocks && railSheet ? (
+            <Sheet key="rail" side="left" label="Policy and anchors" onClose={() => setRailSheet(false)}>
+              <LeftRail detail={detail} onClose={() => setRailSheet(false)} />
+            </Sheet>
+          ) : null}
+        </AnimatePresence>
+        <AnimatePresence>
+          {!inspectorDocked && inspectorSheet ? (
+            <Sheet key="inspector" side="right" label="Inspector" onClose={() => setInspectorSheet(false)}>
+              {inspector(() => setInspectorSheet(false))}
+            </Sheet>
+          ) : null}
+        </AnimatePresence>
       </div>
     </div>
   );

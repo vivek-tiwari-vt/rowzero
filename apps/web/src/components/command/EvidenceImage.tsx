@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { StatusDot } from "@/components/ui/StatusDot";
 import type { Decision, ForensicBrief } from "@/lib/api/types";
 import { assetUrl } from "@/lib/api/url";
 
@@ -20,8 +21,11 @@ export function EvidenceImage({ decision, brief }: { decision: Decision; brief: 
       </div>
       <figcaption className="text-dense text-secondary">{brief?.visual_evidence_note ?? <span className="font-mono">{decision.evidence_image}</span>}</figcaption>
       {brief?.evidence_image ? (
-        <p className="text-dense text-muted">
-          Sent to <span className="font-mono text-secondary">{brief.model}</span>
+        <p className="flex items-center gap-2 text-dense text-muted">
+          <StatusDot state="nebius" />
+          <span>
+            Sent to <span className="font-mono text-secondary">{brief.model}</span>
+          </span>
         </p>
       ) : null}
     </figure>

@@ -77,3 +77,12 @@ export function teachSummary(result: Pick<FeedbackResponse, "f1_before" | "f1_af
   const lift = before === null || after === null ? "" : `, a lift of ${after - before >= 0 ? "+" : "−"}${Math.abs(after - before).toFixed(3)}`;
   return `Holdout Macro-F1 went from ${f1(before)} to ${f1(after)}${lift}, over ${result.validation_rows} validation rows.`;
 }
+
+/** The largest Net ΔEV magnitude among the recommended actions of `decisions`: the scale of the grid's delta chips. 0 when there is none. */
+export function maxDeltaEv(decisions: readonly Pick<Decision, "recommended_action">[]): number {
+  let largest = 0;
+  for (const { recommended_action: action } of decisions) {
+    if (action && Number.isFinite(action.delta_ev_usd)) largest = Math.max(largest, Math.abs(action.delta_ev_usd));
+  }
+  return largest;
+}

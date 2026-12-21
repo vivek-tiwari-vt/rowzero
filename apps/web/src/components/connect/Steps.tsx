@@ -1,3 +1,5 @@
+import { Check } from "lucide-react";
+import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
 
 export type Step = 1 | 2 | 3;
@@ -10,28 +12,31 @@ interface Props {
   onStep: (step: Step) => void;
 }
 
-/** The three steps as one quiet line. Numbered, because they are a real sequence. */
+/** The three steps as one progress line: a rail per step that fills as the visitor gets there. Numbered, because they are a real sequence. */
 export function Steps({ step, open, onStep }: Props) {
   return (
     <nav aria-label="Progress">
-      <ol className="flex flex-wrap items-center gap-6">
+      <ol className="grid grid-cols-3 gap-4">
         {LABELS.map((label, at) => {
           const number = (at + 1) as Step;
           const current = number === step;
           return (
-            <li key={label}>
+            <li key={label} className="min-w-0">
               <button
                 type="button"
                 aria-current={current ? "step" : undefined}
                 disabled={!open[at] || current}
                 onClick={() => onStep(number)}
                 className={cn(
-                  "press hit inline-flex min-h-control items-center gap-2 text-base disabled:cursor-default",
+                  "press hit flex w-full min-w-0 flex-col gap-2 text-left text-base disabled:cursor-default",
                   current ? "font-medium text-primary" : open[at] ? "text-secondary hover:text-primary" : "text-muted",
                 )}
               >
-                <span className="num text-muted">{number}</span>
-                {label}
+                <span aria-hidden className={cn("h-0.5 w-full rounded-full transition-colors", number <= step ? "bg-accent" : "bg-subtle")} />
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  {number < step ? <Icon as={Check} className="text-safe" /> : <span className="num text-muted">{number}</span>}
+                  <span className="truncate">{label}</span>
+                </span>
               </button>
             </li>
           );

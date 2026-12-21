@@ -1,7 +1,13 @@
 "use client";
 
+import { Dithering } from "@paper-design/shaders-react";
+import { useReducedMotion } from "motion/react";
 import { useId, useState, type ReactNode } from "react";
+import { useCssColors } from "@/hooks/useCssColors";
 import { cn } from "@/lib/cn";
+
+const REST_SPEED = 0.15;
+const OVER_SPEED = 0.8;
 
 interface Props {
   accept: string;
@@ -14,10 +20,12 @@ interface Props {
   pending?: boolean;
 }
 
-/** A drop area that is also a real file input: the input is the first tab stop and the label is its visible face. */
+/** The drop field: a slow dithered field (Paper Shaders) behind the prompt, quicker and in the Nebius hue while a file is over it. The prompt sits on a solid panel so its text keeps its contrast. */
 export function FileDrop({ accept, onFile, label, children, disabled, pending }: Props) {
   const id = useId();
   const [over, setOver] = useState(false);
+  const reduced = useReducedMotion();
+  const colors = useCssColors(["bg-panel", "accent", "accent-nebius"]);
   const blocked = disabled || pending;
   const take = (files: FileList | null) => {
     const file = files?.[0];
@@ -53,13 +61,30 @@ export function FileDrop({ accept, onFile, label, children, disabled, pending }:
           if (!blocked) take(event.dataTransfer.files);
         }}
         className={cn(
-          "flex flex-col items-start justify-center gap-1 rounded-lg border border-dashed p-6 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
-          over ? "border-accent bg-subtle" : "border-strong",
-          blocked ? "cursor-not-allowed" : "cursor-pointer hover:bg-subtle",
+          "relative flex h-band items-center overflow-hidden rounded-lg border border-dashed bg-panel p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
+          over ? "border-accent" : "border-strong",
+          blocked ? "cursor-not-allowed" : "cursor-pointer",
         )}
       >
-        <span className="text-title font-medium text-primary">{label}</span>
-        {children}
+        {colors ? (
+          <span aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity", over ? "opacity-60" : "opacity-30")}>
+            <Dithering
+              width="100%"
+              height="100%"
+              shape="simplex"
+              type="4x4"
+              size={3}
+              scale={0.8}
+              colorBack={colors[0]}
+              colorFront={over ? colors[2] : colors[1]}
+              speed={reduced ? 0 : over ? OVER_SPEED : REST_SPEED}
+            />
+          </span>
+        ) : null}
+        <span className="relative flex max-w-prose flex-col items-start gap-1 rounded-md border bg-panel p-4">
+          <span className="text-title font-medium text-primary">{label}</span>
+          {children}
+        </span>
       </label>
     </div>
   );

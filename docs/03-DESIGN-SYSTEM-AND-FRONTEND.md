@@ -115,6 +115,7 @@ Sources, from the owner's second brain (hub "Frontend, UI/UX principles and desi
   --ramp-ink-low: var(--text-primary);   /* text on ramp steps 0 to 4 and on div steps 0, ±1, ±2 */
   --ramp-ink-high: oklch(0.15 0.011 267); /* text on ramp steps 5 to 7 and on div steps ±3 */
 
+  --scrim: oklch(0.12 0.015 267 / 0.66);
   --shadow-float: 0 0 0 1px var(--border-strong), 0 12px 32px oklch(0 0 0 / 0.5);
   --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.04);
 
@@ -185,6 +186,7 @@ Sources, from the owner's second brain (hub "Frontend, UI/UX principles and desi
   --ramp-ink-low: var(--text-primary);
   --ramp-ink-high: oklch(1 0 0);
 
+  --scrim: oklch(0.21 0.04 265 / 0.4);
   --shadow-float: 0 0 0 1px var(--border-subtle), 0 1px 1px oklch(0 0 0 / 0.04),
     0 4px 8px oklch(0 0 0 / 0.05), 0 16px 32px oklch(0 0 0 / 0.07);
   --shadow-tile: 0 1px 2px oklch(0 0 0 / 0.04);
@@ -221,11 +223,11 @@ Gradients are allowed in exactly three places, all data: the fill under an area 
 ### 2.3 Space, shape, depth
 
 - Spacing steps: 4, 8, 12, 16, 24, 32 px. Panel padding 16, gap between groups 24, inside a group 8, label to control 4.
-- Fixed sizes: top bar 48, sub-toolbar 44, table row 32, left rail 288, inspector 400, overview band 184, notification panel 360 wide.
+- Fixed sizes: top bar 48, sub-toolbar 44, table row 32, left rail 288, inspector 400, overview band 216, notification panel 360 wide.
 - Radius: `sm` 4 (bars, heat cells, inline tags), `md` 6 (buttons, inputs, chips), `lg` 10 (tiles, cards, popovers, modals), `full` (dots). Concentric: inner radius is outer radius minus the padding between them.
 - Borders are 1 px alpha hairlines.
 - **Tile**: the container for one chart or one repeated object. `--bg-panel` on canvas (or `--bg-elevated` on panel), one hairline, radius `lg`, `--shadow-tile`, padding 12. Header line: title in `dense` `secondary` at the left, its scope in `micro` `muted` at the right ("last 48 rows"). A tile never contains another tile.
-- Floating layers (menu, popover, notification panel, modal, toast, overlay sheet) use `--bg-elevated` and `--shadow-float`. A modal dims the rest with a flat scrim.
+- Floating layers (menu, popover, notification panel, modal, toast, overlay sheet) use `--bg-elevated` and `--shadow-float`. A modal or an overlay sheet dims the rest with the flat `--scrim` token; the content behind a sheet is inert, and a click on the scrim closes it.
 - Icons: `lucide-react` only, 16 px, stroke 1.5, `currentColor`. No emoji anywhere.
 - Evidence and sample images are shown unaltered on `--bg-paper` in a hairline frame.
 
@@ -233,9 +235,11 @@ Gradients are allowed in exactly three places, all data: the fill under an area 
 
 | Width | Left rail | Inspector | Overview band | Top bar |
 |---|---|---|---|---|
-| 1440 and up | open | docked | 4 tiles in a row | everything |
-| 1180 to 1439 | closed by default, docks when opened | docked | 4 tiles, the two charts narrower | everything |
-| 900 to 1179 | overlay sheet from the left | overlay sheet from the right, opens when a row is selected | KPI tile, risk map and value-at-risk chart; the class ribbon is left out | engine badge is dot and latency only; Token Factory badge is its dot only |
+| 1680 and up | open | docked | 4 tiles in a row | everything |
+| 1180 to 1679 | closed by default; opened from its toolbar toggle it docks when the grid keeps its minimum width, otherwise it is a sheet from the left | docked | decided by the measured centre width (below) | everything |
+| 900 to 1179 | overlay sheet from the left | overlay sheet from the right, opens when a row is selected | decided by the measured centre width (below) | engine badge is dot and latency only; Token Factory badge is its dot only; each dot has a tooltip naming it and its state |
+
+The overview band decides its tiles from the measured width of the centre zone, never from the window: the KPI block always shows; the risk map, value-at-risk chart and class ribbon each need at least 200 px; when they do not all fit the class ribbon goes first, then value at risk. At 1440 px with the rail closed the centre is 1040 px and everything shows.
 
 The decision grid gives up columns in a fixed order when it is narrow: Signals is left out when its track would be under 120 px (Rescue then takes the spare width, never under 120 px), and on a regression workspace P50 / P90 (112 px, three significant digits) goes next.
 
@@ -346,9 +350,9 @@ The charts that exist:
 One system for everything the app tells the visitor; the old toast region is removed.
 
 - **What becomes a notification.** Only real events: the typed stream events (drift burst injected, rows scored that need review, rescues auto-executed, stream finished, stream error or reconnect, failover recovered), the results of the visitor's own actions (policy deployed with its measured ms, anchor taught with the F1 lift, action approved, workspace launched, drill finished), and system states (API unreachable, Token Factory not connected: recorded once per session, no toast).
-- **Grouping.** Rows from one stream event are one notification ("6 rows need review, $1,840 at risk"), with the action `Show first row`. A burst is one notification.
+- **Grouping.** The stream sends one row per event, so grouping is by kind: a new row merges into the newest notification of the same kind while that notification is unread ("6 rows need review, $1,840 at risk": the count goes up, the values are summed, the time is the latest, the first row is kept for `Show first row`), and its toast updates in place. Reading the panel closes the group. A burst is one notification. `Show first row` selects the row and opens the Rescue tab.
 - **Kinds:** `risk` (warn or critical icon), `done` (safe icon), `system` (muted icon). Each has an icon in a tinted circle, a title, one line of detail, the time as `HH:MM:SS`, and at most one action.
-- **Bell.** A dot-count badge in `accent` (max "9+"); `aria-label` states the unread count. Opens the panel: 360 px wide, up to 480 px tall, header "Notifications" with `Mark all read`, a three-segment filter (`All`, `Risk`, `System`), the list newest first, and an empty sentence. Opening the panel marks what is shown as read. The newest 50 are kept, in memory, for the session.
+- **Bell.** A dot-count badge in `accent` (max "9+"); `aria-label` states the unread count. Opens the panel: 360 px wide, up to 480 px tall, header "Notifications" with `Mark all read`, a four-segment filter (`All`, `Risk`, `Done`, `System`), the list newest first, and an empty sentence. Opening the panel marks what is shown as read. The newest 50 are kept, in memory, for the session.
 - **Toasts.** `risk` and `done` notifications also appear as a toast at the bottom right: at most three visible, stacked (2.6 item 5), each leaves after 5 s (a CSS animation; hover pauses it), and a click on its action runs it. `system` notifications do not toast. Toasts sit in a polite live region.
 
 ---
@@ -361,7 +365,7 @@ One system for everything the app tells the visitor; the old toast region is rem
 top bar
 sub-toolbar   [live] Pause  Inject drift burst  Reset stream      Shadow | Copilot | Autonomous      Overview ^
 +--------+-------------------------------------------------------------+----------------------+
-| rail   | OVERVIEW BAND (184 px, collapsible)                         | INSPECTOR (400)      |
+| rail   | OVERVIEW BAND (216 px, collapsible)                         | INSPECTOR (400)      |
 | policy | [4 KPI tiles 2x2] [Risk map] [Class ribbon] [Value at risk] | Net ΔEV, before/after|
 | anchor |-------------------------------------------------------------| Every option priced  |
 | balance| DECISION GRID                                               | Actions (1 open)     |

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { controlStream } from "@/lib/api/client";
 import { streamUrl } from "@/lib/api/url";
 import type { Decision, StreamControl, WorkspaceKpis } from "@/lib/api/types";
-import { initialStreamState, parseStreamEvent, STREAM_EVENT_NAMES, streamReducer } from "@/lib/stream";
+import { initialStreamState, parseStreamEvent, STREAM_EVENT_NAMES, streamReducer, type StreamSignal } from "@/lib/stream";
 import { useAction } from "./useAction";
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
@@ -11,15 +11,21 @@ const DEFAULT_SPEED_MS = 900;
 /**
  * Live feed of one workspace (SSE) folded into view state, plus the four stream controls.
  * `recent` and `initialKpis` come from the workspace detail and are merged in behind live values.
+ * `onSignal` hears everything that happens on the stream, for the notification centre.
  * This hook owns the only timer in the app: the reconnect backoff.
  */
-export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpis?: WorkspaceKpis | null) {
+export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpis?: WorkspaceKpis | null, onSignal?: (signal: StreamSignal) => void) {
   const [state, dispatch] = useReducer(streamReducer, initialStreamState);
   const control = useAction(controlStream);
   const { run } = control;
+  const signal = useRef(onSignal);
+  useEffect(() => {
+    signal.current = onSignal;
+  }, [onSignal]);
 
   useEffect(() => {
     dispatch({ type: "clear" });
+    signal.current?.({ type: "clear" });
     let source: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
@@ -30,15 +36,19 @@ export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpi
       source.onopen = () => {
         attempt = 0;
         dispatch({ type: "connection", connection: "open" });
+        signal.current?.({ type: "connection", connection: "open" });
       };
       for (const name of STREAM_EVENT_NAMES) {
         source.addEventListener(name, (message) => {
           const event = parseStreamEvent(name, (message as MessageEvent<string>).data);
-          if (event) dispatch({ type: "event", event });
+          if (!event) return;
+          dispatch({ type: "event", event });
+          signal.current?.({ type: "event", event });
         });
       }
       source.onerror = () => {
         dispatch({ type: "connection", connection: "reconnecting" });
+        signal.current?.({ type: "connection", connection: "reconnecting" });
         // CLOSED means the browser gave up (e.g. the server answered with an error); CONNECTING means it retries itself.
         if (stopped || source?.readyState !== EventSource.CLOSED) return;
         source.close();
@@ -63,7 +73,10 @@ export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpi
   const send = useCallback(
     async (body: StreamControl) => {
       const next = await run(slug, body);
-      if (next) dispatch({ type: "event", event: { event: "stream_status", data: next } });
+      if (next) {
+        dispatch({ type: "event", event: { event: "stream_status", data: next } });
+        signal.current?.({ type: "control", action: body.action, state: next });
+      }
       return next;
     },
     [run, slug],

@@ -18,3 +18,12 @@ test("custom heights, max widths and sizes replace their stock counterparts", ()
   assert.equal(cn("max-w-full", "max-w-modal"), "max-w-modal");
   assert.equal(cn("size-4", "size-dot"), "size-dot");
 });
+
+test("the display size, the band and toast heights and the notification panel sizes replace their stock counterparts", () => {
+  assert.equal(cn("text-hero", "text-display"), "text-display");
+  assert.equal(cn("text-display", "text-muted"), "text-display text-muted");
+  assert.equal(cn("h-full", "h-band"), "h-band");
+  assert.equal(cn("h-full", "h-toast"), "h-toast");
+  assert.equal(cn("w-full", "w-notify"), "w-notify");
+  assert.equal(cn("max-h-full", "max-h-notify"), "max-h-notify");
+});

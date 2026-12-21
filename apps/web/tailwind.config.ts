@@ -2,7 +2,10 @@ import type { Config } from "tailwindcss";
 
 const token = (name: string) => `var(--${name})`;
 
-// The theme is REPLACED, not extended: only token colours, the six type sizes, four radii and the
+const ramp = (name: string, from: number, to: number) =>
+  Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`${name}-${from + i}`, token(`${name}-${from + i}`)]));
+
+// The theme is REPLACED, not extended: only token colours, the seven type sizes, four radii and the
 // spacing steps of docs/03 exist. A class outside this vocabulary is not generated.
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
@@ -15,11 +18,14 @@ const config: Config = {
       elevated: token("bg-elevated"),
       subtle: token("bg-subtle"),
       paper: token("bg-paper"),
+      scrim: token("scrim"),
       primary: token("text-primary"),
       secondary: token("text-secondary"),
       muted: token("text-muted"),
       accent: token("accent"),
       "accent-contrast": token("accent-contrast"),
+      "accent-text": token("accent-text"),
+      "accent-soft": token("accent-soft"),
       critical: token("status-critical"),
       "critical-bg": token("status-critical-bg"),
       warn: token("status-warn"),
@@ -28,6 +34,22 @@ const config: Config = {
       "safe-bg": token("status-safe-bg"),
       nvidia: token("accent-nvidia"),
       nebius: token("accent-nebius"),
+      ...ramp("series", 1, 6),
+      "series-none": token("series-none"),
+      "lane-rowzero": token("lane-rowzero"),
+      "lane-xgboost": token("lane-xgboost"),
+      "lane-llm": token("lane-llm"),
+      ...ramp("heat", 0, 7),
+      ...ramp("cool", 0, 7),
+      "div-neg-3": token("div-neg-3"),
+      "div-neg-2": token("div-neg-2"),
+      "div-neg-1": token("div-neg-1"),
+      "div-0": token("div-0"),
+      "div-pos-1": token("div-pos-1"),
+      "div-pos-2": token("div-pos-2"),
+      "div-pos-3": token("div-pos-3"),
+      "ramp-ink-low": token("ramp-ink-low"),
+      "ramp-ink-high": token("ramp-ink-high"),
     },
     // Hairlines: `border` is the subtle one; `border-strong` for emphasis; hue borders for states.
     borderColor: {
@@ -38,6 +60,7 @@ const config: Config = {
       transparent: "transparent",
       current: "currentColor",
       accent: token("accent"),
+      "accent-text": token("accent-text"),
       critical: token("status-critical"),
       warn: token("status-warn"),
       safe: token("status-safe"),
@@ -49,14 +72,15 @@ const config: Config = {
       title: ["15px", "22px"],
       figure: ["20px", "28px"],
       hero: ["28px", "32px"],
+      display: ["36px", "40px"],
     },
     fontWeight: { normal: "400", medium: "500", semibold: "600" },
     fontFamily: {
       sans: ['"IBM Plex Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
-      mono: ['"IBM Plex Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      mono: ['"JetBrains Mono Variable"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
     },
     borderRadius: { none: "0", sm: "4px", md: "6px", lg: "10px", full: "9999px" },
-    boxShadow: { none: "none", float: token("shadow-float") },
+    boxShadow: { none: "none", float: token("shadow-float"), tile: token("shadow-tile") },
     spacing: {
       0: "0px",
       px: "1px",
@@ -85,11 +109,14 @@ const config: Config = {
         row: "32px",
         toolbar: "44px",
         bar: "48px",
+        band: "216px",
+        toast: "64px",
         dvh: "100dvh",
         track: "4px",
       },
+      maxHeight: { notify: "480px" },
       minHeight: { control: "28px", row: "32px", dvh: "100dvh" },
-      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px" },
+      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px" },
       minWidth: { control: "28px" },
       maxWidth: { prose: "72ch", menu: "280px", modal: "480px" },
       size: { dot: "6px" },

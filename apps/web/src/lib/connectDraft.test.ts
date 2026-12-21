@@ -4,6 +4,7 @@ import type { IngestResponse } from "./api/types.ts";
 import {
   EMPTY,
   buildCreate,
+  classColours,
   classNamesFromFile,
   checkFile,
   checkLaunch,
@@ -12,6 +13,7 @@ import {
   fromIngest,
   parseOption,
   reduce,
+  sampleBalance,
   slugify,
   type Draft,
 } from "./connectDraft.ts";
@@ -188,4 +190,33 @@ test("a failed launch is shown where it belongs", () => {
   assert.equal(errorHome({ status: 422, detail: "slug: String should match pattern" }), "name");
   assert.equal(errorHome({ status: 422, detail: "The value-at-risk column 'a' must be a numeric column of the data." }), "schema");
   assert.equal(errorHome({ status: 422, detail: "At least 2 rows need a value in 'o'" }), "launch");
+});
+
+test("class colours: safe grey, risky in list order, blank names ignored", () => {
+  const draft = { classes: [
+    { id: 1, name: "resolve", meaning: "", safe: true },
+    { id: 2, name: "", meaning: "", safe: false },
+    { id: 3, name: "escalate", meaning: "", safe: false },
+  ] };
+  const colour = classColours(draft);
+  assert.equal(colour("resolve"), "series-none");
+  assert.equal(colour("escalate"), "series-1");
+  assert.equal(colour("unknown"), "series-none");
+});
+
+test("sample balance counts the target column per class and keeps empty classes", () => {
+  const segments = sampleBalance({
+    target: "outcome",
+    classes: [
+      { id: 1, name: "resolve", meaning: "", safe: true },
+      { id: 2, name: "escalate", meaning: "", safe: false },
+      { id: 3, name: "refund", meaning: "", safe: false },
+    ],
+    rows: [{ outcome: "resolve" }, { outcome: "resolve" }, { outcome: "escalate" }, { outcome: null }],
+  });
+  assert.deepEqual(segments.map((s) => [s.label, s.value, s.token, s.text]), [
+    ["resolve", 2, "series-none", "2"],
+    ["escalate", 1, "series-1", "1"],
+    ["refund", 0, "series-2", "0"],
+  ]);
 });

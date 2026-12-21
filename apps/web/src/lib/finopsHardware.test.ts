@@ -36,8 +36,13 @@ test("fields the API did not report are omitted", () => {
 
 test("telemetry adds the batch figures and the engine uses the badge wording", () => {
   const rows = hardwareRows(health, telemetry);
-  assert.equal(rows[0]?.value, "CPU failover, degraded");
+  assert.equal(rows[0]?.value, "Kumo Tabular, CPU");
   assert.deepEqual(rows.slice(-2).map((row) => row.value), ["42 ms", "8"]);
+});
+
+test("the engine row carries Failover only when the tier is not primary", () => {
+  assert.equal(hardwareRows(health, null)[0]?.failover, true);
+  assert.equal(hardwareRows({ ...health, gpu_worker: { ...health.gpu_worker, tier: "primary" } }, null)[0]?.failover, false);
 });
 
 test("a connected Token Factory lists both model ids", () => {

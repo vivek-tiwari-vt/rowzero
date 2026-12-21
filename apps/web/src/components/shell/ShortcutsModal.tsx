@@ -2,17 +2,7 @@
 
 import { Kbd } from "@/components/ui/Kbd";
 import { Modal } from "@/components/ui/Modal";
-
-const SHORTCUTS = [
-  { keys: ["Space"], action: "Play or pause the stream" },
-  { keys: ["B"], action: "Inject drift burst" },
-  { keys: ["J", "K"], action: "Next or previous row" },
-  { keys: ["Enter"], action: "Approve the recommended action" },
-  { keys: ["O"], action: "Open the Teach form" },
-  { keys: ["F"], action: "Run forensics" },
-  { keys: ["?"], action: "Show shortcuts" },
-  { keys: ["Esc"], action: "Close" },
-] as const;
+import { SHORTCUTS } from "@/lib/shortcuts";
 
 export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (

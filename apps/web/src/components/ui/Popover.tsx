@@ -11,15 +11,17 @@ interface Props {
   trigger: ReactNode;
   children: ReactNode;
   align?: "left" | "right";
+  /** Classes of the wrapper that holds the trigger, for bars that must let it shrink. */
+  rootClassName?: string;
   className?: string;
 }
 
 /** A floating layer that scales from 0.96 out of its trigger. Closes on outside press and Escape. */
-export function Popover({ open, onClose, trigger, children, align = "left", className }: Props) {
+export function Popover({ open, onClose, trigger, children, align = "left", rootClassName, className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, onClose, open);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={cn("relative", rootClassName)}>
       {trigger}
       {open ? (
         <div

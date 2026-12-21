@@ -22,6 +22,7 @@ export function WorkspaceSwitcher() {
     <Popover
       open={open}
       onClose={() => setOpen(false)}
+      rootClassName="min-w-0 max-w-menu"
       className="w-switcher"
       trigger={
         <button
@@ -31,7 +32,7 @@ export function WorkspaceSwitcher() {
           onClick={() => setOpen(!open)}
           aria-label={active?.name}
           title={active?.name}
-          className="press hit inline-flex h-control max-w-menu items-center gap-2 whitespace-nowrap rounded-md px-2 text-base font-medium text-primary hover:bg-subtle"
+          className="press hit inline-flex h-control max-w-full min-w-0 items-center gap-2 whitespace-nowrap rounded-md px-2 text-base font-medium text-primary hover:bg-subtle"
         >
           <Icon as={workspaceIcon(active?.industry_template ?? null)} className="text-secondary" />
           <span className="min-w-0 truncate">{active?.name ?? (workspacesStatus === "error" ? "Workspaces unavailable" : activeSlug)}</span>

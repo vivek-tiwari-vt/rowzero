@@ -1,5 +1,8 @@
 import type { ColumnProfile, IngestResponse, VisionDraft } from "./api/types.ts";
+import type { Segment } from "./chartData.ts";
+import { integer } from "./format.ts";
 import { parseMoney } from "./money.ts";
+import { classIdentity, classToken, type SeriesKey } from "./palette.ts";
 
 export type Cell = string | number;
 export type Row = Record<string, unknown>;
@@ -342,3 +345,29 @@ export function errorHome(error: { status: number; detail: string }): "name" | "
 
 export const cellText = (value: unknown): string =>
   value === null || value === undefined || value === "" ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
+
+/** The colour each named class will wear on the workspace: safe classes grey, the others in the order they are listed. */
+export function classColours(draft: Pick<Draft, "classes">): (name: string) => SeriesKey {
+  const named = draft.classes.filter((item) => item.name.trim() !== "");
+  const identity = classIdentity(
+    named.map((item) => item.name.trim()),
+    named.filter((item) => item.safe).map((item) => item.name.trim()),
+  );
+  return (name) => classToken(identity, name.trim());
+}
+
+/** Sample rows per class, read off the target column: the rows that become anchors. */
+export function sampleBalance(draft: Pick<Draft, "classes" | "rows" | "target">): Segment[] {
+  const colour = classColours(draft);
+  const counts = new Map<string, number>();
+  for (const row of draft.rows) {
+    const value = draft.target === null ? undefined : row[draft.target];
+    if (typeof value === "string" || typeof value === "number") counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
+  }
+  return draft.classes
+    .filter((item) => item.name.trim() !== "")
+    .map((item) => {
+      const count = counts.get(item.name.trim()) ?? 0;
+      return { key: String(item.id), label: item.name.trim(), value: count, token: colour(item.name), text: integer(count) };
+    });
+}

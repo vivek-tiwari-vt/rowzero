@@ -1,10 +1,12 @@
 "use client";
 
+import { FileCheck } from "lucide-react";
 import Image from "next/image";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FileDrop } from "@/components/ui/FileDrop";
+import { Icon } from "@/components/ui/Icon";
 import { Note } from "@/components/ui/Note";
 import { Num } from "@/components/ui/Num";
 import type { ApiError } from "@/lib/api/errors";
@@ -31,21 +33,25 @@ interface Props {
 function Loaded({ draft }: { draft: Draft }) {
   if (draft.kind === "table") {
     return (
-      <p className="text-base text-primary">
-        <span className="font-mono text-dense">{draft.fileName}</span> has <Num>{integer(draft.rowCount)}</Num> rows and{" "}
-        <Num>{integer(draft.columns.length)}</Num> columns.
+      <p className="flex items-center gap-2 text-base text-primary">
+        <Icon as={FileCheck} className="text-safe" />
+        <span>
+          <span className="font-mono text-dense">{draft.fileName}</span> has <Num>{integer(draft.rowCount)}</Num> rows and <Num>{integer(draft.columns.length)}</Num> columns.
+        </span>
       </p>
     );
   }
   if (draft.kind === "image" && draft.draft) {
     const { description, model, usage } = draft.draft;
     return (
-      <div className="flex flex-col gap-1">
-        <p className="max-w-prose text-base text-primary">{description}</p>
-        <p className="text-dense text-secondary">
-          Read by <span className="font-mono">{model}</span> with <Num>{integer(usage.prompt_tokens)}</Num> prompt and{" "}
-          <Num>{integer(usage.completion_tokens)}</Num> completion tokens.
-        </p>
+      <div className="flex items-start gap-2">
+        <Icon as={FileCheck} className="mt-0.5 text-safe" />
+        <div className="flex flex-col gap-1">
+          <p className="max-w-prose text-base text-primary">{description}</p>
+          <p className="text-dense text-secondary">
+            Read by <span className="font-mono">{model}</span> with <Num>{integer(usage.prompt_tokens)}</Num> prompt and <Num>{integer(usage.completion_tokens)}</Num> completion tokens.
+          </p>
+        </div>
       </div>
     );
   }
@@ -70,7 +76,7 @@ export function AddData({ headingRef, draft, reading, fileProblem, error, onFile
             </span>
           )}
         </FileDrop>
-        <p className="text-base text-secondary">Uploaded images are sent to the model unredacted.</p>
+        <p className="text-dense text-secondary">Uploaded images are sent to the model unredacted.</p>
         {fileProblem ? (
           <Note tone="critical" title="This file cannot be used" role="alert">
             {fileProblem}
@@ -85,7 +91,7 @@ export function AddData({ headingRef, draft, reading, fileProblem, error, onFile
         {draft.kind ? <Loaded draft={draft} /> : null}
       </div>
       <Group title="Or try a sample image">
-        <ul className="flex gap-3">
+        <ul className="flex flex-wrap gap-4">
           {SAMPLES.map((path) => (
             <li key={path}>
               <button type="button" disabled={pending} onClick={() => onSample(path)} className="group press flex w-badge flex-col items-start gap-2 text-left disabled:cursor-not-allowed">

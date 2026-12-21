@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 export type ButtonVariant = "primary" | "ghost" | "outline-warn" | "danger";
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-contrast hover:bg-secondary disabled:bg-subtle disabled:text-muted",
+  primary: "bg-accent text-accent-contrast hover:opacity-90 disabled:bg-subtle disabled:text-muted disabled:opacity-100",
   ghost: "text-secondary hover:bg-subtle hover:text-primary disabled:text-muted disabled:hover:bg-transparent",
   "outline-warn": "border border-warn text-warn hover:bg-warn-bg disabled:border-strong disabled:text-muted disabled:hover:bg-transparent",
   danger: "text-critical hover:bg-critical-bg disabled:text-muted disabled:hover:bg-transparent",
