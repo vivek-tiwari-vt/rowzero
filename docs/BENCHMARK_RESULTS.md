@@ -100,15 +100,103 @@ A decision here is one scored holdout row; the sweep line adds the measured what
 
 ## `kumo-tabular-small-cpu`
 
-not run: no result file for this tier (run `make bench-kumo`)
+- engine_used: `kumo-tabular-small-cpu` on `arm`; reads the policy text: no
+- run at 2026-12-21T16:34:42+00:00 UTC, commit `ee58c5f544`
+- seeds: dataset 20270311, XGBoost 0, engine 0
+- rows: 32 anchors, 40 validation and 150 holdout per template, budgets [4, 8, 16, 32], 6 templates
+- libraries: python 3.12.11, numpy 2.5.5, pandas 3.1.2, scikit-learn 1.10.0, xgboost 3.4.1, structured-data-models 0.4.0, torch 2.16.0
+- Token Factory: LLM lane and forensic brief not run: no Token Factory key
 
+
+**Table 1, Macro-F1 / ECE on the 150-row holdout. engine_used: `kumo-tabular-small-cpu`** (XGBoost and the LLM lane do not use the engine; they are repeated per file so each file stands alone).
+
+| Template | N | Cold-start XGBoost (F1 / ECE) | Naive CSV-in-prompt LLM (F1 / ECE) | RowZero (anchors only) (F1 / ECE) | RowZero (anchors + policy), diagnostic (F1 / ECE) | RowZero (anchors + policy + 4 active overrides) (F1 / ECE) |
+| --- | --- | --- | --- | --- | --- | --- |
+| fintech_checkout | 4 | 0.027 / 0.177 | not run: no Token Factory key | 0.722 / 0.517 | 0.678 / 0.473 | 0.759 / 0.480 |
+| fintech_checkout | 8 | 0.351 / 0.061 | not run: no Token Factory key | 0.795 / 0.413 | 0.871 / 0.446 | 0.771 / 0.248 |
+| fintech_checkout | 16 | 0.701 / 0.073 | not run: no Token Factory key | 0.887 / 0.237 | 0.791 / 0.176 | 0.815 / 0.194 |
+| fintech_checkout | 32 | 0.892 / 0.048 | not run: no Token Factory key | 0.914 / 0.064 | 0.860 / 0.060 | 0.925 / 0.115 |
+| supply_chain_tariff | 4 | 0.064 / 0.103 | not run: no Token Factory key | 0.376 / 0.138 | 0.383 / 0.070 | 0.493 / 0.312 |
+| supply_chain_tariff | 8 | 0.374 / 0.141 | not run: no Token Factory key | 0.261 / 0.192 | 0.356 / 0.206 | 0.488 / 0.066 |
+| supply_chain_tariff | 16 | 0.401 / 0.176 | not run: no Token Factory key | 0.386 / 0.149 | 0.454 / 0.133 | 0.496 / 0.135 |
+| supply_chain_tariff | 32 | 0.620 / 0.078 | not run: no Token Factory key | 0.573 / 0.141 | 0.653 / 0.176 | 0.619 / 0.146 |
+| clinical_readmission | 4 | 0.071 / 0.083 | not run: no Token Factory key | 0.460 / 0.154 | 0.419 / 0.082 | 0.613 / 0.182 |
+| clinical_readmission | 8 | 0.397 / 0.195 | not run: no Token Factory key | 0.542 / 0.335 | 0.599 / 0.346 | 0.529 / 0.128 |
+| clinical_readmission | 16 | 0.396 / 0.143 | not run: no Token Factory key | 0.503 / 0.134 | 0.454 / 0.098 | 0.547 / 0.152 |
+| clinical_readmission | 32 | 0.469 / 0.172 | not run: no Token Factory key | 0.561 / 0.075 | 0.602 / 0.090 | 0.653 / 0.109 |
+| saas_churn_guard | 4 | 0.054 / 0.130 | not run: no Token Factory key | 0.650 / 0.371 | 0.625 / 0.277 | 0.887 / 0.339 |
+| saas_churn_guard | 8 | 0.409 / 0.079 | not run: no Token Factory key | 0.696 / 0.266 | 0.726 / 0.273 | 0.790 / 0.303 |
+| saas_churn_guard | 16 | 0.696 / 0.082 | not run: no Token Factory key | 0.819 / 0.113 | 0.849 / 0.149 | 0.879 / 0.201 |
+| saas_churn_guard | 32 | 0.774 / 0.048 | not run: no Token Factory key | 0.875 / 0.062 | 0.882 / 0.046 | 0.908 / 0.099 |
+| nebius_gpu_finops | 4 | 0.190 / 0.363 | not run: no Token Factory key | 0.440 / 0.093 | 0.492 / 0.144 | 0.303 / 0.090 |
+| nebius_gpu_finops | 8 | 0.227 / 0.267 | not run: no Token Factory key | 0.258 / 0.111 | 0.286 / 0.143 | 0.427 / 0.246 |
+| nebius_gpu_finops | 16 | 0.355 / 0.145 | not run: no Token Factory key | 0.461 / 0.140 | 0.473 / 0.119 | 0.643 / 0.216 |
+| nebius_gpu_finops | 32 | 0.685 / 0.109 | not run: no Token Factory key | 0.776 / 0.070 | 0.803 / 0.043 | 0.877 / 0.201 |
+| cnc_yield_guard | 4 | 0.074 / 0.077 | not run: no Token Factory key | 0.579 / 0.263 | 0.660 / 0.322 | 0.733 / 0.217 |
+| cnc_yield_guard | 8 | 0.352 / 0.236 | not run: no Token Factory key | 0.697 / 0.292 | 0.781 / 0.366 | 0.867 / 0.281 |
+| cnc_yield_guard | 16 | 0.546 / 0.062 | not run: no Token Factory key | 0.624 / 0.075 | 0.648 / 0.078 | 0.902 / 0.209 |
+| cnc_yield_guard | 32 | 0.722 / 0.059 | not run: no Token Factory key | 0.827 / 0.205 | 0.851 / 0.197 | 0.919 / 0.253 |
+| **mean over 6 template(s)** | 4 | 0.080 / 0.156 | not run: no Token Factory key | 0.538 / 0.256 | 0.543 / 0.228 | 0.631 / 0.270 |
+| **mean over 6 template(s)** | 8 | 0.352 / 0.163 | not run: no Token Factory key | 0.542 / 0.268 | 0.603 / 0.297 | 0.645 / 0.212 |
+| **mean over 6 template(s)** | 16 | 0.516 / 0.114 | not run: no Token Factory key | 0.613 / 0.141 | 0.611 / 0.125 | 0.714 / 0.184 |
+| **mean over 6 template(s)** | 32 | 0.693 / 0.086 | not run: no Token Factory key | 0.754 / 0.103 | 0.775 / 0.102 | 0.817 / 0.154 |
+
+**Table 2, latency in ms, scored at N=32 anchors with the policy. engine_used: `kumo-tabular-small-cpu`**
+
+| Template | Single-row score, end to end (wall-clock ms on CPU) P50 / P95 | Single-row score, worker-reported P50 / P95 | What-if candidates per risky row (min / median / max) | Batched sweep, end to end P50 / P95 | Batched sweep, worker-reported P50 / P95 | Forensic brief P50 / P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| fintech_checkout | 68.7 / 70.3 | 65.9 / 67.2 | 5 / 8 / 8 | 107.0 / 111.5 | 104.0 / 108.5 | not run: no Token Factory key |
+| supply_chain_tariff | 144.3 / 167.1 | 141.5 / 163.6 | 12 / 12 / 12 | 233.4 / 258.2 | 230.2 / 254.8 | not run: no Token Factory key |
+| clinical_readmission | 70.3 / 73.3 | 67.4 / 70.4 | 5 / 5 / 5 | 104.6 / 116.8 | 101.6 / 113.6 | not run: no Token Factory key |
+| saas_churn_guard | 67.5 / 81.3 | 64.7 / 77.6 | 3 / 5 / 5 | 99.6 / 101.2 | 96.4 / 98.1 | not run: no Token Factory key |
+| nebius_gpu_finops | 144.8 / 160.1 | 142.0 / 157.1 | 8 / 9 / 17 | 235.9 / 292.9 | 232.6 / 289.3 | not run: no Token Factory key |
+| cnc_yield_guard | 70.1 / 92.7 | 67.1 / 89.6 | 5 / 5 / 5 | 100.3 / 104.6 | 97.5 / 101.6 | not run: no Token Factory key |
+
+The API caps a sweep at 64 candidates (`MAX_CANDIDATES`); the spec's 32 is not the code's ceiling, and the real count per row depends on each lever constraint. 'End to end' times the API's own call path (`GpuClient` to the GPU worker, a separate process on this machine reached over loopback HTTP, so every end-to-end figure includes one loopback HTTP hop); 'worker-reported' is the worker's own `gpu_inference_ms`.
+
+**Table 3, cost per 10,000 decisions, RowZero rows measured with all 32 anchors and the policy, XGBoost at N=32. engine_used: `kumo-tabular-small-cpu`**
+
+| System | Measured compute | Dollars at the configured price | Token Factory tokens |
+| --- | --- | --- | --- |
+| RowZero, score only (`kumo-tabular-small-cpu`) | 40.1 CPU-seconds | not priced: CPU seconds; WORKER_HOURLY_USD prices the GPU worker | none |
+| RowZero, score + what-if sweep of risky rows (`kumo-tabular-small-cpu`) | 639.5 CPU-seconds | not priced: CPU seconds; WORKER_HOURLY_USD prices the GPU worker | none |
+| Cold-start XGBoost (API machine CPU, prediction only) | 0.06 CPU-seconds | price not configured (API_HOURLY_USD) | none |
+| Naive CSV-in-prompt LLM | not run: no Token Factory key | not run: no Token Factory key | not run: no Token Factory key |
+| Forensic brief (per brief, not per decision) | n/a (hosted) | see tokens | not run: no Token Factory key |
+
+A decision here is one scored holdout row; the sweep line adds the measured what-if sweep for the share of rows that were risky and had candidates. Spot versus on-demand pricing is not compared: the configuration has a single `WORKER_HOURLY_USD`, so there is no second price to apply. No price is assumed anywhere.
+
+**Tracked numbers (decision log section 8, rule 13). engine_used: `kumo-tabular-small-cpu`**
+
+| Number | Value |
+| --- | --- |
+| P95 single-row score latency, worst template (end to end) | 167.1 ms |
+| P95 what-if sweep latency, worst template (end to end) | 292.9 ms |
+| Cold-start time, first fit of a context (worker-reported, 32 anchors) | median 236.9 ms, max 479.2 ms over 6 templates |
+
+**Key empirical findings (generated from the data above)**
+
+- [kumo-tabular-small-cpu] N=4: mean Macro-F1 over templates, Cold-start XGBoost 0.080; RowZero (anchors only) 0.538; RowZero (anchors + policy), diagnostic 0.543; RowZero (anchors + policy + 4 active overrides) 0.631.
+- [kumo-tabular-small-cpu] N=8: mean Macro-F1 over templates, Cold-start XGBoost 0.352; RowZero (anchors only) 0.542; RowZero (anchors + policy), diagnostic 0.603; RowZero (anchors + policy + 4 active overrides) 0.645.
+- [kumo-tabular-small-cpu] N=16: mean Macro-F1 over templates, Cold-start XGBoost 0.516; RowZero (anchors only) 0.613; RowZero (anchors + policy), diagnostic 0.611; RowZero (anchors + policy + 4 active overrides) 0.714.
+- [kumo-tabular-small-cpu] N=32: mean Macro-F1 over templates, Cold-start XGBoost 0.693; RowZero (anchors only) 0.754; RowZero (anchors + policy), diagnostic 0.775; RowZero (anchors + policy + 4 active overrides) 0.817.
+- [kumo-tabular-small-cpu] Of 24 template-and-budget cells, RowZero (policy + overrides) is ahead of XGBoost on Macro-F1 in 23, within 0.01 (a tie) in 1, and behind in 0.
+- [kumo-tabular-small-cpu] Anchor budget at which XGBoost reaches RowZero (policy + overrides) within 0.01 Macro-F1: N=32: supply_chain_tariff; never within the budgets run: fintech_checkout, clinical_readmission, saas_churn_guard, nebius_gpu_finops, cnc_yield_guard.
+- [kumo-tabular-small-cpu] At N=32, on the stationary part of the holdout, mean Macro-F1 is XGBoost 0.681 and RowZero (policy + overrides) 0.813.
+- [kumo-tabular-small-cpu] At N=32, on the zero-day part of the holdout, mean Macro-F1 is XGBoost 0.659 and RowZero (policy + overrides) 0.792.
+- [kumo-tabular-small-cpu] No RowZero column's mean Macro-F1 over templates falls by more than 0.01 when the anchor budget doubles.
+- [kumo-tabular-small-cpu] Adding the policy text to anchors changes Macro-F1 by more than 0.01 upward in 16 cells and downward in 6 of 24 (mean change +0.021). This engine does not read the policy text. The policy reaches it only as 0/1 feature columns that a text parser pulls out (numeric thresholds, category names, 'mentions' phrases): at N=32 the parser found 5 for fintech_checkout, 6 for supply_chain_tariff, 7 for clinical_readmission, 3 for saas_churn_guard, 7 for nebius_gpu_finops, 4 for cnc_yield_guard, and the clauses it could not parse and left unapplied number 2 across the templates. Any difference between 'anchors only' and 'anchors + policy' on this tier is therefore the effect of those columns, not of the model reading English; the free-text columns are not model features on this tier in either variant.
+- [kumo-tabular-small-cpu] Adding 4 labelled validation rows through the active-learning path (94 of 96 were corrections of a wrong prediction, the rest confirmations) changes Macro-F1 by more than 0.01 upward in 20 cells and downward in 4 of 24 (mean change +0.069).
+- [kumo-tabular-small-cpu] The drift (OOD) score flagged 35 of 1272 zero-day holdout rows and 79 of 2328 stationary rows (RowZero with policy, summed over templates and budgets).
+- [kumo-tabular-small-cpu] Net dollars saved and Macro-F1 disagree about which of XGBoost and RowZero (policy + overrides) is better in 7 of 24 cells (supply_chain_tariff at N=4, clinical_readmission at N=4, saas_churn_guard at N=4, saas_churn_guard at N=16, saas_churn_guard at N=32, nebius_gpu_finops at N=4, cnc_yield_guard at N=4); the dollar figure rewards flagging many rows because a false alarm costs only the cheapest lever action (decision log O-18).
+- [kumo-tabular-small-cpu] Naive CSV-in-prompt LLM: not run: no Token Factory key, so there is no finding about it in this file.
 
 ## `kumo-tlp+kumo-tabular-large-cuda`
 
 not run: needs the Nebius GPU session
 
 
-**Reverts per phase** (from the run of `cpu-dev-fallback` at commit `fd73fd98e3`)
+**Reverts per phase** (from the run of `kumo-tabular-small-cpu` at commit `ee58c5f544`)
 
 | Phase | Commits | Reverts |
 | --- | --- | --- |
@@ -117,6 +205,6 @@ not run: needs the Nebius GPU session
 | Phase 2 | 1 | 0 |
 | Phase 3 | 1 | 0 |
 | Phase 4 | 1 | 0 |
-| after the last phase commit | 6 | 0 |
+| after the last phase commit | 7 | 0 |
 
 How it was counted: `git log --reverse` over every commit reachable from HEAD. A commit is a revert when its subject starts with 'Revert' or its message contains 'This reverts commit'. A commit belongs to the phase named by the first commit at or after it whose subject starts 'Phase N' (the work leading up to that phase); commits after the last such commit are 'after the last phase commit'.

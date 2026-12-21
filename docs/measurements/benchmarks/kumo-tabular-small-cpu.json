@@ -1,0 +1,3733 @@
+{
+  "schema": 1,
+  "engine_used": "kumo-tabular-small-cpu",
+  "engine": {
+    "device_name": "arm",
+    "device": "cpu",
+    "reads_policy_text": false,
+    "transport": "loopback-http"
+  },
+  "created_utc": "2026-12-21T16:34:42+00:00",
+  "git": {
+    "commit": "ee58c5f544be6c7e61902d2084cf797ddd6c0092",
+    "dirty": false,
+    "reverts": {
+      "per_phase": {
+        "Phase 0": {
+          "commits": 2,
+          "reverts": 0
+        },
+        "Phase 1": {
+          "commits": 1,
+          "reverts": 0
+        },
+        "Phase 2": {
+          "commits": 1,
+          "reverts": 0
+        },
+        "Phase 3": {
+          "commits": 1,
+          "reverts": 0
+        },
+        "Phase 4": {
+          "commits": 1,
+          "reverts": 0
+        },
+        "after the last phase commit": {
+          "commits": 7,
+          "reverts": 0
+        }
+      },
+      "total": 0,
+      "method": "`git log --reverse` over every commit reachable from HEAD. A commit is a revert when its subject starts with 'Revert' or its message contains 'This reverts commit'. A commit belongs to the phase named by the first commit at or after it whose subject starts 'Phase N' (the work leading up to that phase); commits after the last such commit are 'after the last phase commit'."
+    }
+  },
+  "versions": {
+    "python": "3.12.11",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "xgboost": "3.4.1",
+    "structured-data-models": "0.4.0",
+    "torch": "2.16.0"
+  },
+  "seeds": {
+    "dataset": 20270311,
+    "xgboost": 0,
+    "engine": 0
+  },
+  "rows": {
+    "anchors": 32,
+    "validation": 40,
+    "holdout": 150
+  },
+  "budgets": [
+    4,
+    8,
+    16,
+    32
+  ],
+  "prices": {
+    "worker_hourly_usd": 0.0,
+    "api_hourly_usd": 0.0,
+    "llm_input_usd_per_mtok": 0.0,
+    "llm_output_usd_per_mtok": 0.0
+  },
+  "token_factory": {
+    "status": "LLM lane and forensic brief not run: no Token Factory key"
+  },
+  "templates": {
+    "fintech_checkout": {
+      "classes": 5,
+      "safe_classes": 2,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.027329192546583853,
+            "ece": 0.17666666666666667,
+            "net_saved_usd": 13954.9992,
+            "false_alarms": 105,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.03047619047619048,
+                "ece": 0.1675257731958763
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.02142857142857143,
+                "ece": 0.19339622641509435
+              }
+            },
+            "ms_per_row": 0.008084166668898739,
+            "fit_ms": 26.15141699789092,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7217517517517518,
+            "ece": 0.5169947087344257,
+            "net_saved_usd": 13956.8007,
+            "false_alarms": 104,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6575623676700728,
+                "ece": 0.5185117297736512
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7574750830564784,
+                "ece": 0.5142182740022577
+              }
+            },
+            "ms_per_row": 11.683599999999998,
+            "ood_flagged": {
+              "zero_day": 11,
+              "stationary": 25
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 174.83
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6776291341508733,
+            "ece": 0.47336760780044507,
+            "net_saved_usd": 13956.8007,
+            "false_alarms": 104,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.651228565621557,
+                "ece": 0.5157603228027368
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6629695885509839,
+                "ece": 0.4180191204246379
+              }
+            },
+            "ms_per_row": 2.5672,
+            "ood_flagged": {
+              "zero_day": 11,
+              "stationary": 25
+            },
+            "predicates": [
+              "policy::sku_category==digital_gift_card",
+              "policy::ip_billing_distance_km>350",
+              "policy::cards_attempted_24h>=3"
+            ],
+            "clauses_not_applied": [
+              "verified enterprise tier accounts purchasing employee bulk rewards."
+            ],
+            "fit_ms": 160.73
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7586760989687819,
+            "ece": 0.48010109278683766,
+            "net_saved_usd": 14046.7161,
+            "false_alarms": 66,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7425313283208019,
+                "ece": 0.469620875608041
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7935290796160361,
+                "ece": 0.499281867623503
+              }
+            },
+            "ms_per_row": 2.9298666666666664,
+            "override_rows": [
+              {
+                "id": "CHK-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V012",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V017",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V022",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 7,
+              "stationary": 24
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3513279723774477,
+            "ece": 0.0611609940727552,
+            "net_saved_usd": 10340.8667,
+            "false_alarms": 42,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.2883641395154553,
+                "ece": 0.12435757990964907
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.31139639639639644,
+                "ece": 0.21362686297803551
+              }
+            },
+            "ms_per_row": 0.005990273299782227,
+            "fit_ms": 9.018958000524435,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7946978557504873,
+            "ece": 0.4131856236903881,
+            "net_saved_usd": 13760.3297,
+            "false_alarms": 25,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6400161160354554,
+                "ece": 0.3838898248164709
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7717136522014572,
+                "ece": 0.4668024631388782
+              }
+            },
+            "ms_per_row": 2.4220666666666664,
+            "ood_flagged": {
+              "zero_day": 5,
+              "stationary": 10
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 161.77
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8712603908256081,
+            "ece": 0.4460899449821956,
+            "net_saved_usd": 13790.432999999999,
+            "false_alarms": 15,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.795184896239663,
+                "ece": 0.4241852935722458
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8939393939393939,
+                "ece": 0.4968312311536689
+              }
+            },
+            "ms_per_row": 2.8115999999999994,
+            "ood_flagged": {
+              "zero_day": 5,
+              "stationary": 10
+            },
+            "predicates": [
+              "policy::sku_category==digital_gift_card",
+              "policy::sku_category==crypto_voucher",
+              "policy::ip_billing_distance_km>350",
+              "policy::cards_attempted_24h>=3",
+              "policy::account_tier==enterprise"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 189.76
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7705541122183877,
+            "ece": 0.24847847723139552,
+            "net_saved_usd": 12025.5143,
+            "false_alarms": 17,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5743188209249915,
+                "ece": 0.2419957129621942
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7923308270676692,
+                "ece": 0.26034315900710353
+              }
+            },
+            "ms_per_row": 2.922733333333333,
+            "override_rows": [
+              {
+                "id": "CHK-V017",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V022",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V029",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V030",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 1,
+              "stationary": 3
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7013871838404946,
+            "ece": 0.0726622275511424,
+            "net_saved_usd": 8655.672700000001,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.567570850202429,
+                "ece": 0.07097994451670303
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6231884057971014,
+                "ece": 0.14496156685757183
+              }
+            },
+            "ms_per_row": 0.008022499969229102,
+            "fit_ms": 8.87733400304569,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8867759063411238,
+            "ece": 0.23745314073275875,
+            "net_saved_usd": 13061.637299999999,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6888053123347241,
+                "ece": 0.21193152871783907
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.9465543465543466,
+                "ece": 0.2970186674589397
+              }
+            },
+            "ms_per_row": 2.4736000000000002,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 172.77
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7906246371763613,
+            "ece": 0.17567318368097629,
+            "net_saved_usd": 13810.2945,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8005572755417957,
+                "ece": 0.1568720689902363
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7786848635235732,
+                "ece": 0.22199294217911553
+              }
+            },
+            "ms_per_row": 2.8582666666666667,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::sku_category==digital_gift_card",
+              "policy::sku_category==crypto_voucher",
+              "policy::ip_billing_distance_km>350",
+              "policy::cards_attempted_24h>=3",
+              "policy::account_tier==enterprise"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 202.67
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8152583527583527,
+            "ece": 0.19364030627898368,
+            "net_saved_usd": 12660.481399999999,
+            "false_alarms": 12,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8338201136644429,
+                "ece": 0.19507395187798843
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7886848635235733,
+                "ece": 0.2385476889596105
+              }
+            },
+            "ms_per_row": 2.880333333333333,
+            "override_rows": [
+              {
+                "id": "CHK-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V006",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V009",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V017",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.89175528620487,
+            "ece": 0.04809750994046524,
+            "net_saved_usd": 12576.4797,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8256867315690846,
+                "ece": 0.07206473061718892
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8821356421356421,
+                "ece": 0.11054625432446318
+              }
+            },
+            "ms_per_row": 0.009735553321661428,
+            "fit_ms": 11.347374995239079,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.9143079055373983,
+            "ece": 0.0644858083496036,
+            "net_saved_usd": 12886.299,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8112745098039216,
+                "ece": 0.061329238520382204
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.9698302954116909,
+                "ece": 0.13525644999990175
+              }
+            },
+            "ms_per_row": 2.5001333333333338,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 217.76
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8602806014570721,
+            "ece": 0.060488565290853946,
+            "net_saved_usd": 13792.8507,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.895111750994104,
+                "ece": 0.04977823174327168
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8548387096774193,
+                "ece": 0.09826071448672095
+              }
+            },
+            "ms_per_row": 2.8235999999999994,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::sku_category==digital_gift_card",
+              "policy::sku_category==crypto_voucher",
+              "policy::ip_billing_distance_km>350",
+              "policy::cards_attempted_24h>=3",
+              "policy::account_tier==enterprise"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 232.92
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.9246405997872126,
+            "ece": 0.11509013383898051,
+            "net_saved_usd": 14193.8694,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.9111571389119029,
+                "ece": 0.11687698820344085
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.9698302954116909,
+                "ece": 0.15035652888429912
+              }
+            },
+            "ms_per_row": 2.848866666666667,
+            "override_rows": [
+              {
+                "id": "CHK-V017",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V022",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V029",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "CHK-V030",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 68.68204149941448,
+            "p95": 70.25326655057142,
+            "mean": 69.05619166597414,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 65.91499999999999,
+            "p95": 67.217,
+            "mean": 66.21633333333334,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 5,
+            "median": 8.0,
+            "max": 8
+          },
+          "wall_ms": {
+            "p50": 107.03508399456041,
+            "p95": 111.46196690388024,
+            "mean": 107.49205000029178,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 103.96,
+            "p95": 108.452,
+            "mean": 104.50399999999999,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 232.99,
+          "sync_wall_ms": 238.80383399955463
+        },
+        "score_ms_per_row_batched": 3.064,
+        "risky_with_candidates_share": 0.32666666666666666,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    },
+    "supply_chain_tariff": {
+      "classes": 4,
+      "safe_classes": 1,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.06395348837209303,
+            "ece": 0.10333333333333333,
+            "net_saved_usd": 1382248.52,
+            "false_alarms": 95,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.0380952380952381,
+                "ece": 0.1675257731958763
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.1044776119402985,
+                "ece": 0.014150943396226412
+              }
+            },
+            "ms_per_row": 0.005646113325686504,
+            "fit_ms": 7.710332996794023,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3760235587700377,
+            "ece": 0.13824058840518014,
+            "net_saved_usd": 1382248.52,
+            "false_alarms": 95,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.3298534798534799,
+                "ece": 0.14861861123458325
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3972222222222222,
+                "ece": 0.15695916589007375
+              }
+            },
+            "ms_per_row": 4.798800000000001,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 1574.93
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.38261840699673816,
+            "ece": 0.06989644725379363,
+            "net_saved_usd": 1382248.52,
+            "false_alarms": 95,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.373020498020498,
+                "ece": 0.09812094070880815
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3462365591397849,
+                "ece": 0.11067252331001941
+              }
+            },
+            "ms_per_row": 5.771733333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::hs_tariff_code==HS-3002-BIO",
+              "policy::hs_tariff_code==HS-0709-AGRI",
+              "policy::entry_hub==EWR",
+              "policy::port_vessel_queue>12",
+              "policy::cold_chain_margin_hrs<18"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 332.81
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4925920452236242,
+            "ece": 0.31176124902356833,
+            "net_saved_usd": 1350720.76,
+            "false_alarms": 81,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5163502109704642,
+                "ece": 0.37228757169031196
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.43670929241261724,
+                "ece": 0.21642730515277533
+              }
+            },
+            "ms_per_row": 5.647533333333334,
+            "override_rows": [
+              {
+                "id": "SHP-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V004",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.37433360440950575,
+            "ece": 0.1408702633778254,
+            "net_saved_usd": 632272.88,
+            "false_alarms": 24,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.3558528428093646,
+                "ece": 0.13197741834158752
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3527432712215321,
+                "ece": 0.21747400288311938
+              }
+            },
+            "ms_per_row": 0.006687780017576492,
+            "fit_ms": 16.77412500430364,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.26132246376811596,
+            "ece": 0.19150441299750917,
+            "net_saved_usd": 1263812.53,
+            "false_alarms": 89,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.2155688622754491,
+                "ece": 0.27306487199569746
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.2557485322896282,
+                "ece": 0.06687938721680997
+              }
+            },
+            "ms_per_row": 4.8137333333333325,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 306.12
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3559523021266606,
+            "ece": 0.2064389165071427,
+            "net_saved_usd": 1119626.36,
+            "false_alarms": 79,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.4114313870411431,
+                "ece": 0.28912136220912155
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.287888198757764,
+                "ece": 0.11274576626804829
+              }
+            },
+            "ms_per_row": 5.798066666666668,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::hs_tariff_code==HS-3002-BIO",
+              "policy::hs_tariff_code==HS-0709-AGRI",
+              "policy::entry_hub==EWR",
+              "policy::entry_hub==RTM",
+              "policy::port_vessel_queue>12",
+              "policy::cold_chain_margin_hrs<18"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 415.76
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4878972134296542,
+            "ece": 0.06558239233722829,
+            "net_saved_usd": 1330466.9,
+            "false_alarms": 87,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5526175213675214,
+                "ece": 0.08397800240276336
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4086598767086572,
+                "ece": 0.16668414870708365
+              }
+            },
+            "ms_per_row": 6.242666666666665,
+            "override_rows": [
+              {
+                "id": "SHP-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V008",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V010",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V013",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 2
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4012239762068176,
+            "ece": 0.17614522337913513,
+            "net_saved_usd": 878338.37,
+            "false_alarms": 32,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.3984839348781118,
+                "ece": 0.1109649794003398
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4093505039193729,
+                "ece": 0.31084750789516374
+              }
+            },
+            "ms_per_row": 0.00656610665222009,
+            "fit_ms": 10.912041005212814,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3863856589147287,
+            "ece": 0.14868065506066985,
+            "net_saved_usd": 1072163.58,
+            "false_alarms": 24,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.37606837606837606,
+                "ece": 0.1885525882943881
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.35552560646900266,
+                "ece": 0.1261279380675732
+              }
+            },
+            "ms_per_row": 5.1956,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 340.42
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.45368072787427627,
+            "ece": 0.1333229739831829,
+            "net_saved_usd": 920625.76,
+            "false_alarms": 11,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.465910176779742,
+                "ece": 0.15526535309684358
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4141483516483516,
+                "ece": 0.15277243842848465
+              }
+            },
+            "ms_per_row": 6.1324,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::hs_tariff_code==HS-3002-BIO",
+              "policy::hs_tariff_code==HS-0709-AGRI",
+              "policy::entry_hub==EWR",
+              "policy::entry_hub==RTM",
+              "policy::port_vessel_queue>12",
+              "policy::cold_chain_margin_hrs<18"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 416.44
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4960406565911153,
+            "ece": 0.13479058756107426,
+            "net_saved_usd": 1001567.16,
+            "false_alarms": 22,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5213675213675214,
+                "ece": 0.17464151460337032
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.37008153137185396,
+                "ece": 0.19115842098025299
+              }
+            },
+            "ms_per_row": 6.042266666666666,
+            "override_rows": [
+              {
+                "id": "SHP-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V008",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V011",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6197473963812329,
+            "ece": 0.0784559321403503,
+            "net_saved_usd": 1045033.3400000001,
+            "false_alarms": 15,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5816936488169365,
+                "ece": 0.05376188011513546
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5319502801120448,
+                "ece": 0.16425481213713594
+              }
+            },
+            "ms_per_row": 0.006295000008928279,
+            "fit_ms": 12.849499995354563,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5725007394262053,
+            "ece": 0.14143633607390668,
+            "net_saved_usd": 1137542.21,
+            "false_alarms": 19,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5171052631578947,
+                "ece": 0.16622957284896472
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.49151583710407243,
+                "ece": 0.12116460814190883
+              }
+            },
+            "ms_per_row": 5.371933333333332,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 388.95
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6525362780801505,
+            "ece": 0.17551170723218484,
+            "net_saved_usd": 1280826.81,
+            "false_alarms": 17,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6138814946268363,
+                "ece": 0.21816373548935422
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5390712074303405,
+                "ece": 0.14556395440576717
+              }
+            },
+            "ms_per_row": 5.983733333333334,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::hs_tariff_code==HS-3002-BIO",
+              "policy::hs_tariff_code==HS-0709-AGRI",
+              "policy::entry_hub==EWR",
+              "policy::entry_hub==RTM",
+              "policy::port_vessel_queue>12",
+              "policy::cold_chain_margin_hrs<18"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 466.03
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6186441840055581,
+            "ece": 0.14563672873582556,
+            "net_saved_usd": 1278471.81,
+            "false_alarms": 34,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5454509906152242,
+                "ece": 0.16215964258648857
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6183510638297872,
+                "ece": 0.15158089553003287
+              }
+            },
+            "ms_per_row": 5.942933333333333,
+            "override_rows": [
+              {
+                "id": "SHP-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V008",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "SHP-V013",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 144.25535399641376,
+            "p95": 167.08072324872774,
+            "mean": 147.39847513337736,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 141.51999999999998,
+            "p95": 163.62349999999998,
+            "mean": 144.61166666666668,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 12,
+            "median": 12.0,
+            "max": 12
+          },
+          "wall_ms": {
+            "p50": 233.37175000051502,
+            "p95": 258.1919580021349,
+            "mean": 237.73780286768064,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 230.16,
+            "p95": 254.8,
+            "mean": 234.48933333333332,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 463.46,
+          "sync_wall_ms": 469.5049170040875
+        },
+        "score_ms_per_row_batched": 6.154533333333334,
+        "risky_with_candidates_share": 0.4533333333333333,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    },
+    "clinical_readmission": {
+      "classes": 4,
+      "safe_classes": 1,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.07142857142857142,
+            "ece": 0.08333333333333334,
+            "net_saved_usd": 716889.0,
+            "false_alarms": 96,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.05092592592592592,
+                "ece": 0.1365979381443299
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.1044776119402985,
+                "ece": 0.014150943396226412
+              }
+            },
+            "ms_per_row": 0.009042773356971644,
+            "fit_ms": 11.202374997083098,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.45978793136687873,
+            "ece": 0.15435699322303378,
+            "net_saved_usd": 716889.0,
+            "false_alarms": 96,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.42956259426847665,
+                "ece": 0.15459639132824732
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.43712071742632014,
+                "ece": 0.1539188495210394
+              }
+            },
+            "ms_per_row": 2.5718,
+            "ood_flagged": {
+              "zero_day": 4,
+              "stationary": 17
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 164.81
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4194396000465062,
+            "ece": 0.08153042161919254,
+            "net_saved_usd": 716889.0,
+            "false_alarms": 96,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.43940872583691265,
+                "ece": 0.07159683664341501
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.36858974358974356,
+                "ece": 0.09971075638618163
+              }
+            },
+            "ms_per_row": 2.8979333333333335,
+            "ood_flagged": {
+              "zero_day": 4,
+              "stationary": 17
+            },
+            "predicates": [
+              "policy::primary_dx_group==heart_failure",
+              "policy::med_added_count>=3",
+              "policy::bnp_discharge>450",
+              "policy::discharge_nurse_note mentions diuretic confusion",
+              "policy::discharge_nurse_note mentions lack of ride to pharmacy",
+              "policy::discharge_nurse_note mentions language barrier"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 173.39
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6128117913832201,
+            "ece": 0.18219123893526176,
+            "net_saved_usd": 602049.0,
+            "false_alarms": 25,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6281700035124693,
+                "ece": 0.21465559118817193
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5571428571428572,
+                "ece": 0.21299194499413124
+              }
+            },
+            "ms_per_row": 2.9773999999999994,
+            "override_rows": [
+              {
+                "id": "ENC-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V004",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V005",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V007",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 2,
+              "stationary": 0
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3970878658378658,
+            "ece": 0.1950009673833847,
+            "net_saved_usd": 420377.0,
+            "false_alarms": 49,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.4517374517374517,
+                "ece": 0.2522456885613117
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3128205128205128,
+                "ece": 0.2580746001792404
+              }
+            },
+            "ms_per_row": 0.005827780017474045,
+            "fit_ms": 9.793834004085511,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5421598829626544,
+            "ece": 0.3348231714973508,
+            "net_saved_usd": 671923.0,
+            "false_alarms": 81,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5529129114176169,
+                "ece": 0.37420261206836647
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.48547492767598843,
+                "ece": 0.27556118930420526
+              }
+            },
+            "ms_per_row": 2.6081333333333334,
+            "ood_flagged": {
+              "zero_day": 6,
+              "stationary": 4
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 167.68
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5989739362426667,
+            "ece": 0.34607090649320177,
+            "net_saved_usd": 647325.0,
+            "false_alarms": 73,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.678051948051948,
+                "ece": 0.38759093103962405
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.46651785714285715,
+                "ece": 0.28930568715394567
+              }
+            },
+            "ms_per_row": 2.9048,
+            "ood_flagged": {
+              "zero_day": 5,
+              "stationary": 4
+            },
+            "predicates": [
+              "policy::primary_dx_group==heart_failure",
+              "policy::primary_dx_group==aki_renal",
+              "policy::med_added_count>=3",
+              "policy::bnp_discharge>450",
+              "policy::discharge_nurse_note mentions diuretic confusion",
+              "policy::discharge_nurse_note mentions lack of ride to pharmacy",
+              "policy::discharge_nurse_note mentions language barrier"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 183.93
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.529085317380115,
+            "ece": 0.12770343912476564,
+            "net_saved_usd": 662754.0,
+            "false_alarms": 72,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5848837209302326,
+                "ece": 0.1970281379809938
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.42207792207792205,
+                "ece": 0.1132836697212485
+              }
+            },
+            "ms_per_row": 3.2160000000000006,
+            "override_rows": [
+              {
+                "id": "ENC-V006",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V010",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V012",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.39607367475292005,
+            "ece": 0.14320771992206577,
+            "net_saved_usd": 424896.0,
+            "false_alarms": 19,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.40679117147707977,
+                "ece": 0.11788360390466518
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.37482636209291553,
+                "ece": 0.19546942890815014
+              }
+            },
+            "ms_per_row": 0.006302500017530595,
+            "fit_ms": 9.05804200010607,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5027053274139845,
+            "ece": 0.13384390697171017,
+            "net_saved_usd": 451663.0,
+            "false_alarms": 17,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.549062049062049,
+                "ece": 0.17224378113942423
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4466970882225119,
+                "ece": 0.10406339237644711
+              }
+            },
+            "ms_per_row": 2.6800666666666673,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 184.19
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.45432316118935834,
+            "ece": 0.0976261902155054,
+            "net_saved_usd": 442699.0,
+            "false_alarms": 14,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.48643558405129234,
+                "ece": 0.14510365266614028
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4169278996865204,
+                "ece": 0.03976996536197251
+              }
+            },
+            "ms_per_row": 3.0422666666666673,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::primary_dx_group==heart_failure",
+              "policy::primary_dx_group==aki_renal",
+              "policy::med_added_count>=3",
+              "policy::bnp_discharge>450",
+              "policy::discharge_nurse_note mentions diuretic confusion",
+              "policy::discharge_nurse_note mentions lack of ride to pharmacy",
+              "policy::discharge_nurse_note mentions language barrier"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 210.82
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5465144414976911,
+            "ece": 0.1522249246721072,
+            "net_saved_usd": 503145.0,
+            "false_alarms": 21,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5335951953240207,
+                "ece": 0.17423813985091918
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5896825396825396,
+                "ece": 0.16607800141598403
+              }
+            },
+            "ms_per_row": 2.945266666666666,
+            "override_rows": [
+              {
+                "id": "ENC-V007",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V010",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V012",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4689238054240207,
+            "ece": 0.17203559696674348,
+            "net_saved_usd": 429582.0,
+            "false_alarms": 24,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5863532933217269,
+                "ece": 0.1049496531486511
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3370726495726496,
+                "ece": 0.2958395441748061
+              }
+            },
+            "ms_per_row": 0.005921939979695405,
+            "fit_ms": 9.312750000390224,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5612606859153193,
+            "ece": 0.07506470780255063,
+            "net_saved_usd": 469372.0,
+            "false_alarms": 7,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6747186147186147,
+                "ece": 0.06350317002206339
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4008406893652795,
+                "ece": 0.19558419151534712
+              }
+            },
+            "ms_per_row": 3.013933333333334,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 217.46
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6017628205128205,
+            "ece": 0.08950408405757715,
+            "net_saved_usd": 470271.0,
+            "false_alarms": 8,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6820340733092412,
+                "ece": 0.08887058789021673
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.44715496368038743,
+                "ece": 0.18825400019394695
+              }
+            },
+            "ms_per_row": 2.9686666666666675,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::primary_dx_group==heart_failure",
+              "policy::primary_dx_group==aki_renal",
+              "policy::med_added_count>=3",
+              "policy::bnp_discharge>450",
+              "policy::discharge_nurse_note mentions diuretic confusion",
+              "policy::discharge_nurse_note mentions lack of ride to pharmacy",
+              "policy::discharge_nurse_note mentions language barrier"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 247.5
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6525333102255081,
+            "ece": 0.10915501034036969,
+            "net_saved_usd": 527358.0,
+            "false_alarms": 9,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7407187407187407,
+                "ece": 0.16696100038364997
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.47840755735492574,
+                "ece": 0.1832573949084827
+              }
+            },
+            "ms_per_row": 2.979866666666667,
+            "override_rows": [
+              {
+                "id": "ENC-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V013",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V016",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "ENC-V022",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 70.28935400012415,
+            "p95": 73.26197225120268,
+            "mean": 71.0082693665754,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 67.41499999999999,
+            "p95": 70.4105,
+            "mean": 68.07433333333333,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 5,
+            "median": 5.0,
+            "max": 5
+          },
+          "wall_ms": {
+            "p50": 104.60883400082821,
+            "p95": 116.82754619978368,
+            "mean": 106.95753619996442,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 101.61,
+            "p95": 113.598,
+            "mean": 103.88533333333334,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 240.78,
+          "sync_wall_ms": 247.21975000284147
+        },
+        "score_ms_per_row_batched": 3.0981333333333336,
+        "risky_with_candidates_share": 0.29333333333333333,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    },
+    "saas_churn_guard": {
+      "classes": 4,
+      "safe_classes": 1,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.05357142857142857,
+            "ece": 0.13,
+            "net_saved_usd": 1268947.0446000001,
+            "false_alarms": 94,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.04245283018867924,
+                "ece": 0.15721649484536082
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.07258064516129033,
+                "ece": 0.08018867924528303
+              }
+            },
+            "ms_per_row": 0.004931946653717507,
+            "fit_ms": 8.117582998238504,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6495670995670996,
+            "ece": 0.37121360966503947,
+            "net_saved_usd": 1268947.0446000001,
+            "false_alarms": 94,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6385238095238095,
+                "ece": 0.3944421373127649
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6449314251639833,
+                "ece": 0.3287010213286362
+              }
+            },
+            "ms_per_row": 2.4356666666666666,
+            "ood_flagged": {
+              "zero_day": 2,
+              "stationary": 10
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 156.98
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6246481216191885,
+            "ece": 0.2771984502953795,
+            "net_saved_usd": 1268947.0446000001,
+            "false_alarms": 94,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5639471384884229,
+                "ece": 0.24033590200253707
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6934019832189169,
+                "ece": 0.3446638688690724
+              }
+            },
+            "ms_per_row": 2.5860000000000003,
+            "ood_flagged": {
+              "zero_day": 2,
+              "stationary": 9
+            },
+            "predicates": [
+              "policy::full_export_events_7d>=2",
+              "policy::api_5xx_rate_pct>1.2",
+              "policy::csm_ticket_digest mentions competitor evaluation"
+            ],
+            "clauses_not_applied": [
+              "Do not false-alarm on normal holiday seat dips"
+            ],
+            "fit_ms": 163.22
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8874003890627932,
+            "ece": 0.33924560188731845,
+            "net_saved_usd": 1229883.9453999999,
+            "false_alarms": 41,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.885112342809464,
+                "ece": 0.3781265722352485
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8555810887404816,
+                "ece": 0.26808609011846524
+              }
+            },
+            "ms_per_row": 2.6088,
+            "override_rows": [
+              {
+                "id": "WSP-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V004",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V005",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 1,
+              "stationary": 1
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.40855957767722473,
+            "ece": 0.07884809454282127,
+            "net_saved_usd": 941386.9346,
+            "false_alarms": 21,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.38356660231660233,
+                "ece": 0.10629021015363871
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.40730676328502413,
+                "ece": 0.17479148563349017
+              }
+            },
+            "ms_per_row": 0.004831666689521324,
+            "fit_ms": 7.505624998884741,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6958035861310289,
+            "ece": 0.26561694647185646,
+            "net_saved_usd": 1250449.6826,
+            "false_alarms": 52,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6763495048117351,
+                "ece": 0.2974175424397834
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6874672946101517,
+                "ece": 0.2148686544145521
+              }
+            },
+            "ms_per_row": 2.5905333333333327,
+            "ood_flagged": {
+              "zero_day": 3,
+              "stationary": 5
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 164.31
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7261782200869366,
+            "ece": 0.2730026691587597,
+            "net_saved_usd": 1251169.6826,
+            "false_alarms": 49,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6763495048117351,
+                "ece": 0.29011573936940577
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7503481392557023,
+                "ece": 0.24740354541423934
+              }
+            },
+            "ms_per_row": 2.687333333333333,
+            "ood_flagged": {
+              "zero_day": 3,
+              "stationary": 5
+            },
+            "predicates": [
+              "policy::full_export_events_7d>=2",
+              "policy::api_5xx_rate_pct>1.2",
+              "policy::csm_ticket_digest mentions competitor evaluation"
+            ],
+            "clauses_not_applied": [
+              "Do not false-alarm on normal holiday seat dips"
+            ],
+            "fit_ms": 172.07
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7901204369173841,
+            "ece": 0.30308456101172543,
+            "net_saved_usd": 1243768.1726,
+            "false_alarms": 51,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8436063936063936,
+                "ece": 0.3682954470079754
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7008064516129032,
+                "ece": 0.22336266371845545
+              }
+            },
+            "ms_per_row": 2.6729333333333334,
+            "override_rows": [
+              {
+                "id": "WSP-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V005",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V008",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6956419089926943,
+            "ece": 0.0819952303171158,
+            "net_saved_usd": 1194034.1232,
+            "false_alarms": 12,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.712677798392084,
+                "ece": 0.12018198389367958
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6591991341991341,
+                "ece": 0.16811005180736757
+              }
+            },
+            "ms_per_row": 0.005110000007941078,
+            "fit_ms": 7.688666999456473,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8188453363340835,
+            "ece": 0.11325928265839717,
+            "net_saved_usd": 1174013.1632,
+            "false_alarms": 15,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8107142857142857,
+                "ece": 0.14253690246970363
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7958074534161491,
+                "ece": 0.09556481204774242
+              }
+            },
+            "ms_per_row": 2.5100666666666664,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 173.99
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8488629862700229,
+            "ece": 0.14882535521435777,
+            "net_saved_usd": 1210941.9932,
+            "false_alarms": 15,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8107142857142857,
+                "ece": 0.16352056177614024
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8555810887404816,
+                "ece": 0.1405964983492994
+              }
+            },
+            "ms_per_row": 2.6602,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::full_export_events_7d>=2",
+              "policy::api_5xx_rate_pct>1.2",
+              "policy::csm_ticket_digest mentions competitor evaluation"
+            ],
+            "clauses_not_applied": [
+              "Do not false-alarm on normal holiday seat dips"
+            ],
+            "fit_ms": 182.16
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8793726762476763,
+            "ece": 0.20122328938860076,
+            "net_saved_usd": 1176612.4828,
+            "false_alarms": 12,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8525894395459612,
+                "ece": 0.20423639435417645
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8835057261285324,
+                "ece": 0.19570873879122655
+              }
+            },
+            "ms_per_row": 2.8859333333333335,
+            "override_rows": [
+              {
+                "id": "WSP-V014",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V038",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V040",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V001",
+                "split": "validation",
+                "source": "confirm"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7735071301247772,
+            "ece": 0.04776100099086768,
+            "net_saved_usd": 1224983.1125999999,
+            "false_alarms": 12,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7730994152046784,
+                "ece": 0.06782937602898508
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7547926929392447,
+                "ece": 0.10223916735289232
+              }
+            },
+            "ms_per_row": 0.005502773322708284,
+            "fit_ms": 9.004250001453329,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8750115098541403,
+            "ece": 0.06198422445242581,
+            "net_saved_usd": 1212381.9932,
+            "false_alarms": 9,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.872440794499618,
+                "ece": 0.07795425921293157
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8529866841710427,
+                "ece": 0.07682929548161035
+              }
+            },
+            "ms_per_row": 2.5032666666666668,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 208.02
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8820223389479008,
+            "ece": 0.04562957137765394,
+            "net_saved_usd": 1212381.9932,
+            "false_alarms": 9,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8606837292314486,
+                "ece": 0.06622665574526125
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8820308018181016,
+                "ece": 0.06251967984374174
+              }
+            },
+            "ms_per_row": 2.703666666666667,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::full_export_events_7d>=2",
+              "policy::api_5xx_rate_pct>1.2",
+              "policy::csm_ticket_digest mentions competitor evaluation"
+            ],
+            "clauses_not_applied": [
+              "Do not false-alarm on normal holiday seat dips"
+            ],
+            "fit_ms": 217.03
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.9084571010067863,
+            "ece": 0.09940942605415057,
+            "net_saved_usd": 1212914.9205999998,
+            "false_alarms": 9,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.895177639831283,
+                "ece": 0.105497115880322
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.9100067613252198,
+                "ece": 0.09157993229712459
+              }
+            },
+            "ms_per_row": 3.7457999999999987,
+            "override_rows": [
+              {
+                "id": "WSP-V014",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V038",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V040",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "WSP-V001",
+                "split": "validation",
+                "source": "confirm"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 67.54685449777753,
+            "p95": 81.25571889904674,
+            "mean": 69.60237226618726,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 64.715,
+            "p95": 77.63099999999997,
+            "mean": 66.61033333333334,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 3,
+            "median": 5.0,
+            "max": 5
+          },
+          "wall_ms": {
+            "p50": 99.56437500659376,
+            "p95": 101.24519109813264,
+            "mean": 98.96907493336282,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 96.38,
+            "p95": 98.066,
+            "mean": 95.94533333333334,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 220.97,
+          "sync_wall_ms": 226.875291999022
+        },
+        "score_ms_per_row_batched": 2.900333333333333,
+        "risky_with_candidates_share": 0.41333333333333333,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    },
+    "nebius_gpu_finops": {
+      "classes": 4,
+      "safe_classes": 1,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.19008264462809918,
+            "ece": 0.3633333333333333,
+            "net_saved_usd": 31730.44,
+            "false_alarms": 92,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.20783132530120482,
+                "ece": 0.46134020618556704
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.1513157894736842,
+                "ece": 0.1839622641509434
+              }
+            },
+            "ms_per_row": 0.006190273318982993,
+            "fit_ms": 11.82495900138747,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.44016872077099967,
+            "ece": 0.09272749194270069,
+            "net_saved_usd": 31730.44,
+            "false_alarms": 92,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.36314203038340975,
+                "ece": 0.014793596210427052
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.566951566951567,
+                "ece": 0.25279324052271435
+              }
+            },
+            "ms_per_row": 5.297866666666667,
+            "ood_flagged": {
+              "zero_day": 2,
+              "stationary": 5
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 465.19
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.49204427533725353,
+            "ece": 0.14373872295968862,
+            "net_saved_usd": 31730.44,
+            "false_alarms": 92,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.43085513275077475,
+                "ece": 0.06305808449478147
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6016369047619048,
+                "ece": 0.3074163656460795
+              }
+            },
+            "ms_per_row": 6.143999999999999,
+            "ood_flagged": {
+              "zero_day": 2,
+              "stationary": 5
+            },
+            "predicates": [
+              "policy::workload_kind==lora_ablation",
+              "policy::workload_kind==batch_eval_sweep",
+              "policy::checkpoint_interval_mins<=20",
+              "policy::deadline_slack_hrs>=3",
+              "policy::gpu_sku==H100_80GB",
+              "policy::gpu_sku==L40S_48GB",
+              "policy::scheduler_sla_note mentions customer-facing realtime SLA"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 393.34
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3030942334739803,
+            "ece": 0.08974414182390117,
+            "net_saved_usd": 19863.469999999998,
+            "false_alarms": 39,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.29192229038854806,
+                "ece": 0.17415478758186043
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.32207207207207206,
+                "ece": 0.10890349651850832
+              }
+            },
+            "ms_per_row": 6.032600000000001,
+            "override_rows": [
+              {
+                "id": "GPU-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V005",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V006",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 1
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.2269585253456221,
+            "ece": 0.26683801571528115,
+            "net_saved_usd": 13769.56,
+            "false_alarms": 37,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.23426773455377575,
+                "ece": 0.26397453939791804
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.2152777777777778,
+                "ece": 0.3903685279612271
+              }
+            },
+            "ms_per_row": 0.00544638663996011,
+            "fit_ms": 8.381999999983236,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.25833333333333336,
+            "ece": 0.11146718820654,
+            "net_saved_usd": 25306.34,
+            "false_alarms": 58,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.20783132530120482,
+                "ece": 0.2103365783027675
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.32207207207207206,
+                "ece": 0.18499099234954397
+              }
+            },
+            "ms_per_row": 5.4278666666666675,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 1
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 327.27
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.2862186192468619,
+            "ece": 0.14285542972014975,
+            "net_saved_usd": 24955.18,
+            "false_alarms": 55,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.2590909090909091,
+                "ece": 0.22524066631203532
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.32207207207207206,
+                "ece": 0.13421841848601973
+              }
+            },
+            "ms_per_row": 6.128666666666667,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 1
+            },
+            "predicates": [
+              "policy::workload_kind==lora_ablation",
+              "policy::workload_kind==batch_eval_sweep",
+              "policy::checkpoint_interval_mins<=20",
+              "policy::deadline_slack_hrs>=3",
+              "policy::gpu_sku==H100_80GB",
+              "policy::gpu_sku==L40S_48GB",
+              "policy::scheduler_sla_note mentions customer-facing realtime SLA"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 370.39
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.4270224075857593,
+            "ece": 0.24641985945164055,
+            "net_saved_usd": 31061.99,
+            "false_alarms": 82,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.4028944911297852,
+                "ece": 0.309338867370625
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4557377049180328,
+                "ece": 0.13126620344897064
+              }
+            },
+            "ms_per_row": 6.156266666666668,
+            "override_rows": [
+              {
+                "id": "GPU-V004",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V014",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V016",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 1,
+              "stationary": 1
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3553426623372693,
+            "ece": 0.14508766094843545,
+            "net_saved_usd": 19654.21,
+            "false_alarms": 30,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.40100499659323185,
+                "ece": 0.11236722383302511
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.2706349206349207,
+                "ece": 0.25356262472440616
+              }
+            },
+            "ms_per_row": 0.0057908333352922154,
+            "fit_ms": 10.07620800373843,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.46122535552682614,
+            "ece": 0.13965879003953946,
+            "net_saved_usd": 23499.359999999997,
+            "false_alarms": 48,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.4922279333569656,
+                "ece": 0.23823395318015564
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.40462315462315457,
+                "ece": 0.21494661893031067
+              }
+            },
+            "ms_per_row": 5.164733333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 355.03
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.47323534296628467,
+            "ece": 0.11934219216878121,
+            "net_saved_usd": 23899.1,
+            "false_alarms": 42,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5211038961038961,
+                "ece": 0.21713902077651412
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.4093854515050167,
+                "ece": 0.11848433645946185
+              }
+            },
+            "ms_per_row": 6.136666666666667,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::workload_kind==lora_ablation",
+              "policy::workload_kind==batch_eval_sweep",
+              "policy::checkpoint_interval_mins<=20",
+              "policy::deadline_slack_hrs>=3",
+              "policy::gpu_sku==H100_80GB",
+              "policy::gpu_sku==L40S_48GB",
+              "policy::scheduler_sla_note mentions customer-facing realtime SLA"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 417.88
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6427696408544562,
+            "ece": 0.2157800590586829,
+            "net_saved_usd": 30573.09,
+            "false_alarms": 62,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5594349680170576,
+                "ece": 0.22268422699395257
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7184714795008912,
+                "ece": 0.203144129063944
+              }
+            },
+            "ms_per_row": 6.173933333333331,
+            "override_rows": [
+              {
+                "id": "GPU-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V014",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V016",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V020",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6850031342784966,
+            "ece": 0.10850089351336163,
+            "net_saved_usd": 28035.58,
+            "false_alarms": 42,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6645563031471904,
+                "ece": 0.11521796375205834
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6802083333333333,
+                "ece": 0.1560056338895042
+              }
+            },
+            "ms_per_row": 0.005878059988996635,
+            "fit_ms": 11.022792001313064,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7760600476988437,
+            "ece": 0.07016247579689133,
+            "net_saved_usd": 29926.36,
+            "false_alarms": 27,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7680019176729702,
+                "ece": 0.049709164054473745
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7693798449612402,
+                "ece": 0.14734593404969082
+              }
+            },
+            "ms_per_row": 5.158333333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 410.11
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8029219799808035,
+            "ece": 0.04268033518828228,
+            "net_saved_usd": 29719.28,
+            "false_alarms": 26,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7736285225859925,
+                "ece": 0.05540909398389219
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8257789937680498,
+                "ece": 0.1575339986053109
+              }
+            },
+            "ms_per_row": 6.106533333333332,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::workload_kind==lora_ablation",
+              "policy::workload_kind==batch_eval_sweep",
+              "policy::checkpoint_interval_mins<=20",
+              "policy::deadline_slack_hrs>=3",
+              "policy::gpu_sku==H100_80GB",
+              "policy::gpu_sku==L40S_48GB",
+              "policy::scheduler_sla_note mentions customer-facing realtime SLA"
+            ],
+            "clauses_not_applied": [],
+            "fit_ms": 522.86
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8770372139937357,
+            "ece": 0.20098065979598434,
+            "net_saved_usd": 29737.48,
+            "false_alarms": 12,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8415339820138581,
+                "ece": 0.16882935219309111
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8967120181405897,
+                "ece": 0.2768914821878165
+              }
+            },
+            "ms_per_row": 6.446,
+            "override_rows": [
+              {
+                "id": "GPU-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V009",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "GPU-V010",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 144.76727049986948,
+            "p95": 160.07389389742454,
+            "mean": 146.8045290663819,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 142.03,
+            "p95": 157.11549999999997,
+            "mean": 143.97166666666666,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 8,
+            "median": 9.0,
+            "max": 17
+          },
+          "wall_ms": {
+            "p50": 235.94129199773306,
+            "p95": 292.87702060028096,
+            "mean": 247.7470028005579,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 232.62,
+            "p95": 289.342,
+            "mean": 244.45533333333333,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 479.2,
+          "sync_wall_ms": 485.56833299517166
+        },
+        "score_ms_per_row_batched": 5.964,
+        "risky_with_candidates_share": 0.5133333333333333,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    },
+    "cnc_yield_guard": {
+      "classes": 4,
+      "safe_classes": 2,
+      "cells": {
+        "4": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.07386363636363637,
+            "ece": 0.07666666666666666,
+            "net_saved_usd": 180943.57,
+            "false_alarms": 117,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.07456140350877193,
+                "ece": 0.07474226804123713
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.07258064516129033,
+                "ece": 0.08018867924528303
+              }
+            },
+            "ms_per_row": 0.004828606664280716,
+            "fit_ms": 9.225875000993256,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5787509438917889,
+            "ece": 0.2626648005277389,
+            "net_saved_usd": 181895.57,
+            "false_alarms": 83,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5521493212669684,
+                "ece": 0.2561052616826822
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5916266516021718,
+                "ece": 0.27466999426303135
+              }
+            },
+            "ms_per_row": 2.414999999999999,
+            "ood_flagged": {
+              "zero_day": 3,
+              "stationary": 3
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 156.37
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.659984984984985,
+            "ece": 0.3223646703778054,
+            "net_saved_usd": 182091.57,
+            "false_alarms": 76,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6354901960784314,
+                "ece": 0.29549544968834673
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6928728070175438,
+                "ece": 0.38367623712674764
+              }
+            },
+            "ms_per_row": 2.6870000000000007,
+            "ood_flagged": {
+              "zero_day": 3,
+              "stationary": 3
+            },
+            "predicates": [
+              "policy::alloy_batch_code==AL-7075-K9",
+              "policy::tool_wear_cycles>360",
+              "policy::spindle_vibration_rms>2.4",
+              "policy::shift_log_note mentions high-frequency whine"
+            ],
+            "clauses_not_applied": [
+              "reduce feed rate or swap tool before scrap."
+            ],
+            "fit_ms": 166.13
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7326898996784376,
+            "ece": 0.2173868683845005,
+            "net_saved_usd": 157789.84,
+            "false_alarms": 16,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7161788617886179,
+                "ece": 0.24012684431614975
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7416510025062657,
+                "ece": 0.20384295861113305
+              }
+            },
+            "ms_per_row": 2.6573333333333333,
+            "override_rows": [
+              {
+                "id": "LOT-V001",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V011",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "8": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.3517486095488064,
+            "ece": 0.23557650526364643,
+            "net_saved_usd": 62789.26,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.3702082767158861,
+                "ece": 0.3091412549166336
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.3475274725274725,
+                "ece": 0.21328368051996768
+              }
+            },
+            "ms_per_row": 0.00597110668119664,
+            "fit_ms": 9.76208399515599,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6970901391409559,
+            "ece": 0.29184023508551876,
+            "net_saved_usd": 160941.87,
+            "false_alarms": 21,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6680672268907564,
+                "ece": 0.30797142216552537
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.6989953886693018,
+                "ece": 0.28898233783823174
+              }
+            },
+            "ms_per_row": 2.3674,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 157.48
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.780981045981046,
+            "ece": 0.3663993296665175,
+            "net_saved_usd": 161137.87,
+            "false_alarms": 14,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7315164581068079,
+                "ece": 0.3830534633503892
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.7728372655777375,
+                "ece": 0.33591912273565777
+              }
+            },
+            "ms_per_row": 2.7097333333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::alloy_batch_code==AL-7075-K9",
+              "policy::tool_wear_cycles>360",
+              "policy::spindle_vibration_rms>2.4",
+              "policy::shift_log_note mentions high-frequency whine"
+            ],
+            "clauses_not_applied": [
+              "reduce feed rate or swap tool before scrap."
+            ],
+            "fit_ms": 175.95
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8667016942278266,
+            "ece": 0.2806699307467979,
+            "net_saved_usd": 174651.86000000002,
+            "false_alarms": 8,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8843857599015139,
+                "ece": 0.30158448087878503
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.802991452991453,
+                "ece": 0.242392357863727
+              }
+            },
+            "ms_per_row": 2.7317999999999993,
+            "override_rows": [
+              {
+                "id": "LOT-V008",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V012",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V014",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "16": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.5456069307967275,
+            "ece": 0.06193571448326109,
+            "net_saved_usd": 95154.0,
+            "false_alarms": 5,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.5032010243277849,
+                "ece": 0.09543810339318111
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5854090354090354,
+                "ece": 0.12401119324396243
+              }
+            },
+            "ms_per_row": 0.0051783333280279,
+            "fit_ms": 7.983000003150664,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6235693400167084,
+            "ece": 0.07451561347536093,
+            "net_saved_usd": 127513.95,
+            "false_alarms": 4,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6632554054192072,
+                "ece": 0.1228267494373354
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5501002126091221,
+                "ece": 0.09161236785143965
+              }
+            },
+            "ms_per_row": 2.558933333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 168.88
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.6480709349130401,
+            "ece": 0.07818870429334464,
+            "net_saved_usd": 130376.45999999999,
+            "false_alarms": 2,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6797269570707071,
+                "ece": 0.11495150728435255
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.5899392046933031,
+                "ece": 0.07654291794898156
+              }
+            },
+            "ms_per_row": 2.7326666666666664,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::alloy_batch_code==AL-7075-K9",
+              "policy::tool_wear_cycles>360",
+              "policy::spindle_vibration_rms>2.4",
+              "policy::shift_log_note mentions high-frequency whine"
+            ],
+            "clauses_not_applied": [
+              "reduce feed rate or swap tool before scrap."
+            ],
+            "fit_ms": 202.45
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.9021825396825398,
+            "ece": 0.20904900908426288,
+            "net_saved_usd": 163582.53,
+            "false_alarms": 8,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8936835522201376,
+                "ece": 0.21969984310154522
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8968201754385965,
+                "ece": 0.18955597324131218
+              }
+            },
+            "ms_per_row": 2.727666666666667,
+            "override_rows": [
+              {
+                "id": "LOT-V004",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V011",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V012",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V015",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        },
+        "32": {
+          "xgboost": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.7218880260131103,
+            "ece": 0.05861197531223295,
+            "net_saved_usd": 120937.75,
+            "false_alarms": 11,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.6527472527472528,
+                "ece": 0.07853465442804948
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.767134641163498,
+                "ece": 0.11968902371964366
+              }
+            },
+            "ms_per_row": 0.005335553335802008,
+            "fit_ms": 8.611291996203363,
+            "random_state": 0
+          },
+          "csv_llm": {
+            "status": "not_run",
+            "reason": "not run: no Token Factory key"
+          },
+          "rowzero_anchors": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8268131328501078,
+            "ece": 0.20533127537460916,
+            "net_saved_usd": 154101.36000000002,
+            "false_alarms": 10,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.7936120789779326,
+                "ece": 0.22819342687263267
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.834191906653426,
+                "ece": 0.1782449495832759
+              }
+            },
+            "ms_per_row": 2.5389333333333335,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [],
+            "clauses_not_applied": [],
+            "fit_ms": 193.67
+          },
+          "rowzero_policy": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.8514349622495689,
+            "ece": 0.19748355238344292,
+            "net_saved_usd": 154129.36000000002,
+            "false_alarms": 9,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.8240143369175628,
+                "ece": 0.2114688303559789
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8483796296296295,
+                "ece": 0.17188785496200942
+              }
+            },
+            "ms_per_row": 2.742933333333333,
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            },
+            "predicates": [
+              "policy::alloy_batch_code==AL-7075-K9",
+              "policy::tool_wear_cycles>360",
+              "policy::spindle_vibration_rms>2.4",
+              "policy::shift_log_note mentions high-frequency whine"
+            ],
+            "clauses_not_applied": [
+              "reduce feed rate or swap tool before scrap."
+            ],
+            "fit_ms": 223.48
+          },
+          "rowzero_policy_overrides": {
+            "status": "completed",
+            "rows": 150,
+            "macro_f1": 0.9188186813186814,
+            "ece": 0.25342688706193306,
+            "net_saved_usd": 166095.17,
+            "false_alarms": 2,
+            "regimes": {
+              "stationary": {
+                "rows": 97,
+                "macro_f1": 0.946031746031746,
+                "ece": 0.27574263420377154
+              },
+              "zero_day": {
+                "rows": 53,
+                "macro_f1": 0.8794642857142857,
+                "ece": 0.21258485927404006
+              }
+            },
+            "ms_per_row": 2.7310666666666665,
+            "override_rows": [
+              {
+                "id": "LOT-V002",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V003",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V010",
+                "split": "validation",
+                "source": "override"
+              },
+              {
+                "id": "LOT-V015",
+                "split": "validation",
+                "source": "override"
+              }
+            ],
+            "ood_flagged": {
+              "zero_day": 0,
+              "stationary": 0
+            }
+          }
+        }
+      },
+      "latency": {
+        "single_row": {
+          "calls": 30,
+          "wall_ms": {
+            "p50": 70.09060450218385,
+            "p95": 92.73006874827837,
+            "mean": 76.79370146724978,
+            "n": 30
+          },
+          "worker_ms": {
+            "p50": 67.065,
+            "p95": 89.58199999999994,
+            "mean": 73.829,
+            "n": 30
+          }
+        },
+        "sweep": {
+          "rows_measured": 15,
+          "candidates": {
+            "min": 5,
+            "median": 5.0,
+            "max": 5
+          },
+          "wall_ms": {
+            "p50": 100.32816700550029,
+            "p95": 104.5621874036442,
+            "mean": 101.19562239997322,
+            "n": 15
+          },
+          "worker_ms": {
+            "p50": 97.47,
+            "p95": 101.58,
+            "mean": 98.21000000000001,
+            "n": 15
+          }
+        },
+        "cold_start": {
+          "fit_ms": 224.52,
+          "sync_wall_ms": 230.02133300178684
+        },
+        "score_ms_per_row_batched": 2.8691999999999998,
+        "risky_with_candidates_share": 0.24,
+        "forensic": {
+          "status": "not_run",
+          "reason": "not run: no Token Factory key"
+        }
+      }
+    }
+  }
+}
