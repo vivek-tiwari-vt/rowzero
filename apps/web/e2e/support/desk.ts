@@ -43,7 +43,9 @@ export async function kpi(page: Page, name: Kpi): Promise<number> {
 
 export async function injectBurst(page: Page) {
   const scored = await kpi(page, "rows-scored");
+  const finished = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/stream/control"));
   await page.getByRole("button", { name: "Inject drift burst" }).click();
+  expect((await finished).ok(), "drift burst").toBe(true);
   await expect.poll(() => kpi(page, "rows-scored")).toBeGreaterThan(scored);
 }
 
