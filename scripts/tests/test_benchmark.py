@@ -119,6 +119,16 @@ def test_findings_say_so_when_xgboost_wins_and_when_the_drift_score_flags_nothin
     assert "does not read the policy text" in text
 
 
+def test_same_budget_finding_counts_policy_against_xgboost() -> None:
+    text = "\n".join(render.findings(fixture({"4": 0.2, "8": 0.58, "16": 0.9})))
+    assert (
+        "With the same N labelled rows as XGBoost, RowZero (anchors + policy) is ahead of XGBoost on Macro-F1 "
+        "in 1 of 3 template-and-budget cells, within 0.01 (a tie) in 1, and behind in 1; mean Macro-F1 by "
+        "budget, N=4 0.580 against XGBoost 0.200; N=8 0.580 against XGBoost 0.580; N=16 0.580 against XGBoost 0.900."
+    ) in text
+    assert "(N+4 against N)" in text
+
+
 def test_findings_say_when_xgboost_never_catches_up() -> None:
     text = "\n".join(render.findings(fixture({"4": 0.1, "8": 0.2})))
     assert "never within the budgets run: demo" in text

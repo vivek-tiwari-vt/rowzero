@@ -267,6 +267,22 @@ def mean_f1(result: dict[str, Any], system: str, budget: int) -> float | None:
     return mean([e["macro_f1"] for e in entries]) if entries and all(done(e) for e in entries) else None
 
 
+def tally(result: dict[str, Any], ours: str) -> tuple[int, int, int, list[str]]:
+    ahead, level, behind, xgb_ahead = 0, 0, 0, []
+    for slug, budget, cell in cells(result):
+        gap = cell[ours]["macro_f1"] - cell["xgboost"]["macro_f1"]
+        if gap > TIE:
+            ahead += 1
+        elif gap < -TIE:
+            behind += 1
+            xgb_ahead.append(
+                f"{slug} at N={budget} ({cell['xgboost']['macro_f1']:.3f} against {cell[ours]['macro_f1']:.3f})"
+            )
+        else:
+            level += 1
+    return ahead, level, behind, xgb_ahead
+
+
 def findings(result: dict[str, Any]) -> list[str]:
     engine = result["engine_used"]
     ours, theirs = "rowzero_policy_overrides", "xgboost"
@@ -279,22 +295,25 @@ def findings(result: dict[str, Any]) -> list[str]:
         ]
         out.append(f"N={budget}: mean Macro-F1 over templates, {'; '.join(parts)}.")
 
-    ahead, level, behind, xgb_ahead = 0, 0, 0, []
-    for slug, budget, cell in cells(result):
-        gap = cell[ours]["macro_f1"] - cell[theirs]["macro_f1"]
-        if gap > TIE:
-            ahead += 1
-        elif gap < -TIE:
-            behind += 1
-            xgb_ahead.append(
-                f"{slug} at N={budget} ({cell[theirs]['macro_f1']:.3f} against {cell[ours]['macro_f1']:.3f})"
-            )
-        else:
-            level += 1
+    ahead, level, behind, _ = tally(result, "rowzero_policy")
+    out.append(
+        f"With the same N labelled rows as XGBoost, RowZero (anchors + policy) is ahead of XGBoost on Macro-F1 in "
+        f"{ahead} of {ahead + level + behind} template-and-budget cells, within {TIE} (a tie) in {level}, and behind "
+        f"in {behind}; mean Macro-F1 by budget, "
+        + "; ".join(
+            f"N={budget} {mean_f1(result, 'rowzero_policy', budget):.3f} against XGBoost "
+            f"{mean_f1(result, theirs, budget):.3f}"
+            for budget in budgets_of(result)
+        )
+        + "."
+    )
+
+    ahead, level, behind, xgb_ahead = tally(result, ours)
     total = ahead + level + behind
     out.append(
         f"Of {total} template-and-budget cells, RowZero (policy + overrides) is ahead of XGBoost on Macro-F1 in "
-        f"{ahead}, within {TIE} (a tie) in {level}, and behind in {behind}."
+        f"{ahead}, within {TIE} (a tie) in {level}, and behind in {behind}. This column has four more labelled rows "
+        f"than XGBoost (N+4 against N), chosen from the model's own validation errors."
     )
     if xgb_ahead:
         out.append("XGBoost is ahead in: " + "; ".join(xgb_ahead) + ".")
