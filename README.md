@@ -27,7 +27,7 @@ Incoming CSV/Parquet / Webhook Stream + Plain-English Operational Policy
          │    (PII Redaction, Rate Limiter, SSE Streamer)    │
          └──────────────────┬───────────────────┬────────────┘
                             │                   │
-       Batched Tensor RPC   │                   │  Direct OpenAI SDK (No Routers)
+       Batched HTTP/JSON    │                   │  Direct OpenAI SDK (No Routers)
                             ▼                   ▼
 ┌─────────────────────────────────────┐ ┌──────────────────────────────────────┐
 │   Nebius AI Cloud (NVIDIA GPU VM)   │ │     Nebius Token Factory (Direct)    │
