@@ -66,12 +66,16 @@ Run locally with `make test-gpu` (the `cpu-dev-fallback` tier) and `make test-gp
    - The four endpoints through the ASGI app: `404` for an unknown workspace, `409` for a score against an outdated bundle (`context_key`), `422` for >10 classes, 0 or 129 rows and unknown keys; a bundle synced with `persist=false` is served but never checkpointed; the preemption drill restores every bundle with identical scores.
 
 ### 1.3 End-to-End Browser Suite (`apps/web/e2e/` via Playwright)
-Run with `make test-e2e`:
-1. `command-center.spec.ts`: Loads `/` without login -> switches between `fintech_checkout`, `supply_chain_tariff`, and `nebius_gpu_finops` -> triggers `Inject Zero-Day Shift Burst` -> clicks flagged row -> verifies Counterfactual `Delta-EV` card -> clicks `Approve & Execute Rescue`.
-2. `what-if-and-active-learning.spec.ts`: Adjusts a What-If lever dropdown in Right Inspector -> asserts live risk delta updates -> submits an `Override Label & Teach GPU` -> asserts anchor count badge increments.
-3. `forensics-sql-pill.spec.ts`: Triggers `Run Token Factory Cohort Forensics` -> clicks `[Verified SQL]` provenance pill -> asserts SQL query drawer shows `SELECT` query and execution time.
-4. `benchmark-arena.spec.ts`: Opens `/arena` -> runs 3-Way Live Benchmark -> verifies all 3 lanes (`Cold-Start XGBoost`, `CSV-in-Prompt LLM`, `RowZero Hybrid GPU`) render completed metrics and charts.
-5. `connect-custom-csv.spec.ts`: Uploads a custom CSV in `/connect`, tags 4 anchors + plain-English policy, launches workspace, and scores live rows.
+Run with `make test-e2e`. The suite drives the production build (`next start`) against the real API and the real GPU worker: no request is stubbed. It starts its own API on a throwaway SQLite file and its own worker with the in-memory checkpoint store, so it never touches the development database or the `rowzero-checkpoints` bucket. With `E2E_BASE_URL` set it starts nothing and tests the stack at that address (this is how the compose stack is checked). Chromium only, one worker.
+
+Each spec reads `/api/v1/health` first. Where a step needs Nebius Token Factory, the spec asserts the live result when it is connected and the API's own "not connected" message when it is not; it never fakes a model answer. The red out-of-distribution state is not asserted anywhere (open point O-16).
+
+1. `command-center.spec.ts`: loads `/` without login; switches between `fintech_checkout`, `supply_chain_tariff` and `nebius_gpu_finops` in the workspace switcher (the two regression workspaces show a `P50 / P90` column); plays the stream; selects `Inject drift burst`; selects a row whose state is `Needs review`; the Rescue tab shows the recommended action with its Net ΔEV; `Approve and execute` turns the row to `Approved` and raises `Executed` by one. After a reload the rows are still in descending stream order.
+2. `what-if-and-teach.spec.ts`: changes a What if lever on a selected row and sees the measured result line; opens `Override and teach`, picks the correct class and submits; the anchor count in the left rail goes up by one.
+3. `forensics.spec.ts`: opens the Forensics tab and selects `Run forensics`. Connected: a provenance pill opens to a `SELECT` query with its execution time. Not connected: the tab shows the API's message and no report.
+4. `arena.spec.ts`: opens `/arena` and selects `Run benchmark`; the `Cold-start XGBoost` and `RowZero` lanes finish with Macro-F1, net saved, false alarms and P95, and both line charts and the latency bars render. The `CSV-in-prompt LLM` lane shows its metrics when connected and `Skipped` with the reason when not.
+5. `connect-custom-csv.spec.ts`: uploads a seeded CSV on `/connect`, picks the target, the value-at-risk column and two lever columns, names the workspace (a name unique to the run), marks one class safe, writes a policy and selects `Launch workspace`; the browser lands on `/?ws=<slug>` and rows are scored. Table anchors come from the file's target column, so nothing is tagged by hand. A sample image shows the API's "not connected" message when Token Factory is not connected.
+6. `layout.spec.ts`: the four routes at 1024, 1280 and 1440 px in both themes: the page does not scroll sideways and the theme and help buttons are inside the viewport. On a regression workspace at 1440 px with the rail open, and at 1280 px with it open, the last grid column ends inside the grid and no column is narrower than its floor (`docs/03` layout rule).
 
 ---
 

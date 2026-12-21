@@ -73,7 +73,7 @@ services:
       RATE_LIMIT_SCORES_PER_15M: ${RATE_LIMIT_SCORES_PER_15M:-300}
       RATE_LIMIT_FORENSICS_PER_15M: ${RATE_LIMIT_FORENSICS_PER_15M:-30}
       ALLOW_EXTERNAL_DB_URI: ${ALLOW_EXTERNAL_DB_URI:-false}
-      DATASETS_DIR: /workspace/datasets/templates/generated
+      DATASETS_DIR: /workspace/datasets
     ports:
       - "8000:8000"
     volumes:
