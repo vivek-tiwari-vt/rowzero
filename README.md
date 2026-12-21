@@ -62,6 +62,7 @@ make dev
 ```
 - **Web command center:** `http://localhost:3000`
 - **API and health:** `http://localhost:8000/api/v1/health`
+- The first `make dev` builds three images, and the worker downloads the NVIDIA KumoTabular weights from Hugging Face, so it needs internet access. No Hugging Face account or token is needed.
 - `make dev` needs these host ports free: 3000 (web), 8000 (API), 8090 (GPU worker), 5433 (Postgres), 6379 (Redis), 9000 and 9001 (S3 store and its console).
 - For native development: `make infra-up`, `make infra-check`, then `make api`, `make worker`, `make web`.
 
@@ -88,7 +89,7 @@ This starts `docker-compose.nebius-gpu.yml`. It has not been run on a Nebius GPU
 | `cd apps/web && npm run typecheck` | `tsc --noEmit` |
 | `cd apps/web && npm run lint` | ESLint, no warnings allowed |
 | `cd apps/web && npm test` | Node tests for `apps/web/src/lib` |
-| `make test-e2e` | Playwright against the real API and worker, nothing mocked: 39 tests. With no key, 38 pass and 1 (the live forensic brief) is skipped |
+| `make test-e2e` | Playwright against the real API and worker, nothing mocked: 41 tests. With no key, 40 pass and 1 (the live forensic brief) is skipped |
 | `make bench` | Regenerates the seed data, then runs `scripts/run_reproducible_benchmarks.py` on `cpu-dev-fallback` and writes `docs/BENCHMARK_RESULTS.md` |
 | `make bench-kumo` | The same on `kumo-tabular-small-cpu`, with the worker as a child process |
 

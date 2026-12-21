@@ -7,7 +7,7 @@
 All suites run through `make` targets, which use `uv run --python 3.12` (never the system `python3`).
 
 ### 1.0 Script & Seed Checks
-- `make test-scripts`: tests for `scripts/` (the `.env` parser, including a property test, and the Phase 0 audit helpers).
+- `make test-scripts`: tests for `scripts/` (the `.env` parser, including a property test, the Phase 0 audit helpers, and the benchmark script and its renderer).
 - `make verify-phase0`: licence, direct Nebius URL, `sdm` class signatures; the live `/models?verbose=true` probe runs when a key is present.
 - `make seed-check`: `generate_all.py --check` regenerates the seed data in memory, compares JSON/CSV byte-for-byte with `datasets/templates/generated/`, checks the PNGs exist, and asserts the seed-data contract (`docs/02-TECHNICAL-SPEC.md` §5.1).
 - `make infra-check`: after `make infra-up`, sends a real request from the host to Postgres, Redis and the S3 store (put/get/delete). An open port alone is not accepted as proof.

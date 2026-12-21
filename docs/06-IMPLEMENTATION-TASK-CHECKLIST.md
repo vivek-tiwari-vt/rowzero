@@ -74,10 +74,10 @@ Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm
 - [x] Add ESLint footgun and boundary rules for `apps/web` (`docs/07-DECISION-LOG.md` §8)
 
 ## Phase 5: End-to-End Testing, Empirical Benchmarks & Submission Polish
-- [x] Implement and pass the Playwright suite in `apps/web/e2e/` (`make test-e2e`): seven specs, 39 tests, real API and worker; 38 pass with no key
+- [x] Implement and pass the Playwright suite in `apps/web/e2e/` (`make test-e2e`): seven specs, 41 tests, real API and worker; 40 pass with no key
 - [ ] (live, needs `NEBIUS_API_KEY`) The connected forensic-brief test in `forensics.spec.ts` passes
 - [x] Implement and run `scripts/run_reproducible_benchmarks.py` across all 6 industry templates on `cpu-dev-fallback` (`make bench`) and `kumo-tabular-small-cpu` (`make bench-kumo`), generating `docs/BENCHMARK_RESULTS.md`
 - [ ] (live, needs `NEBIUS_API_KEY`) Benchmark rows for the CSV-in-prompt LLM lane and the forensic brief
 - [ ] (live, needs Nebius GPU) Benchmark run on `kumo-tlp+kumo-tabular-large-cuda`
-- [ ] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000`
-- [ ] Final audit of `README.md`, architecture diagram, and Devpost compliance checklist in `docs/04-TESTING-EVALS-AND-SUBMISSION.md`
+- [x] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000` (clone of `6dba0f2`, plain `make dev`, end-to-end suite pointed at it: 40 pass, 1 skipped)
+- [x] Final audit of `README.md`, architecture diagram, and Devpost compliance checklist in `docs/04-TESTING-EVALS-AND-SUBMISSION.md` (the Devpost boxes themselves stay open until submission)
