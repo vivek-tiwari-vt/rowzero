@@ -4,6 +4,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 render = importlib.import_module("benchmark_render")
@@ -187,3 +189,35 @@ def test_one_tiny_cell_gives_the_same_quality_twice_and_never_scores_its_overrid
     taught = first["templates"][slug]["cells"]["4"]["rowzero_policy_overrides"]["override_rows"]
     assert len(taught) == bench.OVERRIDES
     assert not {row["id"] for row in taught} & holdout
+
+
+def test_the_nvidia_tiers_refuse_to_start_in_a_process_that_has_torch(monkeypatch) -> None:
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    bench.refuse_torch()
+    monkeypatch.setitem(sys.modules, "torch", object())
+    with pytest.raises(SystemExit, match="make bench-kumo"):
+        bench.refuse_torch()
+
+
+def test_the_latency_table_says_how_the_worker_was_reached() -> None:
+    def caption(**engine) -> str:
+        result = fixture({"4": 0.2})
+        result["engine"] |= engine
+        return render.table_two(result)
+
+    assert "no network" in caption(transport="in-process")
+    assert "one loopback HTTP hop" in caption(transport="loopback-http")
+    assert "no network" not in caption(transport="loopback-http")
+    assert "no network" in caption()
+
+
+def test_a_rowzero_column_that_falls_when_the_budget_doubles_is_called_out() -> None:
+    result = fixture({"4": 0.2, "8": 0.2, "16": 0.2})
+    cells = result["templates"]["demo"]["cells"]
+    cells["4"]["rowzero_anchors"]["macro_f1"] = 0.543
+    cells["8"]["rowzero_anchors"]["macro_f1"] = 0.223
+    text = render.doubling_finding(result)
+    assert "RowZero (anchors only) 0.543 at N=4 against 0.223 at N=8" in text
+    assert "N=16" not in text
+    assert render.doubling_finding(fixture({"4": 0.2, "8": 0.2})).startswith("No RowZero column")
+    assert any(text in line for line in render.findings(result))

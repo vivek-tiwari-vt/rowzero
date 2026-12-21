@@ -18,6 +18,7 @@ def test_health_names_the_engine_that_answers(client, worker):
     body = client.get("/health").json()
     assert body["status"] == "ok"
     assert body["engine_used"] == worker.engine.label
+    assert body["reads_policy_text"] == worker.engine.reads_policy_text
     assert body["workspaces"] == 0
     assert body["checkpoint_store"] == "memory (not durable)"
     assert body["last_checkpoint_at"] is None

@@ -80,7 +80,7 @@ bench: seed
 	$(BENCH_RUN) python ../../scripts/run_reproducible_benchmarks.py --engine cpu-dev-fallback $(BENCH_ARGS)
 
 bench-kumo: seed
-	$(BENCH_RUN) --with structured-data-models python ../../scripts/run_reproducible_benchmarks.py --engine kumo-tabular-small-cpu $(BENCH_ARGS)
+	$(BENCH_RUN) python ../../scripts/run_reproducible_benchmarks.py --engine kumo-tabular-small-cpu $(BENCH_ARGS)
 
 lint-py:
 	uvx ruff check .

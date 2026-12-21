@@ -2,8 +2,12 @@
 """Reproducible benchmark of the Arena's lanes across the six seeded templates and four anchor budgets.
 
 It calls the Arena's own functions in process (fit_xgboost, xgboost_batch, csv_batch, rowzero_batch, lane_metrics,
-record_feedback, sweep): no HTTP, no re-implemented metric. The GPU worker runs in process on an in-memory object
-store and the API's database is a throwaway SQLite file, so Postgres, Redis and S3 are never touched.
+record_feedback, sweep): no re-implemented metric. The API's database is a throwaway SQLite file and the worker's
+object store is in memory, so Postgres, Redis and S3 are never touched.
+
+The cpu-dev-fallback worker runs in this process. The two NVIDIA tiers run the worker as a child process reached over
+loopback HTTP, as in the product: XGBoost (here) and PyTorch (there) never share a process, because their OpenMP
+runtimes cannot coexist on macOS.
 
 One JSON file per engine tier goes to docs/measurements/benchmarks/; docs/BENCHMARK_RESULTS.md is rendered from
 every file there. Run it through `make bench` (cpu-dev-fallback) or `make bench-kumo` (kumo-tabular-small-cpu).
@@ -13,12 +17,18 @@ import argparse
 import asyncio
 import importlib.metadata
 import json
+import os
 import platform
 import re
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -28,7 +38,7 @@ import numpy as np
 from benchmark_render import ENGINE_CPU, ENGINE_CUDA, ENGINE_FALLBACK, NO_KEY, load_results, render
 
 from adapters.fallback_engine import CalibratedHybridFallbackEngine
-from adapters.tabular_foundation import SEED, Engine, KumoEngine, sdm_available, select_engine
+from adapters.tabular_foundation import SEED, Engine
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.models.entities import StreamDecision, WorkspaceRow
@@ -82,7 +92,13 @@ FORENSIC_BRIEFS = 3
 ANCHOR_EPOCH = datetime(2000, 1, 1)
 OUT_DIR = REPO_ROOT / "docs" / "measurements" / "benchmarks"
 RESULTS_MD = REPO_ROOT / "docs" / "BENCHMARK_RESULTS.md"
-PACKAGES = ("numpy", "pandas", "scikit-learn", "xgboost", "structured-data-models", "torch")
+PACKAGES = ("numpy", "pandas", "scikit-learn", "xgboost")
+WORKER_PACKAGES = ("structured-data-models", "torch")
+WORKER_DIR = REPO_ROOT / "services" / "gpu_worker"
+WORKER_UV = "uv run --python 3.12 --with-requirements requirements.txt --with structured-data-models".split()
+BACKEND = {ENGINE_CPU: "auto", ENGINE_CUDA: "cuda"}
+READY_TIMEOUT_S = 1800.0
+IN_PROCESS, LOOPBACK = "in-process", "loopback-http"
 AFTER_LAST = "after the last phase commit"
 PHASE = re.compile(r"^Phase (\d+)")
 REVERT_METHOD = (
@@ -93,14 +109,106 @@ REVERT_METHOD = (
 )
 
 
+@dataclass(frozen=True)
+class EngineFacts:
+    label: str
+    device_name: str
+    reads_policy_text: bool
+
+
 def build_engine(label: str) -> Engine:
-    if label == ENGINE_FALLBACK:
-        return CalibratedHybridFallbackEngine()
-    if label == ENGINE_CPU:
-        if not sdm_available():
-            raise SystemExit("kumo-tabular-small-cpu needs structured-data-models; run `make bench-kumo`.")
-        return KumoEngine(cuda=False)
-    return select_engine("cuda")
+    if label != ENGINE_FALLBACK:
+        raise ValueError(f"{label} runs in a child process; see worker_process.")
+    return CalibratedHybridFallbackEngine()
+
+
+def refuse_torch() -> None:
+    if "torch" in sys.modules:
+        raise SystemExit(
+            "torch is loaded in the benchmark process, so XGBoost and PyTorch would share one process and "
+            "macOS OpenMP would crash or hang it. Run `make bench-kumo`: it keeps structured-data-models out of "
+            "this process and starts the GPU worker as a child process."
+        )
+
+
+def worker_versions() -> dict[str, str]:
+    code = (
+        "import importlib.metadata as m, json; "
+        f"print(json.dumps({{n: m.version(n) for n in {WORKER_PACKAGES!r}}}))"
+    )
+    done = subprocess.run(
+        [*WORKER_UV, "python", "-c", code], cwd=WORKER_DIR, capture_output=True, text=True, check=True
+    )
+    return json.loads(done.stdout.splitlines()[-1])
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def wait_for_worker(child: subprocess.Popen, url: str, label: str, log: Path) -> EngineFacts:
+    deadline = time.monotonic() + READY_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if child.poll() is not None:
+            raise SystemExit(
+                f"The GPU worker exited with code {child.returncode} before it was ready. See {log}."
+            )
+        try:
+            reply = httpx.get(f"{url}/health", timeout=2.0)
+        except httpx.TransportError:
+            time.sleep(2.0)
+            continue
+        health = reply.json()
+        if health["engine_used"] != label:
+            raise SystemExit(
+                f"Asked for the {label} tier but the worker reports {health['engine_used']}. "
+                f"This machine may lack the hardware or the library for {label}. See {log}."
+            )
+        return EngineFacts(label, health["device_name"], health["reads_policy_text"])
+    raise SystemExit(f"The GPU worker was not ready after {READY_TIMEOUT_S:.0f} s. See {log}.")
+
+
+@contextmanager
+def worker_process(label: str) -> Iterator[tuple[EngineFacts, GpuClient]]:
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH", "VIRTUAL_ENV")}
+    env |= {"S3_ENDPOINT_URL": "", "GPU_EXECUTION_BACKEND": BACKEND[label]}
+    descriptor, name = tempfile.mkstemp(prefix=f"rowzero-worker-{port}-", suffix=".log")
+    log = Path(name)
+    print(f"starting the {label} worker on {url}; its output is in {log}", flush=True)
+    with os.fdopen(descriptor, "wb") as sink:
+        child = subprocess.Popen(
+            [*WORKER_UV, "uvicorn", "server:app", "--port", str(port)],
+            cwd=WORKER_DIR,
+            env=env,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            facts = wait_for_worker(child, url, label, log)
+            yield facts, GpuClient([Tier("primary", httpx.AsyncClient(base_url=url))], score_timeout_s=600.0)
+        finally:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                child.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+
+
+def in_process_gpu(engine: Engine) -> GpuClient:
+    transport = httpx.ASGITransport(app=create_worker_app(Worker(engine, CheckpointStore(MemoryObjects()))))
+    return GpuClient(
+        [Tier("primary", httpx.AsyncClient(transport=transport, base_url="http://primary"))],
+        score_timeout_s=600.0,
+    )
 
 
 def spread(values: list[float]) -> dict[str, float] | None:
@@ -438,14 +546,16 @@ async def measure_latency(session, gpu, llm, slug: str) -> dict[str, Any]:
 
 
 async def run_benchmark(
-    engine: Engine, settings: Settings, slugs: list[str] | None, budgets: tuple[int, ...], use_llm: bool
+    engine: Engine | EngineFacts,
+    settings: Settings,
+    slugs: list[str] | None,
+    budgets: tuple[int, ...],
+    use_llm: bool,
+    gpu: GpuClient | None = None,
 ) -> dict[str, Any]:
-    worker = Worker(engine, CheckpointStore(MemoryObjects()))
-    transport = httpx.ASGITransport(app=create_worker_app(worker))
-    gpu = GpuClient(
-        [Tier("primary", httpx.AsyncClient(transport=transport, base_url="http://primary"))],
-        score_timeout_s=600.0,
-    )
+    transport = IN_PROCESS if gpu is None else LOOPBACK
+    if gpu is None:
+        gpu = in_process_gpu(engine)
     templates = {t.slug: t for t in load_templates(settings.datasets_dir) if slugs is None or t.slug in slugs}
     app = create_app(settings if use_llm else settings.model_copy(update={"nebius_api_key": ""}), gpu=gpu)
     results: dict[str, Any] = {}
@@ -479,6 +589,7 @@ async def run_benchmark(
             "device_name": engine.device_name,
             "device": "cuda" if engine.label == ENGINE_CUDA else "cpu",
             "reads_policy_text": engine.reads_policy_text,
+            "transport": transport,
         },
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git": git_facts(),
@@ -531,18 +642,21 @@ def main() -> None:
     args = parser.parse_args()
 
     if not args.render_only:
-        engine = build_engine(args.engine)
+        slugs = args.templates.split(",") if args.templates else None
+        budgets = tuple(int(item) for item in args.budgets.split(","))
         with tempfile.TemporaryDirectory() as scratch:
             settings = Settings(database_url=f"sqlite+aiosqlite:///{scratch}/bench.db")
-            result = asyncio.run(
-                run_benchmark(
-                    engine,
-                    settings,
-                    args.templates.split(",") if args.templates else None,
-                    tuple(int(item) for item in args.budgets.split(",")),
-                    not args.no_llm,
-                )
-            )
+            if args.engine == ENGINE_FALLBACK:
+                engine = build_engine(args.engine)
+                result = asyncio.run(run_benchmark(engine, settings, slugs, budgets, not args.no_llm))
+            else:
+                refuse_torch()
+                versions = worker_versions()
+                with worker_process(args.engine) as (engine, gpu):
+                    result = asyncio.run(
+                        run_benchmark(engine, settings, slugs, budgets, not args.no_llm, gpu=gpu)
+                    )
+                result["versions"] |= versions
         args.out_dir.mkdir(parents=True, exist_ok=True)
         (args.out_dir / f"{engine.label}.json").write_text(
             json.dumps(result, indent=2) + "\n", encoding="utf-8"

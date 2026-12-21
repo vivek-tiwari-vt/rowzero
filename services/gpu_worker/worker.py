@@ -149,6 +149,7 @@ class Worker:
             "status": "ok",
             "engine_used": self.engine.label,
             "device_name": self.engine.device_name,
+            "reads_policy_text": self.engine.reads_policy_text,
             "vram_mb": round(self.engine.vram_mb(), 1),
             "workspaces": len(self.contexts),
             "checkpoint_store": self.store.label,

@@ -27,6 +27,12 @@ SYSTEMS = (
 )
 TIE = 0.01
 PER = 10_000
+IN_PROCESS, LOOPBACK = "in-process", "loopback-http"
+PATH_OF = {
+    IN_PROCESS: "`GpuClient` to the in-process worker app, no network",
+    LOOPBACK: "`GpuClient` to the GPU worker, a separate process on this machine reached over loopback HTTP, so "
+    "every end-to-end figure includes one loopback HTTP hop",
+}
 
 
 def load_results(folder: Path) -> dict[str, dict[str, Any]]:
@@ -131,7 +137,7 @@ def table_two(result: dict[str, Any]) -> str:
         + table(headers, rows)
         + "\n\nThe API caps a sweep at 64 candidates (`MAX_CANDIDATES`); the spec's 32 is not the code's ceiling, and the "
         "real count per row depends on each lever constraint. 'End to end' times the API's own call path "
-        "(`GpuClient` to the in-process worker app, no network); 'worker-reported' is the worker's own "
+        f"({PATH_OF[result['engine'].get('transport', IN_PROCESS)]}); 'worker-reported' is the worker's own "
         "`gpu_inference_ms`."
     )
 
@@ -320,6 +326,7 @@ def findings(result: dict[str, Any]) -> list[str]:
             f"and RowZero (policy + overrides) {b:.3f}."
         )
 
+    out.append(doubling_finding(result))
     out.append(policy_finding(result, last))
     out.append(overrides_finding(result))
     out.append(drift_finding(result))
@@ -339,6 +346,27 @@ def findings(result: dict[str, Any]) -> list[str]:
         )
     )
     return [f"[{engine}] {line}" for line in out]
+
+
+def doubling_finding(result: dict[str, Any]) -> str:
+    budgets = budgets_of(result)
+    falls = [
+        f"{label} {before:.3f} at N={budget} against {after:.3f} at N={2 * budget}"
+        for key, label in SYSTEMS
+        if key.startswith("rowzero")
+        for budget in budgets
+        if 2 * budget in budgets
+        and (before := mean_f1(result, key, budget)) is not None
+        and (after := mean_f1(result, key, 2 * budget)) is not None
+        and after < before - TIE
+    ]
+    return (
+        f"Mean Macro-F1 over templates falls by more than {TIE} when the anchor budget doubles for: "
+        + "; ".join(falls)
+        + "."
+        if falls
+        else f"No RowZero column's mean Macro-F1 over templates falls by more than {TIE} when the anchor budget doubles."
+    )
 
 
 def policy_finding(result: dict[str, Any], last: int) -> str:
