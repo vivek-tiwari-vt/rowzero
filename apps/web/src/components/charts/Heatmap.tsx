@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { spreadLabels } from "@/lib/arena";
 import type { HeatGrid, HeatMark, ReferenceLine } from "@/lib/chartData";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { cssVar } from "@/lib/palette";
 import { A11yTable } from "./A11yTable";
 import { Appear } from "./Appear";
@@ -49,8 +50,8 @@ interface Props<R> {
   rowCaptionAt?: "side" | "top";
   /** Names the columns, under the column labels. */
   colCaption?: string;
-  /** Short column labels may spill into the gaps beside their cell: for cells a little narrower than their label. */
-  overhang?: boolean;
+  /** Column labels wider than their column show on every second column, the first and last kept, instead of being truncated. */
+  thin?: boolean;
   /** The captions are names quoted from the data: set them in mono. */
   mono?: boolean;
   /** One muted sentence in place of the grid. */
@@ -78,13 +79,14 @@ export function Heatmap<R>({
   rowCaption,
   rowCaptionAt = "side",
   colCaption,
-  overhang = false,
+  thin = false,
   mono = false,
   empty,
   className,
 }: Props<R>) {
   const animate = useDrawIn(live);
   const { ref, state, bind } = useHoverTip();
+  const plot = useElementWidth();
   if (!grid) return <ChartShell label={label} empty={empty ?? ""} height={frameRows * (cellHeight + GAP)} fill={fill} className={className} table={null}>{null}</ChartShell>;
   const hasRowLabels = grid.rowLabels.some((text) => text !== "");
   const hasColLabels = grid.colLabels.some((text) => text !== "");
@@ -109,6 +111,10 @@ export function Heatmap<R>({
     LINE_LABEL_GAP / 2,
     grid.rows - LINE_LABEL_GAP / 2,
   );
+  const colWidth = plot.width > 0 ? (plot.width - (grid.cols - 1) * gap) / grid.cols : Infinity;
+  const thinned = thin && colWidth < textWidth(grid.colLabels);
+  const last = grid.cols - 1;
+  const showCol = (col: number) => !thinned || col === 0 || col === last || (col % 2 === 0 && col !== last - 1);
   const captionClass = cn("text-micro text-muted", mono && "font-mono");
 
   const cells = grid.cells.map((mark) => {
@@ -185,7 +191,7 @@ export function Heatmap<R>({
             })}
           </div>
         ) : null}
-        <div className="relative min-h-0" style={{ gridRow: plotRow, gridColumn: plotCol }}>
+        <div ref={plot.ref} className="relative min-h-0" style={{ gridRow: plotRow, gridColumn: plotCol }}>
           <div className="grid h-full" style={{ gap, gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${grid.rows}, ${fill ? "minmax(0, 1fr)" : `${cellHeight}px`})` }}>
             {cells}
           </div>
@@ -205,8 +211,8 @@ export function Heatmap<R>({
         {hasColLabels ? (
           <div className="num mt-1 grid text-micro text-muted" style={{ gridRow: plotRow + 1, gridColumn: plotCol, gap, gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }} aria-hidden>
             {grid.colLabels.map((text, col) => (
-              <span key={col} title={text} className={cn("truncate text-center", overhang && (col === 0 && hasRowLabels ? "-ml-3 -mr-1" : "-mx-1"))}>
-                {text}
+              <span key={col} title={text} className={thinned ? "flex justify-center whitespace-nowrap" : "truncate px-1 text-center"}>
+                {showCol(col) ? text : null}
               </span>
             ))}
           </div>

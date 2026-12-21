@@ -46,7 +46,7 @@ export function RiskMapTile({ decisions, oodThreshold, selectedId, legendCount, 
           referenceLines={lines}
           rowCaption="Drift score"
           colCaption="Confidence"
-          overhang
+          thin
           empty={scored === 0 ? "Fills as rows are scored" : null}
           onSelect={(mark) => {
             if (mark.ref.newestId) onSelectRow(mark.ref.newestId);

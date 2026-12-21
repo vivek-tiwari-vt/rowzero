@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { burstUntilReview, control, dataRows, inspector, kpi, reviewRows, rowId, seedRows } from "./support/desk";
+import { burstUntilReview, control, dataRows, grid, inspector, kpi, reviewRows, rowId, seedRows } from "./support/desk";
 
 test.afterEach(async ({ request }) => {
   await control(request, "pause");
@@ -42,6 +42,24 @@ test("Approve and execute moves the row to Approved and raises the totals", asyn
   await expect(approved).toContainText("Approved");
   await expect.poll(() => kpi(page, "executed")).toBe(executed + 1);
   await expect.poll(() => kpi(page, "net-value-saved")).toBeGreaterThanOrEqual(saved);
+});
+
+test("Enter with focus on the grid approves the selected row", async ({ page, request }) => {
+  await seedRows(request);
+  await page.goto("/");
+  await burstUntilReview(page, 1);
+
+  const row = reviewRows(page).first();
+  const id = await rowId(row);
+  await row.click();
+  await expect(inspector(page).getByRole("heading", { level: 2, name: id })).toBeVisible();
+  await expect(grid(page)).toBeFocused();
+
+  const executed = await kpi(page, "executed");
+  await page.keyboard.press("Enter");
+
+  await expect(dataRows(page).filter({ has: page.getByText(id, { exact: true }) })).toContainText("Approved");
+  await expect.poll(() => kpi(page, "executed")).toBe(executed + 1);
 });
 
 test("Override and teach adds an anchor", async ({ page, request }) => {
