@@ -673,6 +673,45 @@ async def test_two_bursts_at_once_score_ten_distinct_consecutive_rows(
     assert streams.stream(FINTECH).position == start + 10
 
 
+async def test_a_pause_while_a_row_is_being_scored_leaves_no_half_step(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    fintech = template(templates, FINTECH)
+    streams = api.app.state.streams
+    stream = streams.stream(FINTECH)
+    inside, release = slow_scoring(api)
+    await streams.control(FINTECH, "start", 50)
+    await asyncio.wait_for(inside.wait(), timeout=10)
+    paused = await asyncio.wait_for(streams.control(FINTECH, "pause", 50), timeout=5)
+    release.set()
+
+    assert paused.running is False and stream.running is False and not stream.lock.locked()
+    ids = await stream_ids(api)
+    assert len(ids) == stream.position  # no decision without an advance, no advance without a decision
+    await asyncio.wait_for(streams.control(FINTECH, "inject_anomaly_burst", 50), timeout=30)
+    ids = await stream_ids(api)
+    start = fintech.zero_day.stream_start
+    assert len(ids) == len(set(ids)) and ids[-5:] == [
+        row[fintech.id_column] for row in fintech.stream[start : start + 5]
+    ]
+    assert stream.position == start + 5 and not stream.lock.locked()
+
+
+async def test_a_reset_while_the_run_is_scoring_ends_empty(api: Api) -> None:
+    streams = api.app.state.streams
+    stream = streams.stream(FINTECH)
+    inside, release = slow_scoring(api)
+    await streams.control(FINTECH, "start", 50)
+    await asyncio.wait_for(inside.wait(), timeout=10)
+    reset = asyncio.create_task(streams.control(FINTECH, "reset", 50))
+    await asyncio.sleep(0.1)
+    release.set()
+    await asyncio.wait_for(reset, timeout=10)
+
+    assert await stream_ids(api) == [] and stream.position == 0
+    assert not stream.running and not stream.lock.locked()
+
+
 async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api, worker: Worker) -> None:
     streams = api.app.state.streams
     queue = streams.subscribe(FINTECH)
