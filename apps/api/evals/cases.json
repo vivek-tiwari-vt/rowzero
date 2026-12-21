@@ -1,0 +1,36 @@
+[
+  {"id": "forensics_fintech_checkout", "kind": "forensics", "split": "dev", "slug": "fintech_checkout"},
+  {"id": "forensics_supply_chain_tariff", "kind": "forensics", "split": "dev", "slug": "supply_chain_tariff"},
+  {"id": "forensics_clinical_readmission", "kind": "forensics", "split": "dev", "slug": "clinical_readmission"},
+  {"id": "forensics_saas_churn_guard", "kind": "forensics", "split": "heldout", "slug": "saas_churn_guard"},
+  {"id": "forensics_nebius_gpu_finops", "kind": "forensics", "split": "heldout", "slug": "nebius_gpu_finops"},
+  {"id": "forensics_cnc_yield_guard", "kind": "forensics", "split": "heldout", "slug": "cnc_yield_guard"},
+  {
+    "id": "vision_table_shipments",
+    "kind": "vision",
+    "split": "dev",
+    "image": "table_shipments.png",
+    "expected_columns": ["shipment_id", "hs_tariff_code", "cargo_value_usd", "entry_hub", "port_vessel_queue", "ground_truth_label"],
+    "target_column": "ground_truth_label",
+    "expects_policy": false
+  },
+  {
+    "id": "vision_memo_policy",
+    "kind": "vision",
+    "split": "heldout",
+    "image": "memo_policy.png",
+    "expected_columns": ["tool_wear_cycles", "spindle_vibration_rms", "shift_log_note"],
+    "target_column": null,
+    "expects_policy": true
+  },
+  {
+    "id": "vision_dashboard_churn",
+    "kind": "vision",
+    "split": "heldout",
+    "image": "dashboard_churn.png",
+    "expected_columns": [],
+    "expected_classes": ["seat_contraction_downsize", "competitor_migration_flight", "technical_reliability_churn", "healthy_or_seasonal_dip"],
+    "target_column": null,
+    "expects_policy": false
+  }
+]

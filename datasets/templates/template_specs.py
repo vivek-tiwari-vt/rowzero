@@ -64,7 +64,10 @@ FINTECH = {
         "analyst_context_note": "Free-text note from the risk analyst or alerting system.",
     },
     "levers": [
-        {"column": "auth_challenge", "options": [opt("none"), opt("sms_otp", 0.06, 0.01), opt("biometric_3ds", 0.18, 0.035)]},
+        {
+            "column": "auth_challenge",
+            "options": [opt("none"), opt("sms_otp", 0.06, 0.01), opt("biometric_3ds", 0.18, 0.035)],
+        },
         {
             "column": "fulfillment_hold_mins",
             "options": [opt(0), opt(15, 0.40, 0.01), opt(60, 1.80, 0.04, "account_tier != 'enterprise'")],
@@ -72,8 +75,16 @@ FINTECH = {
     ],
     "defuse": {
         "auth_challenge": {
-            "sms_otp": {"gift_card_triangulation": 0.45, "credential_stuffing_ato": 0.55, "promo_abuse_ring": 0.10},
-            "biometric_3ds": {"gift_card_triangulation": 0.85, "credential_stuffing_ato": 0.90, "promo_abuse_ring": 0.20},
+            "sms_otp": {
+                "gift_card_triangulation": 0.45,
+                "credential_stuffing_ato": 0.55,
+                "promo_abuse_ring": 0.10,
+            },
+            "biometric_3ds": {
+                "gift_card_triangulation": 0.85,
+                "credential_stuffing_ato": 0.90,
+                "promo_abuse_ring": 0.20,
+            },
         },
         "fulfillment_hold_mins": {
             15: {"gift_card_triangulation": 0.40, "promo_abuse_ring": 0.30, "credential_stuffing_ato": 0.20},
@@ -81,13 +92,29 @@ FINTECH = {
         },
     },
     "mix": {
-        "baseline": {"legitimate": 0.70, "gift_card_triangulation": 0.05, "credential_stuffing_ato": 0.10, "promo_abuse_ring": 0.10, "enterprise_bulk_valid": 0.05},
-        "zero_day": {"legitimate": 0.40, "gift_card_triangulation": 0.30, "credential_stuffing_ato": 0.08, "promo_abuse_ring": 0.07, "enterprise_bulk_valid": 0.15},
+        "baseline": {
+            "legitimate": 0.70,
+            "gift_card_triangulation": 0.05,
+            "credential_stuffing_ato": 0.10,
+            "promo_abuse_ring": 0.10,
+            "enterprise_bulk_valid": 0.05,
+        },
+        "zero_day": {
+            "legitimate": 0.40,
+            "gift_card_triangulation": 0.30,
+            "credential_stuffing_ato": 0.08,
+            "promo_abuse_ring": 0.07,
+            "enterprise_bulk_valid": 0.15,
+        },
     },
     "base": {
         "account_age_mins": ("i", 300, 45000),
         "cart_total_usd": ("u", 20, 420, 2),
-        "sku_category": ("c", ["physical_goods", "saas_seat_pack", "digital_gift_card", "crypto_voucher"], [0.55, 0.25, 0.15, 0.05]),
+        "sku_category": (
+            "c",
+            ["physical_goods", "saas_seat_pack", "digital_gift_card", "crypto_voucher"],
+            [0.55, 0.25, 0.15, 0.05],
+        ),
         "account_tier": ("c", ["free", "pro", "enterprise"], [0.5, 0.35, 0.15]),
         "ip_billing_distance_km": ("i", 2, 420),
         "cards_attempted_24h": ("c", [1, 2, 3], [0.8, 0.15, 0.05]),
@@ -106,7 +133,11 @@ FINTECH = {
         "credential_stuffing_ato": {
             "account_age_mins": ("i", 2000, 40000),
             "cart_total_usd": ("u", 300, 1300, 2),
-            "sku_category": ("c", ["crypto_voucher", "saas_seat_pack", "digital_gift_card"], [0.45, 0.35, 0.2]),
+            "sku_category": (
+                "c",
+                ["crypto_voucher", "saas_seat_pack", "digital_gift_card"],
+                [0.45, 0.35, 0.2],
+            ),
             "account_tier": ("c", ["pro", "free", "enterprise"], [0.6, 0.3, 0.1]),
             "ip_billing_distance_km": ("i", 900, 6000),
             "cards_attempted_24h": ("i", 4, 9),
@@ -241,25 +272,54 @@ SUPPLY = {
     },
     "levers": [
         {"column": "entry_hub", "options": [opt("EWR"), opt("RTM"), opt("ORD", 140.0), opt("YYZ", 195.0)]},
-        {"column": "carrier_tier", "options": [opt("standard"), opt("priority_air", 420.0, 0.0, "cargo_value_usd >= 2500")]},
+        {
+            "column": "carrier_tier",
+            "options": [opt("standard"), opt("priority_air", 420.0, 0.0, "cargo_value_usd >= 2500")],
+        },
         {"column": "pre_clear_broker", "options": [opt("false"), opt("true", 65.0)]},
     ],
     "defuse": {
         "entry_hub": {
-            "ORD": {"customs_inspection_hold": 0.70, "cold_chain_spoilage_hazard": 0.65, "missed_intermodal_handoff": 0.20},
-            "YYZ": {"customs_inspection_hold": 0.75, "cold_chain_spoilage_hazard": 0.70, "missed_intermodal_handoff": 0.20},
+            "ORD": {
+                "customs_inspection_hold": 0.70,
+                "cold_chain_spoilage_hazard": 0.65,
+                "missed_intermodal_handoff": 0.20,
+            },
+            "YYZ": {
+                "customs_inspection_hold": 0.75,
+                "cold_chain_spoilage_hazard": 0.70,
+                "missed_intermodal_handoff": 0.20,
+            },
         },
         "carrier_tier": {
-            "priority_air": {"cold_chain_spoilage_hazard": 0.80, "missed_intermodal_handoff": 0.75, "customs_inspection_hold": 0.15}
+            "priority_air": {
+                "cold_chain_spoilage_hazard": 0.80,
+                "missed_intermodal_handoff": 0.75,
+                "customs_inspection_hold": 0.15,
+            }
         },
         "pre_clear_broker": {"true": {"customs_inspection_hold": 0.70, "cold_chain_spoilage_hazard": 0.35}},
     },
     "mix": {
-        "baseline": {"on_time_clear": 0.68, "customs_inspection_hold": 0.12, "cold_chain_spoilage_hazard": 0.06, "missed_intermodal_handoff": 0.14},
-        "zero_day": {"on_time_clear": 0.40, "customs_inspection_hold": 0.25, "cold_chain_spoilage_hazard": 0.25, "missed_intermodal_handoff": 0.10},
+        "baseline": {
+            "on_time_clear": 0.68,
+            "customs_inspection_hold": 0.12,
+            "cold_chain_spoilage_hazard": 0.06,
+            "missed_intermodal_handoff": 0.14,
+        },
+        "zero_day": {
+            "on_time_clear": 0.40,
+            "customs_inspection_hold": 0.25,
+            "cold_chain_spoilage_hazard": 0.25,
+            "missed_intermodal_handoff": 0.10,
+        },
     },
     "base": {
-        "hs_tariff_code": ("c", ["HS-8471-GPU", "HS-9018-MED", "HS-3002-BIO", "HS-0709-AGRI"], [0.35, 0.3, 0.2, 0.15]),
+        "hs_tariff_code": (
+            "c",
+            ["HS-8471-GPU", "HS-9018-MED", "HS-3002-BIO", "HS-0709-AGRI"],
+            [0.35, 0.3, 0.2, 0.15],
+        ),
         "cargo_value_usd": ("u", 2000, 45000, 2),
         "cold_chain_margin_hrs": ("u", 30, 140, 1),
         "origin_port": ("c", ["SGSIN", "NLRTM", "CNSHA", "BRSSZ", "INNSA"]),
@@ -270,7 +330,11 @@ SUPPLY = {
     },
     "by_class": {
         "customs_inspection_hold": {
-            "hs_tariff_code": ("c", ["HS-0709-AGRI", "HS-3002-BIO", "HS-9018-MED", "HS-8471-GPU"], [0.45, 0.3, 0.15, 0.1]),
+            "hs_tariff_code": (
+                "c",
+                ["HS-0709-AGRI", "HS-3002-BIO", "HS-9018-MED", "HS-8471-GPU"],
+                [0.45, 0.3, 0.15, 0.1],
+            ),
             "cold_chain_margin_hrs": ("u", 24, 110, 1),
             "entry_hub": ("c", ["EWR", "RTM", "ORD", "YYZ"], [0.45, 0.4, 0.1, 0.05]),
             "port_vessel_queue": ("i", 9, 24),
@@ -401,24 +465,52 @@ CLINICAL = {
         "discharge_nurse_note": "Free-text note from the discharge nurse.",
     },
     "levers": [
-        {"column": "followup_protocol", "options": [opt("standard_14d"), opt("telehealth_48h", 48.0), opt("visiting_rn_48h", 195.0)]},
-        {"column": "pharmacy_fulfillment", "options": [opt("retail_pickup"), opt("bedside_meds_to_beds", 32.0)]},
+        {
+            "column": "followup_protocol",
+            "options": [opt("standard_14d"), opt("telehealth_48h", 48.0), opt("visiting_rn_48h", 195.0)],
+        },
+        {
+            "column": "pharmacy_fulfillment",
+            "options": [opt("retail_pickup"), opt("bedside_meds_to_beds", 32.0)],
+        },
     ],
     "defuse": {
         "followup_protocol": {
-            "telehealth_48h": {"fluid_overload_decompensation": 0.45, "med_nonadherence_relapse": 0.35, "missed_followup_transit_gap": 0.70},
-            "visiting_rn_48h": {"fluid_overload_decompensation": 0.80, "med_nonadherence_relapse": 0.60, "missed_followup_transit_gap": 0.85},
+            "telehealth_48h": {
+                "fluid_overload_decompensation": 0.45,
+                "med_nonadherence_relapse": 0.35,
+                "missed_followup_transit_gap": 0.70,
+            },
+            "visiting_rn_48h": {
+                "fluid_overload_decompensation": 0.80,
+                "med_nonadherence_relapse": 0.60,
+                "missed_followup_transit_gap": 0.85,
+            },
         },
         "pharmacy_fulfillment": {
             "bedside_meds_to_beds": {"med_nonadherence_relapse": 0.75, "fluid_overload_decompensation": 0.25}
         },
     },
     "mix": {
-        "baseline": {"stable_home_recovery": 0.70, "med_nonadherence_relapse": 0.10, "fluid_overload_decompensation": 0.08, "missed_followup_transit_gap": 0.12},
-        "zero_day": {"stable_home_recovery": 0.42, "med_nonadherence_relapse": 0.22, "fluid_overload_decompensation": 0.26, "missed_followup_transit_gap": 0.10},
+        "baseline": {
+            "stable_home_recovery": 0.70,
+            "med_nonadherence_relapse": 0.10,
+            "fluid_overload_decompensation": 0.08,
+            "missed_followup_transit_gap": 0.12,
+        },
+        "zero_day": {
+            "stable_home_recovery": 0.42,
+            "med_nonadherence_relapse": 0.22,
+            "fluid_overload_decompensation": 0.26,
+            "missed_followup_transit_gap": 0.10,
+        },
     },
     "base": {
-        "primary_dx_group": ("c", ["post_op_ortho", "heart_failure", "copd_flare", "aki_renal"], [0.4, 0.25, 0.2, 0.15]),
+        "primary_dx_group": (
+            "c",
+            ["post_op_ortho", "heart_failure", "copd_flare", "aki_renal"],
+            [0.4, 0.25, 0.2, 0.15],
+        ),
         "los_days": ("i", 1, 6),
         "egfr_delta_pct": ("u", -8, 6, 1),
         "bnp_discharge": ("i", 60, 420),
@@ -450,7 +542,11 @@ CLINICAL = {
             "pharmacy_distance_km": ("u", 2, 25, 1),
         },
         "missed_followup_transit_gap": {
-            "primary_dx_group": ("c", ["copd_flare", "post_op_ortho", "heart_failure", "aki_renal"], [0.35, 0.25, 0.25, 0.15]),
+            "primary_dx_group": (
+                "c",
+                ["copd_flare", "post_op_ortho", "heart_failure", "aki_renal"],
+                [0.35, 0.25, 0.25, 0.15],
+            ),
             "los_days": ("i", 2, 7),
             "bnp_discharge": ("i", 80, 480),
             "lives_alone": ("c", ["false", "true"], [0.35, 0.65]),
@@ -460,8 +556,14 @@ CLINICAL = {
     "zero_day": {
         "description": "A new diuretic titration protocol sends heart-failure and renal patients home on three or more new medications.",
         "by_class": {
-            "fluid_overload_decompensation": {"bnp_discharge": ("i", 450, 950), "med_added_count": ("i", 3, 6)},
-            "med_nonadherence_relapse": {"med_added_count": ("i", 3, 6), "pharmacy_distance_km": ("u", 10, 36, 1)},
+            "fluid_overload_decompensation": {
+                "bnp_discharge": ("i", 450, 950),
+                "med_added_count": ("i", 3, 6),
+            },
+            "med_nonadherence_relapse": {
+                "med_added_count": ("i", 3, 6),
+                "pharmacy_distance_km": ("u", 10, 36, 1),
+            },
         },
         "notes": {
             "fluid_overload_decompensation": [
@@ -557,7 +659,11 @@ SAAS = {
         {"column": "engineering_intervention", "options": [opt("none"), opt("dedicated_se_swarm", 240.0)]},
         {
             "column": "commercial_bridge",
-            "options": [opt("none"), opt("seat_flex_60d", 150.0, 0.02), opt("annual_10pct_lock", 0.0, 0.08, "days_to_renewal <= 90")],
+            "options": [
+                opt("none"),
+                opt("seat_flex_60d", 150.0, 0.02),
+                opt("annual_10pct_lock", 0.0, 0.08, "days_to_renewal <= 90"),
+            ],
         },
     ],
     "defuse": {
@@ -565,13 +671,27 @@ SAAS = {
             "dedicated_se_swarm": {"technical_reliability_churn": 0.80, "competitor_migration_flight": 0.15}
         },
         "commercial_bridge": {
-            "seat_flex_60d": {"seat_contraction_downsize": 0.70, "competitor_migration_flight": 0.25, "technical_reliability_churn": 0.10},
+            "seat_flex_60d": {
+                "seat_contraction_downsize": 0.70,
+                "competitor_migration_flight": 0.25,
+                "technical_reliability_churn": 0.10,
+            },
             "annual_10pct_lock": {"seat_contraction_downsize": 0.55, "competitor_migration_flight": 0.40},
         },
     },
     "mix": {
-        "baseline": {"healthy_or_seasonal_dip": 0.70, "technical_reliability_churn": 0.08, "competitor_migration_flight": 0.08, "seat_contraction_downsize": 0.14},
-        "zero_day": {"healthy_or_seasonal_dip": 0.42, "technical_reliability_churn": 0.30, "competitor_migration_flight": 0.16, "seat_contraction_downsize": 0.12},
+        "baseline": {
+            "healthy_or_seasonal_dip": 0.70,
+            "technical_reliability_churn": 0.08,
+            "competitor_migration_flight": 0.08,
+            "seat_contraction_downsize": 0.14,
+        },
+        "zero_day": {
+            "healthy_or_seasonal_dip": 0.42,
+            "technical_reliability_churn": 0.30,
+            "competitor_migration_flight": 0.16,
+            "seat_contraction_downsize": 0.12,
+        },
     },
     "base": {
         "quarterly_arr_at_risk_usd": ("u", 5000, 40000, 2),
@@ -616,7 +736,10 @@ SAAS = {
                 "api_5xx_rate_pct": ("u", 1.3, 5.5, 2),
                 "full_export_events_7d": ("i", 2, 8),
             },
-            "competitor_migration_flight": {"days_to_renewal": ("i", 8, 75), "full_export_events_7d": ("i", 2, 8)},
+            "competitor_migration_flight": {
+                "days_to_renewal": ("i", 8, 75),
+                "full_export_events_7d": ("i", 2, 8),
+            },
         },
         "notes": {
             "technical_reliability_churn": [
@@ -724,12 +847,21 @@ FINOPS = {
             "column": "capacity_tier",
             "options": [
                 opt("on_demand"),
-                opt("preemptible_spot", 2.0, 0.0, f"workload_kind != '{_REALTIME}' and deadline_slack_hrs >= 2.0"),
+                opt(
+                    "preemptible_spot",
+                    2.0,
+                    0.0,
+                    f"workload_kind != '{_REALTIME}' and deadline_slack_hrs >= 2.0",
+                ),
             ],
         },
         {
             "column": "gpu_sku",
-            "options": [opt("H100_80GB"), opt("L40S_48GB", 5.0, 0.0, "vram_peak_gb <= 44"), opt("RTX_PRO_6000", 5.0)],
+            "options": [
+                opt("H100_80GB"),
+                opt("L40S_48GB", 5.0, 0.0, "vram_peak_gb <= 44"),
+                opt("RTX_PRO_6000", 5.0),
+            ],
         },
         {"column": "checkpoint_interval_mins", "options": [opt(0), opt(10, 1.50), opt(20, 0.80)]},
     ],
@@ -748,11 +880,25 @@ FINOPS = {
         },
     },
     "mix": {
-        "baseline": {"optimal_gpu_placement": 0.66, "spot_arbitrage_opportunity": 0.12, "vram_overprovisioned_waste": 0.12, "preemption_sla_violation_risk": 0.10},
-        "zero_day": {"optimal_gpu_placement": 0.38, "spot_arbitrage_opportunity": 0.32, "vram_overprovisioned_waste": 0.20, "preemption_sla_violation_risk": 0.10},
+        "baseline": {
+            "optimal_gpu_placement": 0.66,
+            "spot_arbitrage_opportunity": 0.12,
+            "vram_overprovisioned_waste": 0.12,
+            "preemption_sla_violation_risk": 0.10,
+        },
+        "zero_day": {
+            "optimal_gpu_placement": 0.38,
+            "spot_arbitrage_opportunity": 0.32,
+            "vram_overprovisioned_waste": 0.20,
+            "preemption_sla_violation_risk": 0.10,
+        },
     },
     "base": {
-        "workload_kind": ("c", [_REALTIME, "multinode_pretrain", "lora_ablation", "batch_eval_sweep"], [0.3, 0.2, 0.25, 0.25]),
+        "workload_kind": (
+            "c",
+            [_REALTIME, "multinode_pretrain", "lora_ablation", "batch_eval_sweep"],
+            [0.3, 0.2, 0.25, 0.25],
+        ),
         "gpu_sku": ("c", ["H100_80GB", "L40S_48GB", "RTX_PRO_6000"], [0.45, 0.4, 0.15]),
         "capacity_tier": lambda rng, row: (
             "on_demand"
@@ -760,9 +906,15 @@ FINOPS = {
             else rng.choices(["preemptible_spot", "on_demand"], [0.8, 0.2])[0]
         ),
         "avg_sm_util_pct": ("u", 55, 98, 1),
-        "vram_peak_gb": lambda rng, row: round(rng.uniform(50, 78) if row["gpu_sku"] == "H100_80GB" else rng.uniform(16, 44), 1),
-        "checkpoint_interval_mins": lambda rng, row: 0 if row["workload_kind"] == _REALTIME else rng.choice([10, 20]),
-        "deadline_slack_hrs": lambda rng, row: 0.0 if row["workload_kind"] == _REALTIME else round(rng.uniform(2, 20), 1),
+        "vram_peak_gb": lambda rng, row: round(
+            rng.uniform(50, 78) if row["gpu_sku"] == "H100_80GB" else rng.uniform(16, 44), 1
+        ),
+        "checkpoint_interval_mins": lambda rng, row: (
+            0 if row["workload_kind"] == _REALTIME else rng.choice([10, 20])
+        ),
+        "deadline_slack_hrs": lambda rng, row: (
+            0.0 if row["workload_kind"] == _REALTIME else round(rng.uniform(2, 20), 1)
+        ),
         "spot_discount_pct": ("u", 45, 72, 1),
         "projected_waste_or_sla_penalty_usd": ("u", 40, 950, 2),
     },
@@ -847,7 +999,12 @@ FINOPS = {
     "evidence": (
         "series",
         "GPU memory in use",
-        lambda row: ("GB", row["vram_peak_gb"] * 0.7, row["vram_peak_gb"] * 0.3, 80.0 if row["gpu_sku"] == "H100_80GB" else 48.0),
+        lambda row: (
+            "GB",
+            row["vram_peak_gb"] * 0.7,
+            row["vram_peak_gb"] * 0.3,
+            80.0 if row["gpu_sku"] == "H100_80GB" else 48.0,
+        ),
     ),
 }
 
@@ -896,8 +1053,18 @@ CNC = {
         "preventive_tool_swap": {"true": {"micro_fracture_scrap_hazard": 0.85}},
     },
     "mix": {
-        "baseline": {"within_tolerance_spec": 0.68, "micro_fracture_scrap_hazard": 0.08, "thermal_expansion_drift": 0.12, "accelerometer_noise_artifact": 0.12},
-        "zero_day": {"within_tolerance_spec": 0.40, "micro_fracture_scrap_hazard": 0.32, "thermal_expansion_drift": 0.12, "accelerometer_noise_artifact": 0.16},
+        "baseline": {
+            "within_tolerance_spec": 0.68,
+            "micro_fracture_scrap_hazard": 0.08,
+            "thermal_expansion_drift": 0.12,
+            "accelerometer_noise_artifact": 0.12,
+        },
+        "zero_day": {
+            "within_tolerance_spec": 0.40,
+            "micro_fracture_scrap_hazard": 0.32,
+            "thermal_expansion_drift": 0.12,
+            "accelerometer_noise_artifact": 0.16,
+        },
     },
     "base": {
         "alloy_batch_code": ("c", ["AL-7075-A1", "AL-7075-K9", "TI-6AL4V-B4"], [0.5, 0.25, 0.25]),

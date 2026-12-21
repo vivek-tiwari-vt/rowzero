@@ -97,8 +97,9 @@ class KumoEngine:
             if self.regressor is None:
                 self.regressor = sdm.models.KumoTabular(task="regression", size=self.size, device=self.device)
             value = bundle.regression_column
+            known = context.regression.notna()
             valued = self._table(
-                context.features.assign(**{value: context.regression.to_numpy()}),
+                context.features[known].assign(**{value: context.regression[known].to_numpy()}),
                 context,
                 {value: "numerical"},
             )

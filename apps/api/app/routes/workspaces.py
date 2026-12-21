@@ -1,0 +1,341 @@
+import json
+
+import pandas as pd
+from fastapi import APIRouter, Request
+from sqlalchemy import select
+from sse_starlette import EventSourceResponse
+
+from app.models.entities import Policy, Workspace
+from app.routes.deps import limit_forensics, limit_scores, table, uploaded
+from app.schemas.api import (
+    ArenaRequest,
+    IngestResponse,
+    PolicyUpdate,
+    PolicyUpdated,
+    RescueAction,
+    ScoreRequest,
+    ScoreResponse,
+    StreamControl,
+    StreamState,
+    WhatIfRequest,
+    WhatIfResponse,
+    WorkspaceCreate,
+    WorkspaceCreated,
+    WorkspaceDetail,
+    WorkspaceSummary,
+)
+from app.schemas.profile import ControllableLever, SchemaProfile
+from app.services.arena_runner import run_arena
+from app.services.counterfactual import candidates, constraint_holds, rank
+from app.services.gpu_client import WorkerRejected, WorkerUnavailable
+from app.services.profiler import profile_frame, redact_row
+from app.services.scoring import (
+    Meter,
+    evaluate,
+    judged,
+    levers_of,
+    row_score,
+    sweep,
+    to_decision,
+    value_at_risk,
+)
+from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
+from app.services.workspace_builder import check_levers, create_workspace, records
+from app.services.workspaces import (
+    Rejected,
+    active_policy,
+    anchor_out,
+    decision_out,
+    enabled_anchors,
+    get_workspace,
+    live_bundle,
+    policy_out,
+    recent_decisions,
+    summary,
+)
+
+router = APIRouter(prefix="/workspaces")
+SAMPLE_ROWS = 5
+POLICY_FIELDS = (
+    "natural_language_rules",
+    "execution_mode",
+    "risk_threshold",
+    "ood_threshold",
+    "auto_approve_max_cost_usd",
+)
+
+
+def pii_key(request: Request) -> bytes:
+    return request.app.state.settings.pii_hash_secret.encode()
+
+
+def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
+    """The row without its outcome columns and with PII replaced, as it is stored and scored."""
+    outcomes = {policy.target_column, policy.regression_column}
+    features = {name: value for name, value in row.items() if name not in outcomes}
+    return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
+
+
+@router.get("")
+async def list_workspaces(request: Request) -> list[WorkspaceSummary]:
+    async with request.app.state.sessions() as session:
+        workspaces = await session.scalars(select(Workspace).order_by(Workspace.created_at, Workspace.slug))
+        return [await summary(session, workspace) for workspace in workspaces]
+
+
+@router.post("", status_code=201)
+async def create(request: Request) -> WorkspaceCreated:
+    """Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`)."""
+    if request.headers.get("content-type", "").startswith("application/json"):
+        config = WorkspaceCreate.model_validate_json(await request.body())
+        if config.database_uri is None and not config.rows:
+            raise Rejected("Send the rows in 'rows', or upload a CSV or Parquet file as a multipart form.")
+        frame = pd.DataFrame(config.rows or [])
+    else:
+        form = await request.form()
+        config = WorkspaceCreate.model_validate_json(str(form.get("config", "")))
+        frame = pd.DataFrame() if config.database_uri is not None else table(*await uploaded(form))
+    state = request.app.state
+    async with state.sessions() as session:
+        created = await create_workspace(
+            session, config, frame, pii_key(request), state.settings.allow_external_db_uri
+        )
+        await session.commit()
+        return created
+
+
+@router.get("/{slug}")
+async def detail(slug: str, request: Request) -> WorkspaceDetail:
+    async with request.app.state.sessions() as session:
+        workspace = await get_workspace(session, slug)
+        policy = await active_policy(session, workspace)
+        return WorkspaceDetail(
+            slug=workspace.slug,
+            name=workspace.name,
+            industry_template=workspace.industry_template,
+            value_at_risk_column=workspace.value_at_risk_column,
+            schema_profile=workspace.schema_profile,
+            controllable_levers=workspace.controllable_levers,
+            policy=policy_out(policy),
+            anchors=[anchor_out(anchor) for anchor in await enabled_anchors(session, workspace)],
+            recent_decisions=[
+                decision_out(decision, workspace) for decision in await recent_decisions(session, workspace)
+            ],
+            stream=await request.app.state.streams.state(slug),
+        )
+
+
+@router.post("/{slug}/ingest")
+async def ingest(slug: str, request: Request) -> IngestResponse:
+    """Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.
+
+    The slug is the name the new workspace will get; nothing is stored by this call.
+    """
+    data, filename = await uploaded(await request.form())
+    mime = image_mime(data)
+    if mime is not None:
+        if len(data) > MAX_IMAGE_BYTES:
+            raise Rejected(f"The image is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB.")
+        limit_forensics(request)
+        draft = await draft_from_image(request.app.state.llm, data, mime, pii_key(request))
+        return IngestResponse(kind="image", draft=draft)
+    frame = table(data, filename)
+    profile = profile_frame(frame)
+    return IngestResponse(
+        kind="table",
+        schema_profile=profile,
+        lever_candidates=[column.name for column in profile.columns if column.lever_candidate],
+        sample_rows=[redact_row(row, profile, pii_key(request)) for row in records(frame.head(SAMPLE_ROWS))],
+    )
+
+
+@router.put("/{slug}/policy")
+async def update_policy(slug: str, body: PolicyUpdate, request: Request) -> PolicyUpdated:
+    """Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it."""
+    state = request.app.state
+    async with state.sessions() as session:
+        workspace = await get_workspace(session, slug)
+        policy = await active_policy(session, workspace)
+        if body.controllable_levers is not None:
+            check_levers(
+                body.controllable_levers,
+                SchemaProfile.model_validate(workspace.schema_profile),
+                {policy.target_column, policy.regression_column},
+            )
+            workspace.controllable_levers = [lever.model_dump() for lever in body.controllable_levers]
+        changes = body.model_dump(include=set(POLICY_FIELDS), exclude_none=True)
+        if changes:
+            policy.is_active = False
+            kept = {
+                name: getattr(policy, name)
+                for name in (
+                    "target_column",
+                    "regression_column",
+                    "class_definitions",
+                    "safe_classes",
+                    *POLICY_FIELDS,
+                )
+            }
+            policy = Policy(workspace_id=workspace.id, version=policy.version + 1, **(kept | changes))
+            session.add(policy)
+        await session.flush()
+        synced, tier = await state.gpu.sync(await live_bundle(session, workspace, policy))
+        await session.commit()
+        return PolicyUpdated(
+            policy=policy_out(policy),
+            controllable_levers=workspace.controllable_levers,
+            tier=tier,
+            **synced.model_dump(
+                include={
+                    "engine_used",
+                    "policy_predicates",
+                    "policy_clauses_not_applied",
+                    "unobserved_classes",
+                    "checkpoint_ms",
+                    "persisted",
+                }
+            ),
+        )
+
+
+@router.post("/{slug}/score")
+async def score(slug: str, body: ScoreRequest, request: Request) -> ScoreResponse:
+    """Scores up to 64 rows, ranks rescue actions for the risky ones and stores each result as a decision."""
+    limit_scores(request, len(body.rows))
+    state = request.app.state
+    async with state.sessions() as session:
+        workspace = await get_workspace(session, slug)
+        policy = await active_policy(session, workspace)
+        profile = SchemaProfile.model_validate(workspace.schema_profile)
+        id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
+        rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
+        meter = Meter()
+        evaluations = await evaluate(
+            state.gpu, workspace, policy, await live_bundle(session, workspace, policy), rows, meter
+        )
+        decisions = [
+            to_decision(evaluation, workspace, policy, str(evaluation.row.get(id_column) or f"api-{number}"))
+            for number, evaluation in enumerate(evaluations, start=1)
+        ]
+        session.add_all(decisions)
+        await session.commit()
+        for decision in decisions:
+            await session.refresh(decision)
+        created = [decision_out(decision, workspace) for decision in decisions]
+    for decision in created:
+        state.streams.publish(slug, "decision_created", decision.model_dump(mode="json"))
+    return ScoreResponse(decisions=created, telemetry=meter.telemetry())
+
+
+def override_action(
+    row: dict, levers: list[ControllableLever], overrides: dict
+) -> tuple[RescueAction | None, list[str]]:
+    """The operator's lever settings as one action, and the constraints that forbid it (empty when allowed)."""
+    by_column = {lever.column: lever for lever in levers}
+    chosen = []
+    for column, value in overrides.items():
+        options = (
+            {option.value: option for option in by_column[column].options} if column in by_column else {}
+        )
+        if value not in options:
+            raise Rejected(
+                f"{value!r} is not an option of lever {column!r}. "
+                + (f"Options: {list(options)}." if options else f"Levers: {sorted(by_column)}.")
+            )
+        if row.get(column) != value:
+            chosen.append((column, options[value]))
+    changes = {column: option.value for column, option in chosen}
+    blocked = [
+        option.constraint_expr
+        for _, option in chosen
+        if not constraint_holds(option.constraint_expr, row | changes)
+    ]
+    if not chosen or blocked:
+        return None, blocked
+    return (
+        RescueAction(
+            changes=changes,
+            direct_cost_usd=sum(option.direct_cost_usd for _, option in chosen),
+            friction_rate=min(1.0, sum(option.friction_rate for _, option in chosen)),
+        ),
+        [],
+    )
+
+
+@router.post("/{slug}/what-if")
+async def what_if(slug: str, body: WhatIfRequest, request: Request) -> WhatIfResponse:
+    """Scores one row, every allowed lever change and the operator's own setting in a single batch. Stores nothing."""
+    limit_scores(request)
+    state = request.app.state
+    async with state.sessions() as session:
+        workspace = await get_workspace(session, slug)
+        policy = await active_policy(session, workspace)
+        bundle = await live_bundle(session, workspace, policy)
+    row = masked(body.row, workspace, policy, pii_key(request))
+    levers = levers_of(workspace)
+    manual, blocked = override_action(row, levers, body.overrides)
+    options = candidates(row, levers)
+    meter = Meter()
+    baseline, priced = await sweep(
+        state.gpu, bundle, row, options + ([manual] if manual else []), value_at_risk(row, workspace), meter
+    )
+    ranked = rank(priced[: len(options)])
+    return WhatIfResponse(
+        baseline=row_score(judged(row, baseline, workspace, policy)),
+        override=priced[-1] if manual else None,
+        override_blocked_by=blocked,
+        recommended_action=ranked[0] if ranked else None,
+        alternative_actions=ranked[1:],
+        candidates_scored=len(options),
+        telemetry=meter.telemetry(),
+    )
+
+
+@router.post("/{slug}/stream/control")
+async def stream_control(slug: str, body: StreamControl, request: Request) -> StreamState:
+    async with request.app.state.sessions() as session:
+        await get_workspace(session, slug)
+    return await request.app.state.streams.control(slug, body.action, body.speed_ms)
+
+
+@router.get("/{slug}/stream")
+async def stream(slug: str, request: Request) -> EventSourceResponse:
+    """Server-sent events: decision_created, finops_telemetry, active_learning_lift, spot_failover_recovered,
+    stream_status and stream_error."""
+    streams = request.app.state.streams
+    opening = await streams.state(slug)
+    queue = streams.subscribe(slug)
+
+    async def events():
+        try:
+            yield {"event": "stream_status", "data": opening.model_dump_json()}
+            while True:
+                event, data = await queue.get()
+                yield {"event": event, "data": json.dumps(data)}
+        finally:
+            streams.unsubscribe(slug, queue)
+
+    return EventSourceResponse(events())
+
+
+@router.post("/{slug}/arena/run")
+async def arena(slug: str, body: ArenaRequest, request: Request) -> EventSourceResponse:
+    """Runs the three-way benchmark and streams arena_progress events, then arena_summary (or arena_error)."""
+    limit_forensics(request)
+    state = request.app.state
+    async with state.sessions() as session:
+        await get_workspace(session, slug)
+
+    async def events():
+        async with state.sessions() as session:
+            workspace = await get_workspace(session, slug)
+            policy = await active_policy(session, workspace)
+            try:
+                async for event, data in run_arena(
+                    session, state.gpu, state.llm, state.settings, workspace, policy, body
+                ):
+                    yield {"event": event, "data": json.dumps(data)}
+            except (Rejected, WorkerUnavailable, WorkerRejected) as error:
+                yield {"event": "arena_error", "data": json.dumps({"message": str(error)})}
+
+    return EventSourceResponse(events())

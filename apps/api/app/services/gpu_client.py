@@ -1,0 +1,146 @@
+import hashlib
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from app.schemas.gpu import MAX_ROWS, ContextSyncResponse, GPUBatchScoreResponse, GPUContextBundle
+
+SYNC_TIMEOUT_S = 60.0
+HEALTH_TIMEOUT_S = 1.0
+COOLDOWN_S = 30.0
+STALE = (404, 409)
+
+
+class WorkerUnavailable(RuntimeError):
+    pass
+
+
+class WorkerRejected(RuntimeError):
+    pass
+
+
+@dataclass
+class Tier:
+    name: str
+    http: httpx.AsyncClient
+    synced: dict[str, tuple[str, str]] = field(default_factory=dict)
+    down_until: float = 0.0
+
+
+def bundle_hash(bundle: GPUContextBundle) -> str:
+    return hashlib.sha256(bundle.model_dump_json().encode()).hexdigest()
+
+
+def checked(response: httpx.Response) -> httpx.Response:
+    """A 5xx is the worker failing (try the next tier); a 4xx is our request being wrong (do not)."""
+    if response.status_code >= 500:
+        response.raise_for_status()
+    if response.status_code >= 400:
+        raise WorkerRejected(f"GPU worker refused the request ({response.status_code}): {response.text}")
+    return response
+
+
+class GpuClient:
+    """Scores rows on the primary worker, or on the fallback when the primary does not answer in time.
+
+    Postgres holds the bundles. A tier is sent the bundle before its first score and again whenever
+    it reports that it has none, or a different one.
+    """
+
+    def __init__(
+        self,
+        tiers: list[Tier],
+        score_timeout_s: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.tiers = tiers
+        self.score_timeout_s = score_timeout_s
+        self.clock = clock
+
+    async def _first_answering(self, call: Callable[[Tier], Any]) -> tuple[Any, str]:
+        now = self.clock()
+        usable = [tier for tier in self.tiers if tier.down_until <= now] or self.tiers
+        failures = []
+        for tier in usable:
+            try:
+                return await call(tier), tier.name
+            except (httpx.TransportError, httpx.HTTPStatusError) as error:
+                tier.down_until = self.clock() + COOLDOWN_S
+                failures.append(f"{tier.name} ({tier.http.base_url}): {type(error).__name__}")
+        raise WorkerUnavailable(
+            "No GPU worker answered: " + "; ".join(failures) + ". Start one with `make worker`."
+        )
+
+    async def _sync_on(self, tier: Tier, bundle: GPUContextBundle, persist: bool) -> ContextSyncResponse:
+        response = await tier.http.post(
+            "/context/sync",
+            params={"persist": str(persist).lower()},
+            content=bundle.model_dump_json(),
+            headers={"content-type": "application/json"},
+            timeout=SYNC_TIMEOUT_S,
+        )
+        synced = ContextSyncResponse.model_validate(checked(response).json())
+        tier.synced[bundle.workspace_id] = (bundle_hash(bundle), synced.context_key)
+        return synced
+
+    async def _score_on(
+        self, tier: Tier, bundle: GPUContextBundle, rows: list[dict[str, Any]], persist: bool
+    ) -> GPUBatchScoreResponse:
+        for attempt in (1, 2):
+            known = tier.synced.get(bundle.workspace_id)
+            if known is None or known[0] != bundle_hash(bundle):
+                await self._sync_on(tier, bundle, persist)
+            body = {
+                "workspace_id": bundle.workspace_id,
+                "rows": rows,
+                "context_key": tier.synced[bundle.workspace_id][1],
+            }
+            response = await tier.http.post("/score", json=body, timeout=self.score_timeout_s)
+            if response.status_code in STALE and attempt == 1:
+                del tier.synced[bundle.workspace_id]
+                continue
+            return GPUBatchScoreResponse.model_validate(checked(response).json())
+        raise AssertionError("unreachable")
+
+    async def sync(self, bundle: GPUContextBundle, persist: bool = True) -> tuple[ContextSyncResponse, str]:
+        return await self._first_answering(lambda tier: self._sync_on(tier, bundle, persist))
+
+    async def score(
+        self, bundle: GPUContextBundle, rows: list[dict[str, Any]], persist: bool = True
+    ) -> tuple[GPUBatchScoreResponse, str]:
+        """At most 128 rows. Returns the scores and the name of the tier that answered."""
+        if len(rows) > MAX_ROWS:
+            raise ValueError(
+                f"{len(rows)} rows in one call; the worker takes at most {MAX_ROWS}. Send them in chunks."
+            )
+        return await self._first_answering(lambda tier: self._score_on(tier, bundle, rows, persist))
+
+    async def health(self) -> dict[str, Any]:
+        async def ask(tier: Tier) -> dict[str, Any]:
+            return checked(await tier.http.get("/health", timeout=HEALTH_TIMEOUT_S)).json()
+
+        try:
+            body, name = await self._first_answering(ask)
+        except WorkerUnavailable:
+            return {"connected": False, "tier": None}
+        return {"connected": True, "tier": name} | body
+
+    async def simulate_preemption(self) -> tuple[dict[str, Any], str]:
+        async def drill(tier: Tier) -> dict[str, Any]:
+            return checked(await tier.http.post("/preemption/simulate", timeout=SYNC_TIMEOUT_S)).json()
+
+        return await self._first_answering(drill)
+
+    async def aclose(self) -> None:
+        for tier in self.tiers:
+            await tier.http.aclose()
+
+
+def gpu_client_from_urls(primary_url: str, fallback_url: str, score_timeout_s: float) -> GpuClient:
+    tiers = [Tier("primary", httpx.AsyncClient(base_url=primary_url))]
+    if fallback_url:
+        tiers.append(Tier("fallback", httpx.AsyncClient(base_url=fallback_url)))
+    return GpuClient(tiers, score_timeout_s)

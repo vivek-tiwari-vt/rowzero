@@ -7,6 +7,7 @@ ENGINE_CPU = "kumo-tabular-small-cpu"
 ENGINE_FALLBACK = "cpu-dev-fallback"
 MAX_CLASSES = 10
 MAX_ROWS = 128
+MIN_ANCHORS = 2
 ColumnKind = Literal["numeric", "categorical", "free_text"]
 
 
@@ -31,7 +32,7 @@ class GPUContextBundle(Contract):
     class_descriptions: dict[str, str] = Field(min_length=2)
     safe_classes: list[str] = Field(min_length=1)
     column_kinds: dict[str, ColumnKind] = Field(min_length=1)
-    anchors: list[AnchorRowSpec] = Field(min_length=2)
+    anchors: list[AnchorRowSpec] = Field(min_length=MIN_ANCHORS)
 
     @model_validator(mode="after")
     def bundle_is_consistent(self) -> Self:
@@ -54,16 +55,24 @@ class GPUContextBundle(Contract):
                 "task_type 'hybrid' needs a regression_column, and 'classification' must not have one"
             )
         if self.regression_column is not None:
-            for anchor in self.anchors:
-                value = anchor.row_data.get(self.regression_column)
-                if isinstance(value, bool) or not isinstance(value, int | float):
-                    raise ValueError(f"every anchor needs a numeric {self.regression_column!r} in row_data")
+            values = [anchor.row_data.get(self.regression_column) for anchor in self.anchors]
+            known = [value for value in values if value is not None]
+            if any(isinstance(value, bool) or not isinstance(value, int | float) for value in known):
+                raise ValueError(
+                    f"{self.regression_column!r} in an anchor's row_data must be a number or absent"
+                )
+            if len(known) < MIN_ANCHORS:
+                raise ValueError(
+                    f"at least {MIN_ANCHORS} anchors need a numeric {self.regression_column!r} in row_data; "
+                    "anchors without one are used for the classes only"
+                )
         return self
 
 
 class GPUBatchScoreRequest(Contract):
     workspace_id: str
     rows: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_ROWS)
+    context_key: str | None = None
 
 
 class GPURowScore(Contract):
@@ -80,6 +89,7 @@ class GPUBatchScoreResponse(Contract):
     gpu_device_name: str
     gpu_vram_allocated_mb: float
     engine_used: str
+    context_key: str
     unobserved_classes: list[str] = Field(default_factory=list)
 
 
@@ -87,6 +97,8 @@ class ContextSyncResponse(Contract):
     workspace_id: str
     policy_version: int
     anchor_count: int
+    context_key: str
+    persisted: bool
     engine_used: str
     policy_predicates: list[str]
     policy_clauses_not_applied: list[str]

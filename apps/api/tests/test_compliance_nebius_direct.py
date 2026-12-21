@@ -43,7 +43,11 @@ def test_everything_else_is_rejected(url: str) -> None:
         validate_nebius_base_url(url)
 
 
-@given(host=st.from_regex(r"[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?){1,3}", fullmatch=True))
+@given(
+    host=st.from_regex(
+        r"[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?){1,3}", fullmatch=True
+    )
+)
 def test_any_host_outside_nebius_is_rejected(host: str) -> None:
     if host.endswith(NEBIUS_HOST_SUFFIXES):
         return

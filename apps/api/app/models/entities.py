@@ -8,7 +8,16 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EXECUTION_MODES = ("shadow", "copilot", "autonomous")
-ANCHOR_SOURCES = ("seed", "confirm", "override")
+EXECUTION_STATUSES = (
+    "no_action",
+    "no_viable_action",
+    "shadow_logged",
+    "awaiting_approval",
+    "auto_executed",
+    "approved",
+)
+ANCHOR_SOURCES = ("seed", "confirm", "override", "upload")
+ROW_SPLITS = ("validation", "stream", "holdout")
 
 Json = JSON().with_variant(JSONB(), "postgresql")
 
@@ -78,8 +87,25 @@ class AnchorRow(Row):
     is_enabled: Mapped[bool] = mapped_column(default=True)
 
 
+class WorkspaceRow(Row):
+    """A row of a workspace that is not an anchor: PII-masked features, with the outcome kept apart."""
+
+    __tablename__ = "workspace_rows"
+    __table_args__ = (UniqueConstraint("workspace_id", "split", "position"), one_of("split", ROW_SPLITS))
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    split: Mapped[str]
+    position: Mapped[int]
+    external_row_id: Mapped[str]
+    masked_payload: Mapped[dict[str, Any]]
+    ground_truth_label: Mapped[str | None]
+    is_zero_day: Mapped[bool] = mapped_column(default=False)
+    evidence_image: Mapped[str | None]
+
+
 class StreamDecision(Row):
     __tablename__ = "stream_decisions"
+    __table_args__ = (one_of("execution_status", EXECUTION_STATUSES),)
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
     policy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("policies.id"))
@@ -99,6 +125,8 @@ class StreamDecision(Row):
     engine_used: Mapped[str]
     forensic_report: Mapped[dict[str, Any] | None]
     ground_truth_label: Mapped[str | None]
+    executed_action: Mapped[dict[str, Any] | None]
+    evidence_image: Mapped[str | None]
 
 
 class ArenaRun(Row):

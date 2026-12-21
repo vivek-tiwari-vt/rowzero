@@ -1,0 +1,291 @@
+{
+  "engines": {
+    "cpu-dev-fallback": {
+      "measured_at_utc": "2026-12-20T21:29:36+00:00",
+      "stream_rows_per_workspace": "all",
+      "workspaces": {
+        "clinical_readmission": {
+          "rows": 200,
+          "risky_rows": 80,
+          "risky_with_action": 75,
+          "risky_with_action_share": 0.9375,
+          "execution_status": {
+            "awaiting_approval": 75,
+            "no_action": 120,
+            "no_viable_action": 5
+          },
+          "delta_ev_median_usd": 845.7546,
+          "delta_ev_max_usd": 3125.9024,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.525,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.4718,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 1.21,
+          "wall_s": 0.6,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        },
+        "cnc_yield_guard": {
+          "rows": 200,
+          "risky_rows": 42,
+          "risky_with_action": 41,
+          "risky_with_action_share": 0.9762,
+          "execution_status": {
+            "no_action": 158,
+            "awaiting_approval": 41,
+            "no_viable_action": 1
+          },
+          "delta_ev_median_usd": 721.219,
+          "delta_ev_max_usd": 2132.8263,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.325,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.4571,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 0.48,
+          "wall_s": 0.2,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        },
+        "fintech_checkout": {
+          "rows": 200,
+          "risky_rows": 80,
+          "risky_with_action": 67,
+          "risky_with_action_share": 0.8375,
+          "execution_status": {
+            "no_action": 120,
+            "awaiting_approval": 67,
+            "no_viable_action": 13
+          },
+          "delta_ev_median_usd": 11.014,
+          "delta_ev_max_usd": 257.4604,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.5375,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.3803,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 0.97,
+          "wall_s": 0.4,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        },
+        "nebius_gpu_finops": {
+          "rows": 200,
+          "risky_rows": 161,
+          "risky_with_action": 155,
+          "risky_with_action_share": 0.9627,
+          "execution_status": {
+            "awaiting_approval": 155,
+            "no_action": 39,
+            "no_viable_action": 6
+          },
+          "delta_ev_median_usd": 51.9585,
+          "delta_ev_max_usd": 849.3847,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.85,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.4924,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 2.33,
+          "wall_s": 0.9,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        },
+        "saas_churn_guard": {
+          "rows": 200,
+          "risky_rows": 132,
+          "risky_with_action": 85,
+          "risky_with_action_share": 0.6439,
+          "execution_status": {
+            "no_action": 68,
+            "awaiting_approval": 85,
+            "no_viable_action": 47
+          },
+          "delta_ev_median_usd": 2130.9326,
+          "delta_ev_max_usd": 5182.9173,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.7875,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.515,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 1.39,
+          "wall_s": 0.6,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        },
+        "supply_chain_tariff": {
+          "rows": 200,
+          "risky_rows": 188,
+          "risky_with_action": 181,
+          "risky_with_action_share": 0.9628,
+          "execution_status": {
+            "awaiting_approval": 181,
+            "no_viable_action": 7,
+            "no_action": 12
+          },
+          "delta_ev_median_usd": 2468.5004,
+          "delta_ev_max_usd": 11572.3452,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.925,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.5261,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 2.73,
+          "wall_s": 1.1,
+          "engine_labels_reported": [
+            "cpu-dev-fallback"
+          ]
+        }
+      }
+    },
+    "kumo-tabular-small-cpu": {
+      "measured_at_utc": "2026-12-21T00:35:17+00:00",
+      "stream_rows_per_workspace": "all",
+      "workspaces": {
+        "clinical_readmission": {
+          "rows": 200,
+          "risky_rows": 64,
+          "risky_with_action": 60,
+          "risky_with_action_share": 0.9375,
+          "execution_status": {
+            "awaiting_approval": 60,
+            "no_action": 136,
+            "no_viable_action": 4
+          },
+          "delta_ev_median_usd": 374.367,
+          "delta_ev_max_usd": 2414.7064,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.425,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.3779,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 43.83,
+          "wall_s": 9.6,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        },
+        "cnc_yield_guard": {
+          "rows": 200,
+          "risky_rows": 42,
+          "risky_with_action": 40,
+          "risky_with_action_share": 0.9524,
+          "execution_status": {
+            "no_action": 158,
+            "awaiting_approval": 40,
+            "no_viable_action": 2
+          },
+          "delta_ev_median_usd": 586.829,
+          "delta_ev_max_usd": 1812.8604,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.3125,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.3817,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 28.38,
+          "wall_s": 6.2,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        },
+        "fintech_checkout": {
+          "rows": 200,
+          "risky_rows": 67,
+          "risky_with_action": 61,
+          "risky_with_action_share": 0.9104,
+          "execution_status": {
+            "no_action": 133,
+            "awaiting_approval": 61,
+            "no_viable_action": 6
+          },
+          "delta_ev_median_usd": 27.4418,
+          "delta_ev_max_usd": 148.2803,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.525,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.2353,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 41.13,
+          "wall_s": 8.8,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        },
+        "nebius_gpu_finops": {
+          "rows": 200,
+          "risky_rows": 121,
+          "risky_with_action": 121,
+          "risky_with_action_share": 1.0,
+          "execution_status": {
+            "awaiting_approval": 121,
+            "no_action": 79
+          },
+          "delta_ev_median_usd": 221.6739,
+          "delta_ev_max_usd": 1252.8262,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.675,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.3871,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 172.1,
+          "wall_s": 35.7,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        },
+        "saas_churn_guard": {
+          "rows": 200,
+          "risky_rows": 96,
+          "risky_with_action": 62,
+          "risky_with_action_share": 0.6458,
+          "execution_status": {
+            "no_action": 104,
+            "awaiting_approval": 62,
+            "no_viable_action": 34
+          },
+          "delta_ev_median_usd": 664.8455,
+          "delta_ev_max_usd": 2664.1467,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.65,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.3427,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 57.5,
+          "wall_s": 12.1,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        },
+        "supply_chain_tariff": {
+          "rows": 200,
+          "risky_rows": 106,
+          "risky_with_action": 103,
+          "risky_with_action_share": 0.9717,
+          "execution_status": {
+            "awaiting_approval": 103,
+            "no_viable_action": 3,
+            "no_action": 94
+          },
+          "delta_ev_median_usd": 2873.7792,
+          "delta_ev_max_usd": 7751.816,
+          "zero_day_rows": 80,
+          "zero_day_risky_share": 0.675,
+          "zero_day_ood_share": 0.0,
+          "zero_day_ood_score_median": 0.4767,
+          "normal_ood_share": 0.0,
+          "mean_gpu_latency_ms": 145.69,
+          "wall_s": 30.2,
+          "engine_labels_reported": [
+            "kumo-tabular-small-cpu"
+          ]
+        }
+      }
+    }
+  }
+}

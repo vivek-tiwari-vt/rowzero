@@ -1,0 +1,229 @@
+"""The only module that talks to Nebius Token Factory, through the official openai SDK (ADR-001, ADR-007)."""
+
+import base64
+import json
+import re
+from dataclasses import dataclass, field
+from fnmatch import fnmatch
+from typing import Any, Literal
+
+import httpx
+from openai import AsyncOpenAI, BadRequestError, OpenAIError
+
+from app.schemas.api import LlmUsage, TokenFactoryHealth
+
+FAST_PRIORITY = ("nemotron-3-5-lightning", "nemotron*nano", "nemotron*flash", "nemotron*super")
+REASONING_PRIORITY = (
+    "nemotron-3-5-super-vl",
+    "nemotron-3-ultra",
+    "nemotron*ultra",
+    "nemotron*super",
+    "nemotron*",
+)
+THINK = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL)
+NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+THINKING_MIN_TOKENS = 4096
+MODELS_TIMEOUT_S = 15.0
+CHAT_TIMEOUT_S = 120.0
+Role = Literal["fast", "reasoning"]
+
+
+class LlmUnavailable(RuntimeError):
+    pass
+
+
+class LlmReplyInvalid(ValueError):
+    pass
+
+
+def normalize_slug(model_id: str) -> str:
+    return re.sub(r"[._]", "-", model_id.lower())
+
+
+def pick_model(model_ids: list[str], priority: tuple[str, ...], override: str = "") -> str | None:
+    """The override if one is set, else the first listed model that matches the earliest priority pattern."""
+    listed = {normalize_slug(model_id): model_id for model_id in model_ids}
+    if override:
+        return listed.get(normalize_slug(override), override)
+    for pattern in priority:
+        for slug, model_id in listed.items():
+            if fnmatch(slug, f"*{pattern}*"):
+                return model_id
+    return None
+
+
+def reply_text(content: Any) -> str:
+    """The reply as plain text: content parts joined, <think> blocks removed."""
+    if content is None:
+        return ""
+    if not isinstance(content, str):
+        content = "".join(
+            part.get("text", "") if isinstance(part, dict) else getattr(part, "text", "") or ""
+            for part in content
+        )
+    return THINK.sub("", content).strip()
+
+
+def parse_json(text: str) -> dict[str, Any]:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise LlmReplyInvalid("The model's reply holds no JSON object.")
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except json.JSONDecodeError as error:
+        raise LlmReplyInvalid(f"The model's reply is not valid JSON: {error.msg}.") from error
+    if not isinstance(parsed, dict):
+        raise LlmReplyInvalid("The model's reply is JSON but not an object.")
+    return parsed
+
+
+def image_part(data: bytes, mime: str) -> dict[str, Any]:
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"},
+    }
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass
+class Reply:
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+    def as_message(self) -> dict[str, Any]:
+        message: dict[str, Any] = {"role": "assistant", "content": self.text}
+        if self.tool_calls:
+            message["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": call.arguments},
+                }
+                for call in self.tool_calls
+            ]
+        return message
+
+
+class NebiusLLM:
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        fast_override: str = "",
+        reasoning_override: str = "",
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self.base_url = base_url
+        self.overrides = {"fast": fast_override, "reasoning": reasoning_override}
+        self.models: dict[str, str | None] = {"fast": None, "reasoning": None}
+        self.connected = False
+        self.client = (
+            AsyncOpenAI(
+                api_key=api_key,
+                base_url=base_url,
+                http_client=http_client,
+                timeout=CHAT_TIMEOUT_S,
+                max_retries=1,
+            )
+            if api_key
+            else None
+        )
+
+    async def connect(self) -> None:
+        """Lists the models once and picks the fast and the reasoning model. Never raises: the app starts without it."""
+        if self.client is None:
+            return
+        try:
+            try:
+                listed = await self.client.models.list(
+                    extra_query={"verbose": "true"}, timeout=MODELS_TIMEOUT_S
+                )
+            except OpenAIError:
+                listed = await self.client.models.list(timeout=MODELS_TIMEOUT_S)
+        except OpenAIError:
+            self.connected = False
+            return
+        model_ids = [model.id for model in listed.data]
+        self.models = {
+            "fast": pick_model(model_ids, FAST_PRIORITY, self.overrides["fast"]),
+            "reasoning": pick_model(model_ids, REASONING_PRIORITY, self.overrides["reasoning"]),
+        }
+        self.connected = True
+
+    def health(self) -> TokenFactoryHealth:
+        return TokenFactoryHealth(
+            connected=self.connected,
+            base_url=self.base_url,
+            fast_model=self.models["fast"],
+            reasoning_model=self.models["reasoning"],
+        )
+
+    def model(self, role: Role) -> str:
+        if not self.connected or self.models[role] is None:
+            raise LlmUnavailable(
+                "Nebius Token Factory is not connected, so this feature is off. Set NEBIUS_API_KEY in .env and "
+                f"restart the API; GET /api/v1/health then shows the {role} model that was picked."
+            )
+        return self.models[role]
+
+    async def chat(
+        self,
+        role: Role,
+        messages: list[dict[str, Any]],
+        usage: LlmUsage,
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        json_schema: tuple[str, dict[str, Any]] | None = None,
+        thinking: bool = False,
+        max_tokens: int = 1024,
+    ) -> Reply:
+        request: dict[str, Any] = {
+            "model": self.model(role),
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": max(max_tokens, THINKING_MIN_TOKENS) if thinking else max_tokens,
+        }
+        if tools:
+            request["tools"] = tools
+        if not thinking:
+            request["extra_body"] = NO_THINKING
+        if json_schema:
+            name, schema = json_schema
+            request["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": name, "schema": schema, "strict": True},
+            }
+        try:
+            try:
+                completion = await self.client.chat.completions.create(**request)
+            except BadRequestError:
+                if not json_schema:
+                    raise
+                request["response_format"] = {"type": "json_object"}
+                completion = await self.client.chat.completions.create(**request)
+        except OpenAIError as error:
+            raise LlmUnavailable(
+                f"The Token Factory call failed ({type(error).__name__}): {error}"
+            ) from error
+        usage.calls += 1
+        if completion.usage:
+            usage.prompt_tokens += completion.usage.prompt_tokens or 0
+            usage.completion_tokens += completion.usage.completion_tokens or 0
+        message = completion.choices[0].message
+        return Reply(
+            text=reply_text(message.content),
+            tool_calls=[
+                ToolCall(id=call.id, name=call.function.name, arguments=call.function.arguments or "{}")
+                for call in message.tool_calls or []
+            ],
+        )
+
+    async def aclose(self) -> None:
+        if self.client is not None:
+            await self.client.close()

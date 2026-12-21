@@ -28,10 +28,14 @@ async def test_startup_seeds_six_workspaces_once(settings: Settings, templates: 
             assert [lever["column"] for lever in workspace.controllable_levers] == [
                 lever.column for lever in template.controllable_levers
             ]
-            masked = {column["name"] for column in workspace.schema_profile["columns"] if column["pii_masked"]}
+            masked = {
+                column["name"] for column in workspace.schema_profile["columns"] if column["pii_masked"]
+            }
             assert masked == set(template.pii_columns)
 
-            policies = (await session.scalars(select(Policy).where(Policy.workspace_id == workspace.id))).all()
+            policies = (
+                await session.scalars(select(Policy).where(Policy.workspace_id == workspace.id))
+            ).all()
             assert [(policy.version, policy.is_active, policy.execution_mode) for policy in policies] == [
                 (1, True, "copilot")
             ]
@@ -41,7 +45,9 @@ async def test_startup_seeds_six_workspaces_once(settings: Settings, templates: 
             assert (policies[0].risk_threshold, policies[0].ood_threshold) == (0.45, 0.78)
             assert policies[0].created_at is not None
 
-            anchors = (await session.scalars(select(AnchorRow).where(AnchorRow.workspace_id == workspace.id))).all()
+            anchors = (
+                await session.scalars(select(AnchorRow).where(AnchorRow.workspace_id == workspace.id))
+            ).all()
             assert {anchor.source for anchor in anchors} == {"seed"}
             assert all(anchor.is_enabled for anchor in anchors)
             assert sorted(anchor.assigned_label for anchor in anchors) == sorted(

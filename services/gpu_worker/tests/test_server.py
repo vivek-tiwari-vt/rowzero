@@ -56,6 +56,46 @@ def test_score_for_an_unknown_workspace_says_what_to_do(client):
     assert "POST /context/sync first" in response.json()["detail"]
 
 
+def test_score_against_an_outdated_bundle_is_a_409(client):
+    key = client.post("/context/sync", json=bundle_payload(SLUG)).json()["context_key"]
+    rows = rows_of(SLUG, "validation")[:2]
+    current = client.post("/score", json={"workspace_id": SLUG, "rows": rows, "context_key": key})
+    assert current.status_code == 200
+    assert current.json()["context_key"] == key
+
+    newer = client.post("/context/sync", json=bundle_payload(SLUG, policy_version=2)).json()["context_key"]
+    assert newer != key
+    stale = client.post("/score", json={"workspace_id": SLUG, "rows": rows, "context_key": key})
+    assert stale.status_code == 409
+    assert "POST /context/sync" in stale.json()["detail"]
+
+
+def test_unpersisted_bundle_is_served_but_never_checkpointed(client, worker):
+    client.post("/context/sync", json=bundle_payload(SLUG))
+    checkpoints = dict(worker.store.objects.blobs)
+    live = client.post("/score", json={"workspace_id": SLUG, "rows": rows_of(SLUG, "validation")[:4]}).json()
+
+    trial = bundle_payload(SLUG, workspace_id=f"arena:{SLUG}:8")
+    trial["anchors"] = trial["anchors"][:8]
+    synced = client.post("/context/sync", params={"persist": "false"}, json=trial).json()
+    scored = client.post(
+        "/score", json={"workspace_id": trial["workspace_id"], "rows": rows_of(SLUG, "validation")[:4]}
+    )
+
+    assert synced["persisted"] is False
+    assert scored.status_code == 200
+    assert worker.store.objects.blobs == checkpoints
+    again = client.post("/score", json={"workspace_id": SLUG, "rows": rows_of(SLUG, "validation")[:4]}).json()
+    assert again["scores"] == live["scores"]
+
+    drill = client.post("/preemption/simulate").json()
+    assert drill["zero_loss"] is True
+    assert drill["bundles_restored"] == 1
+    assert (
+        client.post("/score", json={"workspace_id": trial["workspace_id"], "rows": [{}]}).status_code == 404
+    )
+
+
 def test_more_than_ten_classes_is_a_422_with_the_limit(client):
     response = client.post("/context/sync", json=synthetic_payload(11))
     assert response.status_code == 422

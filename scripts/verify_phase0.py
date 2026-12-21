@@ -64,7 +64,9 @@ def check_root_license() -> bool:
         return False
     line_count = len(text.splitlines())
     if line_count != LICENSE_LINES:
-        print(f"[FAIL] Root LICENSE has {line_count} lines; the canonical Apache-2.0 text has {LICENSE_LINES}.")
+        print(
+            f"[FAIL] Root LICENSE has {line_count} lines; the canonical Apache-2.0 text has {LICENSE_LINES}."
+        )
         return False
     print(f"[PASS] Root OSI LICENSE verified (/LICENSE, Apache-2.0, {line_count} lines).")
     return True
@@ -153,14 +155,20 @@ def check_sdm_signatures() -> bool:
     if hasattr(sdm, "models"):
         if hasattr(sdm.models, "KumoTabular"):
             check_model(
-                "KumoTabular", sdm.models.KumoTabular, ("task", "size", "device"), "fit", ("num_estimators", "generator")
+                "KumoTabular",
+                sdm.models.KumoTabular,
+                ("task", "size", "device"),
+                "fit",
+                ("num_estimators", "generator"),
             )
         else:
             problems.append("sdm.models.KumoTabular is missing")
         try:
             tlp_cls = sdm.models.KumoLabsTLP
         except ImportError as exc:
-            print(f"[INFO] sdm.models.KumoLabsTLP needs its optional extras ({exc}); checked on the GPU worker.")
+            print(
+                f"[INFO] sdm.models.KumoLabsTLP needs its optional extras ({exc}); checked on the GPU worker."
+            )
         except AttributeError:
             problems.append("sdm.models.KumoLabsTLP is missing")
         else:
@@ -176,7 +184,9 @@ def check_sdm_signatures() -> bool:
         print(f"[FAIL] Upstream signature drift: {problem}")
     if not problems:
         version = getattr(sdm, "__version__", "unknown")
-        print(f"[PASS] NVIDIA structured-data-models (`sdm` {version}) signatures match the adapter contract.")
+        print(
+            f"[PASS] NVIDIA structured-data-models (`sdm` {version}) signatures match the adapter contract."
+        )
     return not problems
 
 
@@ -191,7 +201,9 @@ def probe_gpu_and_packages() -> bool:
         print(f"[INFO] PyTorch {torch.__version__} | CUDA available: {cuda_ok} | Device: {dev_name}")
 
     if importlib.util.find_spec("sdm") is None:
-        print("[INFO] `sdm` (structured-data-models) not installed in current Python env; signature check skipped.")
+        print(
+            "[INFO] `sdm` (structured-data-models) not installed in current Python env; signature check skipped."
+        )
         return True
     return check_sdm_signatures()
 

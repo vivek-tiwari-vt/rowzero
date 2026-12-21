@@ -31,3 +31,7 @@ data_local/
 analysis/
 .hypothesis/
 .import_linter_cache/
+
+# LLM eval reports
+apps/api/evals/reports/*
+!apps/api/evals/reports/.gitkeep

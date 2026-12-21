@@ -1,0 +1,179 @@
+import httpx
+import pytest
+
+import contracts
+from app.schemas import gpu as api_contracts
+from app.schemas.seed import SeedTemplate
+from app.services.gpu_client import (
+    COOLDOWN_S,
+    GpuClient,
+    Tier,
+    WorkerRejected,
+    WorkerUnavailable,
+    bundle_hash,
+)
+from tests.conftest import tier
+from worker import Worker
+
+SHARED = (
+    "AnchorRowSpec",
+    "GPUContextBundle",
+    "GPUBatchScoreRequest",
+    "GPURowScore",
+    "GPUBatchScoreResponse",
+    "ContextSyncResponse",
+)
+
+
+def bundle_of(template: SeedTemplate, workspace_id: str | None = None) -> api_contracts.GPUContextBundle:
+    kinds = {
+        name: "numeric" if isinstance(value, int | float) and not isinstance(value, bool) else "categorical"
+        for name, value in template.anchors[0].items()
+        if name
+        not in {template.id_column, template.target_column, template.regression_column, *template.pii_columns}
+    }
+    return api_contracts.GPUContextBundle(
+        workspace_id=workspace_id or template.slug,
+        policy_version=1,
+        task_type="hybrid" if template.regression_column else "classification",
+        target_column=template.target_column,
+        regression_column=template.regression_column,
+        natural_language_policy=template.natural_language_policy,
+        column_descriptions={name: template.column_descriptions.get(name, "") for name in kinds},
+        class_descriptions=template.class_descriptions,
+        safe_classes=template.safe_classes,
+        column_kinds=kinds,
+        anchors=[
+            api_contracts.AnchorRowSpec(row_data=row, label=row[template.target_column])
+            for row in template.anchors
+        ],
+    )
+
+
+@pytest.mark.parametrize("name", SHARED)
+def test_the_api_copy_of_a_worker_contract_has_the_same_fields(name: str) -> None:
+    ours = getattr(api_contracts, name).model_json_schema()
+    theirs = getattr(contracts, name).model_json_schema()
+    assert ours["properties"] == theirs["properties"]
+    assert ours.get("required") == theirs.get("required")
+    assert (api_contracts.MAX_ROWS, api_contracts.MAX_CLASSES) == (contracts.MAX_ROWS, contracts.MAX_CLASSES)
+
+
+async def test_first_score_sends_the_bundle_and_later_scores_do_not(
+    gpu: GpuClient, worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    bundle = bundle_of(templates[0])
+    rows = templates[0].validation[:4]
+    first, name = await gpu.score(bundle, rows)
+    assert name == "primary"
+    assert len(first.scores) == 4
+    assert first.engine_used == "cpu-dev-fallback"
+    assert first.gpu_device_name == "cpu"
+    assert first.gpu_inference_ms > 0
+    synced_at = worker.last_checkpoint_at
+    again, _ = await gpu.score(bundle, rows)
+    assert again.scores == first.scores
+    assert worker.last_checkpoint_at == synced_at
+
+
+async def test_a_worker_that_lost_its_state_is_sent_the_bundle_again(
+    gpu: GpuClient, worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    bundle = bundle_of(templates[0])
+    rows = templates[0].validation[:2]
+    before, _ = await gpu.score(bundle, rows)
+    worker.contexts.clear()
+    after, _ = await gpu.score(bundle, rows)
+    assert after.scores == before.scores
+
+
+async def test_a_worker_holding_another_bundle_is_corrected(
+    gpu: GpuClient, worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    """Postgres is the source of truth: a bundle some other caller synced does not survive the next score."""
+    template = templates[0]
+    bundle = bundle_of(template)
+    rows = template.validation[:2]
+    expected, _ = await gpu.score(bundle, rows)
+    fewer = bundle.model_copy(update={"anchors": bundle.anchors[:8]})
+    worker.sync(contracts.GPUContextBundle.model_validate(fewer.model_dump()))
+    corrected, _ = await gpu.score(bundle, rows)
+    assert corrected.scores == expected.scores
+    assert corrected.context_key == expected.context_key
+
+
+async def test_a_changed_bundle_is_synced_before_scoring(
+    gpu: GpuClient, templates: list[SeedTemplate]
+) -> None:
+    template = templates[0]
+    bundle = bundle_of(template)
+    first, _ = await gpu.score(bundle, template.validation[:2])
+    fewer = bundle.model_copy(update={"anchors": bundle.anchors[:8]})
+    second, _ = await gpu.score(fewer, template.validation[:2])
+    assert second.context_key != first.context_key
+
+
+async def test_more_than_128_rows_is_refused_before_any_call(
+    gpu: GpuClient, templates: list[SeedTemplate]
+) -> None:
+    with pytest.raises(ValueError, match="at most 128"):
+        await gpu.score(bundle_of(templates[0]), templates[0].stream[:129])
+
+
+def silent_tier(name: str, delay_log: list[float]) -> Tier:
+    """A worker that never answers within the timeout it is given."""
+
+    def never(request: httpx.Request) -> httpx.Response:
+        delay_log.append(request.extensions["timeout"]["read"])
+        raise httpx.ReadTimeout("no answer", request=request)
+
+    return Tier(name, httpx.AsyncClient(transport=httpx.MockTransport(never), base_url=f"http://{name}"))
+
+
+async def test_fallback_answers_when_the_primary_does_not(
+    worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    waited: list[float] = []
+    now = [1000.0]
+    client = GpuClient(
+        [silent_tier("primary", waited), tier("fallback", worker)], score_timeout_s=3.0, clock=lambda: now[0]
+    )
+    bundle = bundle_of(templates[1])
+    response, name = await client.score(bundle, templates[1].validation[:3])
+    assert name == "fallback"
+    assert len(response.scores) == 3
+    assert response.scores[0].quantiles is not None
+
+    calls = len(waited)
+    _, name = await client.score(bundle, templates[1].validation[:3])
+    assert name == "fallback"
+    assert len(waited) == calls, "a tier that just failed is skipped while it cools down"
+
+    now[0] += COOLDOWN_S + 1
+    await client.score(bundle, templates[1].validation[:3])
+    assert len(waited) == calls + 1, "after the cool-down the primary is tried again"
+    health = await client.health()
+    assert (health["connected"], health["tier"]) == (True, "fallback")
+
+
+async def test_the_score_timeout_is_the_configured_three_seconds(templates: list[SeedTemplate]) -> None:
+    waited: list[float] = []
+    client = GpuClient([silent_tier("primary", waited)], score_timeout_s=3.0)
+    bundle = bundle_of(templates[0])
+    client.tiers[0].synced[bundle.workspace_id] = (bundle_hash(bundle), "already-synced")
+    with pytest.raises(WorkerUnavailable, match="No GPU worker answered.*make worker"):
+        await client.score(bundle, templates[0].validation[:1])
+    assert waited == [3.0]
+    assert (await client.health()) == {"connected": False, "tier": None}
+
+
+async def test_a_refused_request_is_not_retried_on_the_fallback(
+    worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    other = Worker(worker.engine, worker.store)
+    client = GpuClient([tier("primary", worker), tier("fallback", other)], score_timeout_s=3.0)
+    bundle = bundle_of(templates[0])
+    bad = bundle.model_copy(update={"safe_classes": ["not_a_class"]})
+    with pytest.raises(WorkerRejected, match="422"):
+        await client.sync(bad)
+    assert other.contexts == {}

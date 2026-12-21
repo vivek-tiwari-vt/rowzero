@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench lint lint-py lint-web podman-tune
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench lint lint-py lint-web podman-tune eval-llm measure-coverage
 
 UV := uv run --python 3.12
 COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
@@ -60,6 +60,12 @@ test-gpu-kumo:
 test-scripts:
 	$(UV) --with pytest --with hypothesis pytest scripts/tests -v
 
+eval-llm:
+	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev python -m evals.run
+
+measure-coverage:
+	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt --with structured-data-models python ../../scripts/measure_delta_ev_coverage.py
+
 test-e2e:
 	cd apps/web && npx playwright test
 
@@ -70,6 +76,7 @@ bench: seed
 
 lint-py:
 	uvx ruff check .
+	uvx ruff format --check .
 	cd apps/api && $(UV) --extra dev lint-imports
 
 lint-web:

@@ -330,12 +330,29 @@ def generate() -> tuple[dict[str, str], list[dict[str, Any]]]:
 
 def connect_sample_jobs(templates: list[dict[str, Any]]) -> dict[str, tuple[str, Any]]:
     by_slug = {tpl["slug"]: tpl for tpl in templates}
-    supply, saas, cnc = by_slug["supply_chain_tariff"], by_slug["saas_churn_guard"], by_slug["cnc_yield_guard"]
-    table_cols = ["shipment_id", "hs_tariff_code", "cargo_value_usd", "entry_hub", "port_vessel_queue", TARGET]
+    supply, saas, cnc = (
+        by_slug["supply_chain_tariff"],
+        by_slug["saas_churn_guard"],
+        by_slug["cnc_yield_guard"],
+    )
+    table_cols = [
+        "shipment_id",
+        "hs_tariff_code",
+        "cargo_value_usd",
+        "entry_hub",
+        "port_vessel_queue",
+        TARGET,
+    ]
     return {
-        "table_shipments": ("table", (table_cols, [[r[c] for c in table_cols] for r in supply["stream"][:8]])),
+        "table_shipments": (
+            "table",
+            (table_cols, [[r[c] for c in table_cols] for r in supply["stream"][:8]]),
+        ),
         "memo_policy": ("card", ("#ops-floor  ·  shift lead", cnc["natural_language_policy"])),
-        "dashboard_churn": ("bars", ("Accounts by status, last 200 events", Counter(r[TARGET] for r in saas["stream"]))),
+        "dashboard_churn": (
+            "bars",
+            ("Accounts by status, last 200 events", Counter(r[TARGET] for r in saas["stream"])),
+        ),
     }
 
 
@@ -347,7 +364,9 @@ def image_jobs(templates: list[dict[str, Any]]) -> dict[str, tuple[str, Any]]:
         kind, title, payload_fn = specs[tpl["slug"]]["evidence"]
         rows = {r[tpl["id_column"]]: r for r in tpl["stream"]}
         for item in tpl["evidence"]:
-            row = {k: v for k, v in rows[item["row_id"]].items() if k not in tpl["pii_columns"] and k != TARGET}
+            row = {
+                k: v for k, v in rows[item["row_id"]].items() if k not in tpl["pii_columns"] and k != TARGET
+            }
             jobs[item["image"]] = (kind, (f"{title} · {item['row_id']}", payload_fn(row)))
     for name, job in connect_sample_jobs(templates).items():
         jobs[f"connect_samples/{name}.png"] = job
@@ -421,7 +440,9 @@ def main() -> int:
                 problems.append(f"{rel} is missing or differs from the generator output; run `make seed`")
         on_disk = {p.relative_to(OUT_DIR).as_posix() for p in OUT_DIR.rglob("*.png")}
         problems += [f"{rel} is missing; run `make seed`" for rel in sorted(set(images) - on_disk)]
-        problems += [f"{rel} is not referenced by any template; delete it" for rel in sorted(on_disk - set(images))]
+        problems += [
+            f"{rel} is not referenced by any template; delete it" for rel in sorted(on_disk - set(images))
+        ]
     else:
         if problems:
             print("\n".join(f"[FAIL] {p}" for p in problems))

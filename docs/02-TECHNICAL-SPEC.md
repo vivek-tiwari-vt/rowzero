@@ -11,9 +11,9 @@ RowZero consists of three decoupled services plus transactional/analytical persi
    - Consumes `GET /api/v1/workspaces/{id}/stream` via `EventSource` (SSE) and sends mutations via typed `fetch` helpers.
 
 2. **`apps/api` (Python 3.12, FastAPI, SQLAlchemy 2.0 Async, DuckDB, Redis):**
-   - Owns workspace state (PostgreSQL 16; host port `5433` in native local development, ADR-010), analytical cohort snapshots (in-process read-only DuckDB), IP sliding-window rate limiting (Redis with in-memory fallback), schema/PII profiling, constraint-checked counterfactual ranking, and SSE broadcasting.
+   - Owns workspace state (PostgreSQL 16; host port `5433` in native local development, ADR-010), analytical cohort snapshots (in-process read-only DuckDB), per-address sliding-window rate limiting (counted in the API process's memory; Redis is provisioned but unused, see `docs/07-DECISION-LOG.md` §7, Phase 3), schema/PII profiling, constraint-checked counterfactual ranking, and SSE broadcasting.
    - Connects **directly** to **Nebius Token Factory** (`https://api.tokenfactory.nebius.com/v1`) via `openai.AsyncOpenAI`—zero third-party LLM routers permitted.
-   - Holds two worker URLs (ADR-009): `GPU_WORKER_URL` (primary, remote GPU) and `GPU_WORKER_FALLBACK_URL` (always-on `KumoTabular` small on CPU). `gpu_client.py` switches to the fallback when a health check or request exceeds 3 seconds, probes the primary, and switches back when it recovers. Context bundles are pushed to both.
+   - Holds two worker URLs (ADR-009): `GPU_WORKER_URL` (primary, remote GPU) and `GPU_WORKER_FALLBACK_URL` (always-on `KumoTabular` small on CPU). `gpu_client.py` tries the primary first and moves to the fallback when a call fails with a transport error (including a timeout) or a 5xx answer: the health check waits 1 second, a score call waits `GPU_TIMEOUT_S` (default 3 seconds). A failed tier is not tried again for 30 seconds, then it is tried first again. A 4xx answer is a refused request and is not retried on the fallback. Context bundles are pushed to both.
    - Never opens connections to visitor-supplied hosts unless `ALLOW_EXTERNAL_DB_URI=true` (default `false`, ADR-011).
 
 3. **`services/gpu_worker` (Python 3.12, PyTorch 2.7+, CUDA 12.6, FastAPI/Uvicorn):**
@@ -50,7 +50,7 @@ from pydantic import BaseModel, Field
 from typing import Any, Literal
 
 class AnchorRowSpec(BaseModel):
-    row_data: dict[str, Any]                    # holds the regression value under `regression_column`
+    row_data: dict[str, Any]                    # may hold a number under `regression_column`; absent or null is allowed, see below
     label: str                                  # one of the described classes
     rationale: str | None = None
 
@@ -70,6 +70,7 @@ class GPUContextBundle(BaseModel):
 class GPUBatchScoreRequest(BaseModel):
     workspace_id: str
     rows: list[dict[str, Any]] = Field(..., min_length=1, max_length=128)
+    context_key: str | None = None              # the key a sync returned; a mismatch with the served bundle is a 409
 
 class GPURowScore(BaseModel):
     predicted_class: str
@@ -84,12 +85,15 @@ class GPUBatchScoreResponse(BaseModel):
     gpu_device_name: str
     gpu_vram_allocated_mb: float
     engine_used: str                            # one of the three labels in §2.1
+    context_key: str                            # identifies the bundle that scored this batch
     unobserved_classes: list[str] = Field(default_factory=list)  # classes with no enabled anchor; scored 0.0 (O-11)
 
 class ContextSyncResponse(BaseModel):
     workspace_id: str
     policy_version: int
     anchor_count: int
+    context_key: str
+    persisted: bool                             # false for `?persist=false`: served from memory, not checkpointed
     engine_used: str
     policy_predicates: list[str]                # empty on the GPU tier, which reads the text itself
     policy_clauses_not_applied: list[str]
@@ -97,14 +101,16 @@ class ContextSyncResponse(BaseModel):
     fit_ms: float
     checkpoint_ms: float
 ```
-The code is `services/gpu_worker/contracts.py`; every contract rejects unknown keys.
+The code is `services/gpu_worker/contracts.py`; every contract rejects unknown keys. The API holds its own copy in `apps/api/app/schemas/gpu.py`; `tests/test_gpu_client.py` fails when the two drift.
+
+Regression values (`hybrid` bundles): the value under `regression_column` is a number, or absent or null, in each anchor's `row_data`. At least 2 anchors need a number. An anchor without one still teaches the classes and is left out of the quantile model.
 
 ### 2.3 Worker Endpoints & Checkpoints (`server.py`, `worker.py`, `checkpoint_store.py`)
 | Endpoint | Behaviour |
 |---|---|
 | `GET /health` | `status`, `engine_used`, `device_name`, `vram_mb`, `workspaces`, `checkpoint_store`, `last_checkpoint_at` (UTC), `last_restore_ms`. |
-| `POST /context/sync` | Body `GPUContextBundle`. Fits the engine, writes the bundle to the checkpoint store, returns `ContextSyncResponse`. If the write fails the sync fails and the bundle is not served. |
-| `POST /score` | Body `GPUBatchScoreRequest`, returns `GPUBatchScoreResponse`. `404` with the instruction to sync first when the workspace has no bundle. |
+| `POST /context/sync` | Body `GPUContextBundle`. Fits the engine, writes the bundle to the checkpoint store, returns `ContextSyncResponse`. If the write fails the sync fails and the bundle is not served. With `?persist=true` (the default) the bundle is checkpointed. With `?persist=false` it is served from memory only: no checkpoint is written, the shutdown flush and the preemption drill skip it, and it is gone after a restart (the arena uses this). |
+| `POST /score` | Body `GPUBatchScoreRequest`, returns `GPUBatchScoreResponse`. `404` with the instruction to sync first when the workspace has no bundle. `409` when `context_key` is set and is not the key of the bundle being served (a stale context); the API then syncs again and retries once. |
 | `POST /preemption/simulate` | Flushes, forgets every bundle, reloads them from the store and refits the live workspace. Returns `flush_ms`, `restore_ms`, `refit_ms`, `recovery_ms`, `bundles_restored`, `anchors_restored`, `zero_loss`, `checkpoint_store`, `engine_used`. |
 
 Checkpoints are one JSON object per workspace, `contexts/<workspace_id>.json`, in `S3_BUCKET_NAME` (path-style addressing). On start the worker reloads every bundle; on `SIGTERM` uvicorn runs the shutdown step, which writes every bundle again before the process exits. Without `S3_ENDPOINT_URL` the store is in memory and `/health` reports `memory (not durable)`.
@@ -122,15 +128,17 @@ where $\mathcal{B}$ is the active `GPUContextBundle` (anchor rows + plain-Englis
 
 When $1 - P_{	ext{safe}}(x) \ge 	au_{	ext{risk}}$:
 1. **Candidate Enumeration & Constraint Pruning:**
-   Given controllable levers $\mathcal{L} = \{l_1, \dots, l_k\}$, enumerate all single-lever changes and valid two-lever combinations $\mathcal{A}_{	ext{raw}}(x)$ (capped at $M = 64$ sorted by ascending direct cost). Evaluate each lever option's declarative `constraint_expr` (safe Python `ast` expression evaluator supporting comparisons and boolean operators over the row's fields; never `eval`) to retain only feasible interventions $\mathcal{A}(x) = \{a_1, \dots, a_m\}$.
+   Given controllable levers $\mathcal{L} = \{l_1, \dots, l_k\}$, enumerate every single-lever change and every two-lever combination of different levers (an option equal to the row's current value is skipped). Evaluate each lever option's declarative `constraint_expr` on the row with the change applied (safe Python `ast` expression evaluator supporting comparisons and boolean operators over the row's fields; never `eval`) to retain only feasible interventions $\mathcal{A}(x) = \{a_1, \dots, a_m\}$, and only then keep the $M = 64$ with the lowest direct cost (prune first, cap second).
 2. **Single Batched GPU Forward Pass:**
-   Construct perturbed rows $\{x \oplus a_1, \dots, x \oplus a_m\}$ and invoke `gpu_worker /score` in **one batched tensor call** so latency scales sub-linearly with candidate count.
+   Construct perturbed rows $\{x \oplus a_1, \dots, x \oplus a_m\}$ and invoke `gpu_worker /score` in **one batched tensor call**, with the unchanged row as the first row of the same batch, so latency scales sub-linearly with candidate count.
 3. **Net Expected Value Ranking:**
    For each feasible candidate $a_j$:
    $$\Delta P_{	ext{safe}}(a_j) = P_{	ext{safe}}(x \oplus a_j) - P_{	ext{safe}}(x)$$
    $$	ext{TotalCost}(a_j, x) = 	ext{DirectCost}(a_j) + 	ext{FrictionRate}(a_j) \cdot V(x)$$
    $$\Delta 	ext{EV}(a_j, x) = \Delta P_{	ext{safe}}(a_j) \cdot V(x) - 	ext{TotalCost}(a_j, x)$$
    Rank descending by $\Delta 	ext{EV}(a_j, x)$, breaking ties by lower $	ext{TotalCost}(a_j, x)$. Retain top 3 interventions with $\Delta 	ext{EV} > 0$.
+
+As built (Phase 3, `counterfactual.py`, `scoring.py`): the baseline row is scored in the same batch as its changed copies, so every $\Delta P_{safe}$ is against the same forward pass. A two-lever combination has the summed direct cost and a friction rate of `min(1, sum of the two rates)`. Constraints are checked on the changed row, and a cell that is missing or of the wrong type fails a constraint. Candidates are sorted by direct cost after pruning, and the top 64 are scored. The sweep runs only for a risky row with a value at risk above 0. Ranking keeps actions with $\Delta$EV > 0 and returns at most 3, ordered by $\Delta$EV rounded to the cent; two actions equal to the cent go to the lower total cost, because a difference of floating-point noise is not a real difference.
 
 ### 3.2 Out-of-Distribution (OOD) Drift Sentinel (`ood_sentinel.py`)
 Combine standardized numeric feature distance and predictive predictive entropy:
@@ -155,29 +163,57 @@ As built (Phase 2): the reference is the active anchors only. The scale of a col
    - Expose resolved slugs in `GET /api/v1/health`. With no key configured, `/health` reports `connected: false` and the app still starts.
 3. Every call normalises `message.content` (`str` or list of parts) and strips `<think>...</think>` before JSON parsing. Structured extraction calls pass `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`; deep forensics with thinking on uses `max_tokens >= 4096`.
 4. Vision (ADR-007): `/connect` sends a dropped image and receives a draft schema, sample anchors and policy; a Forensics run attaches the flagged row's Visual Evidence image. Evidence images are rendered from PII-masked payloads. The model may describe an image; it may not introduce a figure from one.
+   Image limits as built (Token Factory documents none, O-8): `POST /workspaces/{slug}/ingest` takes one image per request (the multipart field `file`), at most 4 MB, and accepts PNG, JPEG or WebP, recognised by the first bytes and not the file name; anything else is read as a CSV or Parquet table. The draft's sample rows (at most 12) are PII-masked before they are returned, and nothing is stored: the draft is for the operator to edit. The image itself reaches the model unredacted (O-14).
 
 ### 4.2 Zero-Hallucination DuckDB Verification Protocol
 When investigating decision `D`:
-1. `forensics_sandbox.py` registers the workspace's recent stream table (`workspace_events`) and anchor table (`anchor_events`) inside an isolated in-memory **read-only DuckDB** session (`enable_external_access = false`).
-2. Enforce SQL guardrails before execution: strip comments, require statement to begin with `SELECT` or `WITH`, block DDL/DML keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `INSTALL`, `LOAD`), and append `LIMIT 200` if unbounded.
-3. Every tool call to `run_readonly_sql(sql: str, metric_label: str)` computes `query_hash = sha256(sql.encode()).hexdigest()[:10]` and stores `{ query_hash, metric_label, sql, rows, elapsed_ms }` in `session_ledger`.
-4. Ask Nemotron Reasoning Model for structured JSON output matching `ForensicBrief`:
+1. `forensics_sandbox.py` copies the workspace's recent stream decisions (`workspace_events`, the last 50, PII-masked, without the outcome label) and its enabled anchors (`anchor_events`) into an isolated in-memory DuckDB database. Then it sets `memory_limit = '256MB'`, `enable_external_access = false`, `autoinstall_known_extensions = false`, `autoload_known_extensions = false` and `lock_configuration = true`, so the settings cannot be reopened by a query.
+2. SQL guard, parser-based. The text goes through DuckDB's own statement parser (`extract_statements`); it runs only if it is exactly one statement and that statement's type is `SELECT` (a `WITH ... SELECT` is one). Text that does not parse, several statements, and any other type (`INSERT`, `DROP`, `COPY`, `ATTACH`, `INSTALL`, `LOAD`, ...) are refused with a message that the model reads and can correct. A keyword list was not used: it blocks column names that contain a keyword and misses statement forms the list does not name. Execution is bounded: at most 200 rows are kept and the result carries `truncated` when there were more (no `LIMIT` is appended), and a query running longer than 5 seconds is interrupted.
+3. Every tool call to `run_readonly_sql(sql: str, metric_label: str)` computes `query_hash = sha256(sql.encode()).hexdigest()[:10]` and stores `{ query_hash, metric_label, sql, columns, rows, truncated, elapsed_ms }` in `session_ledger` (a dict keyed by `query_hash`). A session allows at most 12 queries and 6 tool rounds.
+4. Ask Nemotron Reasoning Model for structured JSON matching `ForensicBrief` (`schemas/api.py`). The model writes `headline`, `root_cause_synthesis`, `verified_metrics` (`label`, `formatted_value`, `query_hash`), `recommended_policy_refinement` and `visual_evidence_note`; the server adds the rest. An illustrative response, abridged to one metric; every figure in its prose appears in the rows:
    ```json
    {
-     "headline": "14 matching digital gift-card orders in the last 2 hours total $3,142.00 exposure",
-     "root_cause_synthesis": "Plain-English explanation correlating row fields, policy rules, and free-text notes.",
+     "headline": "14 matching orders from one device total $3,142.00 exposure",
+     "root_cause_synthesis": "The 14 orders share a device and each note mentions a gift card, which the policy sends to review.",
      "verified_metrics": [
        {
-         "label": "Matching Cohort Exposure (USD)",
+         "label": "Matching cohort exposure (USD)",
          "formatted_value": "$3,142.00",
-         "query_hash": "a94f1c20e1"
+         "query_hash": "a94f1c20e1",
+         "sql": "SELECT COUNT(*) AS orders, SUM(amount_usd) AS exposure FROM workspace_events WHERE device_id = 'dev-0042'",
+         "columns": ["orders", "exposure"],
+         "rows": [[14, 3142.0]]
        }
      ],
-     "recommended_policy_refinement": "Optional suggested rule tweak if OOD or recurring edge case detected."
+     "recommended_policy_refinement": null,
+     "visual_evidence_note": null,
+     "narrative_withheld": false,
+     "ungrounded_numbers": [],
+     "rejected_metrics": [],
+     "ledger": [
+       {
+         "query_hash": "a94f1c20e1",
+         "metric_label": "Matching cohort exposure (USD)",
+         "sql": "SELECT COUNT(*) AS orders, SUM(amount_usd) AS exposure FROM workspace_events WHERE device_id = 'dev-0042'",
+         "columns": ["orders", "exposure"],
+         "rows": [[14, 3142.0]],
+         "truncated": false,
+         "elapsed_ms": 3.1
+       }
+     ],
+     "evidence_image": null,
+     "model": "nvidia/Nemotron-3.5-Super-VL",
+     "usage": { "calls": 3, "prompt_tokens": 2840, "completion_tokens": 410 }
    }
    ```
-5. **Server-Side Verification Gate:** Verify every `query_hash` in `verified_metrics` exists in `session_ledger` and hydrate the full SQL + raw result rows from `session_ledger` (never trusting LLM-fabricated SQL strings in final JSON).
+   The query hash in the sample is a placeholder, not the hash of its SQL; a real response holds only queries that ran, with their real hashes. `usage` counts the model calls and tokens of the whole investigation.
+5. **Server-Side Verification Gate** (`verify_brief`, `investigate`). A metric is kept only when:
+   - its `query_hash` is in the session ledger (the SQL and rows are then taken from the ledger, never from the model's text), and
+   - its `formatted_value` is found in that query's rows: every number written in it must equal a cell of the result rounded to the digits written (a percentage may match a 0-1 share, so `12.5%` matches `0.125`); a value with no digits must equal a cell's text, ignoring case.
 
+   Then every number written in the headline, the root-cause text, the policy refinement and the visual note must match a number in a kept metric's rows or in the decision facts (the policy text and the row's own fields are among them). If any metric was rejected or any figure is ungrounded, the model gets one retry whose prompt lists each problem. If figures are still ungrounded after the retry, the narrative is withheld: `narrative_withheld = true`, the headline says so, the prose fields are emptied, and `ungrounded_numbers` lists the figures. Rejected metrics are listed in `rejected_metrics` with the reason; the kept ones and the full ledger are returned.
+
+   Known limits of the gate: a number is read only when written in digits, with an optional `$`, thousands commas, decimals and `%`. Numbers written as words (`three`) or with a suffix (`3.1k`, `2M`), and digits attached to letters, `:`, `/` or `-` (dates, times, ids), are not read and so are not checked. The system prompt tells the model to write figures out in full.
 ---
 
 ## 5. PostgreSQL 16 Relational Schema
@@ -185,8 +221,9 @@ When investigating decision `D`:
 Implement via SQLAlchemy 2.0 `DeclarativeBase` (`apps/api/app/models/entities.py`):
 - `workspaces`: `id (UUID PK)`, `slug (TEXT UNIQUE)`, `name`, `industry_template`, `value_at_risk_column`, `schema_profile (JSONB)`, `controllable_levers (JSONB)`, `created_at`.
 - `policies`: `id (UUID PK)`, `workspace_id (FK)`, `version (INT)`, `natural_language_rules (TEXT)`, `target_column`, `regression_column (NULLABLE)`, `class_definitions (JSONB)`, `safe_classes (JSONB)`, `risk_threshold (FLOAT DEFAULT 0.45)`, `ood_threshold (FLOAT DEFAULT 0.78)`, `execution_mode ('shadow'|'copilot'|'autonomous')`, `auto_approve_max_cost_usd (NUMERIC)`, `is_active (BOOL)`, `created_at`.
-- `anchor_rows`: `id (UUID PK)`, `workspace_id (FK)`, `row_payload (JSONB)`, `assigned_label (TEXT)`, `operator_rationale (TEXT NULLABLE)`, `source ('seed'|'confirm'|'override')`, `is_enabled (BOOL)`, `created_at`.
-- `stream_decisions`: `id (UUID PK)`, `workspace_id (FK)`, `policy_id (FK)`, `external_row_id (TEXT)`, `masked_payload (JSONB)`, `predicted_class (TEXT)`, `class_probabilities (JSONB)`, `p_safe (FLOAT)`, `quantile_forecast (JSONB NULLABLE)`, `ood_score (FLOAT)`, `is_ood (BOOL)`, `value_at_risk_usd (FLOAT)`, `recommended_action (JSONB NULLABLE)`, `alternative_actions (JSONB)`, `execution_status (TEXT)`, `gpu_latency_ms (FLOAT)`, `engine_used (TEXT)`, `forensic_report (JSONB NULLABLE)`, `ground_truth_label (TEXT NULLABLE)`, `created_at`.
+- `anchor_rows`: `id (UUID PK)`, `workspace_id (FK)`, `row_payload (JSONB)`, `assigned_label (TEXT)`, `operator_rationale (TEXT NULLABLE)`, `source ('seed'|'confirm'|'override'|'upload')`, `is_enabled (BOOL)`, `created_at`.
+- `workspace_rows`: `id (UUID PK)`, `workspace_id (FK)`, `split ('validation'|'stream'|'holdout')`, `position (INT)`, `external_row_id (TEXT)`, `masked_payload (JSONB)`, `ground_truth_label (TEXT NULLABLE)`, `is_zero_day (BOOL DEFAULT false)`, `evidence_image (TEXT NULLABLE)`, `created_at`. Unique on `(workspace_id, split, position)`. Rows of a workspace that are not anchors: PII-masked features, with the outcome columns left out of the payload and the label kept in its own column. The stream replays the `stream` split in `position` order; the validation slice scores active learning; the arena tests on the `holdout` split.
+- `stream_decisions`: `id (UUID PK)`, `workspace_id (FK)`, `policy_id (FK)`, `external_row_id (TEXT)`, `masked_payload (JSONB)`, `predicted_class (TEXT)`, `class_probabilities (JSONB)`, `p_safe (FLOAT)`, `quantile_forecast (JSONB NULLABLE)`, `ood_score (FLOAT)`, `is_ood (BOOL)`, `value_at_risk_usd (FLOAT)`, `recommended_action (JSONB NULLABLE)`, `alternative_actions (JSONB)`, `execution_status (TEXT)`, `executed_action (JSONB NULLABLE)`, `gpu_latency_ms (FLOAT)`, `engine_used (TEXT)`, `forensic_report (JSONB NULLABLE)`, `ground_truth_label (TEXT NULLABLE)`, `evidence_image (TEXT NULLABLE)`, `created_at`. `execution_status` is one of `no_action` (not risky), `no_viable_action` (risky, no action with Delta-EV > 0), `shadow_logged` (`shadow` mode), `awaiting_approval` (`copilot`, or `autonomous` when the top action's total cost exceeds the auto-approve limit), `auto_executed` (`autonomous` within the limit; `executed_action` is then the recommended action) and `approved` (an operator approved; `executed_action` is the chosen action). `ground_truth_label` is set when an operator gives feedback on the decision. `evidence_image` is the path of the row's Visual Evidence image under `datasets/templates/generated/`.
 - `arena_runs`: `id (UUID PK)`, `workspace_id (FK)`, `anchor_count (INT)`, `test_row_count (INT)`, `xgboost_metrics (JSONB)`, `csv_llm_metrics (JSONB)`, `rowzero_metrics (JSONB)`, `created_at`.
 
 ### 5.1 Seed-Data Contract (`datasets/templates/generated/`)
@@ -208,7 +245,7 @@ Each `<slug>.json` holds:
 
 Every lever column is a real feature column. A row carries the lever setting that was in force, and its label is the outcome under that setting. Labels are noisy (about 3% flipped) and free-text notes are not one-to-one with labels.
 
-Seeding (`apps/api/app/services/seeder.py`): on startup, when `workspaces` is empty, each generated template becomes one workspace, one active policy (version 1, `copilot`, auto-approve limit $25) and its 32 anchors (`source='seed'`). The `validation`, `stream` and `holdout` splits have no table; they are read from the generated JSON through `load_templates()`, which validates every file against the `SeedTemplate` contract (`apps/api/app/schemas/seed.py`, unknown keys rejected).
+Seeding (`apps/api/app/services/seeder.py`): on startup, when `workspaces` is empty, each generated template becomes one workspace, one active policy (version 1, `copilot`, auto-approve limit $25) and its 32 anchors (`source='seed'`). The templates are read through `load_templates()`, which validates every file against the `SeedTemplate` contract (`apps/api/app/schemas/seed.py`, unknown keys rejected). The `validation`, `stream` and `holdout` splits are stored in `workspace_rows` (Phase 3): masked payload, outcome columns removed, the label in `ground_truth_label`, `is_zero_day` set from the template's `zero_day` start index, and `evidence_image` set for the three evidence rows.
 
 ### 5.2 Schema Profiling & PII Rules (`apps/api/app/services/profiler.py`)
 - **Input:** `.csv` or `.parquet`, at most 100,000 rows; anything else is rejected with a message that says what to upload.
@@ -222,20 +259,26 @@ Seeding (`apps/api/app/services/seeder.py`): on startup, when `workspaces` is em
 
 ## 6. REST & Server-Sent Events (SSE) API Specification
 
-Base prefix: `/api/v1`
+Base prefix: `/api/v1`. Request and response models are in `apps/api/app/schemas/api.py` and reject unknown keys; routes are in `apps/api/app/routes/`.
 
-1. `GET /health` -> `{ status, nebius_token_factory: { connected, base_url, fast_model, reasoning_model }, gpu_worker: { connected, engine_used, device_name, vram_mb, last_checkpoint_at } }` — `gpu_worker` describes the tier that is answering now (primary or fallback, ADR-009).
-2. `GET /workspaces` -> List all seeded + custom workspaces.
-3. `POST /workspaces` -> Create custom workspace from uploaded CSV/Parquet or JSON schema. An external database URI is rejected with a clear error unless `ALLOW_EXTERNAL_DB_URI=true` (ADR-011).
-4. `GET /workspaces/{slug}` -> Full workspace config, active policy, active anchors, and recent 50 decisions.
-5. `POST /workspaces/{slug}/ingest` -> Upload CSV/Parquet -> returns auto-detected `schema_profile`, PII flags, and candidate controllable levers. The `/connect` image drop (ADR-007) returns a draft schema, sample anchors and policy from an uploaded image; its request shape is fixed in Phase 3 and recorded here.
-6. `PUT /workspaces/{slug}/policy` -> Update plain-English policy, controllable lever costs, or execution mode -> pushes updated `GPUContextBundle` to GPU worker + S3 checkpoint.
-7. `POST /workspaces/{slug}/score` -> Score 1..64 JSON rows synchronously + compute `Delta-EV` counterfactuals.
-8. `POST /workspaces/{slug}/what-if` -> Interactive counterfactual preview for a single row + manual operator lever overrides. `< 100 ms` is a target; the measured number per tier is recorded at the Phase 2 gates (O-13).
-9. `POST /workspaces/{slug}/stream/control` -> `{ action: "start" | "pause" | "inject_anomaly_burst" | "reset", speed_ms: 900 }`.
-10. `GET /workspaces/{slug}/stream` -> SSE stream (`text/event-stream`) emitting `decision_created`, `active_learning_lift`, `finops_telemetry`, `spot_failover_recovered`.
-11. `POST /decisions/{id}/approve` -> Marks recommended (or chosen alternative) rescue action executed and logs simulated dollar recovery.
-12. `POST /decisions/{id}/feedback` -> `{ corrected_label: str, rationale?: str }` -> promotes row into `anchor_rows`, hot-refreshes GPU context, evaluates 40-row validation slice to return `{ f1_before, f1_after, anchor_count }`.
-13. `POST /decisions/{id}/forensics` -> Runs direct Nebius Token Factory Nemotron + DuckDB SQL investigation and returns verified `ForensicBrief` with hydrated SQL ledger. When the row has a Visual Evidence image it is sent to the model with the tool loop (ADR-007).
-14. `POST /workspaces/{slug}/arena/run` -> Executes 3-Way Live Benchmark (`Cold-Start XGBoost` vs `CSV-in-Prompt LLM` vs `RowZero GPU`) and streams per-batch progress + final comparison summary.
-15. `POST /finops/simulate-preemption` -> Triggers controlled checkpoint flush & worker state reload from S3 (RustFS locally), returning measured recovery duration (`recovery_ms`) and verifying zero dropped rows.
+Status codes, the same on every route: `404` unknown workspace or decision, `409` a conflict with the current state (slug taken, decision not approvable, feedback already given), `422` a request the API refuses (body validation, a rejected upload, a constraint that is not allowed, `database_uri`), `429` rate limited (with `Retry-After`, in seconds), `502` the worker or the model answered with something unusable, `503` no worker answered or Token Factory is not connected. The error body is `{ "detail": ... }`.
+
+1. `GET /health` -> `HealthResponse`: `{ status: "ok" | "degraded", nebius_token_factory: { connected, base_url, fast_model, reasoning_model }, gpu_worker: { connected, tier, engine_used, device_name, vram_mb, last_checkpoint_at, checkpoint_store } }` — `gpu_worker` describes the tier that is answering now (primary or fallback, ADR-009); `status` is `degraded` when no worker answers.
+2. `GET /workspaces` -> `list[WorkspaceSummary]`: all seeded and custom workspaces.
+3. `POST /workspaces` -> `201 WorkspaceCreated`. Body is either JSON (`WorkspaceCreate`: slug, name, target, value-at-risk and optional regression column, plain-English policy, class descriptions, safe classes, column descriptions, levers, and the data in `rows`) or a multipart form with a `config` field (the same JSON without `rows`) and a CSV or Parquet `file`. Up to 32 labelled rows become anchors (`source='upload'`, stratified by class), up to 40 more become the validation slice, and the rest (at most 2000) become the stream; `rows_dropped` counts those beyond 2000. `409` when the slug exists. `database_uri` is always rejected with `422`: with `ALLOW_EXTERNAL_DB_URI=false` because the server never connects to a host a visitor names, and with `true` because this build has no database connector (ADR-011).
+4. `GET /workspaces/{slug}` -> `WorkspaceDetail`: workspace config, active policy, enabled anchors, the 50 most recent decisions and the `StreamState` (`running`, `position`, `total`, `speed_ms`).
+5. `POST /workspaces/{slug}/ingest` (multipart field `file`) -> `IngestResponse`. A PNG, JPEG or WebP file (recognised by its first bytes, at most 4 MB) is read by the vision model and returns `kind: "image"` with a `VisionDraft` (schema, class descriptions, up to 12 sample rows with PII masked, policy text); it counts against the forensics rate limit, is `503` without a key and `502` when the reply lacks the required fields. Any other file is read as CSV or Parquet and returns `kind: "table"` with `schema_profile`, `lever_candidates` and 5 masked sample rows. Files over 25 MB are `422`. Nothing is stored; the slug in the path is only the name the new workspace will get. A draft is for the operator to edit, never applied as is.
+6. `PUT /workspaces/{slug}/policy` -> `PolicyUpdated`. Body `PolicyUpdate`: any of `natural_language_rules`, `controllable_levers`, `execution_mode`, `risk_threshold`, `ood_threshold`, `auto_approve_max_cost_usd`. A change to a policy field stores a new policy version (the old one becomes inactive); a lever change alone edits the workspace. Then the new `GPUContextBundle` is sent to the worker, which checkpoints it; the response carries the sync result (`engine_used`, `policy_predicates`, `policy_clauses_not_applied`, `unobserved_classes`, `checkpoint_ms`, `persisted`) and the answering `tier`.
+7. `POST /workspaces/{slug}/score` -> `ScoreResponse` (`decisions`, `telemetry`). Body `ScoreRequest`: 1 to 64 JSON rows; more is `422`. Counts one rate-limit unit per row. Rows are masked and stripped of outcome columns, scored, and a risky row gets its Delta-EV counterfactuals (§3.1). Each result is stored as a decision and broadcast as `decision_created`.
+8. `POST /workspaces/{slug}/what-if` -> `WhatIfResponse`. Body `WhatIfRequest`: one `row` and optional `overrides` (lever column -> option value). Scores the row, every allowed lever change and the operator's own setting in one batch; returns the baseline, the `override` priced like a candidate (or `override_blocked_by` listing the constraints that forbid it), the ranked actions and `candidates_scored`. An override value that is not an option of the lever is `422`. Counts one rate-limit unit and stores nothing. `< 100 ms` is a target; the measured number per tier is recorded at the Phase 2 gates (O-13).
+9. `POST /workspaces/{slug}/stream/control` -> `StreamState`. Body `{ action: "start" | "pause" | "inject_anomaly_burst" | "reset", speed_ms: 900 }` (`speed_ms` 50 to 10000). `inject_anomaly_burst` moves the stream to the first zero-day row if it is before it and scores the next 5 rows; `reset` stops the stream, returns it to row 0 and deletes the workspace's stored decisions.
+10. `GET /workspaces/{slug}/stream` -> SSE (`text/event-stream`). Event names: `stream_status` (the first event, and again after each control action and when the stream ends), `decision_created`, `finops_telemetry`, `active_learning_lift`, `spot_failover_recovered`, `stream_error`. One stream per workspace is shared by every subscriber; its position is held in memory.
+11. `POST /decisions/{id}/approve` -> `DecisionOut`. Body `{ action_index: 0 | 1 | 2 }` (0 = recommended, 1 and 2 = alternatives). Allowed only from `awaiting_approval` or `shadow_logged`, else `409`; sets `executed_action`, status `approved`. Nothing is sent to an outside system; the action's `delta_ev_usd` is the expected recovery that is logged.
+12. `POST /decisions/{id}/feedback` -> `FeedbackResponse`. Body `{ corrected_label: str, rationale?: str }`. A label that is not a class is `422`; a decision that already has feedback is `409`. Promotes the row into `anchor_rows` (`source` is `confirm` when the label equals the prediction, else `override`), syncs the worker and scores the validation slice before and after: `{ anchor_count, anchor_source, f1_before, f1_after, validation_rows, engine_used }`. Counts one rate-limit unit; broadcasts `active_learning_lift`.
+13. `POST /decisions/{id}/forensics` -> `ForensicBrief` with the hydrated SQL ledger (§4.2). When the row has a Visual Evidence image it is sent to the model with the tool loop (ADR-007). Counts against the forensics rate limit; `503` without a key. The brief is stored on the decision.
+14. `POST /workspaces/{slug}/arena/run` -> SSE. Body `{ anchor_count: 8 (4 to 32), test_rows: 100 (20 to 150) }`. Runs the 3-Way Live Benchmark (`Cold-Start XGBoost` vs `CSV-in-Prompt LLM` vs `RowZero GPU`) on the same anchors and the last `test_rows` labelled holdout rows. Events: `arena_progress` (`lane`, `done`, `total`), then `arena_summary` (`ArenaSummary`, also stored in `arena_runs`), or `arena_error` when the run cannot go on (the HTTP status is already 200 by then). The CSV-in-prompt lane is `skipped` with a reason when Token Factory is not connected. The RowZero lane uses its own context (`persist=false`), so the live workspace is untouched. Counts against the forensics rate limit.
+15. `POST /finops/simulate-preemption` -> `PreemptionDrill`: triggers a checkpoint flush and a reload of the worker's state from the object store (RustFS locally), returning the measured `recovery_ms` and `zero_loss`; the answering `tier` is included. Counts against the forensics rate limit and broadcasts `spot_failover_recovered` to every open stream.
+
+Static assets: `/api/v1/assets/evidence/*` and `/api/v1/assets/connect_samples/*` serve the PNGs under `datasets/templates/generated/`; nothing else in that folder is served.
+
+Rate limits: a sliding window of 15 minutes per client address, counted in the API process's memory (counts reset on restart and are per process). Scores (`RATE_LIMIT_SCORES_PER_15M`, default 300) apply to `/score` (one unit per row), `/what-if` and `/feedback`; the forensics limit (`RATE_LIMIT_FORENSICS_PER_15M`, default 30) applies to forensics, the arena, the preemption drill and image ingest. A request that does not fit is refused whole with `429` and a `Retry-After` header. The client address is the socket address unless `TRUSTED_PROXY_HOPS` is N > 0, in which case it is the Nth entry from the right of `X-Forwarded-For`. CORS allows the origins in `CORS_ORIGINS` (default `http://localhost:3000`).

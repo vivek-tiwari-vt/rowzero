@@ -1,26 +1,112 @@
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
-from app.services.seeder import seed_if_empty
+from app.routes import decisions, system, workspaces
+from app.routes.deps import RateLimited
+from app.services.counterfactual import ConstraintError
+from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
+from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
+from app.services.rate_limiter import SlidingWindowLimiter
+from app.services.seeder import GENERATED, seed_if_empty
+from app.services.stream_manager import StreamManager
+from app.services.workspaces import Conflict, NotFound, Rejected
+
+API = "/api/v1"
+STATUS = {
+    NotFound: 404,
+    Conflict: 409,
+    Rejected: 422,
+    ConstraintError: 422,
+    WorkerRejected: 502,
+    LlmReplyInvalid: 502,
+    WorkerUnavailable: 503,
+    LlmUnavailable: 503,
+}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, gpu: GpuClient | None = None, llm: NebiusLLM | None = None
+) -> FastAPI:
+    config = settings or get_settings()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        config = settings or get_settings()
         engine = make_engine(config.database_url)
         await init_db(engine)
-        app.state.sessions = make_sessions(engine)
-        async with app.state.sessions() as session:
+        state = app.state
+        state.sessions = make_sessions(engine)
+        async with state.sessions() as session:
             await seed_if_empty(session, config.datasets_dir, config.pii_hash_secret.encode())
+        state.gpu = gpu or gpu_client_from_urls(
+            config.gpu_worker_url, config.gpu_worker_fallback_url, config.gpu_timeout_s
+        )
+        state.llm = llm or NebiusLLM(
+            config.nebius_api_key,
+            config.nebius_base_url,
+            config.nebius_fast_model_id,
+            config.nebius_reasoning_model_id,
+        )
+        await state.llm.connect()
+        state.streams = StreamManager(state.sessions, state.gpu)
         yield
+        await state.streams.close()
+        await state.llm.aclose()
+        await state.gpu.aclose()
         await engine.dispose()
 
-    return FastAPI(title="RowZero API", version="3.0.0", lifespan=lifespan)
+    app = FastAPI(title="RowZero API", version="3.0.0", lifespan=lifespan)
+    app.state.settings = config
+    app.state.score_limiter = SlidingWindowLimiter(config.rate_limit_scores_per_15m)
+    app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin.strip() for origin in config.cors_origins.split(",") if origin.strip()],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    for router in (system.router, workspaces.router, decisions.router):
+        app.include_router(router, prefix=API)
+    for folder in ("evidence", "connect_samples"):
+        app.mount(
+            f"{API}/assets/{folder}",
+            StaticFiles(directory=config.datasets_dir / GENERATED / folder, check_dir=False),
+        )
+
+    def as_status(status: int):
+        async def respond(_: Request, error: Exception) -> JSONResponse:
+            return JSONResponse({"detail": str(error)}, status_code=status)
+
+        return respond
+
+    for error_type, status in STATUS.items():
+        app.add_exception_handler(error_type, as_status(status))
+
+    @app.exception_handler(ValidationError)
+    async def invalid(_: Request, error: ValidationError) -> JSONResponse:
+        return JSONResponse({"detail": json.loads(error.json(include_url=False))}, status_code=422)
+
+    @app.exception_handler(RateLimited)
+    async def rate_limited(_: Request, error: RateLimited) -> JSONResponse:
+        wait = int(error.wait_s) + 1
+        return JSONResponse(
+            {
+                "detail": f"This address reached the limit of {error.limit} per 15 minutes for this kind of "
+                f"request. Try again in {wait} s."
+            },
+            status_code=429,
+            headers={"Retry-After": str(wait)},
+        )
+
+    return app
 
 
 app = create_app()

@@ -28,6 +28,20 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://rowzero:rowzero@localhost:5433/rowzero"
     datasets_dir: Path = REPO_ROOT / "datasets"
     pii_hash_secret: str = "rowzero-local-dev"
+    nebius_fast_model_id: str = ""
+    nebius_reasoning_model_id: str = ""
+    gpu_worker_url: str = "http://localhost:8090"
+    gpu_worker_fallback_url: str = ""
+    gpu_timeout_s: float = 3.0
+    rate_limit_scores_per_15m: int = 300
+    rate_limit_forensics_per_15m: int = 30
+    allow_external_db_uri: bool = False
+    trusted_proxy_hops: int = 0
+    cors_origins: str = "http://localhost:3000"
+    worker_hourly_usd: float = 0.0
+    api_hourly_usd: float = 0.0
+    llm_input_usd_per_mtok: float = 0.0
+    llm_output_usd_per_mtok: float = 0.0
 
     _direct_nebius = field_validator("nebius_base_url")(validate_nebius_base_url)
 

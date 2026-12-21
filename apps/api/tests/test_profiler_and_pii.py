@@ -53,7 +53,9 @@ def digit_card(prefix: str) -> str:
 
 @pytest.mark.parametrize("slug", SLUGS)
 @pytest.mark.parametrize("file_type", ["csv", "parquet"])
-def test_seed_schemas_profile_from_csv_and_parquet(templates: list[SeedTemplate], slug: str, file_type: str) -> None:
+def test_seed_schemas_profile_from_csv_and_parquet(
+    templates: list[SeedTemplate], slug: str, file_type: str
+) -> None:
     template = by_slug(templates, slug)
     frame = read_table(stream_csv(slug), f"{slug}.csv")
     if file_type == "parquet":
@@ -228,8 +230,16 @@ def test_no_generated_pii_value_survives_redaction(values: list[str]) -> None:
 
 
 @settings(max_examples=300, deadline=None)
-@given(email=emails, phone=phones, ssn=ssns, card=cards, words=st.lists(st.sampled_from(["call", "re", "order", "by", "at"]), max_size=4))
-def test_pii_written_inside_a_note_is_scrubbed(email: str, phone: str, ssn: str, card: str, words: list[str]) -> None:
+@given(
+    email=emails,
+    phone=phones,
+    ssn=ssns,
+    card=cards,
+    words=st.lists(st.sampled_from(["call", "re", "order", "by", "at"]), max_size=4),
+)
+def test_pii_written_inside_a_note_is_scrubbed(
+    email: str, phone: str, ssn: str, card: str, words: list[str]
+) -> None:
     filler = " ".join(words)
     note = f"{filler} {email} then {phone}, ssn {ssn}; card {card} {filler}"
     scrubbed = scrub_text(note, PII_KEY)

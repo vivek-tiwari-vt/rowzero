@@ -33,25 +33,27 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [x] Implement `services/gpu_worker/checkpoint_store.py` (S3 (RustFS locally) context persistence + `SIGTERM` graceful preemption flush)
 - [x] Implement `services/gpu_worker/server.py` (`/health`, `/context/sync`, `/score`, `/preemption/simulate`)
 - [x] Implement the worker contracts of spec §2.2 (`GPUContextBundle`, `GPUBatchScoreRequest`, `GPUBatchScoreResponse`) in the worker (`services/gpu_worker/contracts.py`)
-- [ ] Add the matching client-side contracts in `apps/api/app/schemas/` when `gpu_client.py` is written (Phase 3)
+- [x] Add the matching client-side contracts in `apps/api/app/schemas/` when `gpu_client.py` is written (Phase 3)
 - [x] Pass Phase 2 pytest suite locally (`make test-gpu` and `make test-gpu-kumo`, with `make infra-up` for the `s3` tests)
 - [ ] (live, needs Nebius GPU) `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda` passes on a Nebius GPU VM; measured what-if latency logged (O-13)
 
 ## Phase 3: FastAPI Control Plane, `Delta-EV` Optimizer, Direct Token Factory Forensics & 3-Way Arena
-- [ ] Implement `apps/api/app/services/gpu_client.py` (async batched client to `gpu_worker` with latency & hardware telemetry passthrough, and primary → fallback failover after 3 s, ADR-009)
-- [ ] Implement `apps/api/app/services/counterfactual.py` (safe AST declarative constraint pruning + single-batch 64-candidate `Delta-EV` ranking + `/what-if` endpoint)
-- [ ] Implement `apps/api/app/services/nebius_llm.py` (direct `AsyncOpenAI` client to Nebius Token Factory + startup `/v1/models` Nemotron fast/reasoning model resolver)
-- [ ] Implement `apps/api/app/services/forensics_sandbox.py` (the only `duckdb` importer: read-only workspace snapshot + SQL injection/DDL guard + `query_hash` ledger)
-- [ ] Implement `apps/api/app/services/forensics_agent.py` (Nemotron tool loop over the sandbox + post-generation numeric verification gate)
-- [ ] Implement the request and response contracts for every `/api/v1` endpoint in `apps/api/app/schemas/` (unknown keys rejected)
-- [ ] Implement the two vision calls (ADR-007): `/connect` image → draft schema/anchors/policy, and Visual Evidence in Forensics
-- [ ] Enforce `ALLOW_EXTERNAL_DB_URI=false` (ADR-011): external database URIs rejected with a clear error
-- [ ] Build the fixed LLM eval set for forensics and vision prompts (held-out split, token cost reported)
-- [ ] Implement `apps/api/app/services/active_learning.py` (1-click Confirm/Override -> `anchor_rows` -> GPU context refresh -> holdout slice Macro-F1 delta calculation)
-- [ ] Implement `apps/api/app/services/stream_manager.py` (background async stream emitter, `inject_anomaly_burst`, and SSE pub/sub broadcaster)
-- [ ] Implement `apps/api/app/services/arena_runner.py` (live scarce-label evaluation comparing `ColdStartXGBoost`, `CSVPromptLLM`, and `RowZeroHybridGPU`)
-- [ ] Implement `apps/api/app/services/rate_limiter.py` (judge-friendly IP sliding-window rate limiter)
-- [ ] Wire all REST & SSE routes in `apps/api/app/main.py` and pass full Phase 3 pytest suite (`make test-api`)
+- [x] Implement `apps/api/app/services/gpu_client.py` (async batched client to `gpu_worker` with latency & hardware telemetry passthrough, and primary → fallback failover after 3 s, ADR-009)
+- [x] Implement `apps/api/app/services/counterfactual.py` (safe AST declarative constraint pruning + single-batch 64-candidate `Delta-EV` ranking + `/what-if` endpoint)
+- [x] Implement `apps/api/app/services/nebius_llm.py` (direct `AsyncOpenAI` client to Nebius Token Factory + startup `/v1/models` Nemotron fast/reasoning model resolver)
+- [x] Implement `apps/api/app/services/forensics_sandbox.py` (the only `duckdb` importer: read-only workspace snapshot + SQL injection/DDL guard + `query_hash` ledger)
+- [x] Implement `apps/api/app/services/forensics_agent.py` (Nemotron tool loop over the sandbox + post-generation numeric verification gate)
+- [x] Implement the request and response contracts for every `/api/v1` endpoint in `apps/api/app/schemas/` (unknown keys rejected)
+- [x] Implement the two vision calls (ADR-007): `/connect` image → draft schema/anchors/policy, and Visual Evidence in Forensics
+- [x] Enforce `ALLOW_EXTERNAL_DB_URI=false` (ADR-011): external database URIs rejected with a clear error
+- [x] Build the fixed LLM eval set for forensics and vision prompts (held-out split, token cost reported)
+- [x] Implement `apps/api/app/services/active_learning.py` (1-click Confirm/Override -> `anchor_rows` -> GPU context refresh -> holdout slice Macro-F1 delta calculation)
+- [x] Implement `apps/api/app/services/stream_manager.py` (background async stream emitter, `inject_anomaly_burst`, and SSE pub/sub broadcaster)
+- [x] Implement `apps/api/app/services/arena_runner.py` (live scarce-label evaluation comparing `ColdStartXGBoost`, `CSVPromptLLM`, and `RowZeroHybridGPU`)
+- [x] Implement `apps/api/app/services/rate_limiter.py` (judge-friendly IP sliding-window rate limiter)
+- [x] Wire all REST & SSE routes in `apps/api/app/main.py` and pass full Phase 3 pytest suite (`make test-api`)
+- [ ] (live, needs `NEBIUS_API_KEY`, O-1) Startup resolver picks the fast and reasoning models from the real `/v1/models` list; tool calling, `json_schema` output and image input work on those models
+- [ ] (live, needs `NEBIUS_API_KEY`, O-1) `make eval-llm` run recorded: forensics and vision accuracy on the dev and held-out splits, with tokens and cost
 
 ## Phase 4: Precision Operational Command Frontend (`apps/web`)
 - [ ] Configure Next.js 15 App Router, Tailwind CSS tokens (`globals.css` dark/light palette, `JetBrains Mono` `tabular-nums`), and typed API/SSE hooks

@@ -24,18 +24,37 @@ Run with `make test-api` (SQLite file per test) and `make test-api-pg` (the same
 3. `test_seeder.py`:
    - Starts the app twice and asserts 6 workspaces, one active policy each and 32 seed anchors each, with no raw PII and no label inside a stored anchor payload.
 4. `test_counterfactual_delta_ev.py`:
-   - Verifies exact `Delta-EV` math, verifies declarative constraint pruning (e.g., never recommending `preemptible_spot` when `deadline_slack_hrs < 2.0` or `prod_realtime_inference`), and verifies tie-breaking by lowest direct cost.
+   - Verifies exact `Delta-EV` math; only actions with `Delta-EV > 0` are kept, best first, at most 3; two actions equal to the cent go to the lower total cost (not the lower direct cost); candidates are single-lever and two-lever changes, cheapest first, at most 64 scored; constraint pruning (e.g., never recommending `preemptible_spot` when `deadline_slack_hrs < 2.0` or `prod_realtime_inference`); every seed constraint parses and reads real columns; anything but comparisons and boolean logic is refused. A hypothesis property test checks the constraint evaluator against an oracle built from Python's `operator` functions (no `eval`).
 5. `test_forensics_duckdb_sandbox.py`:
-   - Verifies read-only DuckDB blocks `DROP`, `INSERT`, `COPY`, `ATTACH`, and external file reads.
-   - Verifies the post-generation numeric verification gate rejects ungrounded metric objects lacking a valid session `query_hash`.
-6. `test_active_learning_loop.py`:
-   - Posts an operator override on a zero-day shift row and asserts `anchor_rows` count increments and validation holdout Macro-F1 improves or stays monotonic on the target slice.
+   - Verifies the parser-based SQL guard: anything that writes or reaches outside (`DROP`, `INSERT`, `COPY`, `ATTACH`, file reads, several statements) is refused and the locked configuration cannot be reopened; a query is recorded under the hash of its text; an unbounded result is cut at 200 rows and says so; a runaway query is stopped; cells come back as plain JSON values.
+   - Verifies the numeric verification gate: a metric whose hash never ran is rejected, a value not in its query's rows is rejected, a grounded brief passes and is hydrated from the ledger, an unsupported figure in the prose is reported, and a figure is grounded exactly when a known number rounds to it at the digits shown.
+6. `test_forensics_agent.py`:
+   - With a scripted Token Factory: a brief is built from queries the model ran; invented figures are sent back once and then the narrative is withheld; a corrected brief is accepted on the second try; a refused query is explained to the model and never recorded; a reply that is not a brief is a gateway error.
+7. `test_active_learning_loop.py`:
+   - For each of the six workspaces, on the `cpu-dev-fallback` engine: posts an operator override on a mispredicted zero-day row and asserts `anchor_rows` count increments (33 anchors, source `override`), the worker was taught the row, and validation Macro-F1 after is equal to or higher than before; also confirming a prediction and bad feedback.
+8. `test_api_endpoints.py`:
+   - The API through an in-process ASGI app in front of a real worker: health, workspace list and detail, the seeded splits stored masked and without outcomes, scoring with ranked rescue actions, rejected keys and oversized batches, what-if with an operator override, policy versioning reaching the worker, autonomous mode within the cost limit, approval executing once, per-address rate limiting, the LLM features saying what is missing without a key, the preemption drill, evidence images served and templates not, a table upload and JSON creation of a workspace, bad requests naming what is wrong, the stream in order, a stream that stops at its last row and reports a lost worker, and the arena leaving the live workspace alone.
+9. `test_sse_over_http.py`:
+   - The stream endpoint over a real local socket. httpx's `ASGITransport` buffers a whole response, so an endless SSE stream cannot be tested through it; the arena stream ends, so it is tested in process in `test_api_endpoints.py`.
+10. `test_gpu_client.py`:
+   - The API's copy of each worker contract has the same fields as the worker's; the bundle is sent before the first score only; a worker that lost its state, or holds another bundle, is sent the bundle again; more than 128 rows are refused before any call; the fallback answers when the primary does not; the score timeout is the configured 3 seconds; a refused request is not retried on the fallback.
+11. `test_nebius_llm.py`:
+   - Models are picked by priority from the listed ones whatever the punctuation and case; `<think>` blocks and content parts are handled; JSON is found inside fences and prose; without a key nothing is called; discovery asks for `verbose` and falls back; overrides win; structured calls switch thinking off and deep calls get room; a refused `json_schema` is retried as `json_object`; a failing call is reported as unavailable; an image travels as a base64 data URL.
+12. `test_vision_connect.py`:
+   - An image becomes a masked draft; a draft missing its fields or an oversized image is refused; images are recognised by their bytes, not their name.
+13. `test_arena_runner.py`:
+   - Calibration error is the weighted gap between confidence and accuracy (a property test keeps it in 0..1); a cost needs a configured price; the LLM lane is scored and priced from its token use.
+14. `test_rate_limiter.py`:
+   - The limit holds inside the window and frees up as it slides; a request for several units is all or nothing; a property test shows no window ever holds more than the limit.
+15. `test_llm_evals.py` and `apps/api/evals/` (the LLM eval set, ADR rule 11):
+   - `apps/api/evals/cases.json` holds the cases: 9 cases: 6 forensics cases (one per workspace) and 3 vision cases (`table_shipments.png`, `memo_policy.png`, `dashboard_churn.png` in `connect_samples`), each marked `dev` or `heldout`. `make eval-llm` runs them against the live Token Factory and writes a report to `apps/api/evals/reports/`; it exits with a message and does nothing without `NEBIUS_API_KEY`. `test_llm_evals.py` tests the harness without a key: the shipped cases validate and cover both splits, bad cases are refused, forensics and vision scoring, and per-split accuracy with token cost from a scripted Token Factory. The measured eval numbers need a key and are not in this file.
+16. `scripts/measure_delta_ev_coverage.py` (`make measure-coverage`) counts how often the Delta-EV optimizer finds a worthwhile action per engine tier and writes `docs/measurements/delta_ev_coverage.json`. It reads numbers and never tunes a lever cost or threshold.
 
 ### 1.2 GPU Worker & Checkpoint Tests (`services/gpu_worker/tests/`)
 Run locally with `make test-gpu` (the `cpu-dev-fallback` tier) and `make test-gpu-kumo` (the same tests on the real `KumoTabular` small model, tier `kumo-tabular-small-cpu`); the pytest header prints the engine under test. The two tests marked `s3` need `make infra-up` and are skipped when the local S3 store is not reachable. On the Nebius GPU VM, additionally run the tests marked `cuda` against real weights: `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda --log-cli-level=INFO`. They assert `engine_used == "kumo-tlp+kumo-tabular-large-cuda"` and log the measured what-if latency.
 1. `test_tabular_adapter_contracts.py`:
    - Tests 2-class, 5-class, and 10-class payloads; asserts probabilities sum to `1.0 ± 1e-4`; asserts >10 classes raises structured validation error; asserts quantile monotonicity (`p10 <= p50 <= p90`).
-   - A row scores the same alone, inside a batch, and inside a lever sweep of copies of itself; two workspaces with different classes can be interleaved; a class without anchors gets probability 0; outcome columns in a scored row are ignored; the six seed workspaces beat the majority class on held-out rows; a 64-row batch fits the 3-second failover budget; property test over messy rows.
+   - An anchor without a regression value still teaches the classes, and a hybrid bundle needs two anchors with a number; a row scores the same alone, inside a batch, and inside a lever sweep of copies of itself; two workspaces with different classes can be interleaved; a class without anchors gets probability 0; outcome columns in a scored row are ignored; the six seed workspaces beat the majority class on held-out rows; a 64-row batch fits the 3-second failover budget; property test over messy rows.
 2. `test_ood_sentinel.py`:
    - Verifies normal in-distribution rows score `< 0.55` while extreme 10-sigma corrupted rows score `>= 0.78`, on synthetic clusters scored with the engine's own probabilities. On the six seed workspaces: no validation row reaches `0.78`, the median is `< 0.55`, and every 10-sigma row is `>= 0.78`. Pins the known limit of spec §3.2 (a far row the model is certain about scores `0.65`).
 3. `test_sigterm_checkpoint_sync.py`:
@@ -44,7 +63,7 @@ Run locally with `make test-gpu` (the `cpu-dev-fallback` tier) and `make test-gp
 4. `test_policy_predicates.py`:
    - The six default policies parse into the expected predicates; clauses with nothing checkable are reported; columns outside the bundle are never read; editing a threshold in the policy text changes scores; property test over arbitrary text.
 5. `test_server.py`:
-   - The four endpoints through the ASGI app: `404` for an unknown workspace, `422` for >10 classes, 0 or 129 rows and unknown keys; the preemption drill restores every bundle with identical scores.
+   - The four endpoints through the ASGI app: `404` for an unknown workspace, `409` for a score against an outdated bundle (`context_key`), `422` for >10 classes, 0 or 129 rows and unknown keys; a bundle synced with `persist=false` is served but never checkpointed; the preemption drill restores every bundle with identical scores.
 
 ### 1.3 End-to-End Browser Suite (`apps/web/e2e/` via Playwright)
 Run with `make test-e2e`:

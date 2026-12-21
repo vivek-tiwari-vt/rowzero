@@ -1,0 +1,180 @@
+import math
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.models.entities import Policy, StreamDecision, Workspace
+from app.schemas.api import RescueAction, RowScore, Telemetry
+from app.schemas.gpu import MAX_ROWS, GPUBatchScoreResponse, GPUContextBundle, GPURowScore
+from app.schemas.profile import ControllableLever
+from app.services.counterfactual import candidates, priced, rank
+from app.services.gpu_client import GpuClient
+
+
+@dataclass
+class Evaluation:
+    row: dict[str, Any]
+    score: GPURowScore
+    value_at_risk: float
+    is_risky: bool
+    is_ood: bool
+    actions: list[RescueAction] = field(default_factory=list)
+    priced_candidates: list[RescueAction] = field(default_factory=list)
+    gpu_ms: float = 0.0
+    engine_used: str = ""
+
+
+@dataclass
+class Meter:
+    """Adds up what the worker reported across the calls of one request."""
+
+    gpu_inference_ms: float = 0.0
+    rows_scored: int = 0
+    last: GPUBatchScoreResponse | None = None
+    tier: str = ""
+
+    def add(self, response: GPUBatchScoreResponse, tier: str) -> None:
+        self.gpu_inference_ms += response.gpu_inference_ms
+        self.rows_scored += len(response.scores)
+        self.last, self.tier = response, tier
+
+    def telemetry(self) -> Telemetry:
+        return Telemetry(
+            gpu_inference_ms=self.gpu_inference_ms,
+            gpu_device_name=self.last.gpu_device_name,
+            gpu_vram_allocated_mb=self.last.gpu_vram_allocated_mb,
+            engine_used=self.last.engine_used,
+            tier=self.tier,
+            rows_scored=self.rows_scored,
+        )
+
+
+def value_at_risk(row: dict[str, Any], workspace: Workspace) -> float:
+    value = row.get(workspace.value_at_risk_column)
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return 0.0
+    return max(float(value), 0.0)
+
+
+def levers_of(workspace: Workspace) -> list[ControllableLever]:
+    return [ControllableLever.model_validate(lever) for lever in workspace.controllable_levers]
+
+
+def row_score(evaluation: Evaluation) -> RowScore:
+    return RowScore(
+        **evaluation.score.model_dump(),
+        is_ood=evaluation.is_ood,
+        is_risky=evaluation.is_risky,
+        value_at_risk_usd=evaluation.value_at_risk,
+    )
+
+
+async def score_features(
+    gpu: GpuClient, bundle: GPUContextBundle, rows: list[dict[str, Any]], meter: Meter, persist: bool = True
+) -> list[GPURowScore]:
+    """Scores rows on the model's feature columns only, in chunks the worker accepts."""
+    scores: list[GPURowScore] = []
+    for start in range(0, len(rows), MAX_ROWS):
+        features = [
+            {name: row.get(name) for name in bundle.column_kinds} for row in rows[start : start + MAX_ROWS]
+        ]
+        response, tier = await gpu.score(bundle, features, persist=persist)
+        meter.add(response, tier)
+        scores.extend(response.scores)
+    return scores
+
+
+async def sweep(
+    gpu: GpuClient,
+    bundle: GPUContextBundle,
+    row: dict[str, Any],
+    options: list[RescueAction],
+    worth: float,
+    meter: Meter,
+) -> tuple[GPURowScore, list[RescueAction]]:
+    """Scores the row and its changed copies in one batch, so every Delta-P is against the same forward pass."""
+    scores = await score_features(gpu, bundle, [row] + [row | option.changes for option in options], meter)
+    baseline = scores[0]
+    return baseline, [
+        priced(option, baseline.p_safe, after.p_safe, worth)
+        for option, after in zip(options, scores[1:], strict=True)
+    ]
+
+
+def judged(row: dict[str, Any], score: GPURowScore, workspace: Workspace, policy: Policy) -> Evaluation:
+    return Evaluation(
+        row=row,
+        score=score,
+        value_at_risk=value_at_risk(row, workspace),
+        is_risky=1 - score.p_safe >= policy.risk_threshold,
+        is_ood=score.ood_score >= policy.ood_threshold,
+    )
+
+
+async def evaluate(
+    gpu: GpuClient,
+    workspace: Workspace,
+    policy: Policy,
+    bundle: GPUContextBundle,
+    rows: list[dict[str, Any]],
+    meter: Meter,
+) -> list[Evaluation]:
+    """Scores every row; a risky one also gets its lever changes scored and ranked by Delta-EV (spec 3.1)."""
+    levers = levers_of(workspace)
+    evaluations = []
+    scores = await score_features(gpu, bundle, rows, meter)
+    shared_ms = meter.gpu_inference_ms / len(rows)
+    for row, score in zip(rows, scores, strict=True):
+        evaluation = judged(row, score, workspace, policy)
+        before_sweep = meter.gpu_inference_ms
+        options = candidates(row, levers) if evaluation.is_risky and evaluation.value_at_risk > 0 else []
+        if options:
+            _, evaluation.priced_candidates = await sweep(
+                gpu, bundle, row, options, evaluation.value_at_risk, meter
+            )
+            evaluation.actions = rank(evaluation.priced_candidates)
+        evaluation.gpu_ms = shared_ms + meter.gpu_inference_ms - before_sweep
+        evaluation.engine_used = meter.last.engine_used
+        evaluations.append(evaluation)
+    return evaluations
+
+
+def execution_status(evaluation: Evaluation, policy: Policy) -> str:
+    if not evaluation.is_risky:
+        return "no_action"
+    if not evaluation.actions:
+        return "no_viable_action"
+    if policy.execution_mode == "shadow":
+        return "shadow_logged"
+    within_limit = evaluation.actions[0].total_cost_usd <= float(policy.auto_approve_max_cost_usd)
+    return "auto_executed" if policy.execution_mode == "autonomous" and within_limit else "awaiting_approval"
+
+
+def to_decision(
+    evaluation: Evaluation,
+    workspace: Workspace,
+    policy: Policy,
+    external_row_id: str,
+    evidence_image: str | None = None,
+) -> StreamDecision:
+    status = execution_status(evaluation, policy)
+    actions = [action.model_dump() for action in evaluation.actions]
+    return StreamDecision(
+        workspace_id=workspace.id,
+        policy_id=policy.id,
+        external_row_id=external_row_id,
+        masked_payload=evaluation.row,
+        predicted_class=evaluation.score.predicted_class,
+        class_probabilities=evaluation.score.class_probabilities,
+        p_safe=evaluation.score.p_safe,
+        quantile_forecast=evaluation.score.quantiles,
+        ood_score=evaluation.score.ood_score,
+        is_ood=evaluation.is_ood,
+        value_at_risk_usd=evaluation.value_at_risk,
+        recommended_action=actions[0] if actions else None,
+        alternative_actions=actions[1:],
+        execution_status=status,
+        executed_action=actions[0] if status == "auto_executed" else None,
+        gpu_latency_ms=evaluation.gpu_ms,
+        engine_used=evaluation.engine_used,
+        evidence_image=evidence_image,
+    )

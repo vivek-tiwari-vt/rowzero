@@ -71,7 +71,7 @@ class ScoringContext:
         }
         if bundle.regression_column is not None:
             context.regression = pd.Series(
-                [float(anchor.row_data[bundle.regression_column]) for anchor in bundle.anchors]
+                [anchor.row_data.get(bundle.regression_column) for anchor in bundle.anchors], dtype=float
             )
         return context
 

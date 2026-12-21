@@ -1,0 +1,128 @@
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.entities import AnchorRow, Policy, StreamDecision, Workspace, WorkspaceRow
+from app.schemas.api import AnchorOut, DecisionOut, PolicyOut, WorkspaceSummary
+from app.schemas.gpu import GPUContextBundle
+from app.services.context_bundle import build_bundle
+
+RECENT_DECISIONS = 50
+
+
+class NotFound(LookupError):
+    pass
+
+
+class Conflict(RuntimeError):
+    pass
+
+
+class Rejected(ValueError):
+    pass
+
+
+async def get_workspace(session: AsyncSession, slug: str) -> Workspace:
+    workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+    if workspace is None:
+        raise NotFound(f"No workspace has the slug {slug!r}. GET /api/v1/workspaces lists them.")
+    return workspace
+
+
+async def active_policy(session: AsyncSession, workspace: Workspace) -> Policy:
+    return (
+        await session.scalars(
+            select(Policy)
+            .where(Policy.workspace_id == workspace.id, Policy.is_active)
+            .order_by(Policy.version.desc())
+        )
+    ).first()
+
+
+async def enabled_anchors(session: AsyncSession, workspace: Workspace) -> list[AnchorRow]:
+    return list(
+        await session.scalars(
+            select(AnchorRow)
+            .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
+            .order_by(AnchorRow.created_at, AnchorRow.id)
+        )
+    )
+
+
+async def live_bundle(session: AsyncSession, workspace: Workspace, policy: Policy) -> GPUContextBundle:
+    return build_bundle(workspace, policy, await enabled_anchors(session, workspace))
+
+
+async def rows_of(session: AsyncSession, workspace: Workspace, split: str) -> list[WorkspaceRow]:
+    return list(
+        await session.scalars(
+            select(WorkspaceRow)
+            .where(WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.split == split)
+            .order_by(WorkspaceRow.position)
+        )
+    )
+
+
+async def get_decision(session: AsyncSession, decision_id) -> tuple[StreamDecision, Workspace]:
+    found = (
+        await session.execute(
+            select(StreamDecision, Workspace)
+            .join(Workspace, Workspace.id == StreamDecision.workspace_id)
+            .where(StreamDecision.id == decision_id)
+        )
+    ).first()
+    if found is None:
+        raise NotFound(f"No decision has the id {decision_id}.")
+    return found[0], found[1]
+
+
+async def recent_decisions(session: AsyncSession, workspace: Workspace) -> list[StreamDecision]:
+    return list(
+        await session.scalars(
+            select(StreamDecision)
+            .where(StreamDecision.workspace_id == workspace.id)
+            .order_by(StreamDecision.created_at.desc(), StreamDecision.id)
+            .limit(RECENT_DECISIONS)
+        )
+    )
+
+
+def policy_out(policy: Policy) -> PolicyOut:
+    return PolicyOut(
+        version=policy.version,
+        natural_language_rules=policy.natural_language_rules,
+        target_column=policy.target_column,
+        regression_column=policy.regression_column,
+        class_definitions=policy.class_definitions,
+        safe_classes=policy.safe_classes,
+        risk_threshold=policy.risk_threshold,
+        ood_threshold=policy.ood_threshold,
+        execution_mode=policy.execution_mode,
+        auto_approve_max_cost_usd=float(policy.auto_approve_max_cost_usd),
+    )
+
+
+def anchor_out(anchor: AnchorRow) -> AnchorOut:
+    return AnchorOut.model_validate(anchor, from_attributes=True)
+
+
+def decision_out(decision: StreamDecision, workspace: Workspace) -> DecisionOut:
+    fields = {name: getattr(decision, name) for name in DecisionOut.model_fields if name != "workspace_slug"}
+    return DecisionOut.model_validate(fields | {"workspace_slug": workspace.slug})
+
+
+async def summary(session: AsyncSession, workspace: Workspace) -> WorkspaceSummary:
+    policy = await active_policy(session, workspace)
+    anchors = await session.scalar(
+        select(func.count())
+        .select_from(AnchorRow)
+        .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
+    )
+    return WorkspaceSummary(
+        slug=workspace.slug,
+        name=workspace.name,
+        industry_template=workspace.industry_template,
+        value_at_risk_column=workspace.value_at_risk_column,
+        anchor_count=anchors,
+        execution_mode=policy.execution_mode,
+        policy_version=policy.version,
+    )

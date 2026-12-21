@@ -5,7 +5,7 @@ import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import AnchorRow, Policy, Workspace
+from app.models.entities import ROW_SPLITS, AnchorRow, Policy, Workspace, WorkspaceRow
 from app.schemas.seed import SeedTemplate
 from app.services.profiler import profile_frame, redact_row
 
@@ -29,6 +29,14 @@ async def seed_if_empty(session: AsyncSession, datasets_dir: Path, pii_key: byte
     for template in templates:
         rows = template.anchors + template.validation + template.stream + template.holdout
         profile = profile_frame(pd.DataFrame(rows), target_column=template.target_column)
+        for column in profile.columns:
+            column.description = template.column_descriptions.get(column.name, "")
+        outcomes = {template.target_column, template.regression_column}
+        zero_day_start = {
+            "stream": template.zero_day.stream_start,
+            "holdout": template.zero_day.holdout_start,
+        }
+        evidence = {(ref.split, ref.row_id): ref.image for ref in template.evidence}
         workspace = Workspace(
             slug=template.slug,
             name=template.name,
@@ -60,5 +68,20 @@ async def seed_if_empty(session: AsyncSession, datasets_dir: Path, pii_key: byte
                     source="seed",
                 )
             )
+        for split in ROW_SPLITS:
+            for position, row in enumerate(getattr(template, split)):
+                features = {name: value for name, value in row.items() if name not in outcomes}
+                session.add(
+                    WorkspaceRow(
+                        workspace_id=workspace.id,
+                        split=split,
+                        position=position,
+                        external_row_id=str(row[template.id_column]),
+                        masked_payload=redact_row(features, profile, pii_key),
+                        ground_truth_label=row[template.target_column],
+                        is_zero_day=split in zero_day_start and position >= zero_day_start[split],
+                        evidence_image=evidence.get((split, str(row[template.id_column]))),
+                    )
+                )
     await session.commit()
     return len(templates)

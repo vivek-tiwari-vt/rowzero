@@ -1,0 +1,164 @@
+import asyncio
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models.entities import StreamDecision, WorkspaceRow
+from app.schemas.api import DecisionOut, StreamState
+from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
+from app.services.scoring import Meter, evaluate, to_decision
+from app.services.workspaces import active_policy, decision_out, get_workspace, live_bundle
+
+BURST_ROWS = 5
+QUEUE_SIZE = 256
+Event = tuple[str, dict[str, Any]]
+
+
+@dataclass
+class Stream:
+    position: int = 0
+    speed_ms: int = 900
+    task: asyncio.Task | None = None
+    subscribers: set[asyncio.Queue] = field(default_factory=set)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+
+class StreamManager:
+    """Replays each workspace's stream rows through the scorer and broadcasts what happens to SSE subscribers.
+
+    One stream per workspace, shared by everyone watching it. Positions live in memory: after an API restart
+    a stream starts again from its first row.
+    """
+
+    def __init__(self, sessions: async_sessionmaker[AsyncSession], gpu: GpuClient) -> None:
+        self.sessions = sessions
+        self.gpu = gpu
+        self.streams: dict[str, Stream] = {}
+
+    def stream(self, slug: str) -> Stream:
+        return self.streams.setdefault(slug, Stream())
+
+    def subscribe(self, slug: str) -> asyncio.Queue:
+        queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
+        self.stream(slug).subscribers.add(queue)
+        return queue
+
+    def unsubscribe(self, slug: str, queue: asyncio.Queue) -> None:
+        self.stream(slug).subscribers.discard(queue)
+
+    def publish(self, slug: str | None, event: str, data: dict[str, Any]) -> None:
+        """Sends an event to one workspace's subscribers, or to everyone when slug is None. A full queue loses its oldest."""
+        streams = [self.stream(slug)] if slug else list(self.streams.values())
+        for stream in streams:
+            for queue in stream.subscribers:
+                if queue.full():
+                    queue.get_nowait()
+                queue.put_nowait((event, data))
+
+    async def total(self, session: AsyncSession, workspace_id) -> int:
+        return await session.scalar(
+            select(func.count())
+            .select_from(WorkspaceRow)
+            .where(WorkspaceRow.workspace_id == workspace_id, WorkspaceRow.split == "stream")
+        )
+
+    async def state(self, slug: str) -> StreamState:
+        async with self.sessions() as session:
+            workspace = await get_workspace(session, slug)
+            total = await self.total(session, workspace.id)
+        stream = self.stream(slug)
+        return StreamState(
+            running=stream.running, position=stream.position, total=total, speed_ms=stream.speed_ms
+        )
+
+    async def step(self, slug: str) -> DecisionOut | None:
+        """Scores the next stream row, stores the decision and broadcasts it. None when the stream is used up."""
+        stream = self.stream(slug)
+        async with stream.lock, self.sessions() as session:
+            workspace = await get_workspace(session, slug)
+            row = await session.scalar(
+                select(WorkspaceRow).where(
+                    WorkspaceRow.workspace_id == workspace.id,
+                    WorkspaceRow.split == "stream",
+                    WorkspaceRow.position == stream.position,
+                )
+            )
+            if row is None:
+                return None
+            policy = await active_policy(session, workspace)
+            bundle = await live_bundle(session, workspace, policy)
+            meter = Meter()
+            [evaluation] = await evaluate(self.gpu, workspace, policy, bundle, [row.masked_payload], meter)
+            decision = to_decision(evaluation, workspace, policy, row.external_row_id, row.evidence_image)
+            session.add(decision)
+            await session.commit()
+            await session.refresh(decision)
+            created = decision_out(decision, workspace)
+            stream.position += 1
+        self.publish(slug, "decision_created", created.model_dump(mode="json"))
+        self.publish(slug, "finops_telemetry", meter.telemetry().model_dump())
+        return created
+
+    async def run(self, slug: str) -> None:
+        stream = self.stream(slug)
+        try:
+            while True:
+                if await self.step(slug) is None:
+                    break
+                await asyncio.sleep(stream.speed_ms / 1000)
+        except (WorkerUnavailable, WorkerRejected) as error:
+            self.publish(slug, "stream_error", {"message": str(error)})
+        finally:
+            stream.task = None
+            self.publish(slug, "stream_status", (await self.state(slug)).model_dump())
+
+    async def stop(self, slug: str) -> None:
+        stream = self.stream(slug)
+        if stream.task is not None:
+            task, stream.task = stream.task, None
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def control(self, slug: str, action: str, speed_ms: int) -> StreamState:
+        stream = self.stream(slug)
+        stream.speed_ms = speed_ms
+        if action == "start" and not stream.running:
+            stream.task = asyncio.create_task(self.run(slug))
+        elif action == "pause":
+            await self.stop(slug)
+        elif action == "reset":
+            await self.stop(slug)
+            stream.position = 0
+            async with self.sessions() as session:
+                workspace = await get_workspace(session, slug)
+                await session.execute(
+                    delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
+                )
+                await session.commit()
+        elif action == "inject_anomaly_burst":
+            async with self.sessions() as session:
+                workspace = await get_workspace(session, slug)
+                first_zero_day = await session.scalar(
+                    select(func.min(WorkspaceRow.position)).where(
+                        WorkspaceRow.workspace_id == workspace.id,
+                        WorkspaceRow.split == "stream",
+                        WorkspaceRow.is_zero_day,
+                    )
+                )
+            stream.position = max(stream.position, first_zero_day or 0)
+            for _ in range(BURST_ROWS):
+                if await self.step(slug) is None:
+                    break
+        state = await self.state(slug)
+        self.publish(slug, "stream_status", state.model_dump())
+        return state
+
+    async def close(self) -> None:
+        for slug in list(self.streams):
+            await self.stop(slug)

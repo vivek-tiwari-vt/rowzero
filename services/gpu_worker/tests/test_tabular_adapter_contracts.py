@@ -103,10 +103,27 @@ def test_inconsistent_bundles_are_rejected(change, expected):
         GPUContextBundle.model_validate(synthetic_payload(2) | change)
 
 
-def test_hybrid_bundle_needs_a_number_in_every_anchor():
+def test_hybrid_bundle_needs_two_anchors_with_a_number():
     payload = synthetic_payload(2) | {"task_type": "hybrid", "regression_column": "delay"}
-    with pytest.raises(ValidationError, match="every anchor needs a numeric 'delay'"):
+    with pytest.raises(ValidationError, match="at least 2 anchors need a numeric 'delay'"):
         GPUContextBundle.model_validate(payload)
+    payload["anchors"][0]["row_data"]["delay"] = "soon"
+    with pytest.raises(ValidationError, match="must be a number or absent"):
+        GPUContextBundle.model_validate(payload)
+
+
+def test_anchors_without_a_regression_value_still_teach_the_classes(worker):
+    """An anchor promoted from the live stream has a label but no outcome value yet."""
+    slug = "supply_chain_tariff"
+    template = load_template(slug)
+    payload = bundle_for(slug).model_dump()
+    for anchor in payload["anchors"][::3]:
+        del anchor["row_data"][template["regression_column"]]
+    worker.sync(GPUContextBundle.model_validate(payload))
+    response = score(worker, slug, rows_of(slug, "validation")[:8])
+    for row in response.scores:
+        assert row.quantiles["p10"] <= row.quantiles["p50"] <= row.quantiles["p90"]
+        assert sum(row.class_probabilities.values()) == pytest.approx(1.0, abs=1e-4)
 
 
 @pytest.mark.parametrize("slug", HYBRID_SLUGS)

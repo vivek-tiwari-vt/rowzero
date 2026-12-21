@@ -102,7 +102,11 @@ def infer_kind(name: str, column: pd.Series, values: pd.Series, cardinality: int
     if pd.api.types.is_bool_dtype(column):
         return "categorical"
     if pd.api.types.is_numeric_dtype(column):
-        return "id" if all_unique and ID_NAME.search(name) and pd.api.types.is_integer_dtype(column) else "numeric"
+        return (
+            "id"
+            if all_unique and ID_NAME.search(name) and pd.api.types.is_integer_dtype(column)
+            else "numeric"
+        )
     if values.empty:
         return "categorical"
     if not is_pii and all_unique and values.str.fullmatch(ID_VALUE).all():

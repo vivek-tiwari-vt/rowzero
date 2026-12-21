@@ -16,6 +16,10 @@ class UnknownWorkspace(LookupError):
     pass
 
 
+class StaleContext(LookupError):
+    pass
+
+
 class Worker:
     """Holds the context bundles and the one fitted engine. A model keeps a single fitted context,
     so the engine is refitted when a request is for another workspace; the lock keeps fit and
@@ -25,6 +29,7 @@ class Worker:
         self.engine = engine
         self.store = store
         self.contexts: dict[str, ScoringContext] = {}
+        self.unpersisted: set[str] = set()
         self.fitted_key: str | None = None
         self.last_checkpoint_at: datetime | None = None
         self.last_restore_ms: float | None = None
@@ -39,19 +44,27 @@ class Worker:
         self.fitted_key = context.key
         return elapsed_ms(started)
 
-    def sync(self, bundle: GPUContextBundle) -> ContextSyncResponse:
+    def sync(self, bundle: GPUContextBundle, persist: bool = True) -> ContextSyncResponse:
+        """`persist=False` serves the bundle from memory only (arena runs): no checkpoint, gone after a restart."""
         context = self._build(bundle)
         with self.lock:
             fit_ms = self._fit(context)
-            started = time.perf_counter()
-            self.store.save(bundle)
-            checkpoint_ms = elapsed_ms(started)
+            checkpoint_ms = 0.0
+            if persist:
+                started = time.perf_counter()
+                self.store.save(bundle)
+                checkpoint_ms = elapsed_ms(started)
+                self.last_checkpoint_at = datetime.now(UTC)
+                self.unpersisted.discard(bundle.workspace_id)
+            else:
+                self.unpersisted.add(bundle.workspace_id)
             self.contexts[bundle.workspace_id] = context
-            self.last_checkpoint_at = datetime.now(UTC)
         return ContextSyncResponse(
             workspace_id=bundle.workspace_id,
             policy_version=bundle.policy_version,
             anchor_count=len(bundle.anchors),
+            context_key=context.key,
+            persisted=persist,
             engine_used=self.engine.label,
             policy_predicates=[predicate.name for predicate in context.predicates],
             policy_clauses_not_applied=context.clauses_not_applied,
@@ -65,6 +78,8 @@ class Worker:
             context = self.contexts.get(request.workspace_id)
             if context is None:
                 raise UnknownWorkspace(request.workspace_id)
+            if request.context_key is not None and request.context_key != context.key:
+                raise StaleContext(request.workspace_id)
             started = time.perf_counter()
             if self.fitted_key != context.key:
                 self._fit(context)
@@ -77,6 +92,7 @@ class Worker:
             gpu_device_name=self.engine.device_name,
             gpu_vram_allocated_mb=round(self.engine.vram_mb(), 1),
             engine_used=self.engine.label,
+            context_key=context.key,
             unobserved_classes=context.unobserved_classes,
         )
 
@@ -85,21 +101,25 @@ class Worker:
         with self.lock:
             started = time.perf_counter()
             self.contexts = {bundle.workspace_id: self._build(bundle) for bundle in self.store.load_all()}
+            self.unpersisted.clear()
             self.fitted_key = None
             self.last_restore_ms = elapsed_ms(started)
             return len(self.contexts)
 
     def flush(self) -> int:
         with self.lock:
-            for context in self.contexts.values():
+            durable = [context for name, context in self.contexts.items() if name not in self.unpersisted]
+            for context in durable:
                 self.store.save(context.bundle)
-            if self.contexts:
+            if durable:
                 self.last_checkpoint_at = datetime.now(UTC)
-            return len(self.contexts)
+            return len(durable)
 
     def simulate_preemption(self) -> dict:
         """Flush, forget everything, reload from the store and refit the workspace that was live."""
-        before = {name: context.key for name, context in self.contexts.items()}
+        before = {
+            name: context.key for name, context in self.contexts.items() if name not in self.unpersisted
+        }
         live = next((name for name, context in self.contexts.items() if context.key == self.fitted_key), None)
         started = time.perf_counter()
         self.flush()

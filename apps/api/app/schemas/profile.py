@@ -19,6 +19,7 @@ class ColumnProfile(Contract):
     pii_kind: PiiKind | None = None
     pii_masked: bool = False
     lever_candidate: bool = False
+    description: str = ""
 
 
 class SchemaProfile(Contract):

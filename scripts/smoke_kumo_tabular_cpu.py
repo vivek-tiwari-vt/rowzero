@@ -60,7 +60,9 @@ def main() -> int:
     joint = to_table(pd.concat([anchors, queries], ignore_index=True)[features + [target]], categorical)
     context, query = joint[: len(anchors)], joint[len(anchors) :]
 
-    model, report["load_s"] = timed(lambda: sdm.models.KumoTabular(task="classification", size="small", device="cpu"))
+    model, report["load_s"] = timed(
+        lambda: sdm.models.KumoTabular(task="classification", size="small", device="cpu")
+    )
     report["fit_signature"] = str(inspect.signature(model.fit))
     report["predict_signature"] = str(inspect.signature(model.predict))
     _, report["fit_32_anchors_s"] = timed(
@@ -101,7 +103,8 @@ def main() -> int:
     lever_probs = model.predict(to_table(variants, categorical)[: 2 * len(risky)]).to_pandas()
     p_safe = lever_probs[safe].sum(axis=1).to_numpy()
     report["p_safe_before_vs_after_biometric_3ds"] = [
-        (round(float(a), 3), round(float(b), 3)) for a, b in zip(p_safe[: len(risky)], p_safe[len(risky) :], strict=True)
+        (round(float(a), 3), round(float(b), 3))
+        for a, b in zip(p_safe[: len(risky)], p_safe[len(risky) :], strict=True)
     ]
     model.clear()
 
@@ -117,7 +120,9 @@ def main() -> int:
     quantiles, report["regression_predict_65_rows_s"] = timed(
         lambda: regressor.predict(query.drop_columns(target)).to_pandas()
     )
-    report["quantile_columns"] = f"{len(quantiles.columns)} columns, {quantiles.columns[0]} .. {quantiles.columns[-1]}"
+    report["quantile_columns"] = (
+        f"{len(quantiles.columns)} columns, {quantiles.columns[0]} .. {quantiles.columns[-1]}"
+    )
     if not {"q100", "q500", "q900"} <= set(quantiles.columns):
         failures.append("quantile columns q100/q500/q900 are missing")
     else:
@@ -129,7 +134,9 @@ def main() -> int:
     report["peak_rss_gb"] = peak_rss_gb()
     print(json.dumps(report, indent=2))
     within_bar = report["peak_rss_gb"] <= MAX_RSS_GB and report["predict_65_rows_s"] <= MAX_PREDICT_S
-    print(f"[{'PASS' if within_bar else 'MISS'}] bar: peak RSS <= {MAX_RSS_GB} GB and 65-row predict <= {MAX_PREDICT_S} s")
+    print(
+        f"[{'PASS' if within_bar else 'MISS'}] bar: peak RSS <= {MAX_RSS_GB} GB and 65-row predict <= {MAX_PREDICT_S} s"
+    )
     for failure in failures:
         print(f"[FAIL] {failure}")
     return 1 if failures else 0
