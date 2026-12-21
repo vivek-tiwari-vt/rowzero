@@ -56,19 +56,22 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 - [ ] (live, needs `NEBIUS_API_KEY`, O-1) `make eval-llm` run recorded: forensics and vision accuracy on the dev and held-out splits, with tokens and cost
 
 ## Phase 4: Precision Operational Command Frontend (`apps/web`)
-- [ ] Configure Next.js 15 App Router, Tailwind CSS tokens (`globals.css` dark/light palette, `JetBrains Mono` `tabular-nums`), and typed API/SSE hooks
-- [ ] Build Persistent Top Telemetry Bar (6-Industry Workspace Switcher, screen nav tabs, live three-state engine badge + Nebius Token Factory status strip, keyboard shortcut modal)
-- [ ] Build `Command Center` (`/`) Left Rail: Plain-English Policy hot-deploy editor, Active GPU Reference Anchor cards, and Controllable Levers cost editor
-- [ ] Build `Command Center` (`/`) Center Stage: Virtualized live stream grid (`@tanstack/react-table` + `@tanstack/react-virtual`), Play/Pause/Inject Zero-Day Burst toolbar, and live `Net Value Saved ($)` KPI banner
-- [ ] Build `Command Center` (`/`) Right Inspector Tab A: Class distribution bars, Top 3 `Delta-EV` Counterfactual cards, Approve CTA, interactive What-If lever dropdowns (target `<100 ms`, measured latency shown), and inline Active-Learning Override popover
-- [ ] Build `Command Center` (`/`) Right Inspector Tab B: Nemotron Forensics runner with live tool trace and clickable **Verified SQL Provenance Pills** expanding raw DuckDB SQL + rows
-- [ ] Build the Visual Evidence panel in the Forensics tab (image thumbnail, sent-to-model marker)
-- [ ] Build `3-Way Benchmark Arena` (`/arena`) with live 3-lane progress and 4 Recharts comparative panels (Macro-F1, Net Dollars Saved, P95 Latency, Cost per 10k)
-- [ ] Build `Connect Custom Data Wizard` (`/connect`) (drag-and-drop CSV/Parquet upload -> auto-profiled PII/lever review -> 3-anchor tagger + policy editor -> live launch)
-- [ ] Add the `/connect` image drop with 3 sample images and the "uploaded images are sent unredacted" notice
-- [ ] Build `Nebius & GPU FinOps` (`/finops`) (Spot vs On-Demand economics calculator + interactive `Simulate Spot VM Preemption` checkpoint recovery drill)
-- [ ] Wire global keyboard shortcuts (`Space`, `B`, `J`, `K`, `Enter`, `O`, `F`, `?`) and pass `npm run typecheck` + `npm run build`
-- [ ] Add ESLint footgun and boundary rules for `apps/web` (`docs/07-DECISION-LOG.md` §8)
+Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm test` (84 unit tests) and `npm run build` pass, and the screen was exercised in the browser against the running API and worker (`docs/07` §7, 2026-12-21). Browser automation (Playwright) is Phase 5.
+- [x] Configure Next.js 15 App Router, Tailwind CSS tokens (`globals.css` dark/light OKLCH tokens, IBM Plex Sans `tabular-nums`), and typed API/SSE hooks
+- [x] Build Persistent Top Telemetry Bar (6-Industry Workspace Switcher, screen nav tabs, live three-state engine badge + Nebius Token Factory status strip, keyboard shortcut modal)
+- [x] Build `Command Center` (`/`) Left Rail: Plain-English Policy hot-deploy editor, Active GPU Reference Anchor rows with on/off switches, and Controllable Levers cost editor
+- [x] Build `Command Center` (`/`) Center Stage: Virtualized live stream grid (`@tanstack/react-table` + `@tanstack/react-virtual`), Play/Pause/Inject drift burst toolbar, and live `Net value saved` total
+- [x] Build `Command Center` (`/`) Right Inspector Tab A: Class distribution bars, `Delta-EV` Counterfactual cards, Approve CTA, interactive What-If lever dropdowns (measured latency shown: 24 ms on the worker, 81 ms round trip on the CPU fallback), and inline Override and teach form
+- [x] (local) Build `Command Center` (`/`) Right Inspector Tab B: Forensics runner, tool trace and **Verified SQL Provenance Pills** components; without a key the tab shows the API's 503 message
+- [ ] (live, needs `NEBIUS_API_KEY`, O-1) A real forensic report renders in the browser: tool trace, pills that expand to the DuckDB SQL and rows, and the Visual Evidence panel (image thumbnail, sent-to-model marker)
+- [x] (local) Build `3-Way Benchmark Arena` (`/arena`) with 3-lane progress, two line charts (Macro-F1, Net Dollars Saved) and two bar panels (P95 Latency, Cost per 10k); XGBoost and RowZero lanes run, the LLM lane shows the API's skip reason
+- [ ] (live, needs `NEBIUS_API_KEY`, O-1) Arena with the CSV-in-prompt LLM lane running and costs configured
+- [x] (local) Build `Connect Custom Data Wizard` (`/connect`) (CSV/Parquet upload -> auto-profiled schema, levers and option costs -> classes, policy -> live launch); a CSV became a streaming workspace in the browser
+- [x] (local) Add the `/connect` image drop with 3 sample images and the "uploaded images are sent unredacted" notice; without a key it shows the API's 503 message
+- [ ] (live, needs `NEBIUS_API_KEY`, O-1) `/connect` image path: a sample image becomes a draft, the visitor labels at least two rows and launches
+- [x] Build `Nebius & GPU FinOps` (`/finops`) (Spot vs On-Demand calculator from the visitor's prices and measured time per row + `Simulate preemption` checkpoint recovery drill)
+- [x] Wire global keyboard shortcuts (`Space`, `B`, `J`, `K`, `Enter`, `O`, `F`, `?`) and pass `npm run typecheck` + `npm run build`
+- [x] Add ESLint footgun and boundary rules for `apps/web` (`docs/07-DECISION-LOG.md` §8)
 
 ## Phase 5: End-to-End Testing, Empirical Benchmarks & Submission Polish
 - [ ] Implement and pass all 5 Playwright E2E test specs in `apps/web/e2e/`

@@ -13,7 +13,8 @@ from xgboost import XGBClassifier
 
 from app.config import Settings
 from app.models.entities import AnchorRow, ArenaRun, Policy, Workspace, WorkspaceRow
-from app.schemas.api import ArenaRequest, ArenaSummary, LaneMetrics, LlmUsage
+from app.schemas.api import ArenaLane, ArenaProgress, ArenaRequest, ArenaSummary, LaneMetrics, LlmUsage
+from app.schemas.profile import Contract
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
 from app.services.gpu_client import GpuClient
@@ -25,7 +26,7 @@ from app.services.workspaces import Rejected, enabled_anchors, rows_of
 BATCH = 25
 ECE_BINS = 10
 LLM_CONCURRENCY = 8
-Event = tuple[str, dict[str, Any]]
+Event = tuple[str, Contract]
 
 
 @dataclass
@@ -103,6 +104,17 @@ def lane_metrics(
         false_alarms=sum(hit and not bad for hit, bad in zip(flagged, unsafe, strict=True)),
         net_saved_usd=caught - spent,
         tokens_per_decision=tokens_per_decision,
+    )
+
+
+def progress(
+    lane: ArenaLane, run: LaneRun, tests: list[WorkspaceRow], workspace: Workspace, policy: Policy
+) -> Event:
+    """The lane's metrics over the rows it has answered so far, by the same code as its final metrics."""
+    done = len(run.predicted)
+    partial = lane_metrics(lane, "", run, tests[:done], workspace, policy, None)
+    return "arena_progress", ArenaProgress(
+        lane=lane, done=done, total=len(tests), macro_f1=partial.macro_f1, net_saved_usd=partial.net_saved_usd
     )
 
 
@@ -190,7 +202,11 @@ async def run_arena(
     anchors = [
         pool[index] for index in stratified([anchor.assigned_label for anchor in pool], request.anchor_count)
     ]
-    tests = [row for row in await rows_of(session, workspace, "holdout") if row.ground_truth_label]
+    tests = [
+        row
+        for row in await rows_of(session, workspace, "holdout")
+        if row.ground_truth_label and (request.include_zero_day or not row.is_zero_day)
+    ]
     tests = tests[-request.test_rows :]
     if not tests:
         raise Rejected(
@@ -207,10 +223,7 @@ async def run_arena(
         )
         for name in ("predicted", "confidence", "p_safe", "latency_ms"):
             getattr(trees, name).extend(getattr(batch, name))
-        yield (
-            "arena_progress",
-            {"lane": "cold_start_xgboost", "done": len(trees.predicted), "total": len(tests)},
-        )
+        yield progress("cold_start_xgboost", trees, tests, workspace, policy)
     lanes.append(
         lane_metrics(
             "cold_start_xgboost",
@@ -240,10 +253,7 @@ async def run_arena(
                     prompted.confidence.append(confidence)
                     prompted.p_safe.append(confidence if label in policy.safe_classes else 1 - confidence)
                     prompted.latency_ms.append(elapsed)
-                yield (
-                    "arena_progress",
-                    {"lane": "csv_prompt_llm", "done": len(prompted.predicted), "total": len(tests)},
-                )
+                yield progress("csv_prompt_llm", prompted, tests, workspace, policy)
             priced = settings.llm_input_usd_per_mtok > 0 or settings.llm_output_usd_per_mtok > 0
             spent = (
                 usage.prompt_tokens * settings.llm_input_usd_per_mtok
@@ -286,7 +296,7 @@ async def run_arena(
             ours.confidence.append(max(score.class_probabilities.values()))
             ours.p_safe.append(score.p_safe)
             ours.latency_ms.append(per_row_ms)
-        yield "arena_progress", {"lane": "rowzero_gpu", "done": len(ours.predicted), "total": len(tests)}
+        yield progress("rowzero_gpu", ours, tests, workspace, policy)
     lanes.append(
         lane_metrics(
             "rowzero_gpu",
@@ -316,6 +326,7 @@ async def run_arena(
         anchor_count=len(anchors),
         test_row_count=len(tests),
         zero_day_rows=sum(row.is_zero_day for row in tests),
+        zero_day_start=next((index for index, row in enumerate(tests) if row.is_zero_day), None),
         lanes=lanes,
     )
-    yield "arena_summary", summary.model_dump(mode="json")
+    yield "arena_summary", summary

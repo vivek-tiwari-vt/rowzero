@@ -20,6 +20,7 @@ class ColumnProfile(Contract):
     pii_masked: bool = False
     lever_candidate: bool = False
     description: str = ""
+    values: list[LeverValue] = Field(default_factory=list)
 
 
 class SchemaProfile(Contract):

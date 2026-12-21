@@ -96,6 +96,22 @@ def test_unpersisted_bundle_is_served_but_never_checkpointed(client, worker):
     )
 
 
+def test_drill_survives_an_unpersisted_bundle_being_the_last_one_fitted(client):
+    client.post("/context/sync", json=bundle_payload(SLUG))
+    trial = bundle_payload(SLUG, workspace_id=f"arena:{SLUG}:8")
+    trial["anchors"] = trial["anchors"][:8]
+    client.post("/context/sync", params={"persist": "false"}, json=trial)
+    client.post(
+        "/score", json={"workspace_id": trial["workspace_id"], "rows": rows_of(SLUG, "validation")[:4]}
+    )
+
+    drill = client.post("/preemption/simulate")
+
+    assert drill.status_code == 200
+    assert drill.json()["zero_loss"] is True
+    assert drill.json()["bundles_restored"] == 1
+
+
 def test_more_than_ten_classes_is_a_422_with_the_limit(client):
     response = client.post("/context/sync", json=synthetic_payload(11))
     assert response.status_code == 422

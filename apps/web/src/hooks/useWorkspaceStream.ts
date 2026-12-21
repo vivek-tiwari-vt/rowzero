@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useReducer } from "react";
+import { controlStream } from "@/lib/api/client";
+import { streamUrl } from "@/lib/api/url";
+import type { Decision, StreamControl, WorkspaceKpis } from "@/lib/api/types";
+import { initialStreamState, parseStreamEvent, STREAM_EVENT_NAMES, streamReducer } from "@/lib/stream";
+import { useAction } from "./useAction";
+
+const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+const DEFAULT_SPEED_MS = 900;
+
+/**
+ * Live feed of one workspace (SSE) folded into view state, plus the four stream controls.
+ * `recent` and `initialKpis` come from the workspace detail and are merged in behind live values.
+ * This hook owns the only timer in the app: the reconnect backoff.
+ */
+export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpis?: WorkspaceKpis | null) {
+  const [state, dispatch] = useReducer(streamReducer, initialStreamState);
+  const control = useAction(controlStream);
+  const { run } = control;
+
+  useEffect(() => {
+    dispatch({ type: "clear" });
+    let source: EventSource | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let stopped = false;
+
+    const connect = () => {
+      source = new EventSource(streamUrl(slug));
+      source.onopen = () => {
+        attempt = 0;
+        dispatch({ type: "connection", connection: "open" });
+      };
+      for (const name of STREAM_EVENT_NAMES) {
+        source.addEventListener(name, (message) => {
+          const event = parseStreamEvent(name, (message as MessageEvent<string>).data);
+          if (event) dispatch({ type: "event", event });
+        });
+      }
+      source.onerror = () => {
+        dispatch({ type: "connection", connection: "reconnecting" });
+        // CLOSED means the browser gave up (e.g. the server answered with an error); CONNECTING means it retries itself.
+        if (stopped || source?.readyState !== EventSource.CLOSED) return;
+        source.close();
+        const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)] ?? 15000;
+        attempt += 1;
+        timer = setTimeout(connect, delay);
+      };
+    };
+
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      source?.close();
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (recent) dispatch({ type: "seed", decisions: recent, kpis: initialKpis });
+  }, [recent, initialKpis]);
+
+  const send = useCallback(
+    async (body: StreamControl) => {
+      const next = await run(slug, body);
+      if (next) dispatch({ type: "event", event: { event: "stream_status", data: next } });
+      return next;
+    },
+    [run, slug],
+  );
+
+  const speed = state.stream?.speed_ms ?? DEFAULT_SPEED_MS;
+
+  return {
+    state,
+    control: { pending: control.pending, error: control.error },
+    // The server stores `speed_ms` on every control call, so each one repeats the current speed.
+    start: (speedMs: number = speed) => send({ action: "start", speed_ms: speedMs }),
+    pause: () => send({ action: "pause", speed_ms: speed }),
+    burst: () => send({ action: "inject_anomaly_burst", speed_ms: speed }),
+    reset: () => send({ action: "reset", speed_ms: speed }),
+    replaceDecision: (decision: Decision) => dispatch({ type: "replace", decision }),
+  };
+}

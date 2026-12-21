@@ -246,3 +246,21 @@ def test_pii_written_inside_a_note_is_scrubbed(
     for secret in (email, phone, ssn, card):
         assert secret not in scrubbed
     assert scrub_text(filler, PII_KEY) == filler
+
+
+def test_low_cardinality_columns_list_their_values_most_frequent_first() -> None:
+    frame = pd.DataFrame(
+        {
+            "tier": ["pro"] * 3 + ["free"] * 5 + ["team"],
+            "email": [f"user{n}@example.com" for n in range(9)],
+            "ticket": [f"T-{n}" for n in range(9)],
+            "seats": [1.0, 1.0, 2.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0],
+        }
+    )
+    columns = {column.name: column for column in profile_frame(frame).columns}
+    assert columns["tier"].values == ["free", "pro", "team"]
+    assert columns["seats"].values == [5, 2, 1]
+    assert columns["email"].pii_kind == "email" and columns["email"].values == []
+    wide = pd.DataFrame({"code": [f"c{n}" for n in range(11)] * 2})
+    assert profile_frame(wide).columns[0].values == []
+    assert profile_frame(wide.head(10)).columns[0].values != []

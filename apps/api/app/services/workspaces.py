@@ -2,11 +2,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import AnchorRow, Policy, StreamDecision, Workspace, WorkspaceRow
-from app.schemas.api import AnchorOut, DecisionOut, PolicyOut, WorkspaceSummary
+from app.schemas.api import AnchorOut, DecisionOut, PolicyOut, WorkspaceKpis, WorkspaceSummary
 from app.schemas.gpu import GPUContextBundle
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
+NO_ACTION = "no_action"
+EXECUTED = ("auto_executed", "approved")
 
 
 class NotFound(LookupError):
@@ -43,6 +45,16 @@ async def enabled_anchors(session: AsyncSession, workspace: Workspace) -> list[A
         await session.scalars(
             select(AnchorRow)
             .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
+            .order_by(AnchorRow.created_at, AnchorRow.id)
+        )
+    )
+
+
+async def all_anchors(session: AsyncSession, workspace: Workspace) -> list[AnchorRow]:
+    return list(
+        await session.scalars(
+            select(AnchorRow)
+            .where(AnchorRow.workspace_id == workspace.id)
             .order_by(AnchorRow.created_at, AnchorRow.id)
         )
     )
@@ -108,6 +120,24 @@ def anchor_out(anchor: AnchorRow) -> AnchorOut:
 def decision_out(decision: StreamDecision, workspace: Workspace) -> DecisionOut:
     fields = {name: getattr(decision, name) for name in DecisionOut.model_fields if name != "workspace_slug"}
     return DecisionOut.model_validate(fields | {"workspace_slug": workspace.slug})
+
+
+async def workspace_kpis(session: AsyncSession, workspace: Workspace) -> WorkspaceKpis:
+    """Totals over every stored decision. Summed in Python so it reads the same on SQLite and Postgres."""
+    stored = (
+        await session.execute(
+            select(StreamDecision.execution_status, StreamDecision.executed_action).where(
+                StreamDecision.workspace_id == workspace.id
+            )
+        )
+    ).all()
+    executed = [action for status, action in stored if status in EXECUTED]
+    return WorkspaceKpis(
+        rows_scored=len(stored),
+        risky_rows=sum(status != NO_ACTION for status, _ in stored),
+        actions_executed=len(executed),
+        net_value_saved_usd=sum(action["delta_ev_usd"] for action in executed),
+    )
 
 
 async def summary(session: AsyncSession, workspace: Workspace) -> WorkspaceSummary:

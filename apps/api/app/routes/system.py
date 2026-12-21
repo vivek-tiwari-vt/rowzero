@@ -25,5 +25,5 @@ async def simulate_preemption(request: Request) -> PreemptionDrill:
     state = request.app.state
     drill, tier = await state.gpu.simulate_preemption()
     report = PreemptionDrill(tier=tier, **drill)
-    state.streams.publish(None, "spot_failover_recovered", report.model_dump())
+    state.streams.publish(None, "spot_failover_recovered", report)
     return report

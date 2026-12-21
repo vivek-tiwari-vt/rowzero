@@ -3,7 +3,14 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from app.routes.deps import limit_forensics, limit_scores
-from app.schemas.api import ApproveRequest, DecisionOut, FeedbackRequest, FeedbackResponse, ForensicBrief
+from app.schemas.api import (
+    ActiveLearningLift,
+    ApproveRequest,
+    DecisionOut,
+    FeedbackRequest,
+    FeedbackResponse,
+    ForensicBrief,
+)
 from app.services.active_learning import record_feedback
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
 from app.services.forensics_sandbox import ForensicsSandbox
@@ -16,6 +23,7 @@ from app.services.workspaces import (
     enabled_anchors,
     get_decision,
     recent_decisions,
+    workspace_kpis,
 )
 
 router = APIRouter(prefix="/decisions")
@@ -43,7 +51,10 @@ async def approve(decision_id: UUID, body: ApproveRequest, request: Request) -> 
         decision.executed_action = actions[body.action_index]
         decision.execution_status = "approved"
         await session.commit()
-        return decision_out(decision, workspace)
+        approved = decision_out(decision, workspace)
+        kpis = await workspace_kpis(session, workspace)
+    request.app.state.streams.publish(workspace.slug, "workspace_kpis", kpis)
+    return approved
 
 
 @router.post("/{decision_id}/feedback")
@@ -58,7 +69,9 @@ async def feedback(decision_id: UUID, body: FeedbackRequest, request: Request) -
         )
         await session.commit()
     state.streams.publish(
-        workspace.slug, "active_learning_lift", lift.model_dump() | {"decision_id": str(decision_id)}
+        workspace.slug,
+        "active_learning_lift",
+        ActiveLearningLift(**lift.model_dump(), decision_id=decision_id),
     )
     return lift
 

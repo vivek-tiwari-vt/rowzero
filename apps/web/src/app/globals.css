@@ -1,0 +1,253 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Surfaces: depth by lightness, lighter is nearer */
+  --bg-canvas: oklch(0.165 0.006 220);
+  --bg-panel: oklch(0.195 0.007 220);
+  --bg-elevated: oklch(0.23 0.008 220);   /* menus, modals, selected row */
+  --bg-subtle: oklch(0.27 0.009 220);     /* hover, inputs, bar tracks */
+  --bg-paper: oklch(0.985 0 0);           /* mat behind evidence images, both themes */
+
+  --border-subtle: oklch(1 0 0 / 0.07);
+  --border-strong: oklch(1 0 0 / 0.14);
+
+  --text-primary: oklch(0.96 0.004 220);
+  --text-secondary: oklch(0.76 0.008 220);
+  --text-muted: oklch(0.66 0.01 220);
+
+  /* Interaction is luminance, not hue */
+  --accent: var(--text-primary);          /* primary button fill, active tab, selection bar, focus ring */
+  --accent-contrast: var(--bg-canvas);    /* text on --accent */
+
+  /* Hue is data */
+  --status-critical: oklch(0.70 0.18 25);
+  --status-critical-bg: oklch(0.70 0.18 25 / 0.14);
+  --status-warn: oklch(0.81 0.14 80);
+  --status-warn-bg: oklch(0.81 0.14 80 / 0.14);
+  --status-safe: oklch(0.77 0.13 155);
+  --status-safe-bg: oklch(0.77 0.13 155 / 0.13);
+
+  /* Provenance marks: a 6 px dot beside a text label, nowhere else */
+  --accent-nvidia: #76B900;               /* NVIDIA GPU produced this */
+  --accent-nebius: oklch(0.80 0.10 215);  /* Nebius Token Factory produced this */
+
+  --shadow-float: 0 0 0 1px var(--border-strong), 0 12px 32px oklch(0 0 0 / 0.5);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;   /* hover, press, colour */
+  --dur-base: 200ms;   /* popover, expand, tab content */
+  --dur-slow: 280ms;   /* modal, check draw; nothing is slower */
+
+  color-scheme: dark;
+}
+
+.light {
+  --bg-canvas: oklch(0.975 0.003 220);
+  --bg-panel: oklch(0.995 0.001 220);
+  --bg-elevated: oklch(1 0 0);
+  --bg-subtle: oklch(0.945 0.004 220);
+
+  --border-subtle: oklch(0 0 0 / 0.08);
+  --border-strong: oklch(0 0 0 / 0.16);
+
+  --text-primary: oklch(0.21 0.01 220);
+  --text-secondary: oklch(0.42 0.01 220);
+  --text-muted: oklch(0.51 0.01 220);
+
+  --status-critical: oklch(0.53 0.20 25);
+  --status-critical-bg: oklch(0.53 0.20 25 / 0.10);
+  --status-warn: oklch(0.53 0.12 70);
+  --status-warn-bg: oklch(0.53 0.12 70 / 0.12);
+  --status-safe: oklch(0.49 0.12 155);
+  --status-safe-bg: oklch(0.49 0.12 155 / 0.10);
+
+  --accent-nvidia: oklch(0.58 0.17 128);
+  --accent-nebius: oklch(0.55 0.11 220);
+
+  --shadow-float: 0 0 0 1px var(--border-subtle), 0 1px 1px oklch(0 0 0 / 0.04),
+    0 4px 8px oklch(0 0 0 / 0.05), 0 16px 32px oklch(0 0 0 / 0.07);
+
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--bg-subtle);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  button,
+  [role="tab"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Extends the hit area to 32 px around a 28 px control without changing layout. */
+  .hit {
+    position: relative;
+  }
+  .hit::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+
+  /* Scroll containers that overflow sideways fade their edges instead of a hard cut. */
+  .fade-x {
+    mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+  }
+
+  /* Pending: the spinner fades in only if the call passes 150 ms. */
+  .spinner {
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--text-muted);
+    border-top-color: var(--text-primary);
+    animation:
+      spin 700ms linear infinite,
+      appear var(--dur-fast) var(--ease-out) 150ms backwards;
+  }
+
+  /* Expand in place: grid-template-rows 0fr to 1fr. */
+  .disclosure {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--dur-base) var(--ease-out);
+  }
+  .disclosure[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+  .disclosure > div {
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 0s linear var(--dur-base);
+  }
+  .disclosure[data-open="true"] > div {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  /* Menus and popovers scale from 0.96 at their trigger. */
+  .layer-pop {
+    animation: pop var(--dur-base) var(--ease-out);
+  }
+
+  /* Modals fade and rise 8 px over a flat scrim. */
+  dialog.layer-modal[open] {
+    animation: rise var(--dur-slow) var(--ease-out);
+  }
+  dialog.layer-modal::backdrop {
+    background: oklch(0 0 0 / 0.55);
+  }
+
+  .toast-life {
+    animation: toast-out var(--dur-base) var(--ease-out) 4s forwards;
+  }
+
+  /* Approve confirmation: the check draws itself. */
+  .check-draw path {
+    stroke-dasharray: 20;
+    stroke-dashoffset: 20;
+    animation: draw var(--dur-slow) var(--ease-out) forwards;
+  }
+
+  /* Play and pause cross-fade with a 4 px blur. */
+  .icon-swap {
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      filter var(--dur-fast) var(--ease-out);
+  }
+  .icon-swap[data-active="false"] {
+    opacity: 0;
+    filter: blur(4px);
+  }
+
+  .press {
+    transition:
+      transform var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  .ring-critical {
+    box-shadow: 0 0 0 2px var(--status-critical-bg);
+  }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes appear {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes toast-out {
+  to { opacity: 0; }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A toast still has to leave: it fades with no movement, and onAnimationEnd still fires. */
+  .toast-life {
+    animation: toast-out 1ms linear 4s forwards !important;
+  }
+}

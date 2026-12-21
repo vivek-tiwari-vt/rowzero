@@ -128,7 +128,7 @@ class Worker:
         self.restore()
         restore_ms = elapsed_ms(restore_started)
         refit_ms = 0.0
-        if live is not None:
+        if live in self.contexts:
             with self.lock:
                 refit_ms = self._fit(self.contexts[live])
         after = {name: context.key for name, context in self.contexts.items()}

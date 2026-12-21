@@ -112,6 +112,19 @@ class StreamState(Contract):
     speed_ms: int
 
 
+class WorkspaceKpis(Contract):
+    """Toolbar totals over every stored decision of a workspace.
+
+    `net_value_saved_usd` is the expected value (Delta-EV) of the actions marked executed, auto or approved.
+    Nothing is sent to an outside system, so it is not money that was recovered.
+    """
+
+    rows_scored: int
+    risky_rows: int
+    actions_executed: int
+    net_value_saved_usd: float
+
+
 class WorkspaceDetail(Contract):
     slug: str
     name: str
@@ -123,6 +136,7 @@ class WorkspaceDetail(Contract):
     anchors: list[AnchorOut]
     recent_decisions: list[DecisionOut]
     stream: StreamState
+    kpis: WorkspaceKpis
 
 
 class WorkspaceCreate(Contract):
@@ -175,6 +189,19 @@ class IngestResponse(Contract):
     draft: VisionDraft | None = None
 
 
+class AnchorUpdate(Contract):
+    is_enabled: bool
+
+
+class AnchorUpdated(Contract):
+    anchor: AnchorOut
+    anchor_count: int
+    engine_used: str
+    tier: str
+    unobserved_classes: list[str]
+    persisted: bool
+
+
 class PolicyUpdate(Contract):
     natural_language_rules: str | None = Field(default=None, min_length=1)
     controllable_levers: list[ControllableLever] | None = None
@@ -207,6 +234,7 @@ class Telemetry(Contract):
     engine_used: str
     tier: str
     rows_scored: int
+    unobserved_classes: list[str]
 
 
 class ScoreResponse(Contract):
@@ -263,6 +291,14 @@ class FeedbackResponse(Contract):
     engine_used: str
 
 
+class ActiveLearningLift(FeedbackResponse):
+    decision_id: UUID
+
+
+class StreamError(Contract):
+    message: str
+
+
 class LedgerQuery(Contract):
     query_hash: str
     metric_label: str
@@ -304,13 +340,17 @@ class ForensicBrief(Contract):
     usage: LlmUsage
 
 
+ArenaLane = Literal["cold_start_xgboost", "csv_prompt_llm", "rowzero_gpu"]
+
+
 class ArenaRequest(Contract):
     anchor_count: int = Field(default=8, ge=4, le=32)
     test_rows: int = Field(default=100, ge=20, le=150)
+    include_zero_day: bool = True
 
 
 class LaneMetrics(Contract):
-    lane: Literal["cold_start_xgboost", "csv_prompt_llm", "rowzero_gpu"]
+    lane: ArenaLane
     status: Literal["completed", "skipped"]
     detail: str
     rows: int = 0
@@ -330,7 +370,22 @@ class ArenaSummary(Contract):
     anchor_count: int
     test_row_count: int
     zero_day_rows: int
+    zero_day_start: int | None
     lanes: list[LaneMetrics]
+
+
+class ArenaProgress(Contract):
+    """A lane's metrics over the test rows it has answered so far, computed like its final LaneMetrics."""
+
+    lane: ArenaLane
+    done: int
+    total: int
+    macro_f1: float
+    net_saved_usd: float
+
+
+class ArenaError(Contract):
+    message: str
 
 
 class PreemptionDrill(Contract):
@@ -344,3 +399,19 @@ class PreemptionDrill(Contract):
     zero_loss: bool
     checkpoint_store: str
     engine_used: str
+
+
+STREAM_EVENTS: dict[str, type[Contract]] = {
+    "stream_status": StreamState,
+    "decision_created": DecisionOut,
+    "finops_telemetry": Telemetry,
+    "workspace_kpis": WorkspaceKpis,
+    "active_learning_lift": ActiveLearningLift,
+    "spot_failover_recovered": PreemptionDrill,
+    "stream_error": StreamError,
+}
+ARENA_EVENTS: dict[str, type[Contract]] = {
+    "arena_progress": ArenaProgress,
+    "arena_summary": ArenaSummary,
+    "arena_error": ArenaError,
+}

@@ -39,11 +39,15 @@ User-facing features and the one name each goes by. A feature's row is updated i
 | Net Value Saved banner | `/` toolbar | 4 | planned |
 | Row Inspector: class bars | `/` right drawer, tab A | 4 | planned |
 | Row Inspector: Delta-EV cards | `/` right drawer, tab A; `POST /workspaces/{slug}/score`, `POST /decisions/{id}/approve` | 4 | planned |
-| Row Inspector: What-If | `/` right drawer, tab A; `POST /workspaces/{slug}/what-if` | 4 | planned |
-| Row Inspector: Override & Teach | `/` right drawer, tab A; `POST /decisions/{id}/feedback` | 4 | planned |
-| Forensics with SQL provenance pills | `/` right drawer, tab B; `POST /decisions/{id}/forensics` | 4 | planned |
-| Visual Evidence | `/` right drawer, tab B | 4 | planned |
-| Benchmark Arena | `/arena`; `POST /workspaces/{slug}/arena/run` | 4 | planned |
-| Connect wizard (CSV/Parquet + image drop) | `/connect`; `POST /workspaces`, `POST /workspaces/{slug}/ingest` | 4 | planned |
-| FinOps calculator | `/finops` | 4 | planned |
-| Spot preemption drill | `/finops`; `POST /finops/simulate-preemption` | 4 | planned |
+| Shell: workspace switcher, engine badge, Token Factory status, theme, shortcuts | Every page (`apps/web/src/components/shell/`); `GET /health`, `GET /workspaces` | 4 | built |
+| Command center: live decision grid and totals | `/` (`apps/web/src/components/command/DecisionGrid.tsx`, `KpiLine.tsx`, `state/stream.tsx`); `GET /workspaces/{slug}/stream`, `POST …/stream/control`; keys `Space`, `B`, `J`, `K` | 4 | built |
+| Command center: policy, anchors and lever costs | `/` left rail (`apps/web/src/components/command/PolicyEditor.tsx`, `AnchorList.tsx`, `LeverList.tsx`); `PUT /workspaces/{slug}/policy`, `PATCH …/anchors/{id}` | 4 | built |
+| Row Inspector: priced rescue and approval | `/` inspector, Rescue tab (`apps/web/src/components/command/ActionCard.tsx`), key `Enter`; `POST /decisions/{id}/approve` | 4 | built |
+| Row Inspector: What-If | `/` inspector, Rescue tab (`apps/web/src/components/command/WhatIf.tsx`); `POST /workspaces/{slug}/what-if`. Seen working in the browser | 4 | built |
+| Row Inspector: Override & Teach | `/` inspector, Rescue tab (`apps/web/src/components/command/TeachForm.tsx`), key `O`; `POST /decisions/{id}/feedback` | 4 | built |
+| Forensics with SQL provenance pills | `/` inspector, Forensics tab (`apps/web/src/components/command/ForensicsTab.tsx`, `TraceList.tsx`, `lib/forensics.ts`); `POST /decisions/{id}/forensics`. Without a Token Factory key the tab shows the API's 503 message; a real report has not been rendered yet | 4 | built (no-key state only) |
+| Visual Evidence | `/` inspector, Forensics tab (`apps/web/src/components/command/EvidenceImage.tsx`) | 4 | built (not seen with a real report) |
+| Benchmark Arena | `/arena` (`apps/web/src/components/arena/`, `hooks/useArenaRun.ts`, `lib/arena.ts`); `POST /workspaces/{slug}/arena/run`. XGBoost and RowZero lanes seen running; the LLM lane is skipped without a key | 4 | built |
+| Connect wizard (CSV/Parquet + image drop) | `/connect` (`apps/web/src/components/connect/`, `lib/connectDraft.ts`); `POST /workspaces`, `POST /workspaces/{slug}/ingest`. The image path needs a Token Factory key | 4 | built (table path) |
+| FinOps calculator | `/finops` (`apps/web/src/components/finops/CostSection.tsx`, `lib/finopsCost.ts`): the visitor's Spot and On-Demand prices applied to the measured time per row | 4 | built |
+| Spot preemption drill | `/finops` (`apps/web/src/components/finops/DrillSection.tsx`); `POST /finops/simulate-preemption`. Seen working in the browser | 4 | built |

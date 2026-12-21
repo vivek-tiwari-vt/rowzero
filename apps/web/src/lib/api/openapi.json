@@ -1,0 +1,2987 @@
+{
+  "components": {
+    "schemas": {
+      "ActiveLearningLift": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "anchor_source": {
+            "enum": [
+              "confirm",
+              "override"
+            ],
+            "title": "Anchor Source",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "f1_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 After"
+          },
+          "f1_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 Before"
+          },
+          "validation_rows": {
+            "title": "Validation Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anchor_count",
+          "anchor_source",
+          "f1_before",
+          "f1_after",
+          "validation_rows",
+          "engine_used",
+          "decision_id"
+        ],
+        "title": "ActiveLearningLift",
+        "type": "object"
+      },
+      "AnchorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned_label": {
+            "title": "Assigned Label",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "operator_rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Rationale"
+          },
+          "row_payload": {
+            "additionalProperties": true,
+            "title": "Row Payload",
+            "type": "object"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "row_payload",
+          "assigned_label",
+          "operator_rationale",
+          "source",
+          "is_enabled",
+          "created_at"
+        ],
+        "title": "AnchorOut",
+        "type": "object"
+      },
+      "AnchorUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_enabled"
+        ],
+        "title": "AnchorUpdate",
+        "type": "object"
+      },
+      "AnchorUpdated": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "$ref": "#/components/schemas/AnchorOut"
+          },
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "persisted": {
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          },
+          "unobserved_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unobserved Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "anchor",
+          "anchor_count",
+          "engine_used",
+          "tier",
+          "unobserved_classes",
+          "persisted"
+        ],
+        "title": "AnchorUpdated",
+        "type": "object"
+      },
+      "ApproveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action_index": {
+            "default": 0,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Action Index",
+            "type": "integer"
+          }
+        },
+        "title": "ApproveRequest",
+        "type": "object"
+      },
+      "ArenaError": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ArenaError",
+        "type": "object"
+      },
+      "ArenaProgress": {
+        "additionalProperties": false,
+        "description": "A lane's metrics over the test rows it has answered so far, computed like its final LaneMetrics.",
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "lane": {
+            "enum": [
+              "cold_start_xgboost",
+              "csv_prompt_llm",
+              "rowzero_gpu"
+            ],
+            "title": "Lane",
+            "type": "string"
+          },
+          "macro_f1": {
+            "title": "Macro F1",
+            "type": "number"
+          },
+          "net_saved_usd": {
+            "title": "Net Saved Usd",
+            "type": "number"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lane",
+          "done",
+          "total",
+          "macro_f1",
+          "net_saved_usd"
+        ],
+        "title": "ArenaProgress",
+        "type": "object"
+      },
+      "ArenaRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_count": {
+            "default": 8,
+            "maximum": 32.0,
+            "minimum": 4.0,
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "include_zero_day": {
+            "default": true,
+            "title": "Include Zero Day",
+            "type": "boolean"
+          },
+          "test_rows": {
+            "default": 100,
+            "maximum": 150.0,
+            "minimum": 20.0,
+            "title": "Test Rows",
+            "type": "integer"
+          }
+        },
+        "title": "ArenaRequest",
+        "type": "object"
+      },
+      "ArenaSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LaneMetrics"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "test_row_count": {
+            "title": "Test Row Count",
+            "type": "integer"
+          },
+          "zero_day_rows": {
+            "title": "Zero Day Rows",
+            "type": "integer"
+          },
+          "zero_day_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Day Start"
+          }
+        },
+        "required": [
+          "run_id",
+          "anchor_count",
+          "test_row_count",
+          "zero_day_rows",
+          "zero_day_start",
+          "lanes"
+        ],
+        "title": "ArenaSummary",
+        "type": "object"
+      },
+      "ColumnProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "cardinality": {
+            "minimum": 0.0,
+            "title": "Cardinality",
+            "type": "integer"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "id",
+              "numeric",
+              "categorical",
+              "timestamp",
+              "free_text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lever_candidate": {
+            "default": false,
+            "title": "Lever Candidate",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "null_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Null Rate",
+            "type": "number"
+          },
+          "pii_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "phone",
+                  "ssn",
+                  "card"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pii Kind"
+          },
+          "pii_masked": {
+            "default": false,
+            "title": "Pii Masked",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "null_rate",
+          "cardinality"
+        ],
+        "title": "ColumnProfile",
+        "type": "object"
+      },
+      "ControllableLever": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/LeverOption"
+            },
+            "minItems": 2,
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "options"
+        ],
+        "title": "ControllableLever",
+        "type": "object"
+      },
+      "DecisionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "alternative_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RescueAction"
+            },
+            "title": "Alternative Actions",
+            "type": "array"
+          },
+          "class_probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Class Probabilities",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "evidence_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Image"
+          },
+          "executed_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RescueAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "execution_status": {
+            "enum": [
+              "no_action",
+              "no_viable_action",
+              "shadow_logged",
+              "awaiting_approval",
+              "auto_executed",
+              "approved"
+            ],
+            "title": "Execution Status",
+            "type": "string"
+          },
+          "external_row_id": {
+            "title": "External Row Id",
+            "type": "string"
+          },
+          "forensic_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forensic Report"
+          },
+          "gpu_latency_ms": {
+            "title": "Gpu Latency Ms",
+            "type": "number"
+          },
+          "ground_truth_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ground Truth Label"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_ood": {
+            "title": "Is Ood",
+            "type": "boolean"
+          },
+          "masked_payload": {
+            "additionalProperties": true,
+            "title": "Masked Payload",
+            "type": "object"
+          },
+          "ood_score": {
+            "title": "Ood Score",
+            "type": "number"
+          },
+          "p_safe": {
+            "title": "P Safe",
+            "type": "number"
+          },
+          "predicted_class": {
+            "title": "Predicted Class",
+            "type": "string"
+          },
+          "quantile_forecast": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantile Forecast"
+          },
+          "recommended_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RescueAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value_at_risk_usd": {
+            "title": "Value At Risk Usd",
+            "type": "number"
+          },
+          "workspace_slug": {
+            "title": "Workspace Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_slug",
+          "external_row_id",
+          "masked_payload",
+          "predicted_class",
+          "class_probabilities",
+          "p_safe",
+          "quantile_forecast",
+          "ood_score",
+          "is_ood",
+          "value_at_risk_usd",
+          "recommended_action",
+          "alternative_actions",
+          "execution_status",
+          "executed_action",
+          "gpu_latency_ms",
+          "engine_used",
+          "forensic_report",
+          "ground_truth_label",
+          "evidence_image",
+          "created_at"
+        ],
+        "title": "DecisionOut",
+        "type": "object"
+      },
+      "FeedbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "corrected_label": {
+            "title": "Corrected Label",
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          }
+        },
+        "required": [
+          "corrected_label"
+        ],
+        "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "FeedbackResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "anchor_source": {
+            "enum": [
+              "confirm",
+              "override"
+            ],
+            "title": "Anchor Source",
+            "type": "string"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "f1_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 After"
+          },
+          "f1_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 Before"
+          },
+          "validation_rows": {
+            "title": "Validation Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anchor_count",
+          "anchor_source",
+          "f1_before",
+          "f1_after",
+          "validation_rows",
+          "engine_used"
+        ],
+        "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "ForensicBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Image"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "ledger": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerQuery"
+            },
+            "title": "Ledger",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "narrative_withheld": {
+            "title": "Narrative Withheld",
+            "type": "boolean"
+          },
+          "recommended_policy_refinement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Policy Refinement"
+          },
+          "rejected_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedMetric"
+            },
+            "title": "Rejected Metrics",
+            "type": "array"
+          },
+          "root_cause_synthesis": {
+            "title": "Root Cause Synthesis",
+            "type": "string"
+          },
+          "ungrounded_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ungrounded Numbers",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/LlmUsage"
+          },
+          "verified_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedMetric"
+            },
+            "title": "Verified Metrics",
+            "type": "array"
+          },
+          "visual_evidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Evidence Note"
+          }
+        },
+        "required": [
+          "headline",
+          "root_cause_synthesis",
+          "verified_metrics",
+          "recommended_policy_refinement",
+          "visual_evidence_note",
+          "narrative_withheld",
+          "ungrounded_numbers",
+          "rejected_metrics",
+          "ledger",
+          "evidence_image",
+          "model",
+          "usage"
+        ],
+        "title": "ForensicBrief",
+        "type": "object"
+      },
+      "GpuWorkerHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_store": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Store"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name"
+          },
+          "engine_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Used"
+          },
+          "last_checkpoint_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checkpoint At"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          },
+          "vram_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vram Mb"
+          }
+        },
+        "required": [
+          "connected",
+          "tier"
+        ],
+        "title": "GpuWorkerHealth",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "gpu_worker": {
+            "$ref": "#/components/schemas/GpuWorkerHealth"
+          },
+          "nebius_token_factory": {
+            "$ref": "#/components/schemas/TokenFactoryHealth"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "nebius_token_factory",
+          "gpu_worker"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "IngestResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "table",
+              "image"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lever_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lever Candidates",
+            "type": "array"
+          },
+          "sample_rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sample Rows",
+            "type": "array"
+          },
+          "schema_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SchemaProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "IngestResponse",
+        "type": "object"
+      },
+      "LaneMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_per_10k_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cost Per 10K Usd"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "ece": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ece"
+          },
+          "exposure_caught_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exposure Caught Usd"
+          },
+          "exposure_missed_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exposure Missed Usd"
+          },
+          "false_alarms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "False Alarms"
+          },
+          "lane": {
+            "enum": [
+              "cold_start_xgboost",
+              "csv_prompt_llm",
+              "rowzero_gpu"
+            ],
+            "title": "Lane",
+            "type": "string"
+          },
+          "macro_f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Macro F1"
+          },
+          "net_saved_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Net Saved Usd"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "P95 Latency Ms"
+          },
+          "rows": {
+            "default": 0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tokens_per_decision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tokens Per Decision"
+          }
+        },
+        "required": [
+          "lane",
+          "status",
+          "detail"
+        ],
+        "title": "LaneMetrics",
+        "type": "object"
+      },
+      "LedgerQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "metric_label": {
+            "title": "Metric Label",
+            "type": "string"
+          },
+          "query_hash": {
+            "title": "Query Hash",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query_hash",
+          "metric_label",
+          "sql",
+          "columns",
+          "rows",
+          "truncated",
+          "elapsed_ms"
+        ],
+        "title": "LedgerQuery",
+        "type": "object"
+      },
+      "LeverOption": {
+        "additionalProperties": false,
+        "properties": {
+          "constraint_expr": {
+            "default": "True",
+            "title": "Constraint Expr",
+            "type": "string"
+          },
+          "direct_cost_usd": {
+            "minimum": 0.0,
+            "title": "Direct Cost Usd",
+            "type": "number"
+          },
+          "friction_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Friction Rate",
+            "type": "number"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "direct_cost_usd",
+          "friction_rate"
+        ],
+        "title": "LeverOption",
+        "type": "object"
+      },
+      "LlmUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "default": 0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "default": 0,
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "default": 0,
+            "title": "Prompt Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "LlmUsage",
+        "type": "object"
+      },
+      "PolicyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_approve_max_cost_usd": {
+            "title": "Auto Approve Max Cost Usd",
+            "type": "number"
+          },
+          "class_definitions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Class Definitions",
+            "type": "object"
+          },
+          "execution_mode": {
+            "enum": [
+              "shadow",
+              "copilot",
+              "autonomous"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "natural_language_rules": {
+            "title": "Natural Language Rules",
+            "type": "string"
+          },
+          "ood_threshold": {
+            "title": "Ood Threshold",
+            "type": "number"
+          },
+          "regression_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regression Column"
+          },
+          "risk_threshold": {
+            "title": "Risk Threshold",
+            "type": "number"
+          },
+          "safe_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Safe Classes",
+            "type": "array"
+          },
+          "target_column": {
+            "title": "Target Column",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "natural_language_rules",
+          "target_column",
+          "regression_column",
+          "class_definitions",
+          "safe_classes",
+          "risk_threshold",
+          "ood_threshold",
+          "execution_mode",
+          "auto_approve_max_cost_usd"
+        ],
+        "title": "PolicyOut",
+        "type": "object"
+      },
+      "PolicyUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_approve_max_cost_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Approve Max Cost Usd"
+          },
+          "controllable_levers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ControllableLever"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controllable Levers"
+          },
+          "execution_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "shadow",
+                  "copilot",
+                  "autonomous"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Mode"
+          },
+          "natural_language_rules": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Natural Language Rules"
+          },
+          "ood_threshold": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ood Threshold"
+          },
+          "risk_threshold": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Threshold"
+          }
+        },
+        "title": "PolicyUpdate",
+        "type": "object"
+      },
+      "PolicyUpdated": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_ms": {
+            "title": "Checkpoint Ms",
+            "type": "number"
+          },
+          "controllable_levers": {
+            "items": {
+              "$ref": "#/components/schemas/ControllableLever"
+            },
+            "title": "Controllable Levers",
+            "type": "array"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "persisted": {
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyOut"
+          },
+          "policy_clauses_not_applied": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Policy Clauses Not Applied",
+            "type": "array"
+          },
+          "policy_predicates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Policy Predicates",
+            "type": "array"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          },
+          "unobserved_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unobserved Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policy",
+          "controllable_levers",
+          "tier",
+          "engine_used",
+          "policy_predicates",
+          "policy_clauses_not_applied",
+          "unobserved_classes",
+          "checkpoint_ms",
+          "persisted"
+        ],
+        "title": "PolicyUpdated",
+        "type": "object"
+      },
+      "PreemptionDrill": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors_restored": {
+            "title": "Anchors Restored",
+            "type": "integer"
+          },
+          "bundles_restored": {
+            "title": "Bundles Restored",
+            "type": "integer"
+          },
+          "checkpoint_store": {
+            "title": "Checkpoint Store",
+            "type": "string"
+          },
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "flush_ms": {
+            "title": "Flush Ms",
+            "type": "number"
+          },
+          "recovery_ms": {
+            "title": "Recovery Ms",
+            "type": "number"
+          },
+          "refit_ms": {
+            "title": "Refit Ms",
+            "type": "number"
+          },
+          "restore_ms": {
+            "title": "Restore Ms",
+            "type": "number"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          },
+          "zero_loss": {
+            "title": "Zero Loss",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tier",
+          "recovery_ms",
+          "flush_ms",
+          "restore_ms",
+          "refit_ms",
+          "bundles_restored",
+          "anchors_restored",
+          "zero_loss",
+          "checkpoint_store",
+          "engine_used"
+        ],
+        "title": "PreemptionDrill",
+        "type": "object"
+      },
+      "RejectedMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "formatted_value": {
+            "title": "Formatted Value",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "query_hash": {
+            "title": "Query Hash",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "formatted_value",
+          "query_hash",
+          "reason"
+        ],
+        "title": "RejectedMetric",
+        "type": "object"
+      },
+      "RescueAction": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "delta_ev_usd": {
+            "default": 0.0,
+            "title": "Delta Ev Usd",
+            "type": "number"
+          },
+          "delta_p_safe": {
+            "default": 0.0,
+            "title": "Delta P Safe",
+            "type": "number"
+          },
+          "direct_cost_usd": {
+            "title": "Direct Cost Usd",
+            "type": "number"
+          },
+          "friction_rate": {
+            "title": "Friction Rate",
+            "type": "number"
+          },
+          "p_safe_after": {
+            "default": 0.0,
+            "title": "P Safe After",
+            "type": "number"
+          },
+          "total_cost_usd": {
+            "default": 0.0,
+            "title": "Total Cost Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "changes",
+          "direct_cost_usd",
+          "friction_rate"
+        ],
+        "title": "RescueAction",
+        "type": "object"
+      },
+      "RowScore": {
+        "additionalProperties": false,
+        "properties": {
+          "class_probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Class Probabilities",
+            "type": "object"
+          },
+          "is_ood": {
+            "title": "Is Ood",
+            "type": "boolean"
+          },
+          "is_risky": {
+            "title": "Is Risky",
+            "type": "boolean"
+          },
+          "ood_score": {
+            "title": "Ood Score",
+            "type": "number"
+          },
+          "p_safe": {
+            "title": "P Safe",
+            "type": "number"
+          },
+          "predicted_class": {
+            "title": "Predicted Class",
+            "type": "string"
+          },
+          "quantiles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantiles"
+          },
+          "value_at_risk_usd": {
+            "title": "Value At Risk Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "predicted_class",
+          "class_probabilities",
+          "p_safe",
+          "quantiles",
+          "ood_score",
+          "is_ood",
+          "is_risky",
+          "value_at_risk_usd"
+        ],
+        "title": "RowScore",
+        "type": "object"
+      },
+      "SchemaProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnProfile"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "row_count": {
+            "minimum": 0.0,
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_count",
+          "columns"
+        ],
+        "title": "SchemaProfile",
+        "type": "object"
+      },
+      "ScoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "ScoreRequest",
+        "type": "object"
+      },
+      "ScoreResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOut"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
+          "telemetry": {
+            "$ref": "#/components/schemas/Telemetry"
+          }
+        },
+        "required": [
+          "decisions",
+          "telemetry"
+        ],
+        "title": "ScoreResponse",
+        "type": "object"
+      },
+      "StreamControl": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "start",
+              "pause",
+              "inject_anomaly_burst",
+              "reset"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "speed_ms": {
+            "default": 900,
+            "maximum": 10000.0,
+            "minimum": 50.0,
+            "title": "Speed Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "StreamControl",
+        "type": "object"
+      },
+      "StreamError": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "StreamError",
+        "type": "object"
+      },
+      "StreamState": {
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "speed_ms": {
+            "title": "Speed Ms",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "position",
+          "total",
+          "speed_ms"
+        ],
+        "title": "StreamState",
+        "type": "object"
+      },
+      "Telemetry": {
+        "additionalProperties": false,
+        "properties": {
+          "engine_used": {
+            "title": "Engine Used",
+            "type": "string"
+          },
+          "gpu_device_name": {
+            "title": "Gpu Device Name",
+            "type": "string"
+          },
+          "gpu_inference_ms": {
+            "title": "Gpu Inference Ms",
+            "type": "number"
+          },
+          "gpu_vram_allocated_mb": {
+            "title": "Gpu Vram Allocated Mb",
+            "type": "number"
+          },
+          "rows_scored": {
+            "title": "Rows Scored",
+            "type": "integer"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          },
+          "unobserved_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unobserved Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gpu_inference_ms",
+          "gpu_device_name",
+          "gpu_vram_allocated_mb",
+          "engine_used",
+          "tier",
+          "rows_scored",
+          "unobserved_classes"
+        ],
+        "title": "Telemetry",
+        "type": "object"
+      },
+      "TokenFactoryHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "fast_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fast Model"
+          },
+          "reasoning_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Model"
+          }
+        },
+        "required": [
+          "connected",
+          "base_url",
+          "fast_model",
+          "reasoning_model"
+        ],
+        "title": "TokenFactoryHealth",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VerifiedMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "formatted_value": {
+            "title": "Formatted Value",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "query_hash": {
+            "title": "Query Hash",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "formatted_value",
+          "query_hash",
+          "sql",
+          "columns",
+          "rows"
+        ],
+        "title": "VerifiedMetric",
+        "type": "object"
+      },
+      "VisionDraft": {
+        "additionalProperties": false,
+        "description": "What the vision model read off an uploaded image. A draft for the operator to edit, never applied as is.",
+        "properties": {
+          "class_descriptions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Class Descriptions",
+            "type": "object"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "object"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "natural_language_policy": {
+            "title": "Natural Language Policy",
+            "type": "string"
+          },
+          "sample_rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sample Rows",
+            "type": "array"
+          },
+          "target_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Column"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/LlmUsage"
+          }
+        },
+        "required": [
+          "description",
+          "columns",
+          "target_column",
+          "class_descriptions",
+          "sample_rows",
+          "natural_language_policy",
+          "model",
+          "usage"
+        ],
+        "title": "VisionDraft",
+        "type": "object"
+      },
+      "WhatIfRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "overrides": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Overrides",
+            "type": "object"
+          },
+          "row": {
+            "additionalProperties": true,
+            "title": "Row",
+            "type": "object"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "WhatIfRequest",
+        "type": "object"
+      },
+      "WhatIfResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "alternative_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RescueAction"
+            },
+            "title": "Alternative Actions",
+            "type": "array"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/RowScore"
+          },
+          "candidates_scored": {
+            "title": "Candidates Scored",
+            "type": "integer"
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RescueAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_blocked_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Override Blocked By",
+            "type": "array"
+          },
+          "recommended_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RescueAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "telemetry": {
+            "$ref": "#/components/schemas/Telemetry"
+          }
+        },
+        "required": [
+          "baseline",
+          "override",
+          "override_blocked_by",
+          "recommended_action",
+          "alternative_actions",
+          "candidates_scored",
+          "telemetry"
+        ],
+        "title": "WhatIfResponse",
+        "type": "object"
+      },
+      "WorkspaceCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors_created": {
+            "title": "Anchors Created",
+            "type": "integer"
+          },
+          "rows_dropped": {
+            "title": "Rows Dropped",
+            "type": "integer"
+          },
+          "stream_rows": {
+            "title": "Stream Rows",
+            "type": "integer"
+          },
+          "validation_rows": {
+            "title": "Validation Rows",
+            "type": "integer"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceSummary"
+          }
+        },
+        "required": [
+          "workspace",
+          "anchors_created",
+          "validation_rows",
+          "stream_rows",
+          "rows_dropped"
+        ],
+        "title": "WorkspaceCreated",
+        "type": "object"
+      },
+      "WorkspaceDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/AnchorOut"
+            },
+            "title": "Anchors",
+            "type": "array"
+          },
+          "controllable_levers": {
+            "items": {
+              "$ref": "#/components/schemas/ControllableLever"
+            },
+            "title": "Controllable Levers",
+            "type": "array"
+          },
+          "industry_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry Template"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/WorkspaceKpis"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyOut"
+          },
+          "recent_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOut"
+            },
+            "title": "Recent Decisions",
+            "type": "array"
+          },
+          "schema_profile": {
+            "$ref": "#/components/schemas/SchemaProfile"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "stream": {
+            "$ref": "#/components/schemas/StreamState"
+          },
+          "value_at_risk_column": {
+            "title": "Value At Risk Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "industry_template",
+          "value_at_risk_column",
+          "schema_profile",
+          "controllable_levers",
+          "policy",
+          "anchors",
+          "recent_decisions",
+          "stream",
+          "kpis"
+        ],
+        "title": "WorkspaceDetail",
+        "type": "object"
+      },
+      "WorkspaceKpis": {
+        "additionalProperties": false,
+        "description": "Toolbar totals over every stored decision of a workspace.\n\n`net_value_saved_usd` is the expected value (Delta-EV) of the actions marked executed, auto or approved.\nNothing is sent to an outside system, so it is not money that was recovered.",
+        "properties": {
+          "actions_executed": {
+            "title": "Actions Executed",
+            "type": "integer"
+          },
+          "net_value_saved_usd": {
+            "title": "Net Value Saved Usd",
+            "type": "number"
+          },
+          "risky_rows": {
+            "title": "Risky Rows",
+            "type": "integer"
+          },
+          "rows_scored": {
+            "title": "Rows Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows_scored",
+          "risky_rows",
+          "actions_executed",
+          "net_value_saved_usd"
+        ],
+        "title": "WorkspaceKpis",
+        "type": "object"
+      },
+      "WorkspaceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_count": {
+            "title": "Anchor Count",
+            "type": "integer"
+          },
+          "execution_mode": {
+            "enum": [
+              "shadow",
+              "copilot",
+              "autonomous"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "industry_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry Template"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "value_at_risk_column": {
+            "title": "Value At Risk Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "industry_template",
+          "value_at_risk_column",
+          "anchor_count",
+          "execution_mode",
+          "policy_version"
+        ],
+        "title": "WorkspaceSummary",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "RowZero API",
+    "version": "3.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/decisions/{decision_id}/approve": {
+      "post": {
+        "description": "Marks the recommended action (index 0) or an alternative (1, 2) as executed.\n\nNothing is sent to an outside system; the action's delta_ev_usd is the expected recovery that is logged.",
+        "operationId": "approve_api_v1_decisions__decision_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve"
+      }
+    },
+    "/api/v1/decisions/{decision_id}/feedback": {
+      "post": {
+        "description": "Teaches the model the operator's label for this row and reports validation Macro-F1 before and after.",
+        "operationId": "feedback_api_v1_decisions__decision_id__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback"
+      }
+    },
+    "/api/v1/decisions/{decision_id}/forensics": {
+      "post": {
+        "description": "Has the reasoning model query a read-only copy of the workspace and returns only what the queries support.",
+        "operationId": "forensics_api_v1_decisions__decision_id__forensics_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForensicBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forensics"
+      }
+    },
+    "/api/v1/finops/simulate-preemption": {
+      "post": {
+        "description": "Has the answering worker write its checkpoints, drop its state and reload it from the object store.",
+        "operationId": "simulate_preemption_api_v1_finops_simulate_preemption_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreemptionDrill"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Simulate Preemption"
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/v1/workspaces": {
+      "get": {
+        "operationId": "list_workspaces_api_v1_workspaces_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceSummary"
+                  },
+                  "title": "Response List Workspaces Api V1 Workspaces Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Workspaces"
+      },
+      "post": {
+        "description": "Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`).",
+        "operationId": "create_api_v1_workspaces_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Create"
+      }
+    },
+    "/api/v1/workspaces/{slug}": {
+      "get": {
+        "operationId": "detail_api_v1_workspaces__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detail"
+      }
+    },
+    "/api/v1/workspaces/{slug}/anchors/{anchor_id}": {
+      "patch": {
+        "description": "Switches an anchor on or off. The worker gets the new bundle first and the change is stored only if it took.\n\nA bundle the worker cannot use (too few anchors, too few regression values) is a 409 and nothing changes.",
+        "operationId": "toggle_anchor_api_v1_workspaces__slug__anchors__anchor_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "anchor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Anchor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnchorUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnchorUpdated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Toggle Anchor"
+      }
+    },
+    "/api/v1/workspaces/{slug}/arena/run": {
+      "post": {
+        "description": "Runs the three-way benchmark and streams arena_progress events, then arena_summary (or arena_error).",
+        "operationId": "arena_api_v1_workspaces__slug__arena_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArenaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Arena"
+      }
+    },
+    "/api/v1/workspaces/{slug}/ingest": {
+      "post": {
+        "description": "Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.\n\nThe slug is the name the new workspace will get; nothing is stored by this call.",
+        "operationId": "ingest_api_v1_workspaces__slug__ingest_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ingest"
+      }
+    },
+    "/api/v1/workspaces/{slug}/policy": {
+      "put": {
+        "description": "Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it.",
+        "operationId": "update_policy_api_v1_workspaces__slug__policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyUpdated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Policy"
+      }
+    },
+    "/api/v1/workspaces/{slug}/score": {
+      "post": {
+        "description": "Scores up to 64 rows, ranks rescue actions for the risky ones and stores each result as a decision.",
+        "operationId": "score_api_v1_workspaces__slug__score_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Score"
+      }
+    },
+    "/api/v1/workspaces/{slug}/stream": {
+      "get": {
+        "description": "Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py.",
+        "operationId": "stream_api_v1_workspaces__slug__stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream"
+      }
+    },
+    "/api/v1/workspaces/{slug}/stream/control": {
+      "post": {
+        "operationId": "stream_control_api_v1_workspaces__slug__stream_control_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Control"
+      }
+    },
+    "/api/v1/workspaces/{slug}/what-if": {
+      "post": {
+        "description": "Scores one row, every allowed lever change and the operator's own setting in a single batch. Stores nothing.",
+        "operationId": "what_if_api_v1_workspaces__slug__what_if_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "What If"
+      }
+    }
+  },
+  "x-sse-events": {
+    "active_learning_lift": "ActiveLearningLift",
+    "arena_error": "ArenaError",
+    "arena_progress": "ArenaProgress",
+    "arena_summary": "ArenaSummary",
+    "decision_created": "DecisionOut",
+    "finops_telemetry": "Telemetry",
+    "spot_failover_recovered": "PreemptionDrill",
+    "stream_error": "StreamError",
+    "stream_status": "StreamState",
+    "workspace_kpis": "WorkspaceKpis"
+  }
+}

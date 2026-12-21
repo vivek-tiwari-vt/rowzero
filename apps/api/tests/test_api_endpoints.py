@@ -158,6 +158,22 @@ async def test_scoring_stores_masked_decisions_with_ranked_rescue_actions(
     assert len(detail["recent_decisions"]) == 24
 
 
+async def test_recent_decisions_list_rows_in_exact_reverse_scoring_order(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    stream = template(templates, FINTECH).stream
+    path = f"{V1}/workspaces/{FINTECH}"
+    scored: list[str] = []
+    for rows in (stream[10:16], stream[20:26]):
+        batch = (await api.client.post(f"{path}/score", json={"rows": rows})).json()["decisions"]
+        scored += [item["external_row_id"] for item in batch]
+        for _ in range(2):
+            step = await api.app.state.streams.step(FINTECH)
+            scored.append(step.external_row_id)
+    detail = (await api.client.get(path)).json()
+    assert [item["external_row_id"] for item in detail["recent_decisions"]] == scored[::-1]
+
+
 async def test_unknown_keys_and_oversized_batches_are_rejected(
     api: Api, templates: list[SeedTemplate]
 ) -> None:

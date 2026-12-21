@@ -1,13 +1,18 @@
 import json
+from uuid import UUID
 
 import pandas as pd
 from fastapi import APIRouter, Request
+from pydantic import ValidationError
 from sqlalchemy import select
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import Policy, Workspace
+from app.models.entities import AnchorRow, Policy, Workspace
 from app.routes.deps import limit_forensics, limit_scores, table, uploaded
 from app.schemas.api import (
+    AnchorUpdate,
+    AnchorUpdated,
+    ArenaError,
     ArenaRequest,
     IngestResponse,
     PolicyUpdate,
@@ -42,16 +47,19 @@ from app.services.scoring import (
 from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
 from app.services.workspace_builder import check_levers, create_workspace, records
 from app.services.workspaces import (
+    Conflict,
+    NotFound,
     Rejected,
     active_policy,
+    all_anchors,
     anchor_out,
     decision_out,
-    enabled_anchors,
     get_workspace,
     live_bundle,
     policy_out,
     recent_decisions,
     summary,
+    workspace_kpis,
 )
 
 router = APIRouter(prefix="/workspaces")
@@ -117,11 +125,47 @@ async def detail(slug: str, request: Request) -> WorkspaceDetail:
             schema_profile=workspace.schema_profile,
             controllable_levers=workspace.controllable_levers,
             policy=policy_out(policy),
-            anchors=[anchor_out(anchor) for anchor in await enabled_anchors(session, workspace)],
+            anchors=[anchor_out(anchor) for anchor in await all_anchors(session, workspace)],
             recent_decisions=[
                 decision_out(decision, workspace) for decision in await recent_decisions(session, workspace)
             ],
             stream=await request.app.state.streams.state(slug),
+            kpis=await workspace_kpis(session, workspace),
+        )
+
+
+@router.patch("/{slug}/anchors/{anchor_id}")
+async def toggle_anchor(slug: str, anchor_id: UUID, body: AnchorUpdate, request: Request) -> AnchorUpdated:
+    """Switches an anchor on or off. The worker gets the new bundle first and the change is stored only if it took.
+
+    A bundle the worker cannot use (too few anchors, too few regression values) is a 409 and nothing changes.
+    """
+    limit_scores(request)
+    state = request.app.state
+    async with state.sessions() as session:
+        workspace = await get_workspace(session, slug)
+        anchor = await session.scalar(
+            select(AnchorRow).where(AnchorRow.id == anchor_id, AnchorRow.workspace_id == workspace.id)
+        )
+        if anchor is None:
+            raise NotFound(f"Workspace {slug!r} has no anchor {anchor_id}.")
+        anchor.is_enabled = body.is_enabled
+        await session.flush()
+        try:
+            bundle = await live_bundle(session, workspace, await active_policy(session, workspace))
+            synced, tier = await state.gpu.sync(bundle)
+        except ValidationError as error:
+            raise Conflict(
+                "; ".join(problem["msg"].removeprefix("Value error, ") for problem in error.errors())
+            ) from error
+        except WorkerRejected as error:
+            raise Conflict(str(error)) from error
+        await session.commit()
+        return AnchorUpdated(
+            anchor=anchor_out(anchor),
+            anchor_count=synced.anchor_count,
+            tier=tier,
+            **synced.model_dump(include={"engine_used", "unobserved_classes", "persisted"}),
         )
 
 
@@ -222,8 +266,10 @@ async def score(slug: str, body: ScoreRequest, request: Request) -> ScoreRespons
         for decision in decisions:
             await session.refresh(decision)
         created = [decision_out(decision, workspace) for decision in decisions]
+        kpis = await workspace_kpis(session, workspace)
     for decision in created:
-        state.streams.publish(slug, "decision_created", decision.model_dump(mode="json"))
+        state.streams.publish(slug, "decision_created", decision)
+    state.streams.publish(slug, "workspace_kpis", kpis)
     return ScoreResponse(decisions=created, telemetry=meter.telemetry())
 
 
@@ -300,8 +346,7 @@ async def stream_control(slug: str, body: StreamControl, request: Request) -> St
 
 @router.get("/{slug}/stream")
 async def stream(slug: str, request: Request) -> EventSourceResponse:
-    """Server-sent events: decision_created, finops_telemetry, active_learning_lift, spot_failover_recovered,
-    stream_status and stream_error."""
+    """Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py."""
     streams = request.app.state.streams
     opening = await streams.state(slug)
     queue = streams.subscribe(slug)
@@ -331,11 +376,11 @@ async def arena(slug: str, body: ArenaRequest, request: Request) -> EventSourceR
             workspace = await get_workspace(session, slug)
             policy = await active_policy(session, workspace)
             try:
-                async for event, data in run_arena(
+                async for event, payload in run_arena(
                     session, state.gpu, state.llm, state.settings, workspace, policy, body
                 ):
-                    yield {"event": event, "data": json.dumps(data)}
+                    yield {"event": event, "data": payload.model_dump_json()}
             except (Rejected, WorkerUnavailable, WorkerRejected) as error:
-                yield {"event": "arena_error", "data": json.dumps({"message": str(error)})}
+                yield {"event": "arena_error", "data": ArenaError(message=str(error)).model_dump_json()}
 
     return EventSourceResponse(events())

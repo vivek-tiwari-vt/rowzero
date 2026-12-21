@@ -11,6 +11,7 @@ from app.schemas.profile import ColumnKind, ColumnProfile, PiiKind, SchemaProfil
 
 MAX_ROWS = 100_000
 MAX_LEVER_OPTIONS = 8
+MAX_LISTED_VALUES = 10
 MAX_CATEGORIES = 50
 FREE_TEXT_MIN_WORDS = 3
 PII_MATCH_RATE = 0.5
@@ -118,6 +119,16 @@ def infer_kind(name: str, column: pd.Series, values: pd.Series, cardinality: int
     return "categorical"
 
 
+def listed_values(present: pd.Series) -> list[str | int | float]:
+    """Distinct values, most frequent first, as plain JSON scalars."""
+    values: list[str | int | float] = []
+    for value in present.value_counts().index.tolist():
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        values.append(value if isinstance(value, int | float) and not isinstance(value, bool) else str(value))
+    return values
+
+
 def profile_frame(frame: pd.DataFrame, target_column: str | None = None) -> SchemaProfile:
     columns = []
     for name in frame.columns:
@@ -135,6 +146,9 @@ def profile_frame(frame: pd.DataFrame, target_column: str | None = None) -> Sche
                 cardinality=cardinality,
                 pii_kind=pii_kind,
                 pii_masked=pii_kind is not None,
+                values=listed_values(present)
+                if pii_kind is None and cardinality <= MAX_LISTED_VALUES
+                else [],
                 lever_candidate=(
                     name != target_column
                     and pii_kind is None

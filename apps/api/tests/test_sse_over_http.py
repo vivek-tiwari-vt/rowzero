@@ -40,9 +40,13 @@ async def test_a_browser_style_client_receives_decisions_as_server_sent_events(a
                 )
                 burst = await client.post(f"{base}/stream/control", json={"action": "inject_anomaly_burst"})
                 assert burst.status_code == 200
-                seen = [await next_event() for _ in range(11)]
+                seen = [await next_event() for _ in range(16)]
                 names = [name for name, _ in seen]
-                assert names.count("decision_created") == 5 and names.count("finops_telemetry") == 5
+                assert (
+                    names.count("decision_created"),
+                    names.count("finops_telemetry"),
+                    names.count("workspace_kpis"),
+                ) == (5, 5, 5)
                 assert seen[-1] == ("stream_status", burst.json())
                 assert len(api.app.state.streams.stream(SLUG).subscribers) == 1
             missing = await client.get(f"http://127.0.0.1:{port}/api/v1/workspaces/nope/stream")

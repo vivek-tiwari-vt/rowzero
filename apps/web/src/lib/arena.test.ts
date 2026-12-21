@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ArenaSummary, LaneMetrics } from "./api/types.ts";
+import { arenaReducer, chartRows, initialArenaState, laneView, rowTotal, spreadLabels, type ArenaState } from "./arena.ts";
+
+const progress = (lane: "cold_start_xgboost" | "rowzero_gpu", done: number, f1 = 0.5) =>
+  ({ type: "event", event: { event: "arena_progress", data: { lane, done, total: 100, macro_f1: f1, net_saved_usd: done * 10 } } }) as const;
+
+const started = arenaReducer(initialArenaState, { type: "start", slug: "w" });
+
+test("progress events build one series per lane, ordered and deduped by rows done", () => {
+  let state = arenaReducer(started, progress("cold_start_xgboost", 50));
+  state = arenaReducer(state, progress("cold_start_xgboost", 25));
+  state = arenaReducer(state, progress("cold_start_xgboost", 50, 0.7));
+  assert.deepEqual(state.points.cold_start_xgboost.map((p) => [p.done, p.macroF1]), [[25, 0.5], [50, 0.7]]);
+  assert.equal(rowTotal(state), 100);
+});
+
+test("chartRows merges lanes on the shared x value", () => {
+  let state = arenaReducer(started, progress("cold_start_xgboost", 25));
+  state = arenaReducer(state, progress("rowzero_gpu", 25, 0.9));
+  state = arenaReducer(state, progress("rowzero_gpu", 50, 0.95));
+  assert.deepEqual(chartRows(state.points, "macroF1"), [
+    { done: 25, cold_start_xgboost: 0.5, rowzero_gpu: 0.9 },
+    { done: 50, rowzero_gpu: 0.95 },
+  ]);
+});
+
+test("lane views: waiting, running, then the summary decides done or skipped", () => {
+  let state = arenaReducer(started, progress("cold_start_xgboost", 25));
+  assert.deepEqual(laneView(state, "cold_start_xgboost"), { kind: "running", done: 25, total: 100 });
+  assert.deepEqual(laneView(state, "rowzero_gpu"), { kind: "waiting" });
+  const lanes = [
+    { lane: "cold_start_xgboost", status: "completed", detail: "d" },
+    { lane: "csv_prompt_llm", status: "skipped", detail: "No key" },
+  ] as LaneMetrics[];
+  state = arenaReducer(state, { type: "event", event: { event: "arena_summary", data: { lanes, test_row_count: 80, zero_day_start: 60 } as ArenaSummary } });
+  state = arenaReducer(state, { type: "end" });
+  assert.equal(laneView(state, "cold_start_xgboost").kind, "done");
+  assert.deepEqual(laneView(state, "csv_prompt_llm"), { kind: "skipped", detail: "No key" });
+  assert.equal(laneView(state, "rowzero_gpu").kind, "stopped");
+  assert.equal(rowTotal(state), 80);
+});
+
+test("arena_error finishes the run and keeps what arrived; start clears it", () => {
+  let state: ArenaState = arenaReducer(started, progress("cold_start_xgboost", 25));
+  state = arenaReducer(state, { type: "event", event: { event: "arena_error", data: { message: "boom" } } });
+  assert.equal(state.status, "finished");
+  assert.equal(state.error, "boom");
+  assert.equal(state.points.cold_start_xgboost.length, 1);
+  state = arenaReducer(state, { type: "start", slug: "w" });
+  assert.deepEqual([state.status, state.error, state.points.cold_start_xgboost.length], ["running", null, 0]);
+});
+
+test("spreadLabels keeps 14 px between baselines, in value order, inside the bounds", () => {
+  assert.deepEqual(spreadLabels([100, 40, 104], 14, 0, 200), [100, 40, 114]);
+  assert.deepEqual(spreadLabels([100, 101, 102], 14, 0, 110), [82, 96, 110]);
+  assert.deepEqual(spreadLabels([2, 3], 14, 8, 200), [8, 22]);
+  assert.deepEqual(spreadLabels([], 14, 0, 10), []);
+});
+
+test("laneView is idle before the first run", () => {
+  assert.deepEqual(laneView(initialArenaState, "rowzero_gpu"), { kind: "idle" });
+});

@@ -1,5 +1,6 @@
 import math
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.models.entities import Policy, StreamDecision, Workspace
@@ -45,6 +46,7 @@ class Meter:
             engine_used=self.last.engine_used,
             tier=self.tier,
             rows_scored=self.rows_scored,
+            unobserved_classes=self.last.unobserved_classes,
         )
 
 
@@ -149,6 +151,15 @@ def execution_status(evaluation: Evaluation, policy: Policy) -> str:
     return "auto_executed" if policy.execution_mode == "autonomous" and within_limit else "awaiting_approval"
 
 
+_last_decided_at = datetime.min.replace(tzinfo=UTC)
+
+
+def next_decided_at() -> datetime:
+    global _last_decided_at
+    _last_decided_at = max(datetime.now(UTC), _last_decided_at + timedelta(microseconds=1))
+    return _last_decided_at
+
+
 def to_decision(
     evaluation: Evaluation,
     workspace: Workspace,
@@ -161,6 +172,7 @@ def to_decision(
     return StreamDecision(
         workspace_id=workspace.id,
         policy_id=policy.id,
+        created_at=next_decided_at(),
         external_row_id=external_row_id,
         masked_payload=evaluation.row,
         predicted_class=evaluation.score.predicted_class,

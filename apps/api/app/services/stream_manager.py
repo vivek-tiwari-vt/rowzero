@@ -6,10 +6,17 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import StreamDecision, WorkspaceRow
-from app.schemas.api import DecisionOut, StreamState
+from app.schemas.api import DecisionOut, StreamError, StreamState
+from app.schemas.profile import Contract
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.scoring import Meter, evaluate, to_decision
-from app.services.workspaces import active_policy, decision_out, get_workspace, live_bundle
+from app.services.workspaces import (
+    active_policy,
+    decision_out,
+    get_workspace,
+    live_bundle,
+    workspace_kpis,
+)
 
 BURST_ROWS = 5
 QUEUE_SIZE = 256
@@ -52,9 +59,10 @@ class StreamManager:
     def unsubscribe(self, slug: str, queue: asyncio.Queue) -> None:
         self.stream(slug).subscribers.discard(queue)
 
-    def publish(self, slug: str | None, event: str, data: dict[str, Any]) -> None:
+    def publish(self, slug: str | None, event: str, payload: Contract) -> None:
         """Sends an event to one workspace's subscribers, or to everyone when slug is None. A full queue loses its oldest."""
         streams = [self.stream(slug)] if slug else list(self.streams.values())
+        data = payload.model_dump(mode="json")
         for stream in streams:
             for queue in stream.subscribers:
                 if queue.full():
@@ -100,9 +108,11 @@ class StreamManager:
             await session.commit()
             await session.refresh(decision)
             created = decision_out(decision, workspace)
+            kpis = await workspace_kpis(session, workspace)
             stream.position += 1
-        self.publish(slug, "decision_created", created.model_dump(mode="json"))
-        self.publish(slug, "finops_telemetry", meter.telemetry().model_dump())
+        self.publish(slug, "decision_created", created)
+        self.publish(slug, "finops_telemetry", meter.telemetry())
+        self.publish(slug, "workspace_kpis", kpis)
         return created
 
     async def run(self, slug: str) -> None:
@@ -113,10 +123,10 @@ class StreamManager:
                     break
                 await asyncio.sleep(stream.speed_ms / 1000)
         except (WorkerUnavailable, WorkerRejected) as error:
-            self.publish(slug, "stream_error", {"message": str(error)})
+            self.publish(slug, "stream_error", StreamError(message=str(error)))
         finally:
             stream.task = None
-            self.publish(slug, "stream_status", (await self.state(slug)).model_dump())
+            self.publish(slug, "stream_status", await self.state(slug))
 
     async def stop(self, slug: str) -> None:
         stream = self.stream(slug)
@@ -141,6 +151,7 @@ class StreamManager:
                     delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
                 )
                 await session.commit()
+                self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))
         elif action == "inject_anomaly_burst":
             async with self.sessions() as session:
                 workspace = await get_workspace(session, slug)
@@ -156,7 +167,7 @@ class StreamManager:
                 if await self.step(slug) is None:
                     break
         state = await self.state(slug)
-        self.publish(slug, "stream_status", state.model_dump())
+        self.publish(slug, "stream_status", state)
         return state
 
     async def close(self) -> None:

@@ -1,0 +1,79 @@
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+export type Health = Schemas["HealthResponse"];
+export type WorkspaceSummary = Schemas["WorkspaceSummary"];
+export type WorkspaceDetail = Schemas["WorkspaceDetail"];
+export type WorkspaceCreated = Schemas["WorkspaceCreated"];
+export type Policy = Schemas["PolicyOut"];
+export type PolicyUpdate = Schemas["PolicyUpdate"];
+export type PolicyUpdated = Schemas["PolicyUpdated"];
+export type Anchor = Schemas["AnchorOut"];
+export type AnchorUpdated = Schemas["AnchorUpdated"];
+export type Decision = Schemas["DecisionOut"];
+export type RescueAction = Schemas["RescueAction"];
+export type RowScore = Schemas["RowScore"];
+export type ScoreResponse = Schemas["ScoreResponse"];
+export type WhatIfRequest = Schemas["WhatIfRequest"];
+export type WhatIfResponse = Schemas["WhatIfResponse"];
+export type Telemetry = Schemas["Telemetry"];
+export type StreamState = Schemas["StreamState"];
+export type StreamControl = Schemas["StreamControl"];
+export type FeedbackRequest = Schemas["FeedbackRequest"];
+export type FeedbackResponse = Schemas["FeedbackResponse"];
+export type ForensicBrief = Schemas["ForensicBrief"];
+export type VerifiedMetric = Schemas["VerifiedMetric"];
+export type LedgerQuery = Schemas["LedgerQuery"];
+export type IngestResponse = Schemas["IngestResponse"];
+export type VisionDraft = Schemas["VisionDraft"];
+export type SchemaProfile = Schemas["SchemaProfile"];
+export type ColumnProfile = Schemas["ColumnProfile"];
+export type Lever = Schemas["ControllableLever"];
+export type LeverOption = Schemas["LeverOption"];
+export type ArenaRequest = Schemas["ArenaRequest"];
+export type ArenaSummary = Schemas["ArenaSummary"];
+export type ArenaProgress = Schemas["ArenaProgress"];
+export type LaneMetrics = Schemas["LaneMetrics"];
+export type PreemptionDrill = Schemas["PreemptionDrill"];
+export type ActiveLearningLift = Schemas["ActiveLearningLift"];
+export type WorkspaceKpis = Schemas["WorkspaceKpis"];
+export type ExecutionMode = Policy["execution_mode"];
+
+/** Event name -> payload, for GET /workspaces/{slug}/stream (openapi `x-sse-events`). */
+export interface StreamEventMap {
+  stream_status: StreamState;
+  decision_created: Decision;
+  finops_telemetry: Telemetry;
+  workspace_kpis: WorkspaceKpis;
+  active_learning_lift: ActiveLearningLift;
+  spot_failover_recovered: PreemptionDrill;
+  stream_error: Schemas["StreamError"];
+}
+export type StreamEvent = { [K in keyof StreamEventMap]: { event: K; data: StreamEventMap[K] } }[keyof StreamEventMap];
+
+/** Event name -> payload, for POST /workspaces/{slug}/arena/run. */
+export interface ArenaEventMap {
+  arena_progress: ArenaProgress;
+  arena_summary: ArenaSummary;
+  arena_error: Schemas["ArenaError"];
+}
+export type ArenaEvent = { [K in keyof ArenaEventMap]: { event: K; data: ArenaEventMap[K] } }[keyof ArenaEventMap];
+
+/**
+ * Body of POST /workspaces. The API's OpenAPI document does not publish this request model
+ * (the route reads the body by hand), so it mirrors `WorkspaceCreate` in apps/api/app/schemas/api.py.
+ */
+export interface WorkspaceCreateConfig {
+  slug: string;
+  name: string;
+  target_column: string;
+  regression_column?: string | null;
+  value_at_risk_column: string;
+  natural_language_policy: string;
+  class_descriptions: Record<string, string>;
+  safe_classes: string[];
+  column_descriptions?: Record<string, string>;
+  controllable_levers?: Lever[];
+  rows?: Record<string, unknown>[];
+}
