@@ -21,6 +21,7 @@ apps/web/*.tsbuildinfo
 apps/web/out/
 apps/web/playwright-report/
 apps/web/test-results/
+apps/web/e2e/screenshots/
 
 # Local storage & model caches
 .cache/

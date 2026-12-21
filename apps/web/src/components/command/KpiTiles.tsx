@@ -22,7 +22,7 @@ interface TileProps {
 
 function KpiTile({ label, figure, points, format, emphasised = false, hint }: TileProps) {
   return (
-    <section title={hint} className="flex min-w-0 flex-col rounded-lg border bg-panel p-2 shadow-tile">
+    <section title={hint} data-testid={`kpi-${label.toLowerCase().replaceAll(" ", "-")}`} className="flex min-w-0 flex-col rounded-lg border bg-panel p-2 shadow-tile">
       <h3 className="truncate text-dense text-secondary">{label}</h3>
       <Odometer value={figure} className={cn("text-title", emphasised ? "font-semibold text-accent-text" : "font-medium text-primary")} />
       <div className="mt-1">

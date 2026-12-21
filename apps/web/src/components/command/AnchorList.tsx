@@ -43,7 +43,7 @@ export function AnchorList({ detail }: { detail: WorkspaceDetail }) {
     <Section
       title="Anchors"
       aside={
-        <p className="text-dense text-muted">
+        <p data-testid="anchor-count" className="text-dense text-muted">
           <Num className="text-secondary">{enabled}</Num> of <Num className="text-secondary">{detail.anchors.length}</Num> on
         </p>
       }
