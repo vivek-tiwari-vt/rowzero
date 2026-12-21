@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useShowRow } from "@/hooks/useShowRow";
+import { cn } from "@/lib/cn";
 import { SLIDE } from "@/lib/motion";
 import { useNotifications } from "@/state/notifications";
 import { NotificationIcon } from "./NotificationIcon";
@@ -25,7 +26,7 @@ export function ToastStack() {
   return (
     <section aria-label="Recent notifications" aria-live="polite" className="toast-stack pointer-events-none fixed bottom-4 right-4 z-50 w-notify">
       <ol
-        className="pointer-events-auto relative"
+        className={cn("relative", toasts.length > 0 && "pointer-events-auto")}
         style={{ height: fanned && toasts.length > 0 ? fannedHeight : TOAST_HEIGHT }}
         onPointerEnter={() => setFanned(true)}
         onPointerLeave={() => setFanned(false)}

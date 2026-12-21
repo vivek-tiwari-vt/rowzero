@@ -62,6 +62,14 @@ for (const route of ROUTES) {
   }
 }
 
+test("with no toast showing, the bottom-right corner belongs to the page", async ({ page }) => {
+  await page.goto("/");
+  await expect(dataRows(page).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recent notifications" }).getByRole("listitem")).toHaveCount(0);
+  const covered = await page.evaluate(() => document.elementFromPoint(window.innerWidth - 40, window.innerHeight - 40)?.closest(".toast-stack") != null);
+  expect(covered, "the empty toast stack takes clicks").toBe(false);
+});
+
 test("at 900 px the inspector is a sheet that its close button and Escape both close", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: HEIGHT });
   await page.goto("/");
