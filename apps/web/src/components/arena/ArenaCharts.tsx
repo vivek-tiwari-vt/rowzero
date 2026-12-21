@@ -61,7 +61,7 @@ export function ArenaCharts({ state }: { state: ArenaState }) {
           xCaption="Rows scored"
         />
       </Tile>
-      <Tile title="P95 latency">
+      <Tile title="P95 latency per row" scope="batches of 25">
         <BarRows rows={laneBars(LANES, laneFigures(summary, "p95_latency_ms"), ms)} label="P95 latency per row for each lane" empty={summaryNote} />
       </Tile>
       <Tile title="Cost per 10,000 decisions">

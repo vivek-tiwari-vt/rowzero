@@ -69,7 +69,7 @@ export function LaneTile({ lane, name, description, view, best }: Props) {
           <div className="grid grid-cols-3 gap-2">
             <Figure label="Macro-F1">{view.metrics.macro_f1 === null ? null : score(view.metrics.macro_f1)}</Figure>
             <Figure label="False alarms">{view.metrics.false_alarms === null ? null : integer(view.metrics.false_alarms)}</Figure>
-            <Figure label="P95">{view.metrics.p95_latency_ms === null ? null : ms(view.metrics.p95_latency_ms)}</Figure>
+            <Figure label="P95 per row">{view.metrics.p95_latency_ms === null ? null : ms(view.metrics.p95_latency_ms)}</Figure>
           </div>
         </dl>
       ) : null}
