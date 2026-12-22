@@ -44,6 +44,7 @@ from app.main import create_app
 from app.models.entities import StreamDecision, WorkspaceRow
 from app.schemas.api import LlmUsage
 from app.schemas.profile import SchemaProfile
+from app.services.access import SYSTEM
 from app.services.active_learning import record_feedback
 from app.services.arena_runner import (
     BATCH,
@@ -354,7 +355,7 @@ async def csv_lane(llm, anchors, policy, kinds, tests) -> dict[str, Any]:
 
 
 async def run_cell(session, gpu, llm, settings, slug: str, budget: int) -> dict[str, Any]:
-    workspace = await get_workspace(session, slug)
+    workspace = await get_workspace(session, slug, SYSTEM)
     policy = await active_policy(session, workspace)
     pool = await all_anchors(session, workspace)
     for position, anchor in enumerate(pool):
@@ -484,7 +485,7 @@ async def forensic_latency(session, llm, workspace, policy, bundle, tests, score
 
 
 async def measure_latency(session, gpu, llm, slug: str) -> dict[str, Any]:
-    workspace = await get_workspace(session, slug)
+    workspace = await get_workspace(session, slug, SYSTEM)
     policy = await active_policy(session, workspace)
     pool = await all_anchors(session, workspace)
     for anchor in pool:
@@ -565,7 +566,10 @@ async def run_benchmark(
         for slug, template in templates.items():
             async with sessions() as session:
                 await stamp_seed_order(
-                    session, await get_workspace(session, slug), template, settings.pii_hash_secret.encode()
+                    session,
+                    await get_workspace(session, slug, SYSTEM),
+                    template,
+                    settings.pii_hash_secret.encode(),
                 )
             cells = {}
             for budget in budgets:

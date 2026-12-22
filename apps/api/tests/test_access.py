@@ -264,7 +264,7 @@ hashes = st.sampled_from([None, "a", "b"])
     is_member=st.booleans(),
 )
 def test_an_owned_business_is_seen_only_by_its_team_or_its_browser(
-    owner_team: int | None, owner_hash: str | None, team: int, guest_hash: str | None, is_member: bool
+    owner_team: int | None, owner_hash: str | None, team: int | None, guest_hash: str | None, is_member: bool
 ) -> None:
     workspace = Workspace(owner_team_id=owner_team, owner_guest_hash=owner_hash)
     viewer = (

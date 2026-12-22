@@ -32,7 +32,11 @@ def is_public(workspace: Workspace) -> bool:
 
 
 def is_owner(workspace: Workspace, viewer: Viewer) -> bool:
-    if viewer.team is not None and workspace.owner_team_id == viewer.team.id:
+    if (
+        viewer.team is not None
+        and workspace.owner_team_id is not None
+        and workspace.owner_team_id == viewer.team.id
+    ):
         return True
     return viewer.guest_hash is not None and workspace.owner_guest_hash == viewer.guest_hash
 
