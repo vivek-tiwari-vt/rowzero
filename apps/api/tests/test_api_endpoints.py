@@ -5,9 +5,9 @@ import json
 import httpx
 import pandas as pd
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from app.models.entities import AnchorRow, Policy, StreamDecision, WorkspaceRow
+from app.models.entities import AnchorRow, Policy, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.api import RescueAction
 from app.schemas.seed import SeedTemplate
 from app.services.counterfactual import rank
@@ -715,6 +715,12 @@ async def test_a_reset_while_the_run_is_scoring_ends_empty(api: Api) -> None:
 
 async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api, worker: Worker) -> None:
     streams = api.app.state.streams
+    async with api.app.state.sessions() as session:
+        # Uploaded, so it has an end: the replay of a demo business goes round again.
+        await session.execute(
+            update(Workspace).where(Workspace.slug == FINTECH).values(industry_template=None)
+        )
+        await session.commit()
     queue = streams.subscribe(FINTECH)
     streams.stream(FINTECH).position, streams.stream(FINTECH).restored = 199, True
     await streams.control(FINTECH, "start", 50)

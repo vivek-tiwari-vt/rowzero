@@ -150,7 +150,9 @@ def estimate(
     speeds = speeds or {}
     trains = "trained" in choices.ways and model is not None and model.weights is not None
     fitting = gpus_for(model.weights, region, prices) if trains and model.fit != "cannot" else []
-    token_lines = _token_lines(examples, choices, prices) if set(choices.ways) - {"simple"} else []
+    # Written examples cost tokens also when the way that learns from them is free.
+    uses_tokens = bool(set(choices.ways) - {"simple"}) or choices.written_examples > 0
+    token_lines = _token_lines(examples, choices, prices) if uses_tokens else []
 
     options: list[tuple[GpuChoice, Gpu, list[CostLine]]] = []
     for gpu in fitting:
@@ -175,8 +177,7 @@ def estimate(
 
     low = _total(line.low_usd for line in lines)
     high = _total(line.high_usd for line in lines)
-    paid = bool(set(choices.ways) - {"simple"})
-    limit = max(0.5, math.ceil(high * 10 - 1e-7) / 10) if paid else 0.0
+    limit = max(0.5, math.ceil(high * 10 - 1e-7) / 10) if uses_tokens else 0.0
     hour = 0.0
     if picked:
         disk_gib = DISK_GIB + 4 * (model.file_bytes or 2 * model.weights) / 2**30

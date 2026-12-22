@@ -177,3 +177,23 @@ def test_too_few_of_one_answer_is_a_caution_with_its_count():
     checks = judge(exam, learning, sitting, sealed, score).checks
     rows = next(c for c in checks if c.check == "enough_rows")
     assert (rows.outcome, rows.expected, rows.found) == ("caution", 30, 5)
+
+
+@settings(max_examples=30, deadline=None)
+@given(cases, st.lists(st.integers(0, 20), min_size=2, max_size=6))
+def test_the_referees_guess_is_the_scorers(case, counts):
+    exam, _, sitting, _, _ = honest(*case)
+    learned = [(f"a{i}", count) for i, count in enumerate(counts)]
+    common = f"a{counts.index(max(counts))}"
+    truth = {r.id: r.answer for r in exam}
+    guess = recompute(exam, replace(sitting, start=(), learned=learned)).guess
+    assert guess == pytest.approx(scoring.macro_f1(truth, dict.fromkeys(truth, common)), abs=1e-9)
+    assert 0 <= guess <= 100
+
+
+def test_a_model_that_always_gives_the_common_answer_is_blocked():
+    exam, learning, _, sealed, _ = honest(120, 3, [])
+    always = Sitting("sort", [(r.id, "a0") for r in exam], learned=[("a0", 30), ("a1", 20), ("a2", 20)])
+    score = scoring.macro_f1({r.id: r.answer for r in exam}, dict(always.after))
+    report = judge(exam, learning, always, sealed, score)
+    assert blocked(report) == {"beats_guess"} and report.outcome == "blocked"

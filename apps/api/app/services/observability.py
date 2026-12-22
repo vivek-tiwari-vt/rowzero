@@ -16,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.entities import Span, StreamDecision, Workspace
 from app.schemas.record import (
     AiUse,
+    FailedRun,
     ObservabilityOverview,
     RunOut,
     RunSummary,
     SpanOut,
+    SpeedBin,
     SpeedCell,
     StepStat,
     TimeBucket,
@@ -29,7 +31,10 @@ from app.services.activity import utc, visible
 
 MAX_BUCKETS = 48
 BANDS_MS = (0, 100, 200, 400, 800, 1600, None)
+# Finer than the bands: a fast engine would put every order into the first of those.
+BINS_MS = (0, 5, 10, 20, 50, 100, 200, 400, 800, 2000, None)
 SLOWEST = 10
+FAILED = 20
 # Rows read between two turns of the event loop.
 CHUNK = 1000
 COLUMNS = (
@@ -58,9 +63,12 @@ def failed(span: Span) -> bool:
     return span.error is not None
 
 
-def summary(
-    spans: list[Span], root: Span, slugs: dict[UUID, str], row_ids: dict[UUID, str]
-) -> dict[str, object]:
+Names = tuple[dict[UUID, tuple[str, str]], dict[UUID, str]]
+
+
+def summary(spans: list[Span], root: Span, found: Names) -> dict[str, object]:
+    businesses, row_ids = found
+    slug, name = businesses.get(root.workspace_id, (None, None))
     return {
         "trace_id": root.trace_id,
         "name": root.name,
@@ -70,19 +78,23 @@ def summary(
         "errors": sum(failed(span) for span in spans),
         "decision_id": root.decision_id,
         "external_row_id": row_ids.get(root.decision_id),
-        "workspace_slug": slugs.get(root.workspace_id),
+        "workspace_slug": slug,
+        "workspace": name,
+        **{key: root.attributes.get(key) for key in ("method", "route", "workflow")},
     }
 
 
-async def names(session: AsyncSession, roots: list[Span]) -> tuple[dict[UUID, str], dict[UUID, str]]:
-    """Business slugs and order ids of these runs."""
+async def names(session: AsyncSession, roots: list[Span]) -> Names:
+    """The businesses (slug and name) and the order ids of these runs."""
     workspaces = {root.workspace_id for root in roots if root.workspace_id}
     decisions = {root.decision_id for root in roots if root.decision_id}
-    slugs = await session.execute(select(Workspace.id, Workspace.slug).where(Workspace.id.in_(workspaces)))
+    businesses = await session.execute(
+        select(Workspace.id, Workspace.slug, Workspace.name).where(Workspace.id.in_(workspaces))
+    )
     row_ids = await session.execute(
         select(StreamDecision.id, StreamDecision.external_row_id).where(StreamDecision.id.in_(decisions))
     )
-    return dict(slugs.all()), dict(row_ids.all())
+    return {row.id: (row.slug, row.name) for row in businesses}, dict(row_ids.all())
 
 
 async def run_of(session: AsyncSession, viewer: Viewer, trace_id: str) -> RunOut | None:
@@ -96,7 +108,7 @@ async def run_of(session: AsyncSession, viewer: Viewer, trace_id: str) -> RunOut
     if root is None:
         return None
     return RunOut(
-        **summary(spans, root, *await names(session, [root])),
+        **summary(spans, root, await names(session, [root])),
         spans=[
             SpanOut(
                 id=span.id,
@@ -127,9 +139,30 @@ def slowest_of(spans: Sequence[Span]) -> list[Span]:
     return sorted(roots, key=lambda root: root.duration_ms, reverse=True)[:SLOWEST]
 
 
-def figures(
-    spans: list[Span], hours: int, now: datetime, slugs: dict[UUID, str], row_ids: dict[UUID, str]
-) -> ObservabilityOverview:
+def failed_of(spans: Sequence[Span]) -> list[tuple[Span, Span]]:
+    """The newest runs with a failed step: each one's first step, and the step that failed first."""
+    roots = {span.trace_id: span for span in spans if span.parent_id is None}
+    broken: dict[str, Span] = {}
+    # A step inside the run says more than the run itself, which carries its error too.
+    for span in sorted(spans, key=lambda s: (s.parent_id is None, utc(s.started_at))):
+        if span.trace_id in roots and failed(span):
+            broken.setdefault(span.trace_id, span)
+    newest = sorted(broken, key=lambda trace: utc(roots[trace].started_at), reverse=True)[:FAILED]
+    return [(roots[trace], broken[trace]) for trace in newest]
+
+
+def speed_bins(times: Sequence[float]) -> list[SpeedBin]:
+    bins = [
+        SpeedBin(
+            from_ms=low, to_ms=high, orders=sum(low <= ms and (high is None or ms < high) for ms in times)
+        )
+        for low, high in zip(BINS_MS, BINS_MS[1:], strict=False)
+    ]
+    used = [index for index, one in enumerate(bins) if one.orders]
+    return bins[max(used[0] - 1, 0) : used[-1] + 2] if used else []
+
+
+def figures(spans: list[Span], hours: int, now: datetime, found: Names) -> ObservabilityOverview:
     """`spans` are those that started in the last `hours`.
 
     A run with any failed step counts as one error. A bucket's p50 and p95 are of its orders.
@@ -169,8 +202,10 @@ def figures(
 
     by_step: dict[tuple[str, str], list[Span]] = defaultdict(list)
     by_model: dict[tuple[str, str], list[Span]] = defaultdict(list)
+    checked = {root.trace_id for root in roots if root.name == "check_order"}
     for span in spans:
-        by_step[span.name, span.part].append(span)
+        if span.trace_id in checked:
+            by_step[span.name, span.part].append(span)
         if span.name == "ai_call":
             by_model[span.attributes.get("model", ""), span.attributes.get("role", "")].append(span)
     steps = [
@@ -212,10 +247,17 @@ def figures(
         errors=sum(root.trace_id in broken for root in roots),
         buckets=buckets,
         speed=speed,
+        speed_bins=speed_bins([ms for root in roots for ms in order_times(root)]),
         steps=steps,
         ai=ai,
-        slowest=[
-            RunSummary(**summary(traces[root.trace_id], root, slugs, row_ids)) for root in slowest_of(spans)
+        slowest=[RunSummary(**summary(traces[root.trace_id], root, found)) for root in slowest_of(spans)],
+        failed=[
+            FailedRun(
+                **summary(traces[root.trace_id], root, found),
+                failed_step=step.name,
+                error=step.error or f"The request was answered with {step.attributes.get('status')}.",
+            )
+            for root, step in failed_of(spans)
         ],
     )
 
@@ -232,5 +274,6 @@ async def overview(
     async for chunk in result.partitions():
         spans.extend(chunk)
         await asyncio.sleep(0)
-    found = await names(session, slowest_of(spans))
-    return await asyncio.to_thread(figures, spans, hours, now, *found)
+    shown = slowest_of(spans) + [root for root, _ in failed_of(spans)]
+    found = await names(session, shown)
+    return await asyncio.to_thread(figures, spans, hours, now, found)

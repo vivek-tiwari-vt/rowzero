@@ -111,7 +111,7 @@ async def feedback(
 
 
 @router.post("/{decision_id}/forensics")
-async def forensics(decision_id: UUID, request: Request, who: Who) -> ForensicBrief:
+async def forensics(decision_id: UUID, request: Request, who: Approver) -> ForensicBrief:
     """Has the reasoning model query a read-only copy of the workspace and returns only what the queries support."""
     limit_forensics(request)
     state = request.app.state

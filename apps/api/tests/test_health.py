@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
-from app.models.entities import Activity, HealthSample, Span
+from app.models.entities import Activity, HealthSample, Span, Workspace
 from app.services import health as health_checks
 from app.services import heartbeat
 from app.services.gpu_client import Tier
@@ -269,7 +269,10 @@ async def test_a_part_that_never_answered_is_not_connected_and_no_news(api: Api)
     await beat(now - timedelta(minutes=2))
     assert await model() == "not_connected"
     # The round people start by hand gives the same answer as the parts page.
-    round_context = SimpleNamespace(engine=api.app.state.workflows)
+    round_context = SimpleNamespace(
+        engine=api.app.state.workflows,
+        workspace=lambda session: session.scalar(select(Workspace).limit(1)),
+    )
     assert (await check_parts(round_context))["parts"]["model"] == "not_connected"
     worker.http.send = send
     await beat(now - timedelta(minutes=1))

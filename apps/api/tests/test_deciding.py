@@ -18,6 +18,7 @@ from app.models.entities import (
     AutomationRule,
     DataVersion,
     Delivery,
+    DemoSeed,
     Policy,
     Span,
     StreamDecision,
@@ -35,6 +36,7 @@ from app.services.activity import record
 from app.services.automations import MAX_RULES
 from app.services.connectors import SENDERS, Refused
 from app.services.deliveries import Sender
+from app.services.restore import seeded_state
 from app.services.scoring import Evaluation
 from app.services.tracing import recorder
 from app.services.workspaces import RECENT_DECISIONS, NotFound, get_decision
@@ -546,6 +548,11 @@ async def test_after_restore_a_demo_equals_its_seed(api: Api, templates: list[Se
 
 async def test_a_demo_left_alone_for_an_hour_is_put_back(api: Api, templates: list[SeedTemplate]) -> None:
     seed = await as_seeded(api)
+    # Seeded: a demo with rules and no seeded state yet is taken to be in the middle of its seeding.
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == DEMO))
+        session.add(DemoSeed(workspace_id=workspace.id, state=await seeded_state(session, workspace)))
+        await session.commit()
     await spoil(api, templates)
     heartbeat = api.app.state.heartbeat
     await heartbeat.beat(datetime.now(UTC) + timedelta(minutes=59))

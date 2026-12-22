@@ -28,6 +28,8 @@ from app.services.own_ai.store import Own
 from app.services.workspaces import Conflict, NotFound, Rejected, get_owned
 
 REPLAYED = 20
+SAMPLES = 3
+SAMPLE_CHARS = 140
 # How many looks a starting endpoint gets before it is given up and stopped.
 TRIES = 120
 ASLEEP = "This AI is asleep. Only its owner can wake it, which takes a few minutes."
@@ -322,6 +324,7 @@ async def card(own_ai: Own, slug: str) -> OwnAiCard:
     async with own_ai.sessions() as session:
         own, live = await _open(session, slug)
         exam = live.results["exam"]
+        rows = await store.examples_of(session, own)
         return OwnAiCard(
             slug=own.slug,
             name=own.name,
@@ -334,9 +337,22 @@ async def card(own_ai: Own, slug: str) -> OwnAiCard:
             low=exam["low"],
             high=exam["high"],
             exam_rows=exam["rows"],
+            guess_score=live.results.get("guess_score"),
+            learned_by_answer=store.learned_by_answer(own, rows),
+            # A person's own examples are private; those of a ready-made AI are public data.
+            samples=_samples(rows) if store.is_ready_made(own) else [],
             awake=await store.awake(session, own, live),
-            credits=store.credits_of(await store.examples_of(session, own)),
+            credits=store.credits_of(rows),
         )
+
+
+def _samples(rows: list[OwnExample]) -> list[str]:
+    """The shortest learning questions, each with another answer. Never one of the exam."""
+    found: dict[str | None, str] = {}
+    for row in sorted(rows, key=lambda r: (len(r.question), r.question)):
+        if row.part == "learn" and row.state == "kept" and len(row.question) <= SAMPLE_CHARS:
+            found.setdefault(row.answer, row.question)
+    return list(found.values())[:SAMPLES]
 
 
 async def _simple(own_ai: Own, model: OwnModel) -> ways.Simple:

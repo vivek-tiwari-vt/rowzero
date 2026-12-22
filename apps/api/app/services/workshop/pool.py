@@ -159,15 +159,16 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
         .where(StreamDecision.workspace_id == workspace.id)
         .order_by(StreamDecision.created_at.desc(), StreamDecision.id)
     )
-    known: dict[str, Row] = {}
-    judged: set[str] = set()
+    # By values, not by name: a demo's replay comes again under new names, and is one outcome.
+    known: dict[tuple, Row] = {}
+    judged: set[tuple] = set()
     for external_id, answered_label, payload in decisions:
         # A decision a person answered is already among the corrections.
         if answered_label is not None:
-            judged.add(external_id)
+            judged.add(key(payload, kinds))
         if ending(None, external_id, payload, replayed):
-            known.setdefault(external_id, outcome(replayed[external_id]))
-    outcomes = [past for external_id, past in known.items() if external_id not in judged]
+            known.setdefault(key(payload, kinds), outcome(replayed[external_id]))
+    outcomes = [past for values, past in known.items() if values not in judged]
     # The newest fifth is not learned from: a new model is tried on orders it has not seen.
     outcomes = outcomes[min(len(outcomes) // TRIAL_SHARE, MAX_TRIAL) :]
     if holdout:

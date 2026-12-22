@@ -216,6 +216,12 @@ class HubClient:
                             continue
                         if response.status_code in (401, 403, 404):
                             raise NotFound("Hugging Face has no such thing, or it needs an account.")
+                        if response.status_code == 429:
+                            raise Rejected("Hugging Face asks us to wait. Try again in five minutes.")
+                        if response.status_code == 503 and url.host == httpx.URL(ROWS).host:
+                            raise Rejected(
+                                "Hugging Face is still preparing this dataset. Try again in a minute."
+                            )
                         if response.status_code != 200:
                             raise Rejected(f"Hugging Face answered {response.status_code}.")
                         async for chunk in response.aiter_bytes():

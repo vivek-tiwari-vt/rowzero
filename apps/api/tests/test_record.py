@@ -294,7 +294,7 @@ def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> Non
         errors = int(server_error) + int(child and child_fails)
         expected.append((name, ms, child, errors, started))
 
-    got = observability.figures(spans, hours, NOW, {}, {})
+    got = observability.figures(spans, hours, NOW, ({}, {}))
 
     orders = [ms for name, ms, *_ in expected if name == "check_order"]
     assert got.orders == len(orders)
@@ -326,7 +326,10 @@ def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> Non
     # A run and its step count a 5xx request the same way the headline does.
     failures = {str(index): errors for index, (*_, errors, _) in enumerate(expected)}
     assert all(run.errors == failures[run.trace_id] for run in got.slowest)
-    assert sum(step.errors for step in got.steps) == sum(failures.values())
+    # Only the steps of checking orders are counted as steps.
+    assert sum(step.errors for step in got.steps) == sum(
+        errors for name, *_, errors, _ in expected if name == "check_order"
+    )
     stat = next((s for s in got.steps if s.name == "check_order"), None)
     if orders:
         assert (stat.runs, stat.p95_ms, stat.max_ms) == (len(orders), rank(orders, 95), max(orders))

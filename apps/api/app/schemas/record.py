@@ -178,6 +178,20 @@ class RunSummary(Contract):
     decision_id: UUID | None
     external_row_id: str | None
     workspace_slug: str | None
+    workspace: str | None
+    """The business's name."""
+    method: str | None
+    route: str | None
+    """What an `api_request` run asked for, as the pattern of the address."""
+    workflow: str | None
+    """The kind of a `workflow` run."""
+
+
+class FailedRun(RunSummary):
+    """`failed_step` is the first step of the run that failed, `error` what it said."""
+
+    failed_step: StepName
+    error: str
 
 
 class RunOut(RunSummary):
@@ -207,6 +221,14 @@ class SpeedCell(Contract):
     """How many orders in a time bucket took between `from_ms` and `to_ms` (None is no upper end)."""
 
     at: datetime
+    from_ms: float
+    to_ms: float | None
+    orders: int
+
+
+class SpeedBin(Contract):
+    """How many orders of the whole stretch took between `from_ms` and `to_ms` (None is no upper end)."""
+
     from_ms: float
     to_ms: float | None
     orders: int
@@ -248,6 +270,11 @@ class ObservabilityOverview(Contract):
     errors: int
     buckets: list[TimeBucket]
     speed: list[SpeedCell]
+    speed_bins: list[SpeedBin]
+    """From the first to the last bin that holds an order, with one empty bin on each side."""
     steps: list[StepStat]
+    """The steps of checking orders; those of other runs are not counted."""
     ai: list[AiUse]
     slowest: list[RunSummary]
+    failed: list[FailedRun]
+    """The newest runs that failed, at most 20."""

@@ -85,6 +85,19 @@ async def keeper(request: Request, response: Response, who: DataAdder) -> Viewer
 Keeper = Annotated[Viewer, Depends(keeper)]
 
 
+class NoNul:
+    """Postgres takes no NUL in text, so an address that holds one names nothing: 404 before any lookup."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and "\x00" in scope["path"]:
+            await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 class SameOrigin:
     """Refuses a state-changing request that a browser sends from another site.
 

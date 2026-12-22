@@ -278,6 +278,7 @@ async def test_the_exam_cannot_be_changed_during_a_run_and_removal_empties_the_b
 async def test_a_visitor_leaves_nothing_on_a_shared_demo(settings, gpu: GpuClient) -> None:
     served_by = httpx.AsyncClient(transport=httpx.MockTransport(banking))
     async with running(settings, gpu, hub_http=served_by) as api:
+        await asyncio.gather(*api.app.state.own.tasks)
         first, second = browser(api), browser(api)
         slug = PROJECTS[0]["slug"]
         own = (await second.get(f"{V1}/workspaces/{DEMO}/own-ai")).json()[0]["id"]
@@ -510,7 +511,9 @@ async def test_the_writing_project_opens_when_token_factory_answers(settings, gp
 
     served_by = httpx.AsyncClient(transport=httpx.MockTransport(data))
     async with running(settings, gpu, token_factory().llm(), hub_http=served_by) as api:
-        await asyncio.gather(*api.app.state.own.tasks)
+        # The attempt that brings the rows starts the calls that open the writing project.
+        while api.app.state.own.tasks:
+            await asyncio.gather(*api.app.state.own.tasks)
         card = await browser(api).get(f"{V1}/own-ai/{PROJECTS[1]['slug']}/card")
         assert card.status_code == 200 and card.json()["way"] == "instructions", card.text
 

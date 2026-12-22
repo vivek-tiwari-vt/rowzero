@@ -57,6 +57,7 @@ RefereeCheck = Literal[
     "second_ai",
     "enough_rows",
     "beats_start",
+    "beats_guess",
 ]
 RefereeOutcome = Literal["passed", "caution", "blocked"]
 CostPart = Literal["write_examples", "get_ready", "training", "exam", "disk", "second_ai"]
@@ -259,6 +260,8 @@ class OwnModelOut(Contract):
     learned_from: int
     written_used: int
     exam: OwnExam | None
+    guess_score: float | None
+    """What always giving the most common answer scores on the same exam; "sort" jobs only."""
     is_old_exam: bool
     referee: RefereeReport | None
     estimated_low_usd: float | None
@@ -287,6 +290,7 @@ class OwnAiOut(OwnAiSummary):
     by_source: dict[ExampleSource, int]
     by_part: dict[Part, int]
     by_check: dict[TextCheck, int]
+    learned_by_answer: dict[str, int]
     seal: str | None
     models: list[OwnModelOut]
     live_id: UUID | None
@@ -357,8 +361,28 @@ class OwnAiCard(Contract):
     low: float
     high: float
     exam_rows: int
+    guess_score: float | None
+    learned_by_answer: dict[str, int]
+    samples: list[str] = Field(max_length=3)
+    """Messages to try it with, from what a ready-made AI learned from. None of a person's own AI."""
     awake: Awake
     credits: list[Credit]
+
+
+class ExamAnswer(Contract):
+    """One exam question with what was answered before and after training; None where nothing was asked.
+
+    `right_answer` is the kept answer for a "write" job, whose `vote` says which of the two the second AI
+    preferred.
+    """
+
+    question: str
+    right_answer: str
+    before: str | None
+    after: str | None
+    is_right_before: bool | None
+    is_right_after: bool | None
+    vote: Literal["new", "start", "neither"] | None
 
 
 class RentalOut(Contract):
