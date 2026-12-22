@@ -79,11 +79,13 @@ def lay(lags: list[timedelta], now: datetime, rhythm: list[float], seed: str) ->
         index = min(bisect_left(totals, mark), len(spans) - 1)
         a, b = spans[index]
         times.append(a + (b - a) * (1 - (totals[index] - mark) / weights[index]))
-    following = end
     if times:
         times[-1] = end
+    # Never two at one time: orders that tie would be listed by id, not in the order they were scored.
+    tick = timedelta(microseconds=1)
+    following = end + tick
     for number in reversed(range(len(times))):
-        following = times[number] = min(times[number], following, now - lags[number])
+        following = times[number] = min(times[number], following - tick, now - lags[number])
     return times
 
 

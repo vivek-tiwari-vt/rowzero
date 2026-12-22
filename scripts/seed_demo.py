@@ -78,17 +78,22 @@ SEED = "rowzero-week"
 LEFT_WAITING, CORRECTED = (5, 12), (3, 5)
 
 
-def answers_for(waiting: list[dict], endings: dict[str, str], safe: list[str], seed: str) -> list[tuple]:
+def answers_for(
+    waiting: list[dict], endings: dict[str, str], safe: list[str], seed: str, answered_before: bool = False
+) -> list[tuple]:
     """What a person answers: (decision id, approve or decline, the right problem when they correct it).
 
     The seed picks which orders, never their results; the answer follows how the order truly ended.
-    Nothing is answered once no more than 12 wait.
+    The number left waiting is drawn from 5 to 12. A business a person has been to is left alone once no
+    more than 12 wait, so that a second run answers nothing.
     """
     chance = random.Random(seed)
-    if len(waiting) <= LEFT_WAITING[1]:
+    fewest, most = LEFT_WAITING
+    if len(waiting) <= (most if answered_before else fewest):
         return []
     in_order = sorted(waiting, key=lambda d: (d["created_at"], d["id"]))
-    answered = chance.sample(in_order, len(in_order) - chance.randint(*LEFT_WAITING))
+    left = chance.randint(fewest, min(most, len(in_order)))
+    answered = chance.sample(in_order, len(in_order) - left)
     wrong = [
         d for d in answered if endings.get(d["external_row_id"], d["predicted_class"]) != d["predicted_class"]
     ]
@@ -103,10 +108,10 @@ def answers_for(waiting: list[dict], endings: dict[str, str], safe: list[str], s
     ]
 
 
-def every_decision(api: str, slug: str, waiting: bool = False) -> list[dict]:
+def every_decision(api: str, slug: str) -> list[dict]:
     found, after = [], ""
     while True:
-        query = f"?limit=100&waiting={str(waiting).lower()}" + (f"&after={after}" if after else "")
+        query = "?limit=100" + (f"&after={after}" if after else "")
         page = call(api, "GET", f"/workspaces/{slug}/decisions{query}")
         found += page["decisions"]
         after = page["next"]
@@ -137,8 +142,10 @@ def apply_settings(api: str, slug: str) -> None:
 def answer_waiting(api: str, slug: str) -> None:
     template = json.loads((TEMPLATES / f"{slug}.json").read_text(encoding="utf-8"))
     endings = {str(row[template["id_column"]]): row[template["target_column"]] for row in template["stream"]}
-    waiting = every_decision(api, slug, waiting=True)
-    answers = answers_for(waiting, endings, template["safe_classes"], f"{SEED}:{slug}")
+    decisions = every_decision(api, slug)
+    waiting = [d for d in decisions if d["execution_status"] == "awaiting_approval"]
+    before = any(d["execution_status"] in ("approved", "declined") for d in decisions)
+    answers = answers_for(waiting, endings, template["safe_classes"], f"{SEED}:{slug}", before)
     worse = 0
     for decision_id, verb, label in answers:
         body = {"action_index": 0} if verb == "approve" else None

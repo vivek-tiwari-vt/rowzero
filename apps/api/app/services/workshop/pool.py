@@ -14,7 +14,7 @@ from app.schemas.gpu import MIN_ANCHORS, GPUContextBundle
 from app.schemas.profile import SchemaProfile
 from app.schemas.workshop import Job, Origin
 from app.services.context_bundle import build_bundle, feature_kinds
-from app.services.workspaces import Rejected, enabled_anchors, rows_of
+from app.services.workspaces import Rejected, enabled_anchors, ending, replayed_rows, rows_of
 
 MAX_LEARN_ROWS = 400
 MIN_ANSWERS = 20
@@ -139,7 +139,7 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
 
     holdout = await labelled(session, workspace, "holdout")
     checking = await labelled(session, workspace, "validation")
-    replayed = {r.external_row_id: r for r in await rows_of(session, workspace, "stream")}
+    replayed = await replayed_rows(session, workspace)
     # A correction carries no amount; the order it corrects may have a known one.
     amounts = {
         key(r.masked_payload, kinds): number(r.ground_truth_amount)
@@ -151,19 +151,22 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
         for c in rows[: len(corrected)]
     ]
     decisions = await session.execute(
-        select(StreamDecision.external_row_id, StreamDecision.ground_truth_label)
+        select(
+            StreamDecision.external_row_id,
+            StreamDecision.ground_truth_label,
+            StreamDecision.masked_payload,
+        )
         .where(StreamDecision.workspace_id == workspace.id)
         .order_by(StreamDecision.created_at.desc(), StreamDecision.id)
     )
     known: dict[str, Row] = {}
     judged: set[str] = set()
-    for external_id, answered_label in decisions:
+    for external_id, answered_label, payload in decisions:
         # A decision a person answered is already among the corrections.
         if answered_label is not None:
             judged.add(external_id)
-        past = replayed.get(external_id)
-        if past is not None and past.ground_truth_label:
-            known.setdefault(external_id, outcome(past))
+        if ending(None, external_id, payload, replayed):
+            known.setdefault(external_id, outcome(replayed[external_id]))
     outcomes = [past for external_id, past in known.items() if external_id not in judged]
     # The newest fifth is not learned from: a new model is tried on orders it has not seen.
     outcomes = outcomes[min(len(outcomes) // TRIAL_SHARE, MAX_TRIAL) :]

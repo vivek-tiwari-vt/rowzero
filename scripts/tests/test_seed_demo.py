@@ -44,7 +44,7 @@ def test_a_person_leaves_five_to_twelve_waiting_and_answers_what_truly_happened(
     orders = waiting(count)
     answers = seed.answers_for(orders, ENDINGS, ["fine"], "seed")
     assert answers == seed.answers_for(list(reversed(orders)), ENDINGS, ["fine"], "seed")
-    if count <= 12:
+    if count <= 5:
         assert answers == []
         return
     assert 5 <= count - len(answers) <= 12
@@ -54,6 +54,11 @@ def test_a_person_leaves_five_to_twelve_waiting_and_answers_what_truly_happened(
         ended = ENDINGS[f"R{int(decision[1:])}"]
         assert verb == ("decline" if ended == "fine" else "approve")
         assert label in (None, ended) and label != "fraud"
+
+
+@pytest.mark.parametrize("count", [6, 8, 12])
+def test_a_business_a_person_has_been_to_is_not_answered_again(count: int) -> None:
+    assert seed.answers_for(waiting(count), ENDINGS, ["fine"], "seed", answered_before=True) == []
 
 
 def test_another_seed_answers_other_orders() -> None:

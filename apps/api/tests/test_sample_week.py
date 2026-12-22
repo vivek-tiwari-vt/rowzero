@@ -28,7 +28,7 @@ def test_orders_keep_their_order_and_nothing_lands_in_the_future(
 ) -> None:
     lags = [timedelta(seconds=s) for s in seconds]
     times = lay(lags, now, rhythm, seed)
-    assert times == sorted(times) and len(times) == len(lags)
+    assert all(a < b for a, b in zip(times, times[1:], strict=False)) and len(times) == len(lags)
     assert all(time + lag <= now for time, lag in zip(times, lags, strict=True))
     assert times[0] >= now - WINDOW - max(lags)
     # The newest is within the last hour unless what happened to it took longer than that.
