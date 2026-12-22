@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActivityLine, ActivityPage } from "../api/types.ts";
 import { firstPage, mergePage, olderPage } from "./pages.ts";
-import { said } from "./said.ts";
+import { wordsFor } from "../labels/index.ts";
+import { noticeIn, wordsOfLine } from "./said.ts";
+
+const said = (line: ActivityLine) => [noticeIn(line, wordsFor(line.workspace_slug ?? ""))];
 
 /** Newest first, as the API answers. */
 const page = (from: number, to: number, more: boolean) =>
@@ -34,4 +37,18 @@ test("a fine order is not said to have money at stake", () => {
   const line = (problem: string) => ({ id: "1", kind: "order_checked", workspace_slug: "fintech_checkout", created_at: "2026-12-21T00:00:00Z", actor: { kind: "system" }, details: { problem, at_stake_usd: 120 } }) as unknown as ActivityLine;
   assert.equal(said(line("legitimate"))[0].text, "An order was checked: Real order");
   assert.match(said(line("something_else"))[0].text, /at stake$/);
+});
+
+test("a line names its order, and a fine one that waits does not contradict itself", () => {
+  const line = { id: "a", kind: "approval_needed", created_at: "2026-12-21T10:00:00Z", workspace_slug: "fintech_checkout", external_row_id: "row-168", actor: { kind: "system" }, details: { problem: "legitimate", at_stake_usd: 454 } } as never;
+  const [notice] = said(line);
+  assert.equal(notice.text, "Probably fine, but $454 at stake: needs your OK");
+  assert.match(notice.order ?? "", / 168$/);
+});
+
+test("a private copy's line is said in its template's words", () => {
+  const line = { id: "a", kind: "approval_needed", created_at: "2026-12-21T10:00:00Z", workspace_slug: "saas_churn_guard_ab12cd34", external_row_id: "row-168", actor: { kind: "system" }, details: { problem: "healthy_or_seasonal_dip", at_stake_usd: 454 } } as unknown as ActivityLine;
+  const words = wordsOfLine(line, { slug: "other", words: wordsFor("other") }, [{ slug: line.workspace_slug!, industry_template: "saas_churn_guard" }]);
+  const notice = noticeIn(line, words);
+  assert.deepEqual([notice.order, notice.text], ["Customer 168", "Probably fine, but $454 at stake: needs your OK"]);
 });

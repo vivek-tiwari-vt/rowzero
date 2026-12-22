@@ -69,6 +69,8 @@ export interface Datum {
   color?: ColorKey;
   /** Said under the figure or in the tooltip. */
   note?: string;
+  /** The value written out, when the whole column shares a unit that `format` cannot know. */
+  figure?: string;
 }
 
 export interface Series {
@@ -101,6 +103,8 @@ export interface FigureTileData {
   /** The colour of the thing the figure counts, for its sparkline. */
   color?: ColorKey;
   note?: string;
+  /** Where the lines behind the figure are, said after the note. */
+  link?: { href: string; label: string };
 }
 
 export interface SquaresData {
@@ -251,6 +255,8 @@ export interface GraphNode {
   id: string;
   label: string;
   note?: string;
+  /** Said in place of the state's own word. */
+  word?: string;
   column: number;
   row: number;
   state: "waiting" | "running" | "done" | "skipped" | "failed" | "needs_you";

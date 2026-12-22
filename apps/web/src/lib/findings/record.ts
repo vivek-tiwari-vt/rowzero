@@ -25,7 +25,8 @@ export function partsFinding(rows: readonly UptimeRow[]): string {
 export function responseFinding(p95: readonly (number | null)[], noun = ORDERS): string {
   const measured = p95.filter((value): value is number => value !== null);
   if (!measured.length) return `No ${noun.one} was timed in this stretch`;
-  return `The slow end of one check peaked at ${formatAs("ms", Math.max(...measured))}`;
+  const peak = Math.max(...measured);
+  return `The slow end of one check peaked at ${stepTime(peak, peak)}`;
 }
 
 export function speedFinding(bins: readonly { label: string; value: number }[], noun = ORDERS): string {
@@ -44,13 +45,14 @@ export function busyFinding(buckets: readonly { orders: number }[], labels: read
 
 export function stepsFinding(steps: readonly { label: string; value: number }[]): string {
   if (!steps.length) return "No step was timed in this stretch";
-  return `The slowest step is "${steps[0].label}", ${formatAs("ms", steps[0].value)} at the slow end`;
+  return `The slowest step is “${steps[0].label}”, ${stepTime(steps[0].value, steps[0].value)} at the slow end`;
 }
 
-export function runsFinding(runs: readonly { value: number }[]): string {
-  if (!runs.length) return "No run was timed in this stretch";
+/** `timed` counts the longest runs, also those left out of the list for having no name. */
+export function runsFinding(runs: readonly { value: number }[], timed = runs.length): string {
+  if (!runs.length) return timed ? "None of the longest runs has a name here" : "No run was timed in this stretch";
   const longest = Math.max(...runs.map((run) => run.value));
-  return `The longest run took ${stepTime(longest, longest)}`;
+  return `The longest of these took ${stepTime(longest, longest)}`;
 }
 
 export function aiFinding(rows: readonly { calls: number; cost: number | null }[], costText: (cost: number) => string): string {

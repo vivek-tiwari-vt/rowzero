@@ -33,7 +33,7 @@ export function BarRows({ rows, max, lead, chosen, fills, format, height, onPick
   const largest = Math.max(...values);
   const leader = lead ?? rows.find((row) => row.value === largest)?.id;
   const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...rows.map((row) => row.label.length)));
-  const figureWidth = Math.ceil((CHAR.dense + 1) * Math.max(1, ...rows.map((row) => formatAs(format, row.value).length)));
+  const figureWidth = Math.ceil((CHAR.dense + 1) * Math.max(1, ...rows.map((row) => (row.figure ?? formatAs(format, row.value)).length)));
   const share = height ? Math.floor(height / Math.max(1, rows.length)) : 32;
   const rowHeight = height ? Math.max(32, fills ? share : Math.min(48, share)) : 32;
 
@@ -45,7 +45,7 @@ export function BarRows({ rows, max, lead, chosen, fills, format, height, onPick
         // Pulled out by the rows' own padding, so their text lines up with the card's edges.
         <div className="-mx-1 flex flex-col">
           {rows.map((row, index) => {
-            const figure = formatAs(format, row.value);
+            const figure = row.figure ?? formatAs(format, row.value);
             const end = row.value === null ? zero : at(row.value);
             const fill = row.color ? cssVar(row.color) : chosen || row.id === leader ? cssVar("series-1") : tintOf("series-1", 45);
             return (

@@ -2,6 +2,8 @@ import { PART_NAMES } from "../activity.ts";
 import type { Observability, Part } from "../api/types.ts";
 import type { HeatRow, UptimeRow } from "../charts.ts";
 import { formatAs } from "../format.ts";
+import { stepTime } from "../layout/timeline.ts";
+import { KIND_WORDS } from "../workflows/run.ts";
 import { rowName, wordsFor } from "../labels/index.ts";
 import { utcTime } from "../layout/lanes.ts";
 import { STEP_WORDS } from "../orders/waiting.ts";
@@ -16,13 +18,15 @@ const PART_STATE = {
 /** `passed` weighs every check alike, so an hour with one check does not count as much as an hour with sixty. */
 export const uptimeRows = (parts: readonly Part[]): (UptimeRow & { passed: number | null })[] =>
   parts.map((part) => {
+    const isOff = part.state === "not_connected";
     const samples = part.uptime.reduce((sum, bar) => sum + bar.samples, 0);
     return {
       id: part.part,
       label: PART_NAMES[part.part] ?? part.part,
       ...PART_STATE[part.state],
-      bars: part.uptime.map((bar) => ({ at: bar.at, share: bar.samples ? bar.running / bar.samples : null })),
-      passed: samples ? part.uptime.reduce((sum, bar) => sum + bar.running, 0) / samples : null,
+      // An hour of a part that is simply not connected is hollow: red would say it broke.
+      bars: part.uptime.map((bar) => ({ at: bar.at, share: bar.samples && (bar.running || !isOff) ? bar.running / bar.samples : null })),
+      passed: samples && !isOff ? part.uptime.reduce((sum, bar) => sum + bar.running, 0) / samples : null,
     };
   });
 
@@ -60,31 +64,104 @@ export function speedGrid({ buckets, speed, hours }: Pick<Observability, "bucket
   };
 }
 
-/** Steps that hold other steps, and whole requests: ranking them beside their own parts would count time twice. */
-const WHOLES: ReadonlySet<string> = new Set(["check_order", "ask_model", "investigate", "benchmark", "workflow", "api_request"]);
+/** The single steps of checking one order. Whole runs and steps of other jobs would say nothing about orders. */
+const ORDER_STEPS: ReadonlySet<string> = new Set(["hide_details", "load_rules", "model_compute", "price_fixes", "check_limits", "save", "send_to_app"]);
 
-/** The slowest single steps, by the slow end. */
+/** One unit for the whole list, so its figures can be compared. */
+const inOneUnit = <T extends { value: number }>(rows: T[]) => {
+  const longest = Math.max(0, ...rows.map((row) => row.value));
+  return rows.map((row) => ({ ...row, figure: stepTime(row.value, longest) }));
+};
+
+/** The slowest steps of checking an order, by the slow end. */
 export const slowSteps = (steps: Observability["steps"], most = 6) =>
-  steps
-    .filter((step) => !WHOLES.has(step.name))
+  inOneUnit(steps
+    .filter((step) => ORDER_STEPS.has(step.name))
     .sort((a, b) => b.p95_ms - a.p95_ms)
     .slice(0, most)
-    .map((step) => ({ id: `${step.name} ${step.part}`, label: STEP_WORDS[step.name] ?? step.name, value: step.p95_ms, note: `Usually ${formatAs("ms", step.p50_ms)}, run ${formatAs("count", step.runs)} times` }));
+    .map((step) => ({ id: `${step.name} ${step.part}`, label: STEP_WORDS[step.name] ?? step.name, value: step.p95_ms, note: `Usually ${formatAs("ms", step.p50_ms)}, run ${formatAs("count", step.runs)} times` })));
 
 /** "Order 12" in its business's words. */
 export const orderName = (run: { external_row_id?: string | null; workspace_slug?: string | null }): string | null =>
   run.external_row_id ? rowName(wordsFor(run.workspace_slug ?? ""), run.external_row_id) : null;
 
-export const slowRuns = (runs: Observability["slowest"], hours: number, most = 6) =>
-  runs.slice(0, most).map((run) => ({
-    id: run.trace_id,
-    label: `${orderName(run) ?? STEP_WORDS[run.name] ?? run.name} at ${bucketLabel(run.started_at, hours)}`,
-    value: run.duration_ms,
-    note: run.errors ? "It had an error" : undefined,
-  }));
+/** A run with its business's kind, which a private copy's slug does not tell, so `orderName` has the right words. */
+export const inKind = <T extends { workspace_slug?: string | null }>(run: T, businesses: readonly { slug: string; industry_template: string | null }[]): T => ({
+  ...run,
+  workspace_slug: businesses.find((one) => one.slug === run.workspace_slug)?.industry_template ?? run.workspace_slug,
+});
+
+/** What a request asked for, by its route below the API's prefix. A route with no words here is not listed. */
+const REQUEST_WORDS: Record<string, string> = {
+  "GET /workspaces": "Loading the businesses",
+  "POST /workspaces": "Setting up a business",
+  "GET /workspaces/{slug}": "Opening a business",
+  "GET /workspaces/{slug}/decisions": "Loading the orders",
+  "GET /workspaces/{slug}/insights": "Loading the figures of Results",
+  "GET /workspaces/{slug}/query/{tool}": "Answering a question about the data",
+  "GET /workspaces/{slug}/apps": "Loading Connected apps",
+  "GET /workspaces/{slug}/data": "Loading the data",
+  "GET /workspaces/{slug}/models": "Loading the Model workshop",
+  "POST /workspaces/{slug}/why": "Working out why",
+  "POST /workspaces/{slug}/score": "Scoring orders sent in",
+  "POST /workspaces/{slug}/what-if": "Trying a changed value",
+  "POST /workspaces/{slug}/ingest": "Reading an uploaded table",
+  "PUT /workspaces/{slug}/policy": "Saving the rules",
+  "POST /workspaces/{slug}/arena/run": "Comparing with other tools",
+  "POST /workspaces/{slug}/models/live": "Making a model live",
+  "POST /workspaces/{slug}/restore": "Restoring the demo",
+  "POST /decisions/{decision_id}/approve": "Approving a fix",
+  "POST /decisions/{decision_id}/feedback": "Learning from a correction",
+  "POST /decisions/{decision_id}/forensics": "Looking into an order",
+  "POST /decisions/{decision_id}/lookup": "Looking for official pages",
+  "GET /decisions/{decision_id}/messages": "Writing the messages for an order",
+  "GET /activity": "Loading the log",
+  "GET /observability": "Loading Behind the scenes",
+  "GET /parts": "Checking every part",
+  "POST /auth/sign-in": "Signing in",
+  "POST /auth/sign-up": "Creating an account",
+};
+
+/** The words for a whole job or an answered request, from the attributes of the run's first step. */
+export function runName(attributes: Record<string, unknown> | undefined): string | undefined {
+  const { method, route, workflow } = attributes ?? {};
+  if (typeof workflow === "string") return Object.hasOwn(KIND_WORDS, workflow) ? KIND_WORDS[workflow as keyof typeof KIND_WORDS].name : undefined;
+  return typeof route === "string" ? REQUEST_WORDS[`${method} ${route.replace(/^\/api\/v1/, "")}`] : undefined;
+}
+
+/** Runs whose words are only known from their first step. */
+export const isNamedByStep = (run: { name: string }): boolean => run.name === "api_request" || run.name === "workflow";
+
+/** The longest runs, named by what they did. `names` holds those only the run itself knows, by trace id. */
+export const slowRuns = (runs: Observability["slowest"], hours: number, names: Readonly<Record<string, string>> = {}, most = 6) =>
+  inOneUnit(runs
+    .flatMap((run) => {
+      const name = isNamedByStep(run) ? names[run.trace_id] : (orderName(run) ?? STEP_WORDS[run.name]);
+      return name
+        ? [{ id: run.trace_id, label: `${name} at ${bucketLabel(run.started_at, hours)}`, value: run.duration_ms, note: run.errors ? "It had an error" : undefined }]
+        : [];
+    })
+    .slice(0, most));
 
 export const failedSteps = (steps: Observability["steps"]) =>
   steps.filter((step) => step.errors > 0).map((step) => ({ id: `${step.name} ${step.part}`, label: STEP_WORDS[step.name] ?? step.name, errors: step.errors, runs: step.runs }));
+
+/** Steps that only hold other steps: their error is one of those below them. */
+const HOLDERS: ReadonlySet<string> = new Set(["check_order", "ask_model", "investigate", "benchmark", "workflow", "api_request"]);
+
+/** What kind of step the errors of the stretch were in, the most failed first. */
+export function errorKind(steps: Observability["steps"]): string | undefined {
+  const failed = steps.filter((step) => step.errors > 0).sort((a, b) => b.errors - a.errors);
+  const leaves = failed.filter((step) => !HOLDERS.has(step.name));
+  const names = [...new Set((leaves.length ? leaves : failed).map((step) => STEP_WORDS[step.name] ?? step.name))];
+  return names.length ? `${names.length > 1 ? "Mostly " : ""}“${names[0]}”` : undefined;
+}
+
+/** The shortest stretch holding everything a day of figures holds: 1 hour, else 24. */
+export function fitStretch({ buckets, bucket_minutes }: Pick<Observability, "buckets" | "bucket_minutes">): 1 | 24 {
+  const first = buckets.findIndex((bucket) => bucket.orders || bucket.requests || bucket.errors);
+  return first < 0 || (buckets.length - first) * bucket_minutes <= 60 ? 1 : 24;
+}
 
 const ROLE: Record<string, string> = { fast: "The quick one", reasoning: "The careful one" };
 
@@ -113,3 +190,14 @@ export function costText(cost: number | null): string {
   if (cost > 0 && cost < 0.0001) return "under $0.0001";
   return cost > 0 && cost < 0.01 ? `$${cost.toFixed(4)}` : formatAs("usd", cost);
 }
+
+/**
+ * What the record's search is sent; "" when it is too little to send. A line says "Order 168" or "Row ORD-5512" and the
+ * server stores only the id, so the word goes. It takes two characters, so a single digit is sent as the id holds it:
+ * "005" in "chk-s005" for a business whose ids are numbered so, "-5" in "row-5" otherwise.
+ */
+export const needle = (typed: string, isNumbered = true): string => {
+  const text = typed.trim().replace(/^(?:order|row|patient|batch|job|customer|shipment)\s+#?(?=\S*\d\S*$)/i, "");
+  if (/^\d$/.test(text)) return `${isNumbered ? "00" : "-"}${text}`;
+  return text.length >= 2 ? text.slice(0, 80) : "";
+};

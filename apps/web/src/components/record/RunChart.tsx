@@ -9,16 +9,18 @@ import { useRunOf, type RunRef } from "@/hooks/useRecord";
 import { CHART_HEIGHT } from "@/lib/charts";
 import { stepTime } from "@/lib/layout/timeline";
 import { stepsOf } from "@/lib/orders/waiting";
-import { orderName } from "@/lib/record/shape";
+import { inKind, orderName } from "@/lib/record/shape";
+import { useWorkspace } from "@/state/workspace";
 
 /** One run, step by step: an order's check, or any other stored run. */
 export function RunChart({ pick }: { pick: RunRef }) {
   const run = useRunOf(pick);
+  const { workspaces } = useWorkspace();
   if (run.error)
     return <Card>{run.error.status === 404 ? <EmptyState message="The steps of this one were not kept. They are kept for 7 days." /> : <ErrorNote error={run.error} />}</Card>;
   const steps = run.data ? stepsOf(run.data) : [];
   const total = run.data?.duration_ms ?? 0;
-  const what = run.data?.name === "check_order" ? `Checking ${orderName(run.data) ?? "it"}` : "This run";
+  const what = run.data?.name === "check_order" ? `Checking ${orderName(inKind(run.data, workspaces)) ?? "it"}` : "This run";
   return (
     <ChartCard
       // Room for about eight steps, which is what one check has.

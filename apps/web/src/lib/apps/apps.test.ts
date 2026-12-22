@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectedApp } from "../api/types.ts";
-import { answerFor, appInfo, isUnsettled, canRetry, heardApps, orderGraph, sendFinding, sentAnswer } from "./apps.ts";
+import { answerFor, appInfo, cardDetail, offersConnect, panelLabel, isUnsettled, canRetry, heardApps, orderGraph, sendFinding, sentAnswer, webUrl } from "./apps.ts";
 
 const app = (name: string, state: ConnectedApp["state"], can_switch = true) => ({ app: name, state, can_switch }) as ConnectedApp;
 const STATES = ["ready", "off", "needs_key", "failing"] as const;
@@ -59,4 +59,26 @@ test("only a message on its way or of unknown fate is asked about again", () => 
   const of = (status: "waiting" | "unsure" | "sent" | "failed") => isUnsettled([{ status, decision_id: "a" }], ["a"]);
   assert.deepEqual([of("waiting"), of("unsure"), of("sent"), of("failed")], [true, true, false, false]);
   assert.equal(isUnsettled([{ status: "waiting", decision_id: "b" }], ["a"]), false);
+});
+
+test("a stand-in never wears NVIDIA's name or the tick of a connected part", () => {
+  const box = orderGraph([app("nvidia_tabular", "stand_in", false)], false, false, "orders").nodes[1]!;
+  assert.deepEqual([box.label, box.word, box.state], ["Simple stand-in", "Not the NVIDIA model", "waiting"]);
+});
+
+test("only a web address becomes a link", () => {
+  assert.equal(webUrl("https://example.org/a"), "https://example.org/a");
+  for (const bad of ["javascript:alert(1)", " https://x", "data:text/html,x", "", null]) assert.equal(webUrl(bad), undefined);
+});
+
+test("a card says a thing once, and offers steps only for what they would fix", () => {
+  const off = (detail: string) => ({ app: "chat", state: "needs_key" as const, detail });
+  assert.equal(cardDetail(off("Not connected")), null);
+  assert.equal(cardDetail(off("Not connected: needs a Composio key.")), "Needs a Composio key.");
+  assert.equal(offersConnect(off("Not connected: needs a Composio key.")), true);
+  assert.equal(offersConnect(off("Only the demo businesses send here.")), false);
+  assert.equal(panelLabel(off("Not connected"), false, false), "How to connect");
+  assert.equal(panelLabel(off("Only the demo businesses send here."), true, false), "Last message");
+  assert.equal(panelLabel(off("Not connected"), true, true), "Messages and set-up");
+  assert.equal(panelLabel(off("Only the demo businesses send here."), false, false), null);
 });

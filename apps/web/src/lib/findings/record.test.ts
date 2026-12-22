@@ -19,7 +19,8 @@ test("empty windows say so", () => {
   assert.match(busyFinding([{ orders: 0 }], ["10:00"]), /^No order/);
   assert.match(stepsFinding([]), /^No step/);
   assert.match(runsFinding([]), /^No run/);
-  assert.equal(runsFinding([{ value: 90_000 }]), "The longest run took 90\u00a0s");
+  assert.equal(runsFinding([{ value: 90_000 }]), "The longest of these took 90\u00a0s");
+  assert.equal(runsFinding([], 3), "None of the longest runs has a name here");
   assert.match(aiFinding([], String), /^The AI that reads and writes was not/);
 });
 

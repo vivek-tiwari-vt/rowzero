@@ -27,7 +27,8 @@ interface Props {
 
 /** One step of a FlowGraph: a button when it can be opened. The tooltip has the name and note that do not fit. */
 export function GraphBox({ node, index, count, tips, onPick, style, isChosen }: Props) {
-  const { icon, word, tone, edge } = STATE[node.state];
+  const { icon, tone, edge, ...state } = STATE[node.state];
+  const word = node.word ?? state.word;
   return (
     <Mark
       index={index}

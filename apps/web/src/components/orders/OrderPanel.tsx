@@ -16,6 +16,7 @@ import { withBusiness } from "@/lib/pages";
 import { AllValues } from "./AllValues";
 import { ChangePart } from "./ChangePart";
 import { FixesPart } from "./FixesPart";
+import { Lookup } from "./Lookup";
 import { StepsPart } from "./StepsPart";
 import { WhyPart } from "./WhyPart";
 
@@ -32,7 +33,13 @@ export function OrderPanel({ order, context }: { order: Decision; context: Order
 
   const body = (part: PartName): ReactNode => {
     if (part === "Why") return <WhyPart order={order} context={context} />;
-    if (part === "What happened here?") return <Report order={order} words={context.words} />;
+    if (part === "What happened here?")
+      return (
+        <div className="flex flex-col gap-4">
+          <Report order={order} words={context.words} />
+          <Lookup decisionId={order.id} />
+        </div>
+      );
     if (part === "Change a value") return <ChangePart order={order} context={context} />;
     if (part === "Fixes compared") return <FixesPart order={order} context={context} />;
     if (part === "Step by step") return <StepsPart order={order} />;

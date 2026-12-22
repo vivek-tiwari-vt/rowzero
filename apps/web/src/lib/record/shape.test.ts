@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Observability, Part } from "../api/types.ts";
 import { kindsOf, WRONG_KINDS } from "./kinds.ts";
-import { aiRows, BANDS, costText, slowRuns, slowSteps, speedBins, speedGrid, uptimeRows } from "./shape.ts";
+import { aiRows, BANDS, costText, errorKind, fitStretch, inKind, runName, slowRuns, slowSteps, speedBins, speedGrid, uptimeRows, needle, orderName } from "./shape.ts";
 
 let seed = 3;
 const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
@@ -49,11 +49,65 @@ test("the failure filter leaves good news out of what went wrong", () => {
 test("a run is named by its order, never by a raw id", () => {
   const runs = [{ trace_id: "t", name: "check_order", started_at: "2026-12-21T10:05:00Z", duration_ms: 9, errors: 1, external_row_id: "row-12", workspace_slug: "fintech_checkout" }] as Observability["slowest"];
   assert.match(slowRuns(runs, 168)[0].label, /^Order 12 at 21 Dec,? 10:05$/);
-  assert.deepEqual(slowRuns(runs, 24), [{ id: "t", label: "Order 12 at 10:05", value: 9, note: "It had an error" }]);
+  assert.deepEqual(slowRuns(runs, 24), [{ id: "t", label: "Order 12 at 10:05", value: 9, figure: "9.0 ms", note: "It had an error" }]);
 });
 
 test("the day's share of passed checks weighs every check alike", () => {
   const hour = (samples: number, running: number) => ({ at: "2026-12-21T00:00:00Z", samples, running, latency_ms: null });
   const [row] = uptimeRows([{ part: "model", state: "running", detail: "", latency_ms: null, since: null, uptime: [hour(1, 0), hour(60, 60)] }] as Part[]);
   assert.equal(row.passed, 60 / 61);
+});
+
+test("the stretch it starts with is the shortest that holds everything", () => {
+  for (let run = 0; run < 100; run++) {
+    const count = 48;
+    const from = random(count);
+    const buckets = Array.from({ length: count }, (_, i) => ({ orders: i === from ? 1 : 0, requests: i > from ? random(2) : 0, errors: 0 })) as Observability["buckets"];
+    assert.equal(fitStretch({ buckets, bucket_minutes: 30 }), (count - from) * 30 <= 60 ? 1 : 24);
+  }
+  assert.equal(fitStretch({ buckets: [], bucket_minutes: 30 }), 1);
+});
+
+test("a long request is named by what was asked, and left out without words", () => {
+  assert.equal(runName({ method: "GET", route: "/api/v1/workspaces/{slug}/insights" }), "Loading the figures of Results");
+  assert.equal(runName({ method: "GET", route: "/workspaces/{slug}/insights" }), "Loading the figures of Results");
+  assert.equal(runName({ method: "GET", route: "unmatched" }), undefined);
+  const runs = ["a", "b"].map((trace_id) => ({ trace_id, name: "api_request", started_at: "2026-12-21T10:05:00Z", duration_ms: 9, errors: 0 })) as Observability["slowest"];
+  assert.deepEqual(slowRuns(runs, 24, { b: "Signing in" }).map((run) => run.label), ["Signing in at 10:05"]);
+});
+
+test("the errors are said by the step that failed, not by what held it", () => {
+  const step = (name: string, errors: number) => ({ name, errors }) as Observability["steps"][number];
+  assert.equal(errorKind([step("check_order", 4), step("save", 3), step("ai_call", 1)]), "Mostly “Save”");
+  assert.equal(errorKind([step("api_request", 2)]), "“Request”");
+  assert.equal(errorKind([step("save", 0)]), undefined);
+});
+
+test("a list of times shares one unit, and a job is named by its workflow", () => {
+  const runs = [15_883, 8_055].map((duration_ms, i) => ({ trace_id: String(i), name: "workflow", started_at: "2026-12-21T10:05:00Z", duration_ms, errors: 0 })) as Observability["slowest"];
+  const named = runName({ workflow: "health_round" })!;
+  assert.equal(named, "Check that everything works");
+  assert.deepEqual(slowRuns(runs, 24, { 0: named, 1: named }).map((run) => run.figure), ["16\u00a0s", "8\u00a0s"]);
+  assert.equal(runName({ workflow: "new_kind" }), undefined);
+});
+
+test("a search for a line's own name is sent as what its id holds", () => {
+  assert.deepEqual([needle("Order 168"), needle(" order  168 "), needle("CHK-S199"), needle("stolen card"), needle("a")], ["168", "168", "CHK-S199", "stolen card", ""]);
+  assert.deepEqual([needle("Order 5"), needle("7"), needle("Row 3", false)], ["005", "007", "-3"]);
+  assert.deepEqual([needle("Row ORD-5512", false), needle("Order ref-0a1b2c3d4e5f")], ["ORD-5512", "ref-0a1b2c3d4e5f"]);
+  for (let digit = 1; digit <= 9; digit++) {
+    assert.ok(`chk-s00${digit}`.includes(needle(`Order ${digit}`)));
+    assert.ok(`row-${digit}`.includes(needle(`Row ${digit}`, false)));
+  }
+});
+
+test("a part that is not connected is hollow, not down", () => {
+  const hour = (running: number) => ({ at: "2026-12-21T00:00:00Z", samples: 2, running, latency_ms: null });
+  const [row] = uptimeRows([{ part: "storage", state: "not_connected", detail: "", latency_ms: null, since: null, uptime: [hour(0), hour(2)] }] as Part[]);
+  assert.deepEqual([row.bars.map((bar) => bar.share), row.passed], [[null, 1], null]);
+});
+
+test("a private copy's order is named in its template's words", () => {
+  const run = { external_row_id: "row-168", workspace_slug: "saas_churn_guard_ab12cd34" };
+  assert.equal(orderName(inKind(run, [{ slug: run.workspace_slug, industry_template: "saas_churn_guard" }])), "Customer 168");
 });

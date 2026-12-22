@@ -2,22 +2,26 @@
 
 import { useCallback, useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
-import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { FlowGraph } from "@/components/charts/FlowGraph";
+import { Finds } from "@/components/data/Finds";
+import { SidePanel } from "@/components/shell/SidePanel";
 import { useWords } from "@/components/shell/useWords";
+import { CardRow } from "@/components/ui/CardRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useApps, useWouldSend } from "@/hooks/useApps";
+import { useNews } from "@/hooks/useNews";
 import { appInfo, GROUPS, orderGraph, sendFinding, STATE_WORDS } from "@/lib/apps/apps";
 import { rowName } from "@/lib/labels";
 import { pageAt } from "@/lib/pages";
 import { useAccount } from "@/state/account";
 import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
-import { AppRow } from "./AppRow";
+import { AppCard } from "./AppCard";
+import { AppDetail } from "./AppDetail";
 import { OrderBook } from "./OrderBook";
 
 /** The flow with its five apps one under another, so the card waits at the height it will have. */
@@ -46,62 +50,77 @@ function Apps({ slug }: { slug: string }) {
     await Promise.all([reloadApps(), reloadDeliveries(), reloadBook(), reloadWould()]);
   }, [reloadApps, reloadDeliveries, reloadBook, reloadWould]);
 
+  const [opened, setOpened] = useState<string | null>(null);
+  const found = state.activity.find((line) => line.kind === "page_found" || line.kind === "suggestion_refused")?.id ?? "";
+  const { news, answer } = useNews(slug, found);
+  const maySwitch = me?.can.includes("connect_apps") ?? false;
+  const example = next ? rowName(words, next.external_row_id) : "";
+  // Newest first, as the API lists them.
+  const lastTo = (app: string) => deliveries.data?.find((delivery) => delivery.app === app);
+  const wouldTo = (app: string) => would.data?.find((message) => message.app === app);
+  // What the group of switches needs said once.
+  const switching = [
+    "Outside apps are off until someone switches them on.",
+    me?.kind === "guest" ? "A guest on the demo may, and everything goes back after an hour without use." : "",
+    me && !maySwitch ? "Your role cannot switch apps." : "",
+  ];
+
   const page = pageAt("/app/apps");
   const list = apps.data ?? [];
   const running = state.stream?.running ?? false;
   const newest = state.decisions[0]?.execution_status;
   const graph = orderGraph(list, running, newest === "auto_executed" || newest === "approved", words.noun.many);
+  const chosen = list.find((app) => app.app === opened);
+  const isStandIn = list.some((app) => app.state === "stand_in");
 
   return (
-    <PageColumn>
-      <PageHeader title={page.name} question={page.question} actions={<ExplainSwitch />} />
-      {apps.error && !apps.data ? <LoadError error={apps.error} onRetry={apps.reload} /> : null}
-      <Section title={`Where ${words.noun.many} go`} line="Each is judged by the model, and a started fix is sent on to the apps.">
-        {apps.error && !apps.data ? null : (
-          <ChartCard
-            height={FLOW_HEIGHT}
-            waiting={apps.data ? null : { kind: "rows", rows: 5 }}
-            words={{
-              finding: apps.data ? sendFinding(list) : "",
-              shows: `From a new ${words.noun.one} to the apps a fix can reach.`,
-              howToRead: `Each box is one part, with its state under its name. Dots travel to the model while ${words.noun.many} arrive, and on to a connected app only when the newest one started a fix.`,
-              source: "The state of each app as it is now.",
-              table: { head: ["Part", "State"], rows: list.map((app) => [appInfo(app.app).name, STATE_WORDS[app.state]]) },
-            }}
-          >
-            {() => <FlowGraph nodes={graph.nodes} edges={graph.edges} />}
-          </ChartCard>
+    <SidePanel
+      open={chosen !== undefined}
+      onClose={() => setOpened(null)}
+      title={chosen ? appInfo(chosen.app).name : ""}
+      panel={chosen ? <AppDetail key={chosen.app} app={chosen} last={lastTo(chosen.app)} would={wouldTo(chosen.app)} example={example} can={me?.can} reload={reload} /> : null}
+    >
+      <PageColumn>
+        <PageHeader title={page.name} question={page.question} />
+        {apps.error && !apps.data ? <LoadError error={apps.error} onRetry={apps.reload} /> : null}
+        <Section title={`Where ${words.noun.many} go`} line="Each is judged by the model, and a started fix is sent on to the apps.">
+          {apps.error && !apps.data ? null : (
+            <ChartCard
+              height={FLOW_HEIGHT}
+              waiting={apps.data ? null : { kind: "rows", rows: 5 }}
+              words={{
+                finding: apps.data ? sendFinding(list) : "",
+                shows: isStandIn ? "A simple stand-in is running, not the NVIDIA model." : `From a new ${words.noun.one} to the apps a fix can reach.`,
+                howToRead: `Each box is one part, with its state under its name. Dots travel to the model while ${words.noun.many} arrive, and on to a connected app only when the newest one started a fix.`,
+                source: "The state of each app as it is now.",
+                table: { head: ["Part", "State"], rows: list.map((app) => [appInfo(app.app).name, STATE_WORDS[app.state]]) },
+              }}
+            >
+              {() => <FlowGraph nodes={graph.nodes} edges={graph.edges} />}
+            </ChartCard>
+          )}
+          <OrderBook orders={book.data} error={book.error} words={words} onRetry={book.reload} />
+        </Section>
+        {deliveries.error && !deliveries.data ? <LoadError error={deliveries.error} onRetry={deliveries.reload} /> : null}
+        {would.error ? <LoadError error={would.error} onRetry={would.reload} /> : null}
+        <Finds news={news} answer={answer} slug={slug} words={words} can={me?.can} />
+        {apps.data && !(news.loading && !news.data) ? (
+          GROUPS.map(({ group, title, line }) => {
+            const mine = list.filter((app) => app.group === group);
+            return mine.length ? (
+              <Section key={group} title={title} line={mine.some((app) => app.can_switch) ? [line, ...switching].filter(Boolean).join(" ") : line}>
+                <CardRow columns="2-3">
+                  {mine.map((app) => (
+                    <AppCard key={app.app} slug={slug} app={app} last={lastTo(app.app)} hasText={wouldTo(app.app) !== undefined} maySwitch={maySwitch} onOpen={setOpened} reload={reload} />
+                  ))}
+                </CardRow>
+              </Section>
+            ) : null;
+          })
+        ) : apps.error ? null : (
+          <Skeleton className="h-band" />
         )}
-        <OrderBook orders={book.data} error={book.error} words={words} onRetry={book.reload} />
-      </Section>
-      {deliveries.error && !deliveries.data ? <LoadError error={deliveries.error} onRetry={deliveries.reload} /> : null}
-      {would.error ? <LoadError error={would.error} onRetry={would.reload} /> : null}
-      {apps.data ? (
-        GROUPS.map(({ group, title, line }) => {
-          const mine = list.filter((app) => app.group === group);
-          return mine.length ? (
-            <Section key={group} title={title} line={line}>
-              <ul className="flex flex-col">
-                {mine.map((app) => (
-                  <AppRow
-                    key={app.app}
-                    slug={slug}
-                    app={app}
-                    // Newest first, as the API lists them.
-                    last={deliveries.data?.find((delivery) => delivery.app === app.app)}
-                    would={would.data?.find((message) => message.app === app.app)}
-                    example={next ? rowName(words, next.external_row_id) : ""}
-                    can={me?.can}
-                    reload={reload}
-                  />
-                ))}
-              </ul>
-            </Section>
-          ) : null;
-        })
-      ) : apps.error ? null : (
-        <Skeleton className="h-band" />
-      )}
-    </PageColumn>
+      </PageColumn>
+    </SidePanel>
   );
 }

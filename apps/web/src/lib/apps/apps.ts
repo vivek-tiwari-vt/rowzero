@@ -13,7 +13,7 @@ interface Info {
 const COMPOSIO = "Whoever runs this installation adds a Composio key, connects one account and says where its messages go.";
 
 const INFO: Record<string, Info> = {
-  practice_orders: { name: "Practice order book", may: "Change an order in the practice book built into the demo." },
+  practice_orders: { name: "Practice order book", may: "Change the order a fix is about." },
   order_sheet: { name: "Order sheet", may: "Add a row to the team's order sheet.", connect: COMPOSIO },
   todo_list: { name: "To-do list", may: "Add a task to the team's to-do list.", connect: COMPOSIO },
   calendar: { name: "Calendar", may: "Put a reminder in the team's calendar.", connect: COMPOSIO },
@@ -38,6 +38,22 @@ export const GROUPS: ReadonlyArray<{ group: ConnectedApp["group"]; title: string
 ];
 
 export const STATE_WORDS = { ready: "Connected", off: "Switched off", needs_key: "Not connected", failing: "Failing", stand_in: "A stand-in is running" } as const;
+
+/** Steps for connecting help only where the server says that is what is missing. */
+export const offersConnect = (app: Pick<ConnectedApp, "app" | "state" | "detail">): boolean =>
+  app.state === "needs_key" && appInfo(app.app).connect !== undefined && app.detail.startsWith("Not connected");
+
+/** The server's sentence without what the state word above it already says; null when nothing is left. */
+export function cardDetail({ state, detail }: Pick<ConnectedApp, "state" | "detail">): string | null {
+  const rest = state === "needs_key" ? capital(detail.replace(/^Not connected: /, "")) : detail;
+  return rest === STATE_WORDS[state] ? null : rest;
+}
+
+/** The one button of a card, which opens all the side panel holds; null when it holds nothing. */
+export function panelLabel(app: Pick<ConnectedApp, "app" | "state" | "detail">, hasLast: boolean, hasText: boolean): string | null {
+  const held = [hasLast ? "Last message" : null, hasText ? "Exact text it would get" : null, offersConnect(app) ? "How to connect" : null].filter((label) => label !== null);
+  return held.length > 1 ? "Messages and set-up" : (held[0] ?? null);
+}
 
 export const DELIVERY_WORDS: Record<Delivery["status"], string> = {
   waiting: "Waiting to be sent",
@@ -87,7 +103,7 @@ export function sendFinding(apps: readonly ConnectedApp[]): string {
 }
 
 /** The part of the health check behind each app that has one (CHECKED in apps/api/app/services/connectors/status.py). */
-const PART_OF: Record<string, Part["part"]> = { nvidia_tabular: "model", token_factory: "ai", object_store: "storage" };
+const PART_OF: Record<string, Part["part"]> = { token_factory: "ai", object_store: "storage" };
 
 /** The server calls an app failing when its part is down; one whose part never answered is just not connected. */
 export const heardApps = (apps: readonly ConnectedApp[], parts: readonly Pick<Part, "part" | "state">[]): ConnectedApp[] =>
@@ -97,8 +113,11 @@ export const heardApps = (apps: readonly ConnectedApp[], parts: readonly Pick<Pa
       : app,
   );
 
-/** GraphBox prints a word for each of these; the app's own state is said in the note under it. */
-const NODE_STATE = { ready: "done", off: "skipped", needs_key: "waiting", failing: "failed", stand_in: "done" } as const;
+/** The icon of a box; its word is the app's own state. A stand-in never gets the tick of a connected part. */
+const NODE_STATE = { ready: "done", off: "skipped", needs_key: "waiting", failing: "failed", stand_in: "waiting" } as const;
+
+/** Another site's or app's address, as a link only when it is a web page: never `javascript:` or the like. */
+export const webUrl = (url: string | null | undefined): string | undefined => (url && /^https?:\/\//i.test(url) ? url : undefined);
 
 /**
  * Orders, the model, then every app a fix can go to. Dots travel to the model while orders arrive, and on to an app
@@ -111,8 +130,9 @@ export function orderGraph(apps: readonly ConnectedApp[], isRunning: boolean, is
   const isBusy = (app: ConnectedApp) => isRunning && (app === model ? app.state === "ready" || app.state === "stand_in" : app.state === "ready" && isSending);
   const node = (app: ConnectedApp, column: number, row: number): GraphNode => ({
     id: app.app,
-    label: appInfo(app.app).name,
-    note: STATE_WORDS[app.state],
+    // While a stand-in answers, NVIDIA's name is not shown as a working part.
+    label: app.state === "stand_in" ? "Simple stand-in" : appInfo(app.app).name,
+    word: app.state === "stand_in" ? "Not the NVIDIA model" : STATE_WORDS[app.state],
     column,
     row,
     state: isBusy(app) ? "running" : NODE_STATE[app.state],
@@ -120,7 +140,7 @@ export function orderGraph(apps: readonly ConnectedApp[], isRunning: boolean, is
   const from = model ? model.app : "orders";
   return {
     nodes: [
-      { id: "orders", label: capital(orders), note: isRunning ? "Arriving" : "Paused", column: 0, row: middle, state: isRunning ? "running" : "waiting" },
+      { id: "orders", label: capital(orders), word: isRunning ? "Arriving" : "Paused", column: 0, row: middle, state: isRunning ? "running" : "waiting" },
       ...(model ? [node(model, 1, middle)] : []),
       ...out.map((app, row) => node(app, model ? 2 : 1, row)),
     ],

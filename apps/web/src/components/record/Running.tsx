@@ -28,7 +28,7 @@ export const Running = memo(function Running({ changed }: { changed: string }) {
           words={{
             finding: parts.data ? partsFinding(rows) : "",
             shows: "The last day of checks, one bar for each hour.",
-            howToRead: "A full bar means every check in that hour passed. A hollow bar was not checked, which is not the same as down.",
+            howToRead: "A full bar means every check in that hour passed. A hollow bar was not checked or not connected, which is not the same as down.",
             source: "Health checks of the last 24 hours, whatever stretch is chosen above.",
             table: {
               head: ["Part", "Now", "Checks passed in the last day, %"],

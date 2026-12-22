@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { SidePanel } from "@/components/shell/SidePanel";
@@ -29,12 +30,25 @@ const STRETCHES = [
   { value: 168, label: "7 days", said: "In the last 7 days" },
 ];
 
-/** Behind the scenes: is it running, how fast, what did it cost, and everything it did. */
+/** Behind the scenes: is it running, how fast, what did it cost, and everything it did. Keyed by the business in the top bar, which it starts with. */
 export function RecordScreen() {
+  const { activeSlug } = useWorkspace();
+  return <Scenes key={activeSlug} />;
+}
+
+function Scenes() {
   const { state } = useStream();
   const { workspaces, activeSlug } = useWorkspace();
-  const [hours, setHours] = useState(24);
-  const [business, setBusiness] = useState("");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const chosenHours = STRETCHES.find((one) => String(one.value) === params.get("hours"))?.value ?? null;
+  const setHours = (value: number) => {
+    const next = new URLSearchParams(params);
+    next.set("hours", String(value));
+    router.replace(`${pathname}?${next}`, { scroll: false });
+  };
+  const [business, setBusiness] = useState(activeSlug);
   const [pick, setPick] = useState<RunRef | null>(null);
   const workspace = business || null;
   // One order is held while it is listed, so its steps are asked for once and stay still under a reader.
@@ -43,7 +57,7 @@ export function RecordScreen() {
   if (next !== sample) setSample(next);
   const signal = [state.decisions[0]?.id, state.latest].filter(Boolean).join(" ");
   const partChanged = state.activity.find((line) => line.kind === "part_down" || line.kind === "part_up")?.id ?? "";
-  const { figures, error, reload } = useObservability(hours, workspace, signal);
+  const { figures, hours, error, reload } = useObservability(chosenHours, workspace, signal);
   const page = pageAt("/app/record");
   const stretch = STRETCHES.find((one) => one.value === hours)?.said ?? "";
   const nameOf = useCallback(
@@ -54,15 +68,12 @@ export function RecordScreen() {
     [workspaces],
   );
   const chosen = workspaces.find((one) => one.slug === business);
-  const noun = useMemo(() => (chosen ? wordsFor(chosen.industry_template ?? chosen.slug).noun : ORDERS), [chosen]);
+  const words = useMemo(() => (chosen ? wordsFor(chosen.industry_template ?? chosen.slug) : null), [chosen]);
+  const noun = words?.noun ?? ORDERS;
   // Live orders are the top bar's; for another business its own slower runs stand in.
   const isElsewhere = business !== "" && business !== activeSlug;
   const shownSample = isElsewhere ? figures?.slowest.find((run) => run.name === "check_order")?.trace_id : next;
-  const whose = isElsewhere
-    ? `One of the slower checks of this business`
-    : business
-      ? `A recent ${noun.one} of this business`
-      : `A recent order of ${nameOf(activeSlug)}, the business in the top bar`;
+  const whose = isElsewhere ? "One of the slower checks of this business" : business ? `A recent ${noun.one}` : `A recent order of ${nameOf(activeSlug)}`;
   const failed = error && !figures;
 
   return (
@@ -73,7 +84,7 @@ export function RecordScreen() {
           question={page.question}
           actions={
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <SegmentedControl label="Stretch of time" options={STRETCHES} value={hours} onChange={setHours} />
+              <SegmentedControl label="Stretch of time" options={STRETCHES} value={hours ?? 0} onChange={setHours} />
               <span className="w-menu">
                 <Select label="Business" options={[{ value: "", label: "Every business" }, ...workspaces.map((one) => ({ value: one.slug, label: businessName(one) }))]} value={business} onChange={setBusiness} />
               </span>
@@ -85,7 +96,7 @@ export function RecordScreen() {
           <LoadError error={error} onRetry={reload} />
         ) : (
           <>
-            <Totals figures={figures} stretch={stretch} isOneBusiness={business !== ""} noun={noun} />
+            <Totals figures={figures} stretch={stretch} noun={noun} />
             <Speed figures={figures} noun={noun} />
           </>
         )}
@@ -100,10 +111,10 @@ export function RecordScreen() {
               none={isElsewhere ? `No check of this business is among the longest runs of the stretch.` : `Start the ${noun.many} and one shows here, step by step.`}
               onPick={setPick}
             />
-            <Cost figures={figures} workspace={workspace} signal={signal} />
+            <Cost figures={figures} workspace={workspace} signal={signal} onPick={setPick} />
           </>
         )}
-        <Log workspace={workspace} signal={signal} businessName={nameOf} liveOnly={business === activeSlug ? null : nameOf(activeSlug)} onPick={setPick} />
+        <Log workspace={workspace} signal={signal} noun={noun} isNumbered={words ? Boolean(words.idPrefix) : true} onPick={setPick} />
       </PageColumn>
     </SidePanel>
   );

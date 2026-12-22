@@ -75,9 +75,9 @@ export const Speed = memo(function Speed({ figures, noun }: { figures: Observabi
           empty={figures && steps.length === 0 ? "Each step gets a bar here once one has run." : null}
           words={{
             finding: figures ? stepsFinding(steps) : "",
-            shows: "The slowest single steps, by their slow end.",
-            howToRead: "A bar is the time that 95 in 100 runs of the step stayed under. Steps that only hold other steps are left out.",
-            source: "Every timed step of the chosen stretch.",
+            shows: `The slowest of the steps that checking one ${noun.one} takes, by their slow end.`,
+            howToRead: "A bar is the time that 95 in 100 runs of the step stayed under.",
+            source: "Every timed run of these steps in the chosen stretch. Training and comparing models also run “The model works it out”.",
             table: { head: ["Step", "Slow end, ms"], rows: steps.map((step) => [step.label, Math.round(step.value * 100) / 100]) },
           }}
         >

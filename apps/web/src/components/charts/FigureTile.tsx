@@ -44,7 +44,16 @@ export function FigureTile({ data, height = 40 }: { data: FigureTileData; height
           }}
         </Plot>
       ) : null}
-      {data.note ? <p className="text-dense text-muted">{data.note}</p> : null}
+      {data.note || data.link ? (
+        <p className="text-dense text-muted">
+          {data.note}{" "}
+          {data.link ? (
+            <a href={data.link.href} className="hit text-accent-text hover:underline">
+              {data.link.label}
+            </a>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

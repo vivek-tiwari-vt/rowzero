@@ -88,7 +88,10 @@ export function formatAs(format: Format, value: number | null): string {
     case "chance":
       return `${Math.round(value * 100)} in 100`;
     case "ms":
-      return value === 0 ? "0 ms" : ms(value);
+      // Float dust from a difference is nothing, not a very short time.
+      if (Math.abs(value) < 1e-9) return "0 ms";
+      if (value > 0 && value < 0.1) return "under 0.1\u00a0ms";
+      return ms(value);
     case "decimal":
       return `${sign(value)}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
     case "hours":

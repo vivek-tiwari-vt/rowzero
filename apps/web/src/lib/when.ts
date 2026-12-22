@@ -7,5 +7,11 @@ export function dayTime(iso: string): string {
   return `${day}, ${time} UTC`;
 }
 
+/** "21 Dec 2026", or that there is none. */
+export function day(iso: string | null): string {
+  const at = new Date(iso ?? "");
+  return Number.isNaN(at.getTime()) ? "no date on the page" : at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 /** "14:05:12", in UTC. Whoever shows it says so beside it. */
 export const clock = (at: Date) => at.toISOString().slice(11, 19);

@@ -10,3 +10,8 @@ test("short runs read in milliseconds, long ones in one unit for the whole colum
   assert.equal(stepTime(12, 700_000), "<\u00a01\u00a0min");
   assert.equal(stepTime(0, 700_000), "0\u00a0min");
 });
+
+test("a time too short to measure is said so, and no time is zero", () => {
+  assert.equal(stepTime(0.004, 17), "under 0.1\u00a0ms");
+  assert.equal(stepTime(0, 17), "0 ms");
+});

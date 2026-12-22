@@ -53,7 +53,7 @@ export const setMuted = (muted: readonly string[], kinds: readonly string[], wan
 
 export const PART_NAMES: Record<string, string> = {
   api: "The service",
-  database: "The stored records",
+  database: "The database",
   model: "The model",
   ai: "The AI that reads and writes",
   apps: "Connected apps",
@@ -65,13 +65,15 @@ export interface Facts {
   who: string;
   /** The problem in plain words, when the line names one. */
   problem: string | null;
+  /** The likeliest answer is the fine one, so naming it as the trouble would contradict itself. */
+  isFine: boolean;
   /** "$891", when the line holds it. */
   atStake: string | null;
   cost: string | null;
   role: string | null;
   part: string;
   app: string;
-  /** "order" and "orders", or what this business calls them; `a` is the one with its article. */
+  /** "order" and "orders", or what this business calls them; `a` is the one with its article, or its name. */
   a: string;
   one: string;
   many: string;
@@ -93,7 +95,10 @@ const KINDS: Record<ActivityKind, Words> = {
     name: "Something needs your OK",
     tone: "warn",
     page: "/app/inbox",
-    say: (f) => `${f.problem ?? `A risky ${f.one}`}${f.atStake ? `, ${f.atStake} at stake,` : ""} needs your OK`,
+    say: (f) =>
+      f.isFine
+        ? `Probably fine, but ${f.atStake ? `${f.atStake} at stake: ` : ""}needs your OK`
+        : `${f.problem ?? `A risky ${f.one}`}${f.atStake ? `, ${f.atStake} at stake,` : ""} needs your OK`,
   },
   fix_started: { name: "A fix started by itself", tone: "safe", page: "/app/orders", say: (f) => `Started a fix${f.problem ? ` for: ${f.problem}` : ""}${costing(f)}` },
   fix_approved: { name: "A fix was approved", tone: "safe", page: "/app/inbox", say: (f) => `${f.who} approved a fix${costing(f)}` },
@@ -103,7 +108,7 @@ const KINDS: Record<ActivityKind, Words> = {
   delivery_failed: { name: "Sending to an app failed", tone: "critical", page: "/app/apps", say: (f) => `Could not send to ${f.app}` },
   delivery_not_connected: { name: "An app is not connected", tone: "muted", page: "/app/apps", say: (f) => `Not sent: ${f.app} is not connected` },
   delivery_not_sent: { name: "A message was held back", tone: "muted", page: "/app/apps", say: (f) => `Not sent to ${f.app}: it was held back` },
-  page_found: { name: "An official page was found", tone: "muted", page: "/app/automations", say: (f) => `Found an official page${f.problem ? ` about: ${f.problem}` : ""}` },
+  page_found: { name: "An official page was found", tone: "muted", page: "/app/apps", say: (f) => `Found an official page${f.problem ? ` about: ${f.problem}` : ""}` },
   suggestion_refused: { name: "A suggested rule was refused", tone: "muted", page: "/app/automations", say: (f) => `${f.who} said no to a suggested rule` },
   automation_added: { name: "A rule was added", tone: "muted", page: "/app/automations", say: (f) => `${f.who} added a rule` },
   automation_changed: { name: "A rule was changed", tone: "muted", page: "/app/automations", say: (f) => `${f.who} changed the rules` },
@@ -173,6 +178,8 @@ export interface Notice {
   /** The page that shows more, and the business the line is about. */
   page: string;
   slug: string | null;
+  /** "Order 168", on a line about one order. */
+  order?: string;
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
@@ -191,8 +198,16 @@ function pageOf({ kind, trace_id, details }: ActivityLine, page: string): string
   return trace_id ? `${page}?run=${encodeURIComponent(trace_id)}` : page;
 }
 
-/** `problemName` turns a stored problem name into the business's plain words; `noun` is what that business calls a row. */
-export function notice(line: ActivityLine, problemName: (slug: string | null, key: string) => string, noun: { one: string; many: string }): Notice {
+/**
+ * `problemName` turns a stored problem name into the business's plain words; `noun` is what that business calls a row.
+ * `about` holds what only the business's words know of this line: its order's name, and whether its problem is the fine one.
+ */
+export function notice(
+  line: ActivityLine,
+  problemName: (slug: string | null, key: string) => string,
+  noun: { one: string; many: string },
+  about: { order?: string; isFine?: boolean } = {},
+): Notice {
   const words = KINDS[line.kind];
   const { details } = line;
   const problem = text(details.problem);
@@ -201,16 +216,17 @@ export function notice(line: ActivityLine, problemName: (slug: string | null, ke
   const facts: Facts = {
     who: actorName(line),
     problem: problem ? problemName(line.workspace_slug ?? null, problem) : null,
+    isFine: about.isFine ?? false,
     atStake: money(details.at_stake_usd),
     cost: money(details.cost_usd),
     role: text(details.role),
     part: (part && PART_NAMES[part]) || "A part",
     app: app ? appInfo(app).name : "an app",
-    a: `${/^[aeiou]/i.test(noun.one) ? "an" : "a"} ${noun.one}`,
+    a: about.order ?? `${/^[aeiou]/i.test(noun.one) ? "an" : "a"} ${noun.one}`,
     one: noun.one,
     many: noun.many,
   };
-  return { id: line.id, at: line.created_at, text: words.say(facts), tone: words.tone, page: pageOf(line, words.page), slug: line.workspace_slug ?? null };
+  return { id: line.id, at: line.created_at, text: words.say(facts), tone: words.tone, page: pageOf(line, words.page), slug: line.workspace_slug ?? null, ...(about.order ? { order: about.order } : {}) };
 }
 
 /** The stored list with what arrived live on top: only kinds that ring, none muted, none twice, newest first. */
