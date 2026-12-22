@@ -29,6 +29,9 @@ async def write(slug: str, body: ScreenRequest, request: Request, who: Who) -> E
     take(request, state.screen_limiter)
 
     async def writing(said: asyncio.Queue) -> None:
+        def failed(message: str) -> None:
+            said.put_nowait({"event": "screen_error", "data": ScreenError(message=message).model_dump_json()})
+
         try:
             with recorder.run("write_screen", part="ai", workspace_id=workspace.id) as run:
                 async for event, payload in screens.written(state.llm, business, body):
@@ -45,9 +48,14 @@ async def write(slug: str, body: ScreenRequest, request: Request, who: Who) -> E
                             )
                             await session.commit()
                     said.put_nowait({"event": event, "data": payload.model_dump_json()})
+        # Caught outside the run, so that the run records them.
+        except screens.NotWritten as error:
+            failed(str(error))
         except IntegrityError:
-            gone = ScreenError(message="This business was removed while the screen was being written.")
-            said.put_nowait({"event": "screen_error", "data": gone.model_dump_json()})
+            failed("This business was removed while the screen was being written.")
+        except Exception:
+            failed("Something went wrong while the screen was being written.")
+            raise
 
     return live(writing)
 

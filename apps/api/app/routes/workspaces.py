@@ -88,7 +88,6 @@ from app.services.workspaces import (
     workspace_kpis,
 )
 
-# A proxy that compresses would hold small events back until the stream ends.
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
 # How long a stream may go on after its viewer lost the right to see it.

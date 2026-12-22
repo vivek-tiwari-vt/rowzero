@@ -111,12 +111,17 @@ def trend(orders: list[Order], wanted: TrendQuery) -> list[dict[str, Any]]:
     return rows
 
 
-async def check_column(session: AsyncSession, workspace: Workspace, wanted: BreakdownQuery) -> None:
-    if wanted.column is not None and wanted.group_by != "column":
+def check_grouping(group_by: str, named: bool) -> None:
+    """A column is named with group_by=column and only then."""
+    if named and group_by != "column":
         raise Rejected("column: only used with group_by=column.")
+    if not named and group_by == "column":
+        raise Rejected("column: name the column to group by.")
+
+
+async def check_column(session: AsyncSession, workspace: Workspace, wanted: BreakdownQuery) -> None:
+    check_grouping(wanted.group_by, wanted.column is not None)
     if wanted.column is None:
-        if wanted.group_by == "column":
-            raise Rejected("column: name the column to group by.")
         return
     readable = feature_kinds(workspace, await active_policy(session, workspace))
     if wanted.column not in readable:

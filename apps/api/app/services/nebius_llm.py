@@ -78,6 +78,22 @@ def reply_text(content: Any) -> str:
     return THINK.sub("", content).strip()
 
 
+def outside_thought(text: str, thinking: bool) -> tuple[str, str, bool]:
+    """For a reply that arrives in pieces: what of `text` may be shown now, what to put before the next piece
+    because a tag may be cut there, and whether a <think> block is still open."""
+    shown = ""
+    while True:
+        tag = "</think>" if thinking else "<think>"
+        before, found, after = text.partition(tag)
+        if not found:
+            break
+        shown += "" if thinking else before
+        text, thinking = after, not thinking
+    cut = len(text) - next((size for size in range(len(tag) - 1, 0, -1) if text.endswith(tag[:size])), 0)
+    shown += "" if thinking else text[:cut]
+    return shown, text[cut:], thinking
+
+
 def parse_json(text: str) -> dict[str, Any]:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
@@ -249,7 +265,8 @@ class NebiusLLM:
     async def stream(
         self, role: Role, messages: list[dict[str, Any]], usage: LlmUsage, *, max_tokens: int
     ) -> AsyncIterator[str]:
-        """The reply's text as it arrives. Closing the iterator stops the call; its tokens are then not known."""
+        """The reply's text as it arrives, without <think> blocks. Closing the iterator stops the call; its
+        tokens are then not known."""
         model = self.model(role)
         with recorder.step("ai_call", part="ai") as step:
             step.set(model=model, role=role)
@@ -264,12 +281,22 @@ class NebiusLLM:
                     stream_options={"include_usage": True},
                 )
                 usage.calls += 1
+                held, thinking = "", False
                 async with chunks:
                     async for chunk in chunks:
                         self._count(step, usage, chunk.usage)
-                        if chunk.choices and chunk.choices[0].delta.content:
-                            yield chunk.choices[0].delta.content
-            except (OpenAIError, httpx.HTTPError) as error:
+                        if not chunk.choices:
+                            continue
+                        if reason := chunk.choices[0].finish_reason:
+                            step.set(finish_reason=reason)
+                        content = chunk.choices[0].delta.content or ""
+                        shown, held, thinking = outside_thought(held + content, thinking)
+                        if shown:
+                            yield shown
+                if held and not thinking:
+                    yield held
+            # ValueError: a chunk the SDK cannot decode.
+            except (OpenAIError, httpx.HTTPError, ValueError) as error:
                 raise LlmUnavailable(
                     f"The Token Factory call failed ({type(error).__name__}): {error}",
                     for_record=type(error).__name__,

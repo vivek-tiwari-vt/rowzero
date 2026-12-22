@@ -27,7 +27,6 @@ from app.schemas.screens import (
     ScreenCreate,
     ScreenDelta,
     ScreenDone,
-    ScreenError,
     ScreenOut,
     ScreenRequest,
 )
@@ -36,6 +35,7 @@ from app.services.activity import record, utc
 from app.services.context_bundle import feature_kinds
 from app.services.insights import FINE
 from app.services.nebius_llm import LlmUnavailable, NebiusLLM
+from app.services.query_tools import check_grouping
 from app.services.workspaces import Conflict, NotFound, Rejected, active_policy, get_owned
 
 PROMPTS = Path(__file__).parents[1] / "prompts"
@@ -48,6 +48,10 @@ FUNCTIONS = {name.removeprefix("@"): ARITY.get(name.removeprefix("@"), (1, 1)) f
 MAX_DEPTH = 20
 MAX_KEPT = 30
 MAX_ANSWER_TOKENS = 3000
+MAX_NUMBER = 15
+"""Characters of a number. Python itself refuses to read one of more than 4,300 digits."""
+# These queries answer as many rows as their parameters ask for, so counting them shows the model's figure.
+CAPPED_TOOLS = ("orders", "trend")
 # The word for one and many orders, as in apps/web/src/lib/labels (a test keeps the two equal).
 NOUNS = {
     "clinical_readmission": ("patient", "patients"),
@@ -65,6 +69,10 @@ A check reads your program line by line and refuses it otherwise:
 - One statement per line. Each name is defined once and starts with a lowercase letter.
 - Never write a figure: no numbers, and no digit in any text. Numbers may stand only inside the
   parameters of Query and as the later arguments of a function, such as @Round(x, 1).
+- Never use @Count or .length on the rows of an orders or trend query. To count orders, use totals, or
+  breakdown with measure "orders".
+- root is Screen(...). When `screen_to_change` is given, write that whole screen again, with the change
+  the question asks for.
 - Query is a whole statement: Query("tool", {parameters}, {rows: []}).
 - A function's first argument is a query's figures. No operators, no `?:`, no [index].
 - Objects only as Query's parameters and defaults. No actions, no Mutation, no comments.
@@ -80,12 +88,21 @@ TOKEN = re.compile(
 )
 NAME = re.compile(r"\$?[a-z_][A-Za-z0-9_]*")
 LITERALS = ("true", "false", "null")
-DATA = object()
-"""The source of a statement that holds a query's figures; other sources are a statement name or None."""
+DATA, CAPPED = object(), object()
+"""The source of a statement that holds a query's figures, CAPPED when their number was asked for. Other
+sources are a statement name or None."""
 
 
 class Refused(ValueError):
     pass
+
+
+class NotWritten(Exception):
+    """No screen was written. The message is for the visitor, `for_record` for the run."""
+
+    def __init__(self, message: str, for_record: str) -> None:
+        super().__init__(message)
+        self.for_record = for_record
 
 
 @dataclass
@@ -158,6 +175,8 @@ class Parser:
         if kind == "string":
             node = Node("string", self.string(text))
         elif kind == "number":
+            if len(text) > MAX_NUMBER:
+                raise Refused("a number is too long.")
             node = Node("number", float(text) if "." in text else int(text))
         elif kind == "call":
             self.expect("(")
@@ -216,7 +235,8 @@ class Checker:
         self.sources: dict[str, Any] = {}
         self.refs: set[str] = set()
         self.needs: set[str] = set()
-        self.root = False
+        self.counted: set[str] = set()
+        """The names among `needs` whose rows are counted."""
         self.size = 0
 
     def feed(self, line: str) -> str | None:
@@ -229,7 +249,7 @@ class Checker:
         if not line.strip():
             self.size = size
             return None
-        refs, needs = set(self.refs), set(self.needs)
+        refs, needs, counted = set(self.refs), set(self.needs), set(self.counted)
         try:
             parser = Parser(line)
             kind, name = parser.take()
@@ -241,6 +261,8 @@ class Checker:
             node = parser.value()
             if parser.at != len(parser.tokens):
                 raise Refused("there is more after the expression; one statement per line.")
+            if name == "root" and (node.kind, node.value) != ("piece", "Screen"):
+                raise Refused("root is `Screen(...)`.")
             if name.startswith("$"):
                 if node.kind not in ("string", "literal"):
                     raise Refused("a $variable starts as a text, true, false or null.")
@@ -249,31 +271,27 @@ class Checker:
                 source = None
             elif node.kind == "piece" and node.value == "Query":
                 self.check_query(node, refs)
-                source = DATA
+                source = CAPPED if node.items[0].value in CAPPED_TOOLS else DATA
             else:
-                self.check(node, frozenset(), refs, needs)
+                self.check(node, frozenset(), refs, needs, counted)
                 source = source_of(node, frozenset())
             sources = self.sources | {name: source}
-            for needed in needs:
-                if holds_figures(sources, needed) is False:
-                    raise Refused(f"{needed} is used as a query's figures but is not one.")
+            if reason := unfit(sources, needs, counted, whole=False):
+                raise Refused(reason)
         except Refused as refused:
             return str(refused)
-        if name == "root":
-            self.root = node.kind == "piece" and node.value == "Screen"
-        self.sources, self.refs, self.needs, self.size = sources, refs, needs, size
+        self.sources, self.refs, self.size = sources, refs, size
+        self.needs, self.counted = needs, counted
         return None
 
     def finish(self) -> str | None:
         """Why the lines kept so far are not a whole program, or None."""
-        if not self.root:
+        if "root" not in self.sources:
             return "The program needs `root = Screen(...)`."
-        if missing := sorted(self.refs - self.sources.keys()):
+        # The language creates a $variable that has no line of its own, as null.
+        if missing := sorted(name for name in self.refs - self.sources.keys() if not name.startswith("$")):
             return f"These names are used but never defined: {', '.join(missing)}."
-        for needed in sorted(self.needs):
-            if not holds_figures(self.sources, needed):
-                return f"{needed} is used as a query's figures but is not one."
-        return None
+        return unfit(self.sources, self.needs, self.counted, whole=True)
 
     def check_query(self, node: Node, refs: set[str]) -> None:
         if len(node.items) not in (2, 3):
@@ -294,10 +312,16 @@ class Checker:
             else:
                 raise Refused("a parameter of Query is a text, a number or a $variable.")
         try:
-            QUERY_TOOLS[tool.value].model_validate(literal)
+            asked = QUERY_TOOLS[tool.value].model_validate(literal)
+            # Only the tool knows its default, and a $variable is not known before the screen is shown.
+            if tool.value == "breakdown" and ("group_by" in literal or "group_by" not in wanted.keys):
+                named = "column" in wanted.keys and literal.get("column", "$variable") is not None
+                check_grouping(asked.group_by, named)
         except ValidationError as error:
             problem = error.errors()[0]
             raise Refused(f"{tool.value} {problem['loc'][0]}: {problem['msg']}.") from error
+        except Rejected as error:
+            raise Refused(str(error)) from error
         # The defaults are drawn until the answer arrives, so they may hold nothing to read.
         for value in defaults:
             empty = value.kind == "object" and all(
@@ -307,15 +331,19 @@ class Checker:
             if not empty or any(has_figure(key) for key in value.keys):
                 raise Refused("Query's defaults are {rows: []}.")
 
-    def check(self, node: Node, local: frozenset[str], refs: set[str], needs: set[str]) -> None:
+    def check(
+        self, node: Node, local: frozenset[str], refs: set[str], needs: set[str], counted: set[str]
+    ) -> None:
         """A node that a piece may be given."""
 
-        def figures(of: Node) -> None:
+        def figures(of: Node, count: bool = False) -> None:
             source = source_of(of, local)
             if source is None:
                 raise Refused("figures must come from a query.")
             if source is not DATA:
                 needs.add(source)
+                if count:
+                    counted.add(source)
 
         match node.kind:
             case "number":
@@ -329,23 +357,29 @@ class Checker:
                 if node.value not in local:
                     refs.add(node.value)
             case "member":
-                figures(node.items[0])
-                self.check(node.items[0], local, refs, needs)
+                figures(node.items[0], count=node.value == "length")
+                self.check(node.items[0], local, refs, needs, counted)
             case "list":
                 for item in node.items:
                     if item.kind == "literal":
                         raise Refused("a list holds texts, pieces and figures from queries.")
-                    self.check(item, local, refs, needs)
+                    self.check(item, local, refs, needs, counted)
             case "piece":
                 if node.value not in COMPONENTS:
                     raise Refused(f"there is no piece {node.value!r} here.")
                 for item in node.items:
-                    self.check(item, local, refs, needs)
+                    self.check(item, local, refs, needs, counted)
             case "function":
-                self.check_function(node, local, refs, needs, figures)
+                self.check_function(node, local, refs, needs, counted, figures)
 
     def check_function(
-        self, node: Node, local: frozenset[str], refs: set[str], needs: set[str], figures: Any
+        self,
+        node: Node,
+        local: frozenset[str],
+        refs: set[str],
+        needs: set[str],
+        counted: set[str],
+        figures: Any,
     ) -> None:
         if node.value not in FUNCTIONS:
             raise Refused(f"there is no function @{node.value} here; no actions are allowed.")
@@ -353,31 +387,50 @@ class Checker:
         if not fewest <= len(node.items) <= most:
             raise Refused(f"@{node.value} takes {fewest} to {most} arguments.")
         data, *rest = node.items
-        figures(data)
-        self.check(data, local, refs, needs)
+        figures(data, count=node.value == "Count")
+        self.check(data, local, refs, needs, counted)
         if node.value == "Each":
             name, template = rest
             if name.kind not in ("string", "ref") or not NAME.fullmatch(name.value) or "$" in name.value:
                 raise Refused("@Each names its item in lowercase.")
-            self.check(template, local | {name.value}, refs, needs)
+            self.check(template, local | {name.value}, refs, needs, counted)
             return
         for item in rest:
             if item.kind not in ("number", "literal"):
-                self.check(item, local, refs, needs)
+                self.check(item, local, refs, needs, counted)
 
 
-def holds_figures(sources: dict[str, Any], name: str) -> bool | None:
-    """Follows a statement to its source. None while a statement on the way is not defined yet."""
-    seen = set()
+def origin(sources: dict[str, Any], name: str, found: dict[str, Any]) -> Any:
+    """Follows a statement to its source: DATA or CAPPED; False when it is no query's figures; None while a
+    statement on the way is not defined yet. `found` keeps the answers, so that each name is followed once."""
+    path: dict[str, None] = {}
     while True:
-        if name in seen:
-            return False
-        seen.add(name)
-        if name not in sources:
-            return None
-        name = sources[name]
-        if name is DATA or name is None:
-            return name is DATA
+        if name in found:
+            answer = found[name]
+        elif name in path:
+            answer = False
+        elif name not in sources:
+            answer = None
+        else:
+            path[name] = None
+            name = sources[name]
+            if name is not DATA and name is not CAPPED and name is not None:
+                continue
+            answer = False if name is None else name
+        found.update(dict.fromkeys(path, answer))
+        return answer
+
+
+def unfit(sources: dict[str, Any], needs: set[str], counted: set[str], *, whole: bool) -> str | None:
+    """Why a name used as figures cannot be. Of a `whole` program, an undefined name cannot either."""
+    found: dict[str, Any] = {}
+    for needed in sorted(needs):
+        source = origin(sources, needed, found)
+        if source is False or (whole and source is None):
+            return f"{needed} is used as a query's figures but is not one."
+        if source is CAPPED and needed in counted:
+            return f"The rows of {needed} may not be counted; count with totals or breakdown."
+    return None
 
 
 def check_program(program: str) -> str | None:
@@ -421,8 +474,8 @@ def messages_for(business: dict[str, Any], wanted: ScreenRequest) -> list[dict[s
 async def written(
     llm: NebiusLLM, business: dict[str, Any], wanted: ScreenRequest
 ) -> AsyncIterator[tuple[str, Contract]]:
-    """SCREEN_EVENTS. Only whole lines that passed the check are sent; after a refusal the model continues
-    from them once."""
+    """SCREEN_EVENTS, but for screen_error: raises NotWritten instead. Only whole lines that passed the check
+    are sent; after a refusal the model continues from them once."""
     model, usage = llm.model("fast"), LlmUsage()
     messages = messages_for(business, wanted)
     checker, kept = Checker(), []
@@ -434,6 +487,9 @@ async def written(
             async with aclosing(stream) as pieces:
                 # The added None stands for the end of the reply, which closes the last line.
                 async for piece in chain_end(pieces):
+                    # A refused reply is still read to its end, where its tokens and cost arrive.
+                    if refused:
+                        continue
                     buffer += "\n" if piece is None else piece
                     *lines, buffer = buffer.split("\n")
                     for line in lines:
@@ -446,13 +502,11 @@ async def written(
                             break
                         kept.append(line)
                         yield "screen_delta", ScreenDelta(text=line + "\n")
-                    if refused or len(buffer) > MAX_PROGRAM:
-                        refused = refused or "A line is too long."
-                        break
-        except LlmUnavailable:
+                    if not refused and len(buffer) > MAX_PROGRAM:
+                        refused = "A line is too long."
+        except LlmUnavailable as error:
             message = "Token Factory stopped answering. Ask again in a moment."
-            yield "screen_error", ScreenError(message=message)
-            return
+            raise NotWritten(message, "Token Factory stopped answering") from error
         refused = refused or checker.finish()
         if refused is None:
             yield "screen_done", ScreenDone(program="\n".join(kept), model=model, usage=usage)
@@ -467,8 +521,9 @@ async def written(
                     "the lines still missing, with the refused one corrected.",
                 }
             )
-    message = f"The model did not write a screen that passes the check. {refused}"
-    yield "screen_error", ScreenError(message=message)
+    # The reason quotes the model, figures and all, so the visitor is not shown it.
+    message = "The model did not write a screen that passes the check. Ask again, or say it another way."
+    raise NotWritten(message, "refused twice")
 
 
 async def chain_end(pieces: AsyncIterator[str]) -> AsyncIterator[str | None]:
@@ -512,12 +567,10 @@ async def keep(
     """`viewer` is a Keeper: a guest has a hash by now."""
     if reason := check_program(wanted.program):
         raise Rejected(reason)
-    held = select(func.count()).select_from(SavedScreen)
-    if (
-        await session.scalar(held.where(SavedScreen.workspace_id == workspace.id, _theirs(viewer)))
-        >= MAX_KEPT
-    ):
-        raise Conflict(f"{MAX_KEPT} screens are kept here already. Delete one, then save this one.")
+    # Savers take turns, so that two cannot both count the last free place: on Postgres by this lock, on
+    # SQLite, which has none, by adding before counting.
+    locked = select(Workspace.id).where(Workspace.id == workspace.id).with_for_update(key_share=True)
+    await session.execute(locked)
     screen = SavedScreen(
         id=uuid.uuid4(),
         workspace_id=workspace.id,
@@ -526,6 +579,11 @@ async def keep(
         **wanted.model_dump(),
     )
     session.add(screen)
+    await session.flush()
+    held = select(func.count()).select_from(SavedScreen)
+    mine = held.where(SavedScreen.workspace_id == workspace.id, _theirs(viewer))
+    if await session.scalar(mine) > MAX_KEPT:
+        raise Conflict(f"{MAX_KEPT} screens are kept here already. Delete one, then save this one.")
     record(session, "screen_saved", viewer, workspace, source=wanted.source)
     await session.commit()
     await session.refresh(screen)

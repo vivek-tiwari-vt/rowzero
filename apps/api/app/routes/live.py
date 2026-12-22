@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 
 from sse_starlette import EventSourceResponse
 
+# A proxy that compresses would hold small events back until the stream ends.
 LIVE = {"Cache-Control": "no-cache, no-transform"}
 
 
