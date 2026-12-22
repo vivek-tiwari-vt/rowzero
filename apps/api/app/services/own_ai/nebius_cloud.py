@@ -21,7 +21,8 @@ PREFIX = "rowzero-"
 TRAINING_IMAGE = "docker.io/axolotlai/axolotl:main-20260309-py3.11-cu128-2.9.1"
 SERVING_IMAGE = "vllm/vllm-openai:v0.18.0-cu130"
 SERVING_PORT = 8000
-# gpu -> platform. The preset is read from Nebius; only the L40S one is confirmed by the documentation.
+# gpu -> platform. Only the L40S platform and preset are confirmed by the documentation. The other four names are
+# not: a wrong one is refused as `NoPreset` before anything is started. Their presets are read from Nebius.
 PLATFORMS = {
     "l40s": "gpu-l40s-a",
     "rtx6000": "gpu-rtx6000",

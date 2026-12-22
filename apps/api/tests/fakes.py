@@ -37,6 +37,10 @@ class FakeCloud:
     lose_answer: bool = False
     refuse: str | None = None
     is_down: bool = False
+    stops_fail: bool = False
+    # How many times a cancelled job is still seen running, as CANCELLING is at Nebius.
+    cancel_takes: int = 0
+    cancelling: dict[str, int] = field(default_factory=dict)
     delay_s: float = 0.0
     stops_asked: int = 0
 
@@ -63,8 +67,18 @@ class FakeCloud:
         if self.is_down:
             raise CloudError("unreachable")
 
+    def _reach_to_stop(self) -> None:
+        self._reach()
+        if self.stops_fail:
+            raise CloudError("could not stop")
+
     def _remote(self, remote_id: str) -> Remote:
         m = self.machines[remote_id]
+        if remote_id in self.cancelling:
+            self.cancelling[remote_id] -= 1
+            if self.cancelling[remote_id] < 0:
+                m.state = "stopped"
+                del self.cancelling[remote_id]
         if m.is_deleted:
             return Remote("stopped", "NotFound", kind=m.kind)
         address = "203.0.113.7:8000" if m.kind == "endpoint" and m.state == "running" else None
@@ -78,13 +92,17 @@ class FakeCloud:
 
     async def stop_job(self, remote_id: str) -> None:
         self.stops_asked += 1
-        self._reach()
-        if self.machines[remote_id].state in LIVE:
+        self._reach_to_stop()
+        if self.machines[remote_id].state not in LIVE:
+            return
+        if self.cancel_takes:
+            self.cancelling.setdefault(remote_id, self.cancel_takes)
+        else:
             self.machines[remote_id].state = "stopped"
 
     async def stop_endpoint(self, remote_id: str) -> None:
         self.stops_asked += 1
-        self._reach()
+        self._reach_to_stop()
         self.machines[remote_id].is_deleted = True
 
     async def list_ours(self) -> list[Remote]:

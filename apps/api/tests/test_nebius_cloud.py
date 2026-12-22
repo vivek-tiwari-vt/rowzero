@@ -9,6 +9,7 @@ import grpc
 import pytest
 from nebius.api.nebius.ai import v1 as ai
 from nebius.api.nebius.common.v1 import ResourceMetadata
+from nebius.api.nebius.compute import v1 as compute
 from pydantic import SecretStr
 
 from app.config import Settings
@@ -123,6 +124,77 @@ async def test_a_job_resource_is_read_into_our_few_words(cloud: NebiusCloud) -> 
     cloud._jobs = Service(job)
     remote = await cloud.job_state("j-1")
     assert (remote.state, remote.code, remote.remote_id) == ("failed", "StartFailed", "j-1")
+
+
+class Pages(Service):
+    """Answers a list request with the page its token asks for."""
+
+    async def _call(self, request: object, **options: object) -> object:
+        self.calls.append((request, options))
+        return self.answer[request.page_token]
+
+    list = _call
+
+
+def named(kind: type, id: str, name: str, **status: object) -> object:
+    return kind(metadata=ResourceMetadata(id=id, name=name), **status)
+
+
+async def test_every_page_of_our_machines_is_listed_and_no_one_elses(cloud: NebiusCloud) -> None:
+    running = ai.JobStatus(state=ai.JobStatus__State.RUNNING)
+    up = ai.EndpointStatus(state=ai.EndpointStatus__State.RUNNING, public_endpoints=["203.0.113.7:8000"])
+    cloud._jobs = Pages(
+        {
+            "": ai.ListJobsResponse(
+                items=[named(ai.Job, "j1", "rowzero-job-a", status=running)], next_page_token="2"
+            ),
+            "2": ai.ListJobsResponse(items=[named(ai.Job, "j2", "someone-else", status=running)]),
+        }
+    )
+    cloud._endpoints = Pages(
+        {"": ai.ListEndpointsResponse(items=[named(ai.Endpoint, "e1", "rowzero-endpoint-a", status=up)])}
+    )
+    assert [(m.kind, m.remote_id, m.state) for m in await cloud.list_ours()] == [
+        ("job", "j1", "running"),
+        ("endpoint", "e1", "running"),
+    ]
+    assert len(cloud._jobs.calls) == 2
+
+
+async def test_an_endpoint_is_read_and_deleted(cloud: NebiusCloud) -> None:
+    up = ai.EndpointStatus(state=ai.EndpointStatus__State.RUNNING, public_endpoints=["203.0.113.7:8000"])
+    cloud._endpoints = Service(named(ai.Endpoint, "e1", "rowzero-endpoint-a", status=up))
+    remote = await cloud.endpoint_state("e1")
+    assert (remote.state, remote.address) == ("running", "203.0.113.7:8000")
+    await cloud.stop_endpoint("e1")
+    assert cloud._endpoints.calls[-1][0].id == "e1"
+
+
+async def test_the_preset_of_another_gpu_is_the_smallest_with_one_of_it(cloud: NebiusCloud) -> None:
+    presets = [
+        compute.Preset(name=name, resources=compute.PresetResources(gpu_count=gpus, vcpu_count=vcpus))
+        for name, gpus, vcpus in (("8gpu", 8, 128), ("1gpu-big", 1, 40), ("1gpu-small", 1, 16))
+    ]
+    platform = compute.Platform(
+        metadata=ResourceMetadata(name="gpu-h100-sxm"), spec=compute.PlatformSpec(presets=presets)
+    )
+    cloud._platforms = Service(compute.ListPlatformsResponse(items=[platform]))
+    assert await cloud._preset("gpu-h100-sxm") == "1gpu-small"
+    with pytest.raises(Refused) as refused:
+        await cloud._preset("gpu-h200-sxm")
+    assert refused.value.code == "NoPreset"
+
+
+async def test_a_secret_is_stored_under_its_name_and_removed(cloud: NebiusCloud) -> None:
+    async def wait() -> None:
+        pass
+
+    cloud._secrets = service = Service(SimpleNamespace(resource_id="s-1", wait=wait))
+    assert await cloud.add_secret("rowzero-hf-1", "HF_TOKEN", SecretStr("hf_x")) == "s-1"
+    [payload] = service.calls[0][0].spec.secret_version.payload
+    assert (payload.key, payload.string_value) == ("HF_TOKEN", "hf_x")
+    await cloud.remove_secret("s-1")
+    assert service.calls[-1][0].id == "s-1"
 
 
 class FakeS3:

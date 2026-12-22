@@ -106,6 +106,8 @@ class Rentals:
         self.cloud = cloud
         self.limit_usd = limit_usd
         self._lock = asyncio.Lock()
+        # Until one listing shows nothing of ours that the table does not expect, every beat looks again.
+        self._is_unchecked = True
 
     async def cannot(
         self,
@@ -202,6 +204,8 @@ class Rentals:
 
     async def beat(self, now: datetime) -> None:
         """Ask about every rental that is not stopped, add up its cost and stop what should not run on."""
+        if self._is_unchecked:
+            await self.reconcile(now)
         await self._watch(now, ())
 
     async def stop_all(
@@ -225,7 +229,8 @@ class Rentals:
                 await session.commit()
 
     async def reconcile(self, now: datetime) -> None:
-        """Call once at start-up: stop whatever of ours Nebius runs that the table does not say should run."""
+        """Stop whatever of ours Nebius runs that the table does not say should run. Call at start-up; if it
+        cannot finish then, `beat` tries again."""
         if self.cloud is None:
             return
         async with self._lock, self.sessions() as session:
@@ -233,20 +238,24 @@ class Rentals:
                 remotes = await self.cloud.list_ours()
             except CloudError:
                 return
+            unknown = 0
             for remote in remotes:
                 # A job that ended has released its machine; an endpoint costs until it is gone.
                 if remote.state == "stopped" or (remote.kind == "job" and remote.state in ("done", "failed")):
                     continue
                 rental = await session.scalar(select(Rental).where(Rental.name == remote.name))
                 if rental is None:
-                    record(session, "gpu_stopped", SYSTEM, machine=remote.kind, reason="Unknown")
-                    await self._stop(remote.kind, remote.remote_id)
+                    unknown += 1
+                    if await self._stop(remote.kind, remote.remote_id):
+                        record(session, "gpu_stopped", SYSTEM, machine=remote.kind, reason="Unknown")
                 elif rental.stopped_at is not None:
                     # Reopened, so the beat keeps counting and trying until Nebius confirms.
                     rental.stopped_at, rental.state, rental.remote_id = None, "stopping", remote.remote_id
                     rental.used = {**rental.used, "stopped_because": "ClosedTooEarly"}
                     await self._stop(remote.kind, remote.remote_id)
             await session.commit()
+            # With no row to watch it, an unknown machine is only forgotten once it is no longer listed.
+            self._is_unchecked = unknown > 0
 
     async def _watch(self, now: datetime, wanted: tuple, stop_because: str | None = None) -> list[Rental]:
         async with self._lock, self.sessions() as session:
@@ -309,13 +318,15 @@ class Rentals:
         if rental.remote_id:
             await self._stop(rental.kind, rental.remote_id)
 
-    async def _stop(self, kind: str, remote_id: str) -> None:
+    async def _stop(self, kind: str, remote_id: str) -> bool:
+        """Whether Nebius took the request. When not, the next beat tries again."""
         if self.cloud is None:
-            return
+            return False
         try:
             await (self.cloud.stop_job if kind == "job" else self.cloud.stop_endpoint)(remote_id)
         except CloudError:
-            pass  # the next beat tries again
+            return False
+        return True
 
     async def _ask(self, rental: Rental, now: datetime) -> Remote | None:
         """What Nebius says, or None when that is unknown."""

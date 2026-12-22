@@ -270,6 +270,36 @@ async def test_reconcile_stops_what_the_table_does_not_expect(world: World) -> N
     assert [r.stopped_at is None for r in await world.all() if r.kind == "job"] == [False]
 
 
+async def test_an_unknown_machine_is_retried_until_it_is_really_stopped(world: World) -> None:
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-job-unknown"))
+    world.cloud.stops_fail = True
+    await world.rentals.reconcile(world.now)
+    await world.beat()
+    assert world.cloud.live() and await world.lines() == []
+    world.cloud.stops_fail = False
+    await world.beat()
+    assert world.cloud.live() == [] and await world.lines() == [("gpu_stopped", "Unknown")]
+
+
+async def test_a_start_up_listing_that_failed_is_tried_again(world: World) -> None:
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-job-unknown"))
+    world.cloud.is_down = True
+    await world.rentals.reconcile(world.now)
+    world.cloud.is_down = False
+    await world.beat()
+    assert world.cloud.live() == []
+
+
+async def test_a_slow_cancel_costs_no_more_than_the_time_it_takes(world: World) -> None:
+    world.cloud.cancel_takes = 5
+    await world.start(limit="0.20")
+    while (await world.one()).stopped_at is None:
+        await world.beat()
+    rental = await world.one()
+    assert world.cloud.live() == []
+    assert Decimal("0.20") < rental.spent_usd <= Decimal("0.20") + PRICE * 5 * 60 / 3600
+
+
 async def test_nebius_is_told_to_end_the_job_itself(world: World) -> None:
     await world.start(limit="4")
     assert next(iter(world.cloud.machines.values())).spec.timeout_hours == 3
@@ -315,7 +345,9 @@ class Money(RuleBasedStateMachine):
         super().__init__()
         self.loop = asyncio.new_event_loop()
         self.world = self.run(World(limit="3").open())
-        self.outage = timedelta()
+        # Per rental, the time it could not be asked or stopped.
+        self.outage: dict[str, timedelta] = {}
+        self.orphans: set[str] = set()
 
     def run(self, work):
         return self.loop.run_until_complete(work)
@@ -348,13 +380,31 @@ class Money(RuleBasedStateMachine):
     @rule(beats=st.integers(1, 40))
     def time_passes(self, beats) -> None:
         for _ in range(beats):
-            if self.world.cloud.is_down:
-                self.outage += BEAT
+            if self.world.cloud.is_down or self.world.cloud.stops_fail:
+                # Open rows, not live machines: one that ended unseen is counted until we hear of it.
+                for r in self.run(self.world.all()):
+                    if r.stopped_at is None:
+                        self.outage[r.name] = self.outage.get(r.name, timedelta()) + BEAT
             self.run(self.world.beat())
 
-    @rule(is_down=st.booleans())
-    def outage_starts_or_ends(self, is_down) -> None:
-        self.world.cloud.is_down = is_down
+    @rule(is_down=st.booleans(), stops_fail=st.booleans())
+    def outage_starts_or_ends(self, is_down, stops_fail) -> None:
+        self.world.cloud.is_down, self.world.cloud.stops_fail = is_down, stops_fail
+
+    @rule()
+    def a_machine_nobody_knows_is_there_at_a_restart(self) -> None:
+        name = f"rowzero-job-orphan-{len(self.orphans)}"
+        self.orphans.add(name)
+        cloud = self.world.cloud
+        cloud.lose_answer, cloud.refuse = False, None
+        self.run(cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name=name)))
+        self.restart()
+
+    @rule()
+    def nebius_recovers(self) -> None:
+        self.world.cloud.is_down = self.world.cloud.stops_fail = False
+        self.run(self.world.beat())
+        assert not self.orphans & {m.name for m in self.world.cloud.live()}
 
     @rule(state=st.sampled_from(["running", "done", "failed"]))
     def a_machine_moves_on(self, state) -> None:
@@ -373,19 +423,22 @@ class Money(RuleBasedStateMachine):
     @invariant()
     def no_machine_without_an_open_row(self) -> None:
         open_names = {r.name for r in self.run(self.world.all()) if r.stopped_at is None}
-        assert {m.name for m in self.world.cloud.live()} <= open_names
+        assert {m.name for m in self.world.cloud.live()} - self.orphans <= open_names
 
     @invariant()
-    def never_over_the_limit_except_while_nebius_is_unreachable(self) -> None:
+    def never_over_the_limit_except_while_a_machine_cannot_be_stopped(self) -> None:
         rentals = self.run(self.world.all())
-        # A machine asked to stop during an outage runs on until the first beat that gets through.
-        allowance = PRICE * Decimal((self.outage + 2 * BEAT).total_seconds() if self.outage else 0) / 3600
+        allowed = Decimal(0)
         for r in rentals:
-            assert r.spent_usd <= r.limit_usd + allowance, (r.state, r.spent_usd, r.limit_usd)
-        assert sum(r.spent_usd for r in rentals) <= self.world.limit + allowance * len(rentals)
+            # It runs on until the first beat that gets through, and the next one confirms.
+            late = self.outage.get(r.name)
+            extra = PRICE * Decimal((late + 2 * BEAT).total_seconds()) / 3600 if late else Decimal(0)
+            assert r.spent_usd <= r.limit_usd + extra, (r.state, r.spent_usd, r.limit_usd)
+            allowed += extra
+        assert sum(r.spent_usd for r in rentals) <= self.world.limit + allowed
 
 
 TestMoney = Money.TestCase
 TestMoney.settings = hypothesis_settings(
-    max_examples=25, stateful_step_count=25, deadline=None, suppress_health_check=list(HealthCheck)
+    max_examples=80, stateful_step_count=30, deadline=None, suppress_health_check=list(HealthCheck)
 )
