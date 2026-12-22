@@ -146,6 +146,10 @@ export const CHANGES: ReadonlyArray<{ date: string; lines: readonly string[] }> 
   {
     date: "22 December 2026",
     lines: [
+      "Ask for a screen: build a chart from words, or open a ready-made screen.",
+      "Train your own AI: gather examples, see the price, train it, let it sit an exam and open it to users.",
+      "Model workshop: it trains several kinds of model on your orders, and the best one goes live in one click.",
+      "Automations: how much it may do alone, your own rules, and whole jobs you can watch.",
       "The front page shows one real order being decided, and Watch it work takes it one step at a time.",
       "A search on Words explained and a filter on For developers.",
       "A public site, with a page where one order can be watched from start to finish.", "Behind the scenes and Connected apps.", "Orders and Needs your OK, with linked charts and one order explained and changed.",

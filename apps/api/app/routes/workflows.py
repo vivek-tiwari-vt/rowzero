@@ -81,6 +81,7 @@ async def answer_run(run_id: UUID, body: WorkflowAnswer, request: Request, who: 
         else:
             require(who, REGISTRY[row.kind].permission)
         if row.own_ai_id and not body.go:
+            await session.commit()  # stopping machines uses sessions of its own
             await store.halt_run(request.app.state.own, engine, who, row)
         await engine.answer(session, who, row, workspace, body)
         return (await engine.outputs(session, workspace, [row], who))[0]

@@ -1,6 +1,7 @@
 """ "Train your own AI" when something fails, or somebody tries what they should not: money and paid work."""
 
 import asyncio
+import hashlib
 import json
 import random
 import uuid
@@ -33,8 +34,9 @@ from test_own_live import (
     world,
 )
 
-from app.models.entities import OwnModel
+from app.models.entities import OwnAi, OwnModel, WorkflowRun
 from app.services.gpu_client import GpuClient
+from app.services.own_ai.live import RESTARTED, recover_openings
 from app.services.own_ai.ready_made import PROJECTS
 from app.services.seeder import load_templates
 from conftest import DATASETS_DIR, Api, ScriptedTokenFactory, running
@@ -545,3 +547,74 @@ async def test_the_report_counts_tokens_and_only_a_finished_job_counts_as_run(
         await until(client, run, "needs_you")
         await api.app.state.own.rentals.beat(datetime.now(UTC))
         assert await has_run()
+
+
+async def test_an_opening_lost_to_a_restart_says_so_and_the_old_key_goes_on_working(
+    world: World, app: Api
+) -> None:
+    client = await admin_who_may_rent(app)
+    own = await make(client)
+    slug, by_way = await both_ways(world, client, own)
+    live = f"{V1}/own-ai/{own}/live"
+    key = (await client.post(live, json={"model_id": by_way["simple"]})).json()["access_key"]
+    async with app.app.state.sessions() as session:
+        model = await session.get(OwnModel, uuid.UUID(by_way["trained"]))
+        model.status = "tested"
+        model.results = {name: found for name, found in model.results.items() if name != "replayed"}
+        await session.commit()
+
+    opening = await client.post(live, json={"model_id": by_way["trained"]})
+    assert opening.status_code == 200, opening.text
+    assert await asked(app, slug, key) == 200, "the old key, while the endpoint starts"
+
+    async def error() -> str | None:
+        async with app.app.state.sessions() as session:
+            return (await session.get(OwnModel, uuid.UUID(by_way["trained"]))).error
+
+    async with app.app.state.sessions() as session:
+        run = await session.scalar(select(WorkflowRun).where(WorkflowRun.own_ai_id == uuid.UUID(own)))
+        was, run.status = run.status, "running"
+        await session.commit()
+        await recover_openings(app.app.state.own)
+        assert await error() is None, "the run that is picked up again checks it"
+        run.status = was
+        await session.commit()
+    async with running(world.settings, app.app.state.gpu, **world.stands_in()):
+        assert await error() == RESTARTED
+
+    again = await client.post(live, json={"model_id": by_way["trained"]})
+    assert again.status_code == 200, again.text
+    (await machines(world, len(world.cloud.machines)))[-1].state = "running"
+    # Watched in the database: asking again and again runs into the limit on questions.
+    opened = hashlib.sha256(again.json()["access_key"].encode()).hexdigest()
+    for _ in range(200):
+        async with app.app.state.sessions() as session:
+            if (await session.get(OwnAi, uuid.UUID(own))).access_key_hash == opened:
+                break
+        await asyncio.sleep(0.05)
+    assert await asked(app, slug, again.json()["access_key"]) == 200
+    assert await asked(app, slug, key) != 200, "the old key stops once the model is open"
+
+
+async def test_of_two_presses_of_open_the_newer_key_is_the_one_that_works(world: World, app: Api) -> None:
+    client = await admin_who_may_rent(app)
+    own = await make(client)
+    slug, by_way = await both_ways(world, client, own)
+    async with app.app.state.sessions() as session:
+        model = await session.get(OwnModel, uuid.UUID(by_way["trained"]))
+        model.status = "tested"
+        model.results = {name: found for name, found in model.results.items() if name != "replayed"}
+        await session.commit()
+    machine = (await machines(world, len(world.cloud.machines)))[-1]
+    machine.state = "starting"
+    live = f"{V1}/own-ai/{own}/live"
+    body = {"model_id": by_way["trained"]}
+    # The first press's check sleeps through the whole of the second's.
+    app.app.state.own.poll_s = 0.15
+    first = (await client.post(live, json=body)).json()["access_key"]
+    app.app.state.own.poll_s = 0.01
+    second = (await client.post(live, json=body)).json()["access_key"]
+    machine.state = "running"
+    await asyncio.wait_for(asyncio.gather(*app.app.state.own.tasks), 5)
+    assert await asked(app, slug, second) == 200
+    assert await asked(app, slug, first) == 403

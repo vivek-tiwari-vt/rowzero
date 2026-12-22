@@ -295,6 +295,7 @@ class Rentals:
                     if remote.name not in self._unknown:
                         logger.warning("Stopping %s, which has no row", remote.name)
                         self._unknown[remote.name] = remote.kind
+                    await session.commit()  # no connection waits for Nebius
                     await self._stop(remote.kind, remote.remote_id)
                 elif rental.stopped_at is not None:
                     # Reopened, so the beat keeps counting and trying until Nebius confirms.
@@ -304,6 +305,7 @@ class Rentals:
                     rental.used = {**rental.used, "stopped_because": "ClosedTooEarly"}
                     if was_never_seen:
                         _note(session, "gpu_started", rental, limit_usd=float(rental.limit_usd))
+                    await session.commit()
                     await self._stop(remote.kind, remote.remote_id)
             for name in self._unknown.keys() - unknown:
                 record(session, "gpu_stopped", SYSTEM, machine=self._unknown.pop(name), reason="Unknown")
@@ -328,6 +330,7 @@ class Rentals:
         for rental in closed.all():
             secrets = rental.used.get("secrets", [])
             left = []
+            await session.commit()  # no connection waits for Nebius
             for secret_id in secrets:
                 try:
                     await self.cloud.remove_secret(secret_id)
@@ -342,6 +345,7 @@ class Rentals:
     ) -> None:
         if asked_by:
             await self._ask_to_stop(session, rental, "Asked", asked_by)
+        await session.commit()  # no connection waits for Nebius
         remote = await self._ask(session, rental, now)
         if rental.kind == "endpoint":
             # A question may have arrived while Nebius was being asked.
@@ -394,6 +398,8 @@ class Rentals:
             if reason == "LimitReached":
                 _note(session, "gpu_limit_reached", rental, limit_usd=float(rental.limit_usd))
         if rental.remote_id:
+            # Stored as stopping before Nebius is asked, and no connection waits for the answer.
+            await session.commit()
             await self._stop(rental.kind, rental.remote_id)
 
     async def _stop(self, kind: str, remote_id: str) -> None:

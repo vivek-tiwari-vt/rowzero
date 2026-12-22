@@ -545,7 +545,8 @@ Each line is dated in UTC. The specs named hold the detail.
 - **2026-12-22, an uploaded Parquet file is looked through in a process of its own** before the API reads it (`services/parquet_check.py`). Reason: a few hundred bytes can unpack to gigabytes and fill the API's memory.
 - **2026-12-21, Nemotron 3.5 Decision is not connected** (`docs/09` sections 4 and 6). Reason: it needs an NVIDIA GPU.
 - **2026-12-22, a demo's replay goes round again** under new order numbers. Reason: a shared demo must stay usable for weeks.
-- **2026-12-22, Next.js 16** (ADR-019, branch `build/e2e`). Reason: on the production build, the page change after sign-up hung every time it was tried on 15.5.31 and did not hang on 16.5.3. The counts and the script are not kept in the repository.
+- **2026-12-22, Next.js 16** (ADR-019). Reason: on the production build, the page change after sign-up hung every time it was tried on 15.5.31 and did not hang on 16.5.3. The counts and the script are not kept in the repository.
+- **2026-12-22, how full a screen is** (docs/03 1.1). Reading pages got a row of their own, because a chart on Your data or What changed explains nothing. Model workshop moved to the row of screens where something is built, and Watch it work to the public pages. The marks of one chart count as one clickable thing. App pages are judged on a filled week.
 
 ## 8. Code-quality rules (owner, 2026-12-20)
 

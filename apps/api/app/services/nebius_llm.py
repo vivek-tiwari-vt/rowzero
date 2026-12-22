@@ -38,6 +38,7 @@ THINK = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL)
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 THINKING_MIN_TOKENS = 4096
 MODELS_TIMEOUT_S = 15.0
+NO_ANSWER = "Token Factory does not answer right now. It is tried again every minute."
 CHAT_TIMEOUT_S = 120.0
 Role = Literal["fast", "reasoning"]
 # "Train your own AI" has a daily limit of its own (spec 9.1), so its calls do not count against these.
@@ -284,6 +285,8 @@ class NebiusLLM:
         )
 
     def model(self, role: Role) -> str:
+        if self.client is not None and not self.connected:
+            raise LlmUnavailable(NO_ANSWER)
         if not self.connected or self.models[role] is None:
             raise LlmUnavailable("Not connected: this needs Nebius Token Factory.")
         return self.models[role]

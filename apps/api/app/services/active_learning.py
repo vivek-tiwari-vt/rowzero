@@ -49,21 +49,33 @@ async def record_feedback(
         rows = await exam_rows(session, workspace)
     else:
         rows = await labelled(session, workspace, "validation")
+    # No connection waits for the scoring engine, here or below.
+    await session.commit()
     before = await macro_f1(scorer, bundle, rows, meter)
 
     source = "confirm" if corrected_label == decision.predicted_class else "override"
-    session.add(
-        AnchorRow(
-            workspace_id=workspace.id,
-            row_payload=decision.masked_payload,
-            assigned_label=corrected_label,
-            operator_rationale=rationale,
-            source=source,
+
+    async def correct(order: StreamDecision) -> None:
+        session.add(
+            AnchorRow(
+                workspace_id=workspace.id,
+                row_payload=order.masked_payload,
+                assigned_label=corrected_label,
+                operator_rationale=rationale,
+                source=source,
+            )
         )
-    )
-    decision.ground_truth_label = corrected_label
-    await session.flush()
+        order.ground_truth_label = corrected_label
+        await session.flush()
+
+    # Written to see what the examples become, and taken back: it is stored only if the worker takes it.
+    order_id = decision.id
+    await correct(decision)
     scorer, bundle = await scorer_for(session, workspace, policy, gpu)
+    anchor_count = len(await enabled_anchors(session, workspace))
+    # Detached first, so that what was loaded stays readable.
+    session.expunge_all()
+    await session.rollback()
     # A blend left out because another engine answered for a member: the built-in model is at work.
     if trained and meter.last and meter.last.engine_used != trained.label:
         trained = None
@@ -72,9 +84,13 @@ async def record_feedback(
     if trained is None or scorer.needs_worker:
         synced, _ = await gpu.sync(bundle)
     after = before if trained else await macro_f1(scorer, bundle, rows, meter)
+    order = await session.get(StreamDecision, order_id)
+    if order is None or order.ground_truth_label is not None:
+        raise Conflict("Someone else changed this order in the meantime.")
+    await correct(order)
     return FeedbackResponse(
         applies="next_run" if trained else "now",
-        anchor_count=len(await enabled_anchors(session, workspace)),
+        anchor_count=anchor_count,
         anchor_source=source,
         f1_before=before,
         f1_after=after,

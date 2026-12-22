@@ -1,22 +1,24 @@
 import asyncio
 import contextlib
-from collections.abc import Mapping
+import logging
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import Delivery, StreamDecision, WorkspaceRow
 from app.schemas.api import DecisionOut, StreamError, StreamState
 from app.schemas.profile import Contract
 from app.services.access import SYSTEM, Viewer
-from app.services.activity import record
+from app.services.activity import record, seeded_until
 from app.services.automations import save_orders
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
-from app.services.replay_rows import add_round, drop_added, drop_old
+from app.services.replay_rows import add_round, back_to_seed, drop_added, drop_old
 from app.services.scoring import Meter, evaluate
 from app.services.tracing import recorder
 from app.services.workshop.live import scorer_for
@@ -30,7 +32,14 @@ from app.services.workspaces import (
 
 BURST_ROWS = 5
 QUEUE_SIZE = 256
+# A step that fails is tried again after each of these pauses before the replay gives up.
+RETRY_S = (1, 2, 4, 8, 15)
+# A database that refuses connections raises the driver's own OSError, which SQLAlchemy leaves unwrapped.
+DATABASE_AWAY = (SQLAlchemyError, OSError)
+# What goes away by itself: the scoring engine, the database, a full pool (a TimeoutError is an OSError).
+PASSING = (WorkerUnavailable, *DATABASE_AWAY)
 Event = tuple[str, dict[str, Any]]
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -38,6 +47,8 @@ class Stream:
     position: int = 0
     restored: bool = False
     speed_ms: int = 900
+    # As last read, for when the database cannot be.
+    total: int = 0
     round: int | None = None
     task: asyncio.Task | None = None
     subscribers: set[asyncio.Queue] = field(default_factory=set)
@@ -62,6 +73,7 @@ class StreamManager:
         sender: Sender,
         ceiling_usd: float,
         originals: Mapping[str, int] | None = None,
+        sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
     ) -> None:
         """`originals` is each template's number of replay rows: a business made from one never runs out."""
         self.sessions = sessions
@@ -69,6 +81,7 @@ class StreamManager:
         self.sender = sender
         self.ceiling_usd = ceiling_usd
         self.originals = originals or {}
+        self.sleep = sleep
         self.streams: dict[str, Stream] = {}
 
     def stream(self, slug: str) -> Stream:
@@ -150,9 +163,13 @@ class StreamManager:
         async with self.sessions() as session:
             workspace = await get_workspace(session, slug, SYSTEM)
             total = await self.total(session, workspace.id)
+        self.stream(slug).total = total
+        return self._state(slug)
+
+    def _state(self, slug: str) -> StreamState:
         stream = self.stream(slug)
         return StreamState(
-            running=stream.running, position=stream.position, total=total, speed_ms=stream.speed_ms
+            running=stream.running, position=stream.position, total=stream.total, speed_ms=stream.speed_ms
         )
 
     async def step(self, slug: str) -> DecisionOut | None:
@@ -179,6 +196,8 @@ class StreamManager:
                     policy = await active_policy(session, workspace)
                     scorer, bundle = await scorer_for(session, workspace, policy, self.gpu)
                 meter = Meter()
+                # Holds no connection while the scoring engine answers.
+                await session.commit()
                 [evaluation] = await evaluate(scorer, workspace, policy, bundle, [features], meter)
                 [decision], waiting = await save_orders(
                     session,
@@ -206,20 +225,48 @@ class StreamManager:
 
     async def run(self, slug: str) -> None:
         stream = self.stream(slug)
+        failures, broke = 0, None
         try:
             while True:
-                if await self.step(slug) is None:
-                    break
+                try:
+                    if await self.step(slug) is None:
+                        break
+                except PASSING as error:
+                    if failures == len(RETRY_S):
+                        raise
+                    logger.warning("A step of the replay of %s failed and is tried again: %r", slug, error)
+                    await self.sleep(RETRY_S[failures])
+                    failures += 1
+                    continue
+                failures = 0
                 # A demo never runs out, so an unwatched replay stops where a round ends.
                 if not stream.subscribers and stream.round and stream.position % stream.round == 0:
                     break
                 await asyncio.sleep(stream.speed_ms / 1000)
         except (WorkerUnavailable, WorkerRejected, NotFound) as error:
-            self.publish(slug, "stream_error", StreamError(message=str(error)))
+            broke = str(error)
+        except DATABASE_AWAY:
+            logger.exception("The replay of %s gave up", slug)
+            broke = "The database does not answer, so the replay stopped. Start it again in a minute."
         finally:
             stream.task = None
             with contextlib.suppress(NotFound):  # the business was removed while it was replaying
-                self.publish(slug, "stream_status", await self.state(slug))
+                try:
+                    state = await self.state(slug)
+                except DATABASE_AWAY:
+                    state = self._state(slug)
+                self.publish(slug, "stream_status", state)
+            # After the status, which would wipe it from the page.
+            if broke:
+                self.publish(slug, "stream_error", StreamError(message=broke))
+
+    async def trim(self, slug: str) -> None:
+        """Holds a demo to its ceiling of orders; for orders that were not replayed."""
+        async with self.stream(slug).lock, self.sessions() as session:
+            workspace = await get_workspace(session, slug, SYSTEM)
+            if originals := self.originals.get(workspace.industry_template):
+                await drop_old(session, workspace, originals, datetime.now(UTC))
+                await session.commit()
 
     async def stop(self, slug: str) -> None:
         stream = self.stream(slug)
@@ -252,12 +299,19 @@ class StreamManager:
         elif action == "reset":
             await self.stop(slug)
             async with stream.lock, self.sessions() as session:
-                stream.position, stream.restored = 0, True
                 workspace = await get_workspace(session, slug, SYSTEM)
-                for table in (Delivery, StreamDecision):
-                    await session.execute(delete(table).where(table.workspace_id == workspace.id))
-                if originals := self.originals.get(workspace.industry_template):
-                    await drop_added(session, workspace, originals)
+                originals = self.originals.get(workspace.industry_template)
+                seeded = (await seeded_until(session)).get(workspace.id)
+                if seeded and originals:
+                    # A shared demo keeps the week it was seeded with.
+                    await back_to_seed(session, workspace, originals, seeded)
+                    stream.restored = False
+                else:
+                    stream.position, stream.restored = 0, True
+                    for table in (Delivery, StreamDecision):
+                        await session.execute(delete(table).where(table.workspace_id == workspace.id))
+                    if originals:
+                        await drop_added(session, workspace, originals)
                 record(session, "replay_reset", actor, workspace, burst=False)
                 await session.commit()
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))

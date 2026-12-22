@@ -9,9 +9,10 @@ from fastapi import APIRouter, Query, Request
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import AnchorRow, Policy
+from app.models.entities import AnchorRow, Policy, Workspace
 from app.routes.deps import (
     DataAdder,
     Keeper,
@@ -159,6 +160,11 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
 
 @router.get("/{slug}")
 async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
+    # Each of these opens a session of its own, so no session is open around them: enough pages at once would
+    # otherwise hold every connection and wait for one more.
+    async with request.app.state.sessions() as session:
+        await get_workspace(session, slug, who)
+    stream = await request.app.state.streams.state(slug)
     async with request.app.state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
@@ -174,7 +180,7 @@ async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
             recent_decisions=[
                 decision_out(decision, workspace) for decision in await recent_decisions(session, workspace)
             ],
-            stream=await request.app.state.streams.state(slug),
+            stream=stream,
             kpis=await workspace_kpis(session, workspace),
         )
 
@@ -216,7 +222,8 @@ async def toggle_anchor(
     """
     limit_scores(request)
     state = request.app.state
-    async with state.sessions() as session:
+
+    async def switched(session: AsyncSession) -> tuple[Workspace, AnchorRow, bool]:
         workspace = await get_workspace(session, slug, who)
         anchor = await session.scalar(
             select(AnchorRow).where(AnchorRow.id == anchor_id, AnchorRow.workspace_id == workspace.id)
@@ -226,18 +233,26 @@ async def toggle_anchor(
         changed = anchor.is_enabled != body.is_enabled
         anchor.is_enabled = body.is_enabled
         await session.flush()
-        policy = await active_policy(session, workspace)
         if not body.is_enabled:
-            check_enough_examples(policy, await enabled_anchors(session, workspace))
-        try:
-            bundle = await live_bundle(session, workspace, policy)
-            synced, tier = await state.gpu.sync(bundle)
-        except ValidationError as error:
-            raise Conflict(
-                "; ".join(problem["msg"].removeprefix("Value error, ") for problem in error.errors())
-            ) from error
-        except WorkerRejected as error:
-            raise Conflict(str(error)) from error
+            check_enough_examples(
+                await active_policy(session, workspace), await enabled_anchors(session, workspace)
+            )
+        return workspace, anchor, changed
+
+    try:
+        # Not committed: it only shows what the examples would be. No connection waits for the worker.
+        async with state.sessions() as session:
+            workspace, _, _ = await switched(session)
+            bundle = await live_bundle(session, workspace, await active_policy(session, workspace))
+        synced, tier = await state.gpu.sync(bundle)
+    except ValidationError as error:
+        raise Conflict(
+            "; ".join(problem["msg"].removeprefix("Value error, ") for problem in error.errors())
+        ) from error
+    except WorkerRejected as error:
+        raise Conflict(str(error)) from error
+    async with state.sessions() as session:
+        workspace, anchor, changed = await switched(session)
         if changed:
             record(
                 session,
@@ -291,7 +306,9 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
     """Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it."""
     limit_scores(request)
     state = request.app.state
-    async with state.sessions() as session:
+    changes = body.model_dump(include=set(POLICY_FIELDS), exclude_none=True)
+
+    async def changed(session: AsyncSession) -> tuple[Workspace, Policy]:
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         if body.controllable_levers is not None:
@@ -300,7 +317,6 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
             if is_public(workspace):
                 check_known_values(body.controllable_levers, profile)
             workspace.controllable_levers = [lever.model_dump() for lever in body.controllable_levers]
-        changes = body.model_dump(include=set(POLICY_FIELDS), exclude_none=True)
         if changes:
             policy.is_active = False
             kept = {
@@ -318,7 +334,14 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
             await session.flush()
             await prune_policies(session, workspace)
         await session.flush()
-        synced, tier = await state.gpu.sync(await live_bundle(session, workspace, policy))
+        return workspace, policy
+
+    # As for an example: the worker takes the new rules first, with no connection held.
+    async with state.sessions() as session:
+        bundle = await live_bundle(session, *await changed(session))
+    synced, tier = await state.gpu.sync(bundle)
+    async with state.sessions() as session:
+        workspace, policy = await changed(session)
         limit_changed = {"execution_mode", "auto_approve_max_cost_usd"} & set(changes)
         if sent := body.model_dump(exclude_none=True):
             record(
@@ -371,6 +394,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
             meter = Meter()
+            await session.commit()
             evaluations = await evaluate(scorer, workspace, policy, bundle, rows, meter)
             decisions, waiting = await save_orders(
                 session,
@@ -396,6 +420,8 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
     for decision in created:
         state.streams.publish(slug, "decision_created", decision)
     state.streams.publish(slug, "workspace_kpis", kpis)
+    if is_public(workspace):
+        await state.streams.trim(slug)
     return ScoreResponse(decisions=created, telemetry=meter.telemetry())
 
 
@@ -466,6 +492,8 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request, who: Who) ->
 
 @router.post("/{slug}/stream/control")
 async def stream_control(slug: str, body: StreamControl, request: Request, who: RuleChanger) -> StreamState:
+    if body.action == "reset":
+        limit_scores(request)
     async with request.app.state.sessions() as session:
         await get_workspace(session, slug, who)
     return await request.app.state.streams.control(slug, body.action, body.speed_ms, who)

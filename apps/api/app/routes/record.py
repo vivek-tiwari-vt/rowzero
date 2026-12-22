@@ -97,7 +97,7 @@ async def notifications_seen(request: Request, who: Who) -> NotificationList:
 async def found_run(session: AsyncSession, who: Viewer, trace_id: str) -> RunOut:
     run = await observability.run_of(session, who, trace_id)
     if run is None:
-        raise NotFound("No run is stored there. Steps are kept for 7 days.")
+        raise NotFound("No run is stored there. Steps are kept for up to 7 days.")
     return run
 
 

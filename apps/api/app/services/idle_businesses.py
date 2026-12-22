@@ -57,6 +57,7 @@ async def remove_business(
     slug = workspace.slug
     own_ai_ids = list(await session.scalars(select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)))
     files = await store.clear_out(own, engine, session, who, own_ai_ids)
+    await session.commit()  # its own sessions, so none is held around them
     await end_work(slug)
     await delete_workspace(session, workspace)
     record(session, "business_removed", who)

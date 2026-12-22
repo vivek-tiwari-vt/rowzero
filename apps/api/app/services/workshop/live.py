@@ -86,6 +86,8 @@ async def refit(
     pool = replace(pool, rows=kept)
     task = prepare(pool, row.job, row.target)
     answers = task.answers
+    # No connection waits for the scoring engine: the caller has nothing that may still be undone.
+    await session.commit()
     model = await fit_model(task, kept, answers, row.recipe, gpu)
     return Fitted(row.family, row.number, task, model, row.recipe), kept, answers
 

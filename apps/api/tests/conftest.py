@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from fakes import HELD_WHILE_WAITING, waits_outside
 from fastapi import FastAPI
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -29,6 +30,27 @@ LISTED_MODELS = ["nvidia/Nemotron-3_5-Lightning", "zai-org/GLM-5.4", "nvidia/Nem
 
 DATASETS_DIR = REPO_ROOT / "datasets"
 PII_KEY = b"test-key"
+
+# Token Factory, Hugging Face, endpoints and outside apps are all stood in for by this transport.
+_answer = httpx.MockTransport.handle_async_request
+
+
+async def _asked(transport: httpx.MockTransport, request: httpx.Request) -> httpx.Response:
+    waits_outside(f"{request.method} {request.url.host}{request.url.path}")
+    return await _answer(transport, request)
+
+
+httpx.MockTransport.handle_async_request = _asked
+
+
+@pytest.fixture(autouse=True)
+def nothing_waits_with_a_connection() -> Iterator[None]:
+    """In every test: no task holds a database connection while it asks something outside."""
+    HELD_WHILE_WAITING.clear()
+    yield
+    assert not HELD_WHILE_WAITING, "A connection was held while waiting:\n" + "\n".join(
+        sorted(set(HELD_WHILE_WAITING))
+    )
 
 
 async def ensure_test_database(database_url: str) -> None:

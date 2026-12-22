@@ -568,19 +568,30 @@ async def delete_team(
     session: AsyncSession, team: Team, actor: Viewer, forget: Forget | None = None, halt: Halt | None = None
 ) -> list[str]:
     """Removes the team, its people and everything it owns. Returns the slugs of the removed businesses."""
-    owned = list(await session.scalars(select(Workspace).where(Workspace.owner_team_id == team.id)))
-    ids = [workspace.id for workspace in owned]
-    # Also the team's copies inside public demos.
-    copies = list(
-        await session.scalars(
-            select(OwnAi.id).where(or_(OwnAi.owner_team_id == team.id, OwnAi.workspace_id.in_(ids)))
+
+    async def held() -> tuple[list[Workspace], list[uuid.UUID]]:
+        owned = list(await session.scalars(select(Workspace).where(Workspace.owner_team_id == team.id)))
+        # Also the team's copies inside public demos.
+        theirs = or_(
+            OwnAi.owner_team_id == team.id, OwnAi.workspace_id.in_([workspace.id for workspace in owned])
         )
-    )
+        return owned, list(await session.scalars(select(OwnAi.id).where(theirs)))
+
+    owned, copies = await held()
+    await session.commit()  # only reads so far; the two below use sessions of their own
     if halt:
         await halt(team.id, copies)
+        await session.commit()  # it read what is to be removed; none held while the replays end
     if forget:  # before the first write, so a replay that is saving can finish
         for workspace in owned:
             await forget(workspace.slug)
+    await lock_team(session, team.id)  # the commit above let go of it
+    # Someone may have joined, or added something, while nothing held the team.
+    if actor.user:
+        others = select(User.id).where(User.team_id == team.id, User.id != actor.user.id)
+        if await session.scalar(others.limit(1)):
+            raise Conflict("Someone joined your team in the meantime. Try again.")
+    owned, copies = await held()
     await remove_own_ais(session, copies)
     await session.execute(delete(HubAccount).where(HubAccount.team_id == team.id))
     for workspace in owned:

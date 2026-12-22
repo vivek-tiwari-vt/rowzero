@@ -25,7 +25,8 @@ from app.models.entities import (
 )
 from app.schemas.seed import SeedTemplate
 from app.services.access import SYSTEM
-from app.services.activity import record, utc
+from app.services.activity import record, seeded_until, utc
+from app.services.replay_rows import back_to_seed
 from app.services.seeder import load_templates
 from app.services.workflows import Engine
 from app.services.workspaces import Conflict, active_policy
@@ -82,7 +83,7 @@ async def restore(
     session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate], engine: Engine
 ) -> tuple[bool, list[WorkflowRun]]:
     """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples, corrections
-    and the answers to found pages.
+    and the answers to found pages; and no order of a seeded demo is left that is none of its own rows.
 
     They go back to what `make demo-seed` left, or to the template where the business was never seeded.
 
@@ -142,6 +143,9 @@ async def restore(
         changed += (await session.execute(statement)).rowcount
     runs = await engine.stop_open(session, workspace)
     changed += len(runs)
+    if seeded := (await seeded_until(session)).get(mine):
+        originals = len(template.stream)
+        changed += await back_to_seed(session, workspace, originals, seeded, strangers_only=True)
 
     # A change adds a version and never edits one, so the seeded settings are still there.
     seed = await session.scalar(

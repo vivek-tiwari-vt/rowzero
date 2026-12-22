@@ -282,7 +282,7 @@ async def test_later_orders_stay_after_the_seeded_ones(api: Api, templates: list
     await api.app.state.streams.step(SHOP)
     before = await names_by_time(api)
     assert await move(api, 9) == SHOP
-    assert await names_by_time(api) == before
+    assert await names_by_time(api) == before[:-1]  # what was added since the seed goes
 
 
 async def test_one_demo_that_cannot_be_moved_does_not_stop_the_others(
@@ -327,7 +327,7 @@ async def test_the_limit_holds_within_the_week_too_and_a_few_go_at_a_time(
         return await names_by_time(api)
 
     assert await drop() == seeded + later  # recent orders stay below the ceiling
-    monkeypatch.setattr(replay_rows, "CEILING_ROWS", 100)
+    monkeypatch.setattr(replay_rows, "CEILING_ROWS", 0)
     assert await drop() == seeded + later[2:]
     assert await drop() == seeded
 

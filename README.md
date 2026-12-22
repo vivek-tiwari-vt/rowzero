@@ -122,7 +122,7 @@ make test-e2e
 
 A started fix can change a line in a Google Sheet, open a GitHub to-do, add a calendar follow-up and post in a Slack channel, all through [Composio](https://composio.dev/). The four actions and their arguments are fixed in code; no model chooses them. Only the demo's own sample data is sent. Once a day [Tavily](https://tavily.com/) searches a short list of official sites and may offer a rule, which a person accepts or refuses. The hospital and subscription businesses are not searched.
 
-Both have been tested against stand-ins only, never with a real key. Without keys the apps say "Not connected", each order still shows the message an app would get, and a practice order book inside the demo takes the fix.
+Both have been tested against stand-ins only, never with a real key. [`docs/10`](./docs/10-KEYS.md) says how to connect them. Without keys the apps say "Not connected", each order still shows the message an app would get, and a practice order book inside the demo takes the fix.
 
 ## Limits and known weaknesses
 
@@ -148,6 +148,7 @@ Both have been tested against stand-ins only, never with a real key. Without key
 - [`docs/07-DECISION-LOG.md`](./docs/07-DECISION-LOG.md): decisions and discoveries, by date
 - [`docs/08-REDESIGN-PLAN.md`](./docs/08-REDESIGN-PLAN.md): the redesign plan of 2026-12-21
 - [`docs/09-PLATFORM-SPEC.md`](./docs/09-PLATFORM-SPEC.md): accounts, record, automations, workshop, own AI, outside apps, limits
+- [`docs/10-KEYS.md`](./docs/10-KEYS.md): which key switches on what, and where it comes from
 - [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md): measured results
 - [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md): every screen and what tests it
 - [`AGENTS.md`](./AGENTS.md): rules for coding agents

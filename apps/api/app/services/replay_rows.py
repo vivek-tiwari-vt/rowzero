@@ -6,16 +6,29 @@ The first `originals` positions are the template's own rows; all later ones were
 import re
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement
 
-from app.models.entities import Delivery, StreamDecision, Workspace, WorkspaceRow
+from app.models.entities import (
+    Activity,
+    Delivery,
+    PracticeOrder,
+    Span,
+    StreamDecision,
+    WorkflowRun,
+    Workspace,
+    WorkspaceRow,
+)
+from app.services.access import is_public
 from app.services.activity import seeded_until
 
 # Replay rows a demo keeps before its oldest orders from before the week go.
 MAX_ROWS = 2000
-# Above this many, the oldest visitors' orders go whatever their age.
-CEILING_ROWS = 10_000
+# Orders beside the seed's: above this many the oldest go whatever their age, in a public demo and in a
+# team's own copy.
+CEILING_ROWS = 1000
+OWN_CEILING_ROWS = 10_000
 # Orders removed at once: each is a bound value of the statements that remove it.
 BATCH = 1000
 KEPT = timedelta(days=7)
@@ -61,32 +74,114 @@ async def add_round(session: AsyncSession, workspace: Workspace, originals: int)
     return True
 
 
-async def drop_old(
-    session: AsyncSession, workspace: Workspace, originals: int, now: datetime, moving: bool = False
-) -> None:
-    """Above `MAX_ROWS`, the oldest orders from before the last seven days go, with their added rows.
+async def drop_old(session: AsyncSession, workspace: Workspace, originals: int, now: datetime) -> None:
+    """Keeps a demo bounded; the orders of the seed stay. At most `BATCH` orders go at once.
 
-    Above `CEILING_ROWS`, and above `MAX_ROWS` when the week is about to be `moving`, age does not count and
-    the orders of the seed stay. At most `BATCH` go at once.
+    Above the ceiling of orders beside the seed, the oldest of those go whatever their age. Else, above
+    `MAX_ROWS` replay rows, the oldest from before the last seven days go.
     """
-    rows = await session.scalar(select(func.count()).where(*_stream(workspace)))
-    if rows <= MAX_ROWS:
-        return
+    mine = StreamDecision.workspace_id == workspace.id
     seeded = (await seeded_until(session)).get(workspace.id)
-    old = select(StreamDecision.id, StreamDecision.external_row_id).where(
-        StreamDecision.workspace_id == workspace.id
-    )
-    if moving or rows > CEILING_ROWS:
-        excess = rows - (MAX_ROWS if moving else CEILING_ROWS)
-        if seeded:
-            old = old.where(StreamDecision.created_at > seeded)
-    else:
-        excess = rows - MAX_ROWS
-        old = old.where(StreamDecision.created_at < now.astimezone(UTC) - KEPT)
+    beside = [mine] if seeded is None else [mine, StreamDecision.created_at > seeded]
+    ceiling = CEILING_ROWS if is_public(workspace) else OWN_CEILING_ROWS
+    excess = await session.scalar(select(func.count(StreamDecision.id)).where(*beside)) - ceiling
+    old = beside
+    if excess <= 0:
+        excess = await session.scalar(select(func.count()).where(*_stream(workspace))) - MAX_ROWS
+        old = [mine, StreamDecision.created_at < now.astimezone(UTC) - KEPT]
         if seeded:
             # The week is moved as long as the newest seeded order is there.
-            old = old.where(StreamDecision.created_at != seeded)
-    found = (await session.execute(old.order_by(StreamDecision.created_at).limit(min(excess, BATCH)))).all()
+            old.append(StreamDecision.created_at != seeded)
+    if excess <= 0:
+        return
+    oldest = select(StreamDecision.id).where(*old).order_by(StreamDecision.created_at)
+    found = list(await session.scalars(oldest.limit(min(excess, BATCH))))
+    await remove_orders(session, workspace, originals, StreamDecision.id.in_(found))
+
+
+async def back_to_seed(
+    session: AsyncSession,
+    workspace: Workspace,
+    originals: int,
+    seeded: datetime,
+    strangers_only: bool = False,
+) -> int:
+    """Removes what was added since the seed, whose newest order was made at `seeded`, `BATCH` orders at a
+    time, with the added replay rows nobody's order needs. With `strangers_only`, only the orders whose name
+    is none of the business's own rows. Returns how many orders went. The caller commits, and has the replay
+    work out its position again.
+    """
+    since = [StreamDecision.workspace_id == workspace.id, StreamDecision.created_at > seeded]
+    if strangers_only:
+        own = select(WorkspaceRow.external_row_id).where(WorkspaceRow.workspace_id == workspace.id)
+        since.append(StreamDecision.external_row_id.not_in(own))
+    gone = 0
+    while found := list(await session.scalars(select(StreamDecision.id).where(*since).limit(BATCH))):
+        await remove_history(session, workspace, StreamDecision.id.in_(found))
+        await remove_orders(session, workspace, originals, StreamDecision.id.in_(found))
+        gone += len(found)
+    if not strangers_only:
+        # The rounds added after the seed's last one, which no order has used yet.
+        kept = select(StreamDecision.external_row_id).where(StreamDecision.workspace_id == workspace.id)
+        await session.execute(
+            delete(WorkspaceRow).where(
+                *_stream(workspace),
+                WorkspaceRow.position >= originals,
+                WorkspaceRow.external_row_id.not_in(kept),
+            )
+        )
+    return gone
+
+
+async def remove_history(session: AsyncSession, workspace: Workspace, which: ColumnElement[bool]) -> None:
+    """Removes the record lines, steps and practice orders of these orders, before `remove_orders` takes the
+    orders themselves. Only for going back to the seed: a trimmed order keeps its history, which says who
+    approved it. Today's model calls stay: the daily limits are counted from them."""
+    mine = StreamDecision.workspace_id == workspace.id
+    found = (
+        await session.execute(
+            select(StreamDecision.id, StreamDecision.external_row_id, StreamDecision.trace_id).where(
+                mine, which
+            )
+        )
+    ).all()
+    ids, names = [row.id for row in found], [row.external_row_id for row in found]
+    lines = await session.scalars(select(Activity.trace_id).where(Activity.decision_id.in_(ids)))
+    traces = {trace for trace in [*(row.trace_id for row in found), *lines] if trace}
+    # A workflow run that answered many orders belongs to none of them.
+    runs = select(WorkflowRun.trace_id).where(WorkflowRun.workspace_id == workspace.id)
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    await session.execute(
+        delete(Span).where(
+            or_(Span.decision_id.in_(ids), Span.trace_id.in_(traces) & Span.trace_id.not_in(runs)),
+            ~((Span.name == "ai_call") & (Span.started_at >= midnight)),
+        )
+    )
+    await session.execute(delete(Activity).where(Activity.decision_id.in_(ids)))
+    # An order of the same name that stays keeps its practice order.
+    stays = select(StreamDecision.external_row_id).where(mine, StreamDecision.id.not_in(ids))
+    await session.execute(
+        delete(PracticeOrder).where(
+            PracticeOrder.workspace_id == workspace.id,
+            PracticeOrder.external_row_id.in_(names),
+            PracticeOrder.external_row_id.not_in(stays),
+        )
+    )
+
+
+async def remove_orders(
+    session: AsyncSession, workspace: Workspace, originals: int, which: ColumnElement[bool]
+) -> None:
+    """Removes these orders with their deliveries and added replay rows. Deliveries go first."""
+    found = (
+        await session.execute(
+            select(StreamDecision.id, StreamDecision.external_row_id).where(
+                StreamDecision.workspace_id == workspace.id, which
+            )
+        )
+    ).all()
+    if not found:
+        return
     ids, names = [row.id for row in found], [row.external_row_id for row in found]
     await session.execute(delete(Delivery).where(Delivery.decision_id.in_(ids)))
     await session.execute(delete(StreamDecision).where(StreamDecision.id.in_(ids)))

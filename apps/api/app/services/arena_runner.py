@@ -281,6 +281,8 @@ async def run_arena(
         )
     kinds = feature_kinds(workspace, policy)
     lanes: list[LaneMetrics] = []
+    # Everything is read: no connection waits for the models that follow.
+    await session.commit()
 
     model, classes, encoded = await asyncio.to_thread(fit_xgboost, anchors, tests, kinds)
     trees = LaneRun()

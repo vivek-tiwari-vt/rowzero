@@ -43,7 +43,9 @@ async def check_score(context: Context) -> dict[str, Any]:
         policy = await active_policy(session, workspace)
         scorer, bundle = await scorer_for(session, workspace, policy, context.engine.gpu)
         meter = Meter()
-        score = await macro_f1(scorer, bundle, await exam_rows(session, workspace), meter)
+        rows = await exam_rows(session, workspace)
+        await session.commit()
+        score = await macro_f1(scorer, bundle, rows, meter)
         # The live row and the engine: a live reading model and the built-in one share an engine name.
         live = next((str(m.id) for m in await live_models(session, workspace) if m.job == "problem"), None)
         scored_by = [live, meter.last.engine_used if meter.last else None]

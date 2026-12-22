@@ -33,7 +33,8 @@ class Settings(BaseSettings):
     gpu_worker_url: str = "http://localhost:8090"
     gpu_worker_fallback_url: str = ""
     worker_token: SecretStr = SecretStr("")
-    gpu_timeout_s: float = 3.0
+    # Long, as there is no other worker to turn to by default; 3 is enough with a fallback worker.
+    gpu_timeout_s: float = 15.0
     rate_limit_scores_per_15m: int = 300
     rate_limit_forensics_per_15m: int = 30
     rate_limit_auth_per_15m: int = 20

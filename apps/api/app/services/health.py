@@ -18,12 +18,13 @@ from app.schemas.record import PartOut, UptimeBar
 from app.services.access import Viewer
 from app.services.activity import record, utc
 from app.services.gpu_client import GpuClient
-from app.services.nebius_llm import NebiusLLM
+from app.services.nebius_llm import MODELS_TIMEOUT_S, NO_ANSWER, NebiusLLM
 
 PARTS = ("database", "model", "ai", "storage")
 LIMIT_S = 2.0
 SLOW_MS = 1000
 AI_EVERY = timedelta(minutes=10)
+AI_RETRY = timedelta(minutes=1)
 UPTIME = timedelta(hours=24)
 UP = ("running", "slow")
 DETAIL = {
@@ -56,11 +57,11 @@ def engine_state(engine: str | None) -> State:
     return State("ready", "NVIDIA's small table model answered, on a processor.")
 
 
-async def timed(part: str, question: Awaitable[bool | None]) -> Reading:
+async def timed(part: str, question: Awaitable[bool | None], limit_s: float | None = None) -> Reading:
     """The answer True is running, False or no answer in time is down, None is not connected."""
     started = perf_counter()
     try:
-        answer = await asyncio.wait_for(question, LIMIT_S)
+        answer = await asyncio.wait_for(question, limit_s or LIMIT_S)
     except Exception:
         logger.warning("The %s did not answer its health check", part, exc_info=True)
         answer = False
@@ -96,8 +97,9 @@ class Health:
             return state
         return "down" if await self.has_worked(session, part) else "not_connected"
 
-    async def check(self, now: datetime) -> list[Reading]:
-        """Asks every part at once. Token Factory is asked at most once in ten minutes."""
+    async def check(self, now: datetime, patient: bool = True) -> list[Reading]:
+        """Asks every part at once. Token Factory is asked at most once in ten minutes, one that never connected
+        every minute. Without `patient`, as while a page waits, it gets no longer than the other parts."""
         store: list[str] = []
 
         async def database() -> bool:
@@ -118,8 +120,11 @@ class Health:
             if self.ai is None and self.llm.connected:
                 # The list was read at start-up, so it is not asked for again straight away.
                 self.ai = (now, Reading("ai", "running", None))
-            if self.ai is None or now - self.ai[0] >= AI_EVERY:
-                self.ai = (now, await timed("ai", self.llm.connect()))
+            # One that was never connected is tried every minute, and given as long as the list may take.
+            every = AI_EVERY if self.llm.connected else AI_RETRY
+            if self.ai is None or now - self.ai[0] >= every:
+                limit = MODELS_TIMEOUT_S if patient and not self.llm.connected else LIMIT_S
+                self.ai = (now, await timed("ai", self.llm.connect(), limit))
             return self.ai[1]
 
         first, second, third = await asyncio.gather(
@@ -158,10 +163,14 @@ class Health:
                     first = first.where(HealthSample.created_at > changed)
                 since = utc(await session.scalar(first))
             else:
-                live = live or {reading.part: reading for reading in await self.check(now)}
+                if not live:
+                    await session.commit()  # only reads so far; no connection waits for the parts
+                    live = {reading.part: reading for reading in await self.check(now, patient=False)}
                 last = live[part]
             last = last._replace(state=await self.shown(session, part, last.state))
             detail = DETAIL[last.state]
+            if part == "ai" and self.llm.client is not None and not self.llm.connected:
+                detail = NO_ANSWER
             if part == "model" and last.state in UP and self.gpu.engine:
                 detail = engine_state(self.gpu.engine)[1]
             if part == "storage" and last.state in UP:

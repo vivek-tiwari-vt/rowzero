@@ -60,7 +60,8 @@ def percentile(values: Sequence[float], percent: float) -> float:
 def failed(span: Span) -> bool:
     if span.name == "api_request" and span.attributes.get("status", 0) >= 500:
         return True
-    return span.error is not None
+    # A step that was cancelled, as by a paused replay, did not fail. Stored as an error until 3.0.
+    return span.error not in (None, "cancelled")
 
 
 Names = tuple[dict[UUID, tuple[str, str]], dict[UUID, str]]
@@ -117,7 +118,7 @@ async def run_of(session: AsyncSession, viewer: Viewer, trace_id: str) -> RunOut
                 part=span.part,
                 started_at=utc(span.started_at),
                 duration_ms=span.duration_ms,
-                error=span.error,
+                error=None if span.error == "cancelled" else span.error,
                 attributes=span.attributes,
             )
             for span in spans
@@ -242,7 +243,7 @@ def figures(
                 model=model,
                 role=role,
                 calls=len(calls),
-                errors=sum(call.error is not None for call in calls),
+                errors=sum(failed(call) for call in calls),
                 prompt_tokens=totals["prompt_tokens"],
                 completion_tokens=totals["completion_tokens"],
                 cost_usd=totals["cost_usd"] if priced else None,

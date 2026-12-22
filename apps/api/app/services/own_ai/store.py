@@ -95,6 +95,8 @@ class Own:
     # The checks, the fits and the referee take seconds and up to a gigabyte: one at a time.
     heavy: asyncio.Lock = field(default_factory=asyncio.Lock)
     tasks: set[asyncio.Task] = field(default_factory=set)
+    # The key hash of the newest press of open, by AI: an older check stops without opening anything.
+    presses: dict[uuid.UUID, str] = field(default_factory=dict)
     loaded: dict[uuid.UUID, ways.Simple] = field(default_factory=dict)
     _hubs: dict[str | None, HubClient] = field(default_factory=dict)
 
@@ -324,6 +326,7 @@ async def create(
     await check_room(session, who)
     reason = refuse_goal(f"{body.name}. {body.goal}")
     if reason is None and own_ai.lm.llm.connected:
+        await session.commit()  # only reads so far; no connection waits for the model
         reason = await _asked_about_goal(own_ai, body.goal)
     if reason:
         raise Rejected(f"This goal cannot be built here: {reason.replace('_', ' ')}.")
@@ -426,6 +429,7 @@ async def gather(
     if not (body.dataset and body.question_column and body.answer_column):
         raise Rejected("Name the dataset, the question column and the answer column.")
     hub = own_ai.hub(await own_ai.hub_token(session, who))
+    await session.commit()  # only reads so far; no connection waits for Hugging Face
     found = await hub.read_dataset(body.dataset)
     pairs = await hub.dataset_rows(
         body.dataset, body.question_column, body.answer_column, body.only_answers, body.rows
@@ -712,14 +716,19 @@ async def claim(
 async def exam_answers(
     session: AsyncSession, own: OwnAi, model_id: uuid.UUID, limit: int
 ) -> list[ExamAnswer]:
-    """What one model answered on the exam, those that training changed first. Nothing is asked again."""
+    """What one model answered on the exam, those that training changed first; where nothing was asked before
+    training, the wrong ones first. Nothing is asked again."""
     model = await session.get(OwnModel, model_id)
     if model is None or model.own_ai_id != own.id:
         raise NotFound(f"Nothing has the id {model_id}.")
     is_sort = own.kind == "sort"
     had_before = model.results.get("exam", {}).get("before") is not None
     votes = model.results.get("second_ai", {}).get("votes", {})
-    rows = sorted(model.exam_answers, key=lambda r: (r["before"] == r["after"], r["id"]))
+    if all(r["before"] is None for r in model.exam_answers):
+        # In the exam's order but for that; a writing job has no right or wrong to sort by.
+        rows = sorted(model.exam_answers, key=lambda r: is_sort and r["after"] == r["answer"])
+    else:
+        rows = sorted(model.exam_answers, key=lambda r: (r["before"] == r["after"], r["id"]))
     return [
         ExamAnswer(
             question=r["question"],
@@ -758,8 +767,10 @@ async def workload(session: AsyncSession, own: OwnAi) -> Workload:
 
 
 async def judged_base(own_ai: Own, session: AsyncSession, who: Viewer, base: str) -> tuple[HubModel, str]:
-    """What Hugging Face says about a model, and the commit that is meant."""
+    """What Hugging Face says about a model, and the commit that is meant. Commits, so that no connection
+    waits for the answer: call it before any write."""
     hub = own_ai.hub(await own_ai.hub_token(session, who))
+    await session.commit()
     facts = await hub.read_model(base)
     return judge_model(facts, own_ai.region), facts.sha or "main"
 
@@ -871,6 +882,7 @@ async def clear_out(
 ) -> list[str]:
     """Before these AIs are removed: stops their machines, then the work on their runs. Returns their bucket
     folders for `forget_files`. Call it before the first write: stopping uses sessions of its own."""
+    await session.commit()  # only reads so far; the two below use sessions of their own
     await stop_machines(own_ai, who, own_ai_ids=own_ai_ids, **owner)
     await engine.forget(WorkflowRun.own_ai_id.in_(own_ai_ids))
     return await files_of(session, own_ai_ids)

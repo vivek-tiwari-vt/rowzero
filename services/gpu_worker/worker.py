@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 from datetime import UTC, datetime
@@ -18,6 +19,9 @@ from contracts import (
 
 def elapsed_ms(started: float) -> float:
     return round((time.perf_counter() - started) * 1000, 2)
+
+
+logger = logging.getLogger(__name__)
 
 
 class UnknownWorkspace(LookupError):
@@ -60,21 +64,29 @@ class Worker:
         with self.lock:
             fit_ms = self._fit(context)
             checkpoint_ms = 0.0
+            # Kept first: the checkpoint is only a copy for recovery, and a store that is away must not
+            # stop the engine from answering.
+            self.contexts[bundle.workspace_id] = context
+            saved = False
             if persist:
                 started = time.perf_counter()
-                self.store.save(bundle)
+                try:
+                    self.store.save(bundle)
+                    saved = True
+                except Exception:
+                    logger.exception("The checkpoint of %s could not be saved", bundle.workspace_id)
                 checkpoint_ms = elapsed_ms(started)
+            if saved:
                 self.last_checkpoint_at = datetime.now(UTC)
                 self.unpersisted.discard(bundle.workspace_id)
             else:
                 self.unpersisted.add(bundle.workspace_id)
-            self.contexts[bundle.workspace_id] = context
         return ContextSyncResponse(
             workspace_id=bundle.workspace_id,
             policy_version=bundle.policy_version,
             anchor_count=len(bundle.anchors),
             context_key=context.key,
-            persisted=persist,
+            persisted=saved,
             engine_used=self.engine.label,
             policy_predicates=[predicate.name for predicate in context.predicates],
             policy_clauses_not_applied=context.clauses_not_applied,

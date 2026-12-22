@@ -118,6 +118,6 @@ ADR-013 to ADR-019 record decisions taken on 2026-12-21 and 2026-12-22 UTC. Wher
 
 ## ADR-019: Next.js 16
 - **Context:** React inside Next.js 15.5 can lose a page change (react/react issue 37830, vercel/next.js issue 98305). Seen on 2026-12-22 on the production build: the page change from the sign-up page to the app hung every time it was tried on 15.5.31, and did not hang on 16.5.3.
-- **Decision:** `apps/web` uses Next.js 16.5.3, building with `--webpack` because our configuration is a webpack one (on `build/e2e`, not joined yet).
+- **Decision:** `apps/web` uses Next.js 16.5.3, building with `--webpack` because our configuration is a webpack one.
 - **Why:** No 15.x release had the fix.
-- **Given up:** A major upgrade late in the build, with its lint configuration changes.
+- **Given up:** A major upgrade late in the build, with its lint configuration changes. Version 16 also keeps its connections to the API open without an idle limit, while uvicorn hangs up after 5 s: with the API busy, 4 of 750 questions on a kept connection were lost. Every server now starts with `--timeout-keep-alive 3600` (0 of 750 lost), and `test_start_commands.py` checks each start command.

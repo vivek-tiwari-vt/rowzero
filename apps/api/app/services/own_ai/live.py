@@ -15,7 +15,7 @@ from sklearn.feature_extraction.text import HashingVectorizer
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import OwnAi, OwnExample, OwnModel, Rental, Workspace
+from app.models.entities import OwnAi, OwnExample, OwnModel, Rental, WorkflowRun, Workspace
 from app.schemas.own_ai import Ask, AskOut, OwnAiCard, Thumbs
 from app.services.access import Forbidden, Viewer, require
 from app.services.idle_businesses import opened
@@ -29,6 +29,7 @@ from app.services.own_ai.store import Own
 from app.services.workspaces import Conflict, NotFound, Rejected, get_owned
 
 REPLAYED = 20
+RESTARTED = "The server restarted. Press open again."
 SAMPLES = 3
 SAMPLE_CHARS = 140
 # How many looks a starting endpoint gets before it is given up and stopped.
@@ -192,14 +193,49 @@ def _agreed(kind: str, answers: list[str], stored: list[str | None], said: list[
     return int((likeness >= 0.8).sum())
 
 
+async def recover_openings(own_ai: Own) -> None:
+    """At start-up: a check that was opening a model lived in memory only, so its model says to press again.
+    A training run that is picked up again checks its own."""
+    async with own_ai.sessions() as session:
+        training = select(WorkflowRun.own_ai_id).where(
+            WorkflowRun.status == "running", WorkflowRun.own_ai_id.is_not(None)
+        )
+        waiting = await session.scalars(
+            select(OwnModel)
+            .join(Rental, Rental.own_model_id == OwnModel.id)
+            .where(
+                Rental.kind == "endpoint",
+                Rental.stopped_at.is_(None),
+                OwnModel.status == "tested",
+                OwnModel.own_ai_id.not_in(training),
+            )
+        )
+        for model in waiting.all():
+            if not model.results.get("replayed"):
+                model.error = RESTARTED
+        await session.commit()
+
+
 async def verify_endpoint(
-    own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID, check=None
+    own_ai: Own,
+    who: Viewer,
+    own_id: uuid.UUID,
+    model_id: uuid.UUID,
+    check=None,
+    *,
+    key_hash: str | None = None,
 ) -> dict[str, int]:
     """Waits for the endpoint, asks it 20 exam questions again, and opens the model if it answers as it did.
 
     Otherwise the machine is stopped and this raises `Rejected`. `check` may raise to give up.
     """
+
+    def outdated() -> bool:
+        return key_hash is not None and own_ai.presses.get(own_id) != key_hash
+
     for _ in range(TRIES):
+        if outdated():
+            return {}
         if check:
             await check()
         await own_ai.rentals.beat(datetime.now(UTC))
@@ -230,7 +266,12 @@ async def verify_endpoint(
                 own = await session.get(OwnAi, own_id)
                 model = await session.get(OwnModel, model_id)
                 workspace = await session.get(Workspace, own.workspace_id)
+                if outdated():  # pressed again while this one asked: the newer check opens it
+                    return {}
                 model.results = model.results | {"replayed": found}
+                # Only now: until the model is open the old key goes on working.
+                if key_hash:
+                    own.access_key_hash = key_hash
                 await make_live(session, who, own, model, workspace)
                 await session.commit()
             return found
@@ -239,9 +280,11 @@ async def verify_endpoint(
     raise Rejected("The endpoint did not become ready in time, so it was stopped.")
 
 
-async def _verify_in_background(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID) -> None:
+async def _verify_in_background(
+    own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID, key_hash: str
+) -> None:
     try:
-        await verify_endpoint(own_ai, who, own_id, model_id)
+        await verify_endpoint(own_ai, who, own_id, model_id, key_hash=key_hash)
     except (Rejected, Conflict) as error:
         async with own_ai.sessions() as session:
             model = await session.get(OwnModel, model_id)
@@ -277,13 +320,16 @@ async def go_live(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UU
     waits = model.way == "trained" and not model.results.get("replayed")
     async with own_ai.sessions() as session:
         own = await session.get(OwnAi, own_id)
-        own.access_key_hash = hashlib.sha256(key.encode()).hexdigest()
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+        model = await session.get(OwnModel, model_id)
+        model.error = None
+        own_ai.presses[own_id] = key_hash
         if not waits:
-            model = await session.get(OwnModel, model_id)
+            own.access_key_hash = key_hash
             await make_live(session, who, own, model, await session.get(Workspace, own.workspace_id))
         await session.commit()
     if waits:
-        task = asyncio.create_task(_verify_in_background(own_ai, who, own_id, model_id))
+        task = asyncio.create_task(_verify_in_background(own_ai, who, own_id, model_id, key_hash))
         own_ai.tasks.add(task)
         task.add_done_callback(own_ai.tasks.discard)
     elif model.way != "trained":

@@ -738,6 +738,11 @@ async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api
     api.app.state.gpu.tiers[0].http = httpx.AsyncClient(
         transport=httpx.MockTransport(unreachable), base_url="http://primary"
     )
+
+    async def no_pause(_: float) -> None:
+        pass
+
+    streams.sleep = no_pause
     await streams.control(FINTECH, "start", 50)
     while events[-1][0] != "stream_error":
         events.append(await asyncio.wait_for(queue.get(), timeout=10))

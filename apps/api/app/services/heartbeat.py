@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, delete, false, or_, select
+from sqlalchemy import and_, delete, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import (
@@ -111,11 +111,16 @@ class Heartbeat:
             await session.execute(
                 delete(Span).where(Span.started_at < now - timedelta(days=SPAN_DAYS), removable)
             )
-            oldest_kept = await session.scalar(
-                select(Span.started_at).order_by(Span.started_at.desc()).offset(SPAN_ROWS - 1).limit(1)
-            )
-            if oldest_kept is not None:
-                await session.execute(delete(Span).where(Span.started_at < oldest_kept, removable))
+            # Page requests go first; today's model calls stay, the daily limits are counted from them.
+            midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            counted = and_(Span.name == "ai_call", Span.started_at >= midnight)
+            excess = await session.scalar(select(func.count(Span.id))) - SPAN_ROWS
+            for kind in (Span.name == "api_request", Span.name != "api_request"):
+                if excess <= 0:
+                    break
+                oldest = select(Span.id).where(kind, removable, ~counted).order_by(Span.started_at)
+                gone = await session.execute(delete(Span).where(Span.id.in_(oldest.limit(excess))))
+                excess -= gone.rowcount
             await session.execute(
                 delete(HealthSample).where(HealthSample.created_at < now - timedelta(days=SAMPLE_DAYS))
             )

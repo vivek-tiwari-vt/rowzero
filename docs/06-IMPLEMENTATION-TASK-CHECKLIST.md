@@ -57,7 +57,7 @@ Update `[ ]` to `[x]` as each task is implemented **and** verified by passing te
 
 ## Phase 4: Precision Operational Command Frontend (`apps/web`)
 Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm test` (84 unit tests) and `npm run build` pass, and the screen was exercised in the browser against the running API and worker (`docs/07` §7, 2026-12-21). Browser automation (Playwright) is Phase 5.
-- [x] Configure Next.js 15 App Router, Tailwind CSS tokens (`globals.css` dark/light OKLCH tokens, IBM Plex Sans `tabular-nums`), and typed API/SSE hooks
+- [x] Configure Next.js App Router (15 at first, 16 since 2026-12-22), Tailwind CSS tokens (`globals.css` dark/light OKLCH tokens, IBM Plex Sans `tabular-nums`), and typed API/SSE hooks
 - [x] Build Persistent Top Telemetry Bar (6-Industry Workspace Switcher, screen nav tabs, live three-state engine badge + Nebius Token Factory status strip, keyboard shortcut modal)
 - [x] Build `Command Center` (`/`) Left Rail: Plain-English Policy hot-deploy editor, Active GPU Reference Anchor rows with on/off switches, and Controllable Levers cost editor
 - [x] Build `Command Center` (`/`) Center Stage: Virtualized live stream grid (`@tanstack/react-table` + `@tanstack/react-virtual`), Play/Pause/Inject drift burst toolbar, and live `Net value saved` total

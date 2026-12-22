@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -52,6 +54,7 @@ from app.services.idle_businesses import remove_idle
 from app.services.nebius_llm import OWN_AI, LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.instructions import Lm
+from app.services.own_ai.live import recover_openings
 from app.services.own_ai.ready_made import ReadyMade
 from app.services.own_ai.rentals import Cloud
 from app.services.own_ai.rentals import connect as connect_rentals
@@ -70,6 +73,7 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 SCREENS_PER_15M = 20
+START_CONNECT_S = 15.0
 logger = logging.getLogger(__name__)
 STATUS = {
     SignInFailed: 401,
@@ -128,7 +132,9 @@ def create_app(
             config.nebius_fast_model_id,
             config.nebius_reasoning_model_id,
         )
-        await state.llm.connect()
+        # A provider that hangs must not hold the whole site back; the heartbeat keeps trying.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(state.llm.connect(), START_CONNECT_S)
         state.llm.prices = (config.llm_input_usd_per_mtok, config.llm_output_usd_per_mtok)
         state.llm.daily.limit_usd = config.llm_spend_limit_usd_per_day
         state.llm.arena.limit_usd = config.arena_spend_limit_usd_per_day
@@ -175,6 +181,7 @@ def create_app(
                 session, lambda call: call.get("cost_usd", 0) if call.get("feature") == OWN_AI else 0
             )
         await rentals.reconcile(datetime.now(UTC))
+        await recover_openings(state.own)
         ready = ReadyMade(state.own) if seed_own_ai else None
         if ready:
             await ready.beat(datetime.now(UTC))

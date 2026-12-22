@@ -270,6 +270,7 @@ async def predict(
     model = await live.fitted(session, workspace, policy, row, gpu)
     if missing := sorted(set(model.task.kinds) - set(values)):
         raise Rejected(f"The row is missing these columns: {missing}.")
+    await session.commit()
     started = time.perf_counter()
     [said] = await model.model.answers([values])
     ms = (time.perf_counter() - started) * 1000

@@ -134,6 +134,8 @@ async def forensics(decision_id: UUID, request: Request, who: Approver) -> Foren
                 if path.is_relative_to(folder) and path.is_file():
                     data = path.read_bytes()
                     evidence = (data, image_mime(data) or "image/png")
+            # Read all it needs: no connection waits for the model.
+            await session.commit()
             try:
                 brief = await investigate(
                     state.llm,

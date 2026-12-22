@@ -489,6 +489,14 @@ async def test_the_exam_shows_what_training_changed_first(app: Api) -> None:
         await session.commit()
     found = [(r["question"], r["is_right_before"], r["is_right_after"], r["vote"]) for r in await shown()]
     assert found == [("b", None, None, "new"), ("c", None, None, "start"), ("a", None, None, None)]
+    # Nothing asked before training: the wrong answers first.
+    async with app.app.state.sessions() as session:
+        (await session.get(OwnAi, uuid.UUID(own))).kind = "sort"
+        stored = await session.get(OwnModel, model.id)
+        # Stored in another order than by name, which is the order to keep.
+        stored.exam_answers = [r | {"before": None} for r in exam[::-1]]
+        await session.commit()
+    assert [r["question"] for r in await shown()] == ["c", "b", "a"]
 
 
 async def test_the_steps_of_a_private_training_run_are_its_owners(app: Api) -> None:

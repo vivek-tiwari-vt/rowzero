@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from itertools import accumulate
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import (
@@ -28,7 +28,7 @@ from app.models.entities import (
     Workspace,
 )
 from app.services.activity import LONGEST_LAG, utc
-from app.services.replay_rows import drop_old
+from app.services.replay_rows import back_to_seed
 from app.services.restore import is_idle, public_demos, seeded_state
 from app.services.stream_manager import StreamManager
 from app.services.workshop.pool import CORRECTIONS
@@ -168,14 +168,15 @@ async def keep_week(
     sessions: async_sessionmaker[AsyncSession], streams: StreamManager, now: datetime
 ) -> str | None:
     """For the heartbeat: a seeded demo that is idle, and whose newest seeded order is more than a day old,
-    moves all its orders and what belongs to them forward by whole days. One business at a time, never while
-    it replays or a workflow of it is open. Returns the slug of the one that moved. A business that cannot
-    be moved is logged and does not stop the others.
+    loses what was added since the seed, and the seed's week moves forward by whole days. One business at a
+    time, never while somebody watches it, its replay runs or a workflow of it is open. Returns the slug of
+    the one that moved. A business that cannot be moved is logged and does not stop the others.
     """
     async with sessions() as session:
         demos = [(workspace.id, workspace.slug) for workspace in await public_demos(session)]
     for workspace_id, slug in demos:
-        if streams.stream(slug).running:
+        stream = streams.stream(slug)
+        if stream.running or stream.subscribers:
             continue
         try:
             async with sessions() as session:
@@ -183,11 +184,13 @@ async def keep_week(
                 if not stored or "last_order" not in stored.state:
                     continue
                 workspace = await session.get(Workspace, workspace_id)
-                originals = streams.originals.get(workspace.industry_template)
+                originals = streams.originals.get(workspace.industry_template, 0)
                 # Holding the lock, no order can be checked while the others move.
-                async with streams.stream(slug).lock:
+                async with stream.lock:
                     if await _move(session, workspace, stored, originals, now):
                         await session.commit()
+                        # Worked out again from the orders that are left.
+                        stream.restored = False
                         return slug
         except Exception:
             logger.exception("The week of %s could not be moved", slug)
@@ -195,7 +198,7 @@ async def keep_week(
 
 
 async def _move(
-    session: AsyncSession, workspace: Workspace, stored: DemoSeed, originals: int | None, now: datetime
+    session: AsyncSession, workspace: Workspace, stored: DemoSeed, originals: int, now: datetime
 ) -> bool:
     seeded = uuid.UUID(stored.state["last_order"])
     newest_seeded = await session.scalar(select(StreamDecision.created_at).where(StreamDecision.id == seeded))
@@ -206,19 +209,7 @@ async def _move(
     )
     if not await is_idle(session, workspace, now) or await session.scalar(open_run.limit(1)):
         return False
-    # Cheap, before everything is loaded: an order, or anything done to one, within a day rules a move out.
-    for newest in (
-        select(func.max(StreamDecision.created_at)).where(StreamDecision.workspace_id == workspace.id),
-        select(func.max(Activity.created_at)).where(
-            Activity.workspace_id == workspace.id, Activity.decision_id.is_not(None)
-        ),
-    ):
-        at = await session.scalar(newest)
-        if at and now - utc(at) < timedelta(days=1):
-            return False
-    # Moved orders are recent again, so the cap has to apply before the move.
-    if originals:
-        await drop_old(session, workspace, originals, now, moving=True)
+    await back_to_seed(session, workspace, originals, utc(newest_seeded))
     orders = list(
         await session.scalars(select(StreamDecision).where(StreamDecision.workspace_id == workspace.id))
     )
@@ -229,12 +220,11 @@ async def _move(
         for row, name in [(order, "created_at"), *belongs[order.id]]
         if getattr(row, name)
     ]
-    # Whole days, so each hour keeps its orders; counted from the latest of all, so nothing is in the future.
-    days = (now - max(utc(getattr(row, name)) for row, name in moving)).days
-    if days < 1:
-        return False
+    # Whole days, so each hour keeps its orders.
+    days = (now - utc(newest_seeded)).days
     for row, name in moving:
-        setattr(row, name, utc(getattr(row, name)) + timedelta(days=days))
+        # What a visitor did to a seeded order lately stops at now: nothing lies in the future.
+        setattr(row, name, min(utc(getattr(row, name)) + timedelta(days=days), now))
     # Kept so that what a person has seen is not unread again (`activity.notifications`).
     stored.state = stored.state | {"moves": [*stored.state.get("moves", []), [now.isoformat(), days]]}
     return True

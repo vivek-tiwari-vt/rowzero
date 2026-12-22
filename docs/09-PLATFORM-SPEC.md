@@ -79,11 +79,11 @@ Every API request records `api_request` (route pattern, method, status), except 
 | App | Now | Later |
 |---|---|---|
 | `practice_orders` | on by default, writes `PracticeOrder` | |
-| `order_sheet`, `todo_list`, `calendar`, `chat` | `needs_key`; `GET /decisions/{id}/messages` shows the exact text each would get | through Composio (stage C) |
+| `order_sheet`, `todo_list`, `calendar`, `chat` | `needs_key`; `GET /decisions/{id}/messages` shows the exact text each would get | through Composio; built, needs a key (section 10) |
 | `nvidia_tabular` (worker), `token_factory`, `object_store` | real state from health | |
 | `decision_model` | `needs_key`: needs an NVIDIA GPU | NVIDIA Nemotron 3.5 Decision on a Nebius GPU, if the owner allows it |
-| `web_research` | `needs_key` | Tavily (stage C) |
-| `tracing_export` | `needs_key` | Nebius Tracing (stage C) |
+| `web_research` | `needs_key` | Tavily; built, needs a key (section 10) |
+| `tracing_export` | `needs_key` | Nebius Tracing; built, needs a key (section 10) |
 
 `decision_model` is a row that says "Not connected" and why; no client is built yet. NVIDIA Nemotron 3.5 Decision 8B (released 2026-12-15) picks between options and answers yes or no with a score. It needs an NVIDIA GPU with about 17 GB free, was not found on Token Factory, and would be a language model outside Token Factory, which rule 2 of `CLAUDE.md` reserves for the owner to allow. If allowed: served by vLLM on the Nebius GPU at `/v1/systemone`, as a second opinion beside our recommendation, never able to start a fix, its confidence labelled as not a calibrated chance (its model card says so).
 
@@ -142,7 +142,7 @@ Not built, because measured: a model that predicts the live model's mistakes. On
 
 Per problem: ranks of the number columns joined by a shrunk Gaussian copula, values read back from the real column's own range; other columns copied from a random real row of the same problem. No value outside the problem's own range, no unseen category. Fixed seed.
 
-With a Token Factory key there is a second method: Nemotron writes rows from a sentence ("a new kind of fraud where…"); each is checked against the table's columns, kinds and ranges, and a person looks before it is used.
+Not built: a second method in which Nemotron, with a Token Factory key, writes rows from a sentence ("a new kind of fraud where…"); each would be checked against the table's columns, kinds and ranges, and a person would look before it is used.
 
 Every batch is judged: column shape (1 − KS distance, or 1 − total variation), pairs of columns, whether a model can tell real from made-up (AUROC), exact copies, and the score with and without. Inside a check fold, rows are made up only from that fold's training part. **Made-up rows are used only where they raised the score.** In a first measurement on five of the six datasets (five families, 72 to 192 real rows) they raised the exam score in about two out of three cases and lowered or left it in the rest.
 
@@ -182,7 +182,7 @@ Every batch is judged: column shape (1 − KS distance, or 1 − total variation
 |---|---|---|
 | KumoTabular (`structured-data-models`) | small, on CPU, always a contender | large, plus Kumo-Labs TLP reading the policy |
 | Best set of fixes within a budget | SciPy's HiGHS solver | the same problem given to NVIDIA cuOpt (needs a GPU; not built until there is one) |
-| Nemotron on Token Factory | rows from a sentence, screens, explanations: needs a key | same |
+| Nemotron on Token Factory | screens, explanations: needs a key | same |
 | Nemotron 3.5 Decision | not connected (needs an NVIDIA GPU) | second opinion on fixes, if the owner allows a language model outside Token Factory |
 
 Looked at and left out: NeMo Curator (text, image and video only, no tables), NeMo Safe Synthesizer (needs 1,000 or more rows and an A100), Data Designer (its AI columns use its own client, not the OpenAI SDK; sends usage data by default), SDV, CTGAN and copulas (Business Source License), TabFM, TimesFM 3 and Causilo (non-commercial weights), Token Factory fine-tuning for tables (it trains language models; section 9 says why those are trained elsewhere on Nebius).
@@ -254,7 +254,7 @@ Token Factory's own fine-tuning is not used: it offers a fixed list of base mode
 
 ### 9.3 Examples
 
-- **From:** typed or pasted, a CSV, the business's own orders (the note and its outcome), a Hugging Face dataset (rows read through the public dataset API), corrections from users, examples written by Nemotron. The web through Tavily is a `needs_key` row until stage C.
+- **From:** typed or pasted, a CSV, the business's own orders (the note and its outcome), a Hugging Face dataset (rows read through the public dataset API), corrections from users, examples written by Nemotron. The web through Tavily is a `needs_key` row until a key is set.
 - Each example keeps its source, address and licence. A source with no stated licence can be tried, and the page says it may not be opened to users until the person confirms they may use it.
 - Up to 2,000 per project, 4,000 characters each.
 - **Checks:** exact copy, near copy (character patterns, cosine 0.9 or more), no answer, too long, an answer outside the list, the same question with two answers. Copies are removed, the rest flagged and kept.
@@ -263,7 +263,7 @@ Token Factory's own fine-tuning is not used: it offers a fixed list of base mode
 - Under 10 examples nothing trains. Under 100 exam rows, or 30 of the rarest answer, the page says the score is rough and shows the range.
 - **Written by Nemotron** (Lightning writes, Super VL answers the same question without seeing the answer; a disagreement is flagged for a person): dropped when too close to any exam question or to one another. They are marked everywhere, never enter tune or exam, and are used only when they raise the tune score.
 
-**Ready-made projects** in two demo businesses use real text brought in through the product's own Hugging Face import when the demo is seeded: "Sort customer messages" (`PolyAI/banking77`, CC BY 4.0, six topics with at least 160 messages each, so the exam has 30 or more of every topic) and "Answer customers in our tone" (`bitext/Bitext-customer-support-llm-chatbot-training-dataset`, CDLA-Sharing-1.0). Credits are on the page. Seeding without internet leaves them out and says so. A visitor makes a copy to work on. The sorting one is open with the simple way, which needs no key and no GPU, so one finished page always works. The writing one needs Token Factory: without its key it stays closed, and its page says what is missing. Once a run on Nebius has passed, each carries that one run as a dated record: loss, cost beside estimate, both sets of scores, the referee's report. A judge without an account sees the whole path that way.
+**Ready-made projects** in two demo businesses use real text brought in through the product's own Hugging Face import at the first start with internet: "Sort customer messages" (`PolyAI/banking77`, CC BY 4.0, six topics with at least 160 messages each, so the exam has 30 or more of every topic) and "Answer customers in our tone" (`bitext/Bitext-customer-support-llm-chatbot-training-dataset`, CDLA-Sharing-1.0). Credits are on the page. Seeding without internet leaves them out and says so. A visitor makes a copy to work on. The sorting one is open with the simple way, which needs no key and no GPU, so one finished page always works. The writing one needs Token Factory: without its key it stays closed, and its page says what is missing. Once a run on Nebius has passed, each carries that one run as a dated record: loss, cost beside estimate, both sets of scores, the referee's report. A judge without an account sees the whole path that way.
 
 ### 9.4 Hugging Face
 
@@ -448,3 +448,16 @@ What a visitor of the public link cannot go past. "Code" means a constant: chang
 The daily dollar limits start again at 00:00 UTC. A call reserves its dearest cost before it is made; a model with no known price counts as the dearer listed one. `GET /spending` shows each limit and what is used.
 
 **Who can reach what.** `docker-compose.yml` opens only the web server to other machines; every other port is bound to `127.0.0.1`. The Postgres password is `POSTGRES_PASSWORD` (the development default without it). The model worker answers every route but `/health` with 401 unless the request carries `WORKER_TOKEN` as a bearer token; without the setting it checks nothing, so `docker-compose.nebius-gpu.yml`, whose worker is on another machine, requires it on both sides.
+
+## What happens when something is down
+
+No request or job holds a database connection while it waits for something outside, so a slow service slows only what needs it.
+
+- **Database.** Pages answer with an error until it is back. A running replay tries the failed order again after 1, 2, 4, 8 and 15 s, then stops and says so. Steps that cannot be written are dropped after a second try.
+- **Scoring engine.** Checking an order fails and says so; a replay tries again as above. Stop and "start again" work during a pause. `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
+- **File store.** Orders are still checked: the engine keeps the examples in memory, answers `persisted: false` and logs the failure. After an engine restart the API sends them again.
+- **Token Factory.** The site starts without it after at most 15 s. While it has not connected and a key is set, it is tried every minute. What needs a language model says it cannot run; everything else works.
+- **Hugging Face.** The ready-made AIs arrive later, tried again after 1, 3 and 10 minutes and then hourly. Examples that a person adds from it are refused with what to do.
+- **Composio.** Fixes are still decided and stored. A message that was refused is tried again; one that may have arrived is marked as not certain and is not sent twice.
+
+A replay that is paused in the middle of an order is not an error. A public demo keeps at most 1,000 orders beside its seed (a team's own copy 10,000). A seeded demo that nobody has changed for an hour, that nobody watches, and whose newest seeded order is more than a day old loses what was added since the seed, and its week moves forward by whole days. "Start again" on a seeded public demo removes what was added and keeps the seeded week.

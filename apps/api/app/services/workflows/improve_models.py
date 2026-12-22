@@ -101,6 +101,7 @@ async def live_answers(context: Context, pool: Pool, task: Task) -> list[Any] | 
             found, _, _ = await refit(session, pool, current, context.engine.gpu)
             return answered(found.task, await found.model.answers(rows))
         if not live:
+            await session.commit()
             return await built_in_answers(context.engine.gpu, pool, task.numeric)
         scorer, bundle = await scorer_for(session, workspace, pool.policy, context.engine.gpu)
     # A name of its own: trying the live model must not replace what the worker holds for live orders.

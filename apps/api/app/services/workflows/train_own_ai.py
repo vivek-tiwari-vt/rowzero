@@ -565,6 +565,8 @@ async def sit_exam(context: Context) -> dict[str, Any]:
                 for attempt in (1, 2):
                     try:
                         with _paying(context) as costs:
+                            # Holds no connection while the models answer.
+                            await session.commit()
                             try:
                                 await _sit(context, own, model, exam)
                             finally:

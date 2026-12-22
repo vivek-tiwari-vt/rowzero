@@ -43,6 +43,7 @@ async def connect(own_ai: Own, session: AsyncSession, who: Viewer, token: str) -
     if not key:
         raise Rejected("Set SECRETS_KEY first: the token is stored encrypted with it.")
     sealed = seal_token(token, key)
+    await session.commit()  # no connection waits for Hugging Face
     username = await own_ai.hub().whoami(token)
     account = await _account(session, who)
     if account is None:

@@ -198,9 +198,6 @@ class Recorder:
         except Exception as error:
             step.error = step.error or describe(error)
             raise
-        except asyncio.CancelledError:
-            step.error = step.error or "cancelled"
-            raise
         finally:
             duration_ms = ((step.ended or perf_counter()) - started) * 1000
             _current.reset(token)

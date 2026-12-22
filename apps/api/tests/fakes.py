@@ -1,11 +1,14 @@
 """Nebius AI Cloud in memory, with the same states as the real client and every way it can let us down."""
 
 import asyncio
+import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from pydantic import SecretStr
+from sqlalchemy import event
+from sqlalchemy.pool import ConnectionPoolEntry, Pool
 
 from app.services.own_ai.nebius_cloud import (
     CloudError,
@@ -18,6 +21,25 @@ from app.services.own_ai.nebius_cloud import (
 )
 
 LIVE = ("starting", "running")
+
+# Database connections that are checked out, each with the task that took it.
+_taken: dict[ConnectionPoolEntry, asyncio.Task | None] = {}
+# What was waited for while the same task held one. `conftest` fails the test that leaves one here.
+HELD_WHILE_WAITING: list[str] = []
+event.listen(Pool, "checkout", lambda _, record, __: _taken.__setitem__(record, asyncio.current_task()))
+event.listen(Pool, "checkin", lambda _, record: _taken.pop(record, None))
+
+
+def waits_outside(what: str) -> None:
+    """For a stand-in of something outside, when it is asked: a slow one must hold up no connection."""
+    task = asyncio.current_task()
+    if task and task in _taken.values():
+        ours = [f"{f.filename.split('/app/')[-1]}:{f.lineno}" for f in _app_frames()]
+        HELD_WHILE_WAITING.append(f"{what} from {' < '.join(ours)}")
+
+
+def _app_frames() -> list[traceback.FrameSummary]:
+    return [f for f in reversed(traceback.extract_stack()) if "/api/app/" in f.filename][:4]
 
 
 @dataclass
@@ -71,6 +93,7 @@ class FakeCloud:
         return [m for m in self.machines.values() if not m.is_deleted and m.state in LIVE]
 
     async def _start(self, kind: Kind, spec: JobSpec | EndpointSpec) -> str:
+        waits_outside("Nebius: start")
         if self.refuse:
             raise Refused(self.refuse)
         remote_id = f"{kind}-{len(self.machines)}"
@@ -90,6 +113,7 @@ class FakeCloud:
         return await self._start("endpoint", spec)
 
     def _reach(self) -> None:
+        waits_outside("Nebius")
         if self.is_down:
             raise CloudError("unreachable")
 
@@ -147,6 +171,7 @@ class FakeCloud:
         return [self._remote(key) for key, m in self.machines.items() if not m.is_deleted]
 
     async def add_secret(self, name: str, key: str, value: SecretStr) -> str:
+        waits_outside("Nebius: add secret")
         self.secrets[name] = key
         return name
 
