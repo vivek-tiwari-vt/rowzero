@@ -28,3 +28,6 @@ export const useRetry = (reload: () => Promise<void>) =>
     await retryDelivery(id);
     await reload();
   });
+
+/** The apps alone, for a screen that only says whether anything is connected. */
+export const useConnected = (slug: string) => useLoad(() => listApps(slug), slug);

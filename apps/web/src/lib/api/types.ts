@@ -12,6 +12,7 @@ export type PolicyUpdated = Schemas["PolicyUpdated"];
 export type Anchor = Schemas["AnchorOut"];
 export type AnchorUpdated = Schemas["AnchorUpdated"];
 export type Decision = Schemas["DecisionOut"];
+export type DecisionPage = Schemas["DecisionPage"];
 export type RescueAction = Schemas["RescueAction"];
 export type RowScore = Schemas["RowScore"];
 export type ScoreResponse = Schemas["ScoreResponse"];

@@ -84,3 +84,15 @@ test("only the rows of the latest decision event are fresh; other events keep th
   assert.deepEqual(state.fresh, ["b"]);
   assert.deepEqual(streamReducer(state, { type: "clear" }).fresh, []);
 });
+
+test("after a lost connection the list is incomplete until read again, and what was read wins, in time order", () => {
+  const at = (id: string, minute: number, status = "awaiting_approval") => ({ ...decision(id), created_at: `2026-12-21T10:${String(minute).padStart(2, "0")}:00Z`, execution_status: status }) as never;
+  let state = streamReducer(initialStreamState, { type: "seed", decisions: [at("b", 2), at("a", 1)] });
+  state = streamReducer(state, { type: "connection", connection: "reconnecting" });
+  assert.equal(state.complete, false);
+  state = streamReducer(state, { type: "connection", connection: "open" });
+  assert.equal(state.complete, false);
+  state = streamReducer(state, { type: "seed", decisions: [at("c", 3), at("b", 2, "approved"), at("a", 1)] });
+  assert.deepEqual(state.decisions.map((d) => [d.id, d.execution_status]), [["c", "awaiting_approval"], ["b", "approved"], ["a", "awaiting_approval"]]);
+  assert.equal(state.complete, true);
+});

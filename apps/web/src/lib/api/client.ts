@@ -30,6 +30,7 @@ import type {
   WhatIfRequest,
   WhatIfResponse,
   Decision,
+  DecisionPage,
   InviteCreated,
   InvitePreview,
   Me,
@@ -164,6 +165,9 @@ export const declineDecision = (id: string) => call<Decision>("POST", `/decision
 export const getMessages = (id: string, signal?: AbortSignal) => call<Message[]>("GET", `/decisions/${seg(id)}/messages`, { signal });
 
 export const getDecisionRun = (id: string, signal?: AbortSignal) => call<Run>("GET", `/decisions/${seg(id)}/run`, { signal });
+
+/** The newest orders that wait for a person, however old, and how many wait in all. */
+export const listWaiting = (slug: string) => call<DecisionPage>("GET", `/workspaces/${seg(slug)}/decisions?waiting=true&limit=100`);
 
 export const getInsights = (slug: string, signal?: AbortSignal) => call<Insights>("GET", `/workspaces/${seg(slug)}/insights`, { signal });
 

@@ -8,7 +8,7 @@ export const standoutsOf = (row: Record<string, unknown>, context: OrderContext)
 /** What is unusual about an order: up to two values in words, numbers with their strip. `single` shows one and names all on hover. */
 export function Standouts({ row, context, single = false }: { row: Record<string, unknown>; context: OrderContext; single?: boolean }) {
   const found = standoutsOf(row, context).map((entry) => ({ ...entry, words: reading(context.words, entry.column, entry.value) }));
-  if (found.length === 0) return <span className="text-dense text-muted">{context.usual.length ? "Nothing unusual" : ""}</span>;
+  if (found.length === 0) return <span className="text-dense text-muted">{context.usual.length ? "Nothing unusual" : "\u00a0"}</span>;
   const all = found.map((entry) => entry.words).join(", ");
   return (
     <span className="flex min-w-0 flex-col">

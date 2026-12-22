@@ -53,6 +53,8 @@ export interface StreamViewState {
   fresh: readonly string[];
   /** True when `decisions` holds everything stored, so counting in it is right. */
   complete: boolean;
+  /** The connection was lost and the orders have not been read again: what came in or changed meanwhile is missing. */
+  missed: boolean;
   /** Lines of the record that ring the bell and arrived while connected, newest first. */
   activity: ActivityLine[];
   /** Id of the newest line of any kind: screens that show the record reload on it. */
@@ -88,6 +90,7 @@ export const initialStreamState: StreamViewState = {
   error: null,
   fresh: [],
   complete: false,
+  missed: false,
   activity: [],
   latest: "",
 };
@@ -139,16 +142,22 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
     case "event":
       return apply(state, action.event);
     case "connection":
-      return { ...state, connection: action.connection };
+      // The server never sends again what was missed.
+      return action.connection === "reconnecting"
+        ? { ...state, connection: action.connection, complete: false, missed: true }
+        : { ...state, connection: action.connection };
     case "seed": {
-      const known = new Set(state.decisions.map((d) => d.id));
-      const older = action.decisions.filter((d) => !known.has(d.id));
-      return {
-        ...state,
-        decisions: [...state.decisions, ...older].slice(0, MAX_DECISIONS),
-        kpis: state.kpis ?? action.kpis ?? null,
-        complete: action.decisions.length < RECENT_DECISIONS,
-      };
+      const complete = action.decisions.length < RECENT_DECISIONS;
+      const known = new Set((state.missed ? action.decisions : state.decisions).map((d) => d.id));
+      const other = (state.missed ? state.decisions : action.decisions).filter((d) => !known.has(d.id));
+      let decisions = [...state.decisions, ...other];
+      if (state.missed) {
+        // What was read just now wins. Held orders stay around it: newer ones, and older ones it did not reach back to.
+        const newest = action.decisions[0]?.created_at ?? "";
+        const oldest = action.decisions.at(-1)?.created_at ?? "";
+        decisions = [...other.filter((d) => d.created_at >= newest), ...action.decisions, ...(complete ? [] : other.filter((d) => d.created_at < oldest))];
+      }
+      return { ...state, decisions: decisions.slice(0, MAX_DECISIONS), kpis: state.kpis ?? action.kpis ?? null, complete, missed: false };
     }
     case "replace":
       return { ...state, decisions: state.decisions.map((d) => (d.id === action.decision.id ? action.decision : d)) };
