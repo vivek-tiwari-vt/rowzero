@@ -97,7 +97,11 @@ Every API request records `api_request` (route pattern, method, status), except 
 
 ## 5. Figures behind the charts
 
-`GET /workspaces/{slug}/insights` → `Insights`, over every stored decision. Computed in Python from one query so SQLite and Postgres agree. Checked by property tests: flow totals equal orders at every stage; shares add up to one; `worth_so_far_usd` ends at the KPI total.
+`GET /workspaces/{slug}/insights` → `Insights`, over every stored decision. `usual` holds, for each value the model may read, the range (10th to 90th percentile) or the commonest entry among examples and checked rows whose answer is a fine one; a test keeps corrected and unlabelled rows out of it.
+
+`POST /workspaces/{slug}/why` `{row}` → `Why`: scores the row once as it is and once per value with that value set to its usual one (the middle of the range), in one batch, and returns the change in the chance of trouble, largest first. It stores nothing, uses the same masking and rate limit as `/what-if`, and reports each value alone: two values that only matter together are not found, and the page says so.
+
+ Computed in Python from one query so SQLite and Postgres agree. Checked by property tests: flow totals equal orders at every stage; shares add up to one; `worth_so_far_usd` ends at the KPI total.
 
 `GET /workspaces/{slug}/query/{tool}` with the tool's own validated parameters → `QueryResult`. Read only. These are the only sources of figures for written screens.
 

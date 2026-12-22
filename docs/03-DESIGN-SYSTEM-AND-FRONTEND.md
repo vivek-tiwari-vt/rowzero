@@ -22,6 +22,7 @@ Measured at 1440×900 on what is visible without scrolling. `e2e/density.spec.ts
 | Kind of screen | Words | Figures | Clickable | Charts visible |
 |---|---|---|---|---|
 | Overview: Home, Results, Behind the scenes, Model workshop, Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Table: Orders | 160 to 360 | 40 to 120 | 45 or fewer | 2 to 4 |
 | Decision: Needs your OK, Automations, Watch it work | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
 | Public pages | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
 
@@ -99,7 +100,8 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 │ Work     │ Page title                                      one button     │
 │  Home    │ The question this screen answers, in one line                  │
 │  Needs…3 │                                                                │
-│  Results │  sections, each: name, one line, content                       │
+│  Orders  │  sections, each: name, one line, content                       │
+│  Results │                                                                │
 │  Ask     │                                                                │
 │ Automate │                                                                │
 │  Rules   │                                                                │
@@ -121,6 +123,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 |---|---|---|---|
 | Work | Home | `/app` | What needs me, and what happened? |
 | | Needs your OK | `/app/inbox` | What should I decide, and why? |
+| | Orders (named for the business: patients, jobs, shipments) | `/app/orders` | What came in, what did it make of each one, and what if a value were different? |
 | | Results | `/app/results` | Is it paying off, and what keeps going wrong? |
 | | Ask for a screen | `/app/ask` | Can it show me exactly what I want to see? |
 | Automate | Automations | `/app/automations` | What may it do alone, and what does it do from start to finish? |
@@ -149,7 +152,37 @@ Nobody has to. A visitor is a **guest** and can use every demo business. Signing
 - Roles: Admin (everything), Approver (approve, decline, correct), Viewer (look only). A button a role cannot use is shown disabled with the reason as text, and the API refuses it as well.
 - There is no password reset because the demo sends no email. The page says so.
 
-### 3.4 Old addresses
+### 3.4 Orders: the table that shows the data
+
+The owner on 2026-12-21, about the first edition's table: "also need to see some data points and change things like earlier like the image but way decluttered and more better visuals looking easy on the eye, the old one was good but way too cluttered, ur current mockups also look good but way too nothing in them". What was good: real values, one look per order, live. What cluttered it: raw column names cut off with dots, every row equally loud, five coloured things per row, a word of jargon in every heading.
+
+**The page,** top to bottom: title and one line; a band with two linked charts; the table; a side panel when an order is open.
+
+1. **Linked charts.** "Every order by money and risk" (`Bubbles`: chance of going wrong across, money up, one dot per order) and "What kind of trouble" (`BarRows` by problem). Dragging a box over dots or choosing a bar filters the table and dims the rest in both; a line above the table says what is chosen and clears it.
+2. **The table.** Rows 52 px (`Compact`: 40), hairlines only between rows, no vertical lines, no stripes. Six columns, plain headings:
+
+| Heading | Cell | Quiet when |
+|---|---|---|
+| Order | what it is and its money: "Crypto voucher, $1,284"; under it number and time, muted | never |
+| What stands out | up to two values outside the usual range, each as words with a `ValueStrip`: a 64 px line, a grey band for the usual range, a dot for this order: "4,511 km from home", "8 cards tried" | nothing is unusual: one muted line, "Nothing unusual" |
+| Looks like | the problem in plain words, its dot, a 3 px bar and "91 in 100" | the order is fine: muted "Fine", no dot, no bar |
+| How unusual | five small steps, filled to its level, in the `cool` ramp; word in the tooltip and for screen readers | two steps or fewer: muted |
+| Best fix | "Face check, hold 15 min" and its worth, right-aligned: "+$49" | no fix: empty, not a dash |
+| Status | one word from the outcome list; only "Needs you" wears the `warn` tint | muted for all others |
+
+   - **Ordinary orders fold.** Three or more fine orders in a row become one 32 px line: "6 ordinary orders, $1,532 in all", with their dots on a strip; a click opens them. The switch "Show every order" is remembered.
+   - New orders push in from the top, 250 ms, and the page never jumps while someone reads: if the table is scrolled, a line offers "3 new orders".
+   - Column widths drag and are remembered. `j`, `k` and Enter work. Only visible rows are drawn.
+   - The shown values come from "What stands out", never raw column names. "All values" in the side panel lists every one with its strip.
+3. **The side panel**, four parts, one open at a time:
+   - **Why.** `BarRows`: "If this were usual, the chance of trouble would be…", one bar per value, from `POST /why`. Real re-scores, not an explanation written by a language model.
+   - **Change a value.** Every value as a control: a slider with the usual range drawn behind it, or choices for names. Moving one asks `POST /what-if` again after 250 ms. The bars of "Looks like" slide from old to new with the old one left as an outline, the best fix and its worth count to their new figures, and one line says what changed: "Under 420 km this would look fine". "Put back" undoes; "Teach it this" saves the row as an example after a preview. Nothing here changes the order itself, and the panel says so.
+   - **Fixes compared.** Every fix with cost, chance and worth.
+   - **Step by step.** The run of this order.
+
+Shared pieces that know the product's words (`ValueStrip`, `ChanceBar`, `UnusualSteps`, `StatusWord`, `OrderLine`) live in `src/components/data/`, so Home (its newest six), Needs your OK and generated screens show an order the same way.
+
+### 3.5 Old addresses
 
 `/arena` → `/app/proof`, `/connect` → `/app/add`, `/finops` → `/app/record?tab=recovery`, `/?ws=x` keeps working on `/app?ws=x`.
 
@@ -289,7 +322,8 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 ## 9. Code boundaries (enforced by ESLint)
 
 - `src/lib` imports nothing above it. `src/hooks` and `src/state` import `lib`. `src/components/ui` and `charts` import those. A screen folder imports `ui`, `charts`, `shell` pieces it is given, never another screen folder. `src/app` only composes.
-- Screen folders: `site`, `watch`, `home`, `inbox`, `results`, `ask`, `automations`, `models`, `own-ai`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
+- `src/components/data` imports `ui`, `charts` and `lib`, and may be used by every screen folder.
+- Screen folders: `site`, `watch`, `home`, `inbox`, `orders`, `results`, `ask`, `automations`, `models`, `own-ai`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
 - API calls only in `src/lib/api/client.ts`, called only from hooks and state. No `useEffect` in components. No timers outside the named hooks. No colour literals, palette classes, arbitrary values, uppercase, letter-spacing or italics.
 - `@openuidev/*` is imported only in `src/components/ask/openui/`. Its development widget is replaced by a stub in `next.config.ts` and its install report is off in `.npmrc`.
 
