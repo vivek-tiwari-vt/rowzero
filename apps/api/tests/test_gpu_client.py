@@ -161,7 +161,7 @@ async def test_the_score_timeout_is_the_configured_three_seconds(templates: list
     client = GpuClient([silent_tier("primary", waited)], score_timeout_s=3.0)
     bundle = bundle_of(templates[0])
     client.tiers[0].synced[bundle.workspace_id] = (bundle_hash(bundle), "already-synced")
-    with pytest.raises(WorkerUnavailable, match="No GPU worker answered.*make worker"):
+    with pytest.raises(WorkerUnavailable, match="The scoring engine does not answer right now"):
         await client.score(bundle, templates[0].validation[:1])
     assert waited == [3.0]
     assert (await client.health()) == {"connected": False, "tier": None}
@@ -174,7 +174,7 @@ async def test_a_refused_request_is_not_retried_on_the_fallback(
     client = GpuClient([tier("primary", worker), tier("fallback", other)], score_timeout_s=3.0)
     bundle = bundle_of(templates[0])
     bad = bundle.model_copy(update={"safe_classes": ["not_a_class"]})
-    with pytest.raises(WorkerRejected, match="422"):
+    with pytest.raises(WorkerRejected, match="could not use this request"):
         await client.sync(bad)
     assert other.contexts == {}
 

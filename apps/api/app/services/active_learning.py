@@ -38,11 +38,9 @@ async def record_feedback(
     The NVIDIA model reads it from the next order on; a trained model waits for the next run."""
     policy = await active_policy(session, workspace)
     if corrected_label not in policy.class_definitions:
-        raise Rejected(
-            f"{corrected_label!r} is not a class of this workspace. Classes: {sorted(policy.class_definitions)}."
-        )
+        raise Rejected("That is not one of this business's answers.")
     if decision.ground_truth_label is not None:
-        raise Conflict(f"This decision already has feedback ({decision.ground_truth_label!r}).")
+        raise Conflict("Someone already said what this order was.")
     meter = Meter()
     scorer, bundle = await scorer_for(session, workspace, policy, gpu)
     trained = scorer.trained.get("problem") if isinstance(scorer, LiveScorer) else None

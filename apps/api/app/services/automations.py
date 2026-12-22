@@ -233,10 +233,7 @@ async def answer(
         )
         if status is None:
             raise NotFound("The order was removed meanwhile.")
-        raise Conflict(
-            f"This decision is {status!r}; only one that is awaiting approval "
-            "or was logged in shadow mode can be approved or declined."
-        )
+        raise Conflict("This was already answered.")
     await session.refresh(decision)
     waiting = []
     if action_index is None:
@@ -265,7 +262,7 @@ def check_values(conditions: list[Condition], workspace: Workspace, policy: Poli
         if isinstance(condition.value, float) and not math.isfinite(condition.value):
             raise Rejected("A rule compares with a finite number.")
         if condition.field == "problem" and condition.value not in policy.class_definitions:
-            raise Rejected(f"A problem must be one of {sorted(policy.class_definitions)}.")
+            raise Rejected("That problem is not one this business has.")
         if condition.field != "column":
             continue
         column = columns.get(condition.column)

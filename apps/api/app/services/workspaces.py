@@ -60,7 +60,7 @@ class Rejected(ValueError):
 async def get_workspace(session: AsyncSession, slug: str, viewer: Viewer) -> Workspace:
     workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
     if workspace is None or not can_see(workspace, viewer):
-        raise NotFound(f"No workspace has the slug {slug!r}. GET /api/v1/workspaces lists them.")
+        raise NotFound(f"No workspace has the slug {slug!r}.")
     return workspace
 
 

@@ -149,12 +149,8 @@ class Context:
 
 
 def reason_of(error: Exception) -> str:
-    if isinstance(error, NotFound | Conflict | Rejected):
+    if isinstance(error, NotFound | Conflict | Rejected | WorkerUnavailable | WorkerRejected):
         return str(error)[:200]
-    if isinstance(error, WorkerUnavailable):
-        return "No GPU worker answered."
-    if isinstance(error, WorkerRejected):
-        return f"The GPU worker refused the request: {error.for_record}."[:200]
     return describe(error)
 
 

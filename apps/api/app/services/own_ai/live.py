@@ -59,7 +59,9 @@ def endpoint_token(own_ai: Own, model_id: uuid.UUID) -> SecretStr:
     """What only this server sends to a model's endpoint. Worked out again when needed, never stored."""
     key = own_ai.settings.secrets_key.get_secret_value()
     if not key:
-        raise Rejected("Set SECRETS_KEY first: the trained model's endpoint is protected with it.")
+        raise Rejected(
+            "A trained model cannot be opened on this server yet: its address could not be protected."
+        )
     return SecretStr(hmac.new(key.encode(), model_id.bytes, hashlib.sha256).hexdigest())
 
 

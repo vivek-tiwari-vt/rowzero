@@ -72,7 +72,7 @@ async def test_confirming_a_prediction_and_bad_feedback(api: Api, templates: lis
     ).json()["decisions"]
     path = f"{V1}/decisions/{decision['id']}/feedback"
     unknown = await api.client.post(path, json={"corrected_label": "not_a_class"})
-    assert unknown.status_code == 422 and "is not a class of this workspace" in unknown.json()["detail"]
+    assert unknown.status_code == 422 and "not one of this business" in unknown.json()["detail"]
 
     confirmed = (await api.client.post(path, json={"corrected_label": decision["predicted_class"]})).json()
     assert (confirmed["anchor_source"], confirmed["anchor_count"]) == ("confirm", 33)
@@ -80,7 +80,7 @@ async def test_confirming_a_prediction_and_bad_feedback(api: Api, templates: lis
     assert events[-1] == ("active_learning_lift", confirmed | {"decision_id": decision["id"]})
 
     twice = await api.client.post(path, json={"corrected_label": decision["predicted_class"]})
-    assert twice.status_code == 409 and "already has feedback" in twice.json()["detail"]
+    assert twice.status_code == 409 and twice.json()["detail"] == "Someone already said what this order was."
     detail = (await api.client.get(f"{V1}/workspaces/{slug}")).json()
     assert detail["recent_decisions"][0]["ground_truth_label"] == decision["predicted_class"]
     assert len(detail["anchors"]) == 33

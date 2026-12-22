@@ -77,10 +77,9 @@ async def create_workspace(
     """Turns uploaded rows and an operator's settings into a workspace with anchors, a validation slice and a stream."""
     if config.database_uri is not None:
         raise Rejected(
-            "External database URIs are switched off on this server (ALLOW_EXTERNAL_DB_URI=false), so it never "
-            "connects to a host a visitor names. Upload a CSV or Parquet file instead."
-            if not allow_external_db_uri
-            else "This build has no database connector. Upload a CSV or Parquet file instead."
+            "This build has no database connector. Upload a CSV or Parquet file instead."
+            if allow_external_db_uri
+            else "Connecting to a database is switched off on this server. Upload a CSV or Parquet file instead."
         )
     owner = (
         Workspace.owner_team_id == viewer.team.id
@@ -116,7 +115,7 @@ async def create_workspace(
             raise Rejected(f"The {role} column {name!r} must be a numeric column of the data.")
     unknown = set(config.safe_classes) - set(config.class_descriptions)
     if unknown:
-        raise Rejected(f"safe_classes names {sorted(unknown)}, which class_descriptions does not describe.")
+        raise Rejected("Every safe answer needs a description.")
     outcomes = {config.target_column, config.regression_column}
     check_levers(config.controllable_levers, profile, outcomes)
     for column in profile.columns:
@@ -132,8 +131,8 @@ async def create_workspace(
     validation_positions = [labelled[index] for index in chosen[MAX_ANCHORS:]]
     if len(anchor_positions) < 2:
         raise Rejected(
-            f"At least 2 rows need a value in {config.target_column!r} that is one of the described classes "
-            f"({sorted(config.class_descriptions)}); found {len(anchor_positions)}."
+            f"At least 2 rows need a value in {config.target_column!r} that is one of the described answers; "
+            f"found {len(anchor_positions)}."
         )
     valued = [
         position

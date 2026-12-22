@@ -56,7 +56,7 @@ async def draft_from_image(llm: NebiusLLM, data: bytes, mime: str, pii_key: byte
     try:
         body = DraftBody.model_validate(parse_json(reply.text))
     except ValidationError as error:
-        raise LlmReplyInvalid(f"The model's draft does not have the required fields: {error}") from error
+        raise LlmReplyInvalid("The model's draft does not have the required fields. Try again.") from error
     rows = [
         {name: scalar(value) for name, value in row.items()} for row in body.sample_rows[:MAX_SAMPLE_ROWS]
     ]

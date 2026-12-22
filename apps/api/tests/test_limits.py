@@ -1,5 +1,6 @@
 """Spec "Limits": the public link cannot be filled up, taken down or used to spend the owner's money."""
 
+import ast
 import io
 import re
 from datetime import UTC, datetime, timedelta
@@ -385,3 +386,84 @@ async def test_a_guests_business_that_nobody_opened_for_14_days_is_removed(api: 
     assert (await api.client.get(f"{ROUTES}/fintech_checkout")).status_code == 200
     await api.app.state.heartbeat.beat(created + timedelta(days=15))
     assert (await api.client.get(f"{ROUTES}/opened")).status_code == 404
+
+
+# Raised only by `make demo-seed`, on the command line.
+FOR_THE_OWNER = {"sample_week.py"}
+# Exceptions whose text reaches a visitor: as an answer, an event or a step of a run.
+SHOWN = {
+    "SignInFailed", "Forbidden", "NotFound", "Conflict", "Rejected", "ConstraintError", "WorkerRejected",
+    "WorkerUnavailable", "LlmUnavailable", "LlmReplyInvalid", "TableRefused", "NotWritten", "Skip",
+}  # fmt: skip
+FOR_ENGINEERS = re.compile(
+    r"GPU worker|\bmake [a-z]|https?://|\b[A-Z]{2,}(_[A-Z0-9]+)+\b|(GET|POST|PUT|DELETE) /|/api/|\.env\b"
+)
+
+
+def test_no_sentence_for_a_visitor_holds_a_command_an_address_or_a_setting() -> None:
+    found = []
+    for path in (REPO_ROOT / "apps/api/app").rglob("*.py"):
+        if path.name in FOR_THE_OWNER:
+            continue
+        source = path.read_text()
+        tree = ast.parse(source)
+        constants = {
+            target.id: node.value
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", getattr(node.func, "attr", None))
+            said = list(node.args) if name in SHOWN else []
+            said += [keyword.value for keyword in node.keywords if keyword.arg == "detail"]
+            for part in said:
+                if isinstance(part, ast.Name):
+                    part = constants.get(part.id, part)
+                text = " ".join(
+                    piece.value
+                    for piece in ast.walk(part)
+                    if isinstance(piece, ast.Constant) and isinstance(piece.value, str)
+                )
+                if FOR_ENGINEERS.search(text):
+                    found.append(f"{path.name}:{node.lineno} {text}")
+    assert found == []
+
+
+async def test_a_second_answer_names_no_class_key(api: Api, templates) -> None:
+    demo = next(t for t in templates if t.slug == "fintech_checkout")
+    path = f"{ROUTES}/fintech_checkout/score"
+    decisions = (await api.client.post(path, json={"rows": demo.stream[:40]})).json()["decisions"]
+    waiting = next(d for d in decisions if d["execution_status"] == "awaiting_approval")
+    address = f"/api/v1/decisions/{waiting['id']}"
+    assert (await api.client.post(f"{address}/decline")).status_code == 200
+    again = await api.client.post(f"{address}/decline")
+    assert (again.status_code, again.json()["detail"]) == (409, "This was already answered.")
+    for label, detail in (
+        ("nonsense", "That is not one of this business's answers."),
+        (demo.stream[0]["ground_truth_label"], None),
+        (demo.stream[0]["ground_truth_label"], "Someone already said what this order was."),
+    ):
+        reply = await api.client.post(f"{address}/feedback", json={"corrected_label": label})
+        if detail:
+            assert reply.json()["detail"] == detail
+
+
+async def test_a_worker_that_does_not_answer_is_named_to_nobody(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    def down(_: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    tier = api.app.state.gpu.tiers[0]
+    tier.http = httpx.AsyncClient(transport=httpx.MockTransport(down), base_url="http://gpu_worker:8090")
+    row = {"row": {"cart_total_usd": 10}}
+    reply = await api.client.post(f"{ROUTES}/fintech_checkout/what-if", json=row)
+    assert (reply.status_code, reply.json()["detail"]) == (
+        503,
+        "The scoring engine does not answer right now. Try again in a minute.",
+    )
+    assert "gpu_worker:8090" in caplog.text

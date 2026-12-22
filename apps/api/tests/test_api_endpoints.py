@@ -77,7 +77,7 @@ async def test_workspaces_are_listed_and_described(api: Api, templates: list[See
     assert described["cart_total_usd"] == fintech.column_descriptions["cart_total_usd"]
 
     missing = await api.client.get(f"{V1}/workspaces/nope")
-    assert missing.status_code == 404 and "GET /api/v1/workspaces" in missing.json()["detail"]
+    assert missing.status_code == 404 and "No workspace has the slug" in missing.json()["detail"]
 
 
 async def test_the_seeder_stores_every_split_masked_and_without_outcomes(
@@ -329,7 +329,7 @@ async def test_approving_executes_the_chosen_action_once(api: Api, templates: li
     assert approved.json()["executed_action"] == pending["alternative_actions"][0]
 
     again = await api.client.post(f"{V1}/decisions/{pending['id']}/approve", json={})
-    assert again.status_code == 409 and "'approved'" in again.json()["detail"]
+    assert again.status_code == 409 and again.json()["detail"] == "This was already answered."
     safe = next(item for item in decisions if item["execution_status"] == "no_action")
     assert (await api.client.post(f"{V1}/decisions/{safe['id']}/approve", json={})).status_code == 409
     single = next(
@@ -528,10 +528,10 @@ async def test_a_workspace_can_be_created_from_json_rows(api: Api) -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"database_uri": "postgresql://user:pw@10.0.0.5/prod"}, "External database URIs are switched off"),
+        ({"database_uri": "postgresql://user:pw@10.0.0.5/prod"}, "Connecting to a database is switched off"),
         ({"target_column": "verdict"}, "target column 'verdict' is not in the data"),
         ({"value_at_risk_column": "channel"}, "must be a numeric column"),
-        ({"safe_classes": ["fine"]}, "safe_classes names ['fine']"),
+        ({"safe_classes": ["fine"]}, "Every safe answer needs a description."),
         (
             {"class_descriptions": {"yes": "y", "no": "n"}, "safe_classes": ["yes"]},
             "At least 2 rows need a value",
@@ -735,7 +735,7 @@ async def test_a_stream_stops_at_its_last_row_and_reports_a_lost_worker(api: Api
     await streams.control(FINTECH, "start", 50)
     while events[-1][0] != "stream_error":
         events.append(await asyncio.wait_for(queue.get(), timeout=10))
-    assert "No GPU worker answered" in events[-1][1]["message"]
+    assert "The scoring engine does not answer" in events[-1][1]["message"]
 
 
 async def test_the_arena_runs_its_lanes_and_leaves_the_live_workspace_alone(
