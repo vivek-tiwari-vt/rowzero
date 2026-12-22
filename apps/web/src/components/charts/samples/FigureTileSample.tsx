@@ -15,7 +15,7 @@ const TILES: { finding: string; shows: string; data: FigureTileData }[] = [
   {
     finding: "Three more orders are waiting than yesterday",
     shows: "Number of orders waiting for your OK on each of the last seven days.",
-    data: { label: "Waiting for your OK", value: 7, format: "count", change: { value: 3, format: "count", good: "down", against: "since yesterday" }, trend: [2, 3, 1, 4, 5, 4, 7] },
+    data: { label: "Waiting for your OK", color: "series-2", value: 7, format: "count", change: { value: 3, format: "count", good: "down", against: "since yesterday" }, trend: [2, 3, 1, 4, 5, 4, 7] },
   },
   {
     finding: "Nothing was measured yet",

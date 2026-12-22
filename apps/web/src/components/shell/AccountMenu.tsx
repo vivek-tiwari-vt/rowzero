@@ -20,8 +20,8 @@ export function AccountMenu() {
 
   if (!user) {
     return (
-      <Link href="/signin" className="press inline-flex h-control shrink-0 items-center whitespace-nowrap rounded-md border border-strong px-3 text-base font-medium text-primary hover:bg-subtle max-md:min-h-touch">
-        Sign in
+      <Link href="/signin" className="press group inline-flex min-h-control min-w-control shrink-0 items-center justify-center">
+        <span className="inline-flex h-control items-center whitespace-nowrap rounded-md border border-strong px-3 text-base font-medium text-primary group-hover:bg-subtle max-md:h-8">Sign in</span>
       </Link>
     );
   }
@@ -33,8 +33,8 @@ export function AccountMenu() {
       align="right"
       className="w-menu"
       trigger={
-        <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Account: ${user.name}`} onClick={() => setOpen(!open)} className="press inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-dense font-semibold text-accent-text max-md:size-12">
-          {initials}
+        <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Account: ${user.name}`} onClick={() => setOpen(!open)} className="press inline-flex min-h-control min-w-control shrink-0 items-center justify-center rounded-full">
+          <span className="inline-flex size-8 items-center justify-center rounded-full bg-accent-soft text-dense font-semibold text-accent-text">{initials}</span>
         </button>
       }
     >

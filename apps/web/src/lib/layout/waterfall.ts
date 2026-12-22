@@ -19,7 +19,9 @@ export function waterfallFigures(bars: ReturnType<typeof waterfall>["bars"], for
   const { round, text } = sharedFigures(format, bars.map((bar) => bar.change));
   return bars.map(({ step, from, to }) => {
     const change = round(round(to) - round(from));
-    const down = change < 0 || (change === 0 && step.kind === "take");
+    // Nothing gained or taken has no direction.
+    if (change === 0 && step.kind !== "total") return text(0);
+    const down = change < 0;
     const sign = step.kind === "total" ? (change < 0 ? "= −" : "= ") : down ? "−" : "+";
     return `${sign}${text(Math.abs(change))}`;
   });

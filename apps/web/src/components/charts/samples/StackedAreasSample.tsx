@@ -1,5 +1,6 @@
 "use client";
 
+import { CHART_HEIGHT } from "@/lib/charts";
 import type { Series } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { ChartCard, FULL_HEIGHT } from "../ChartCard";
@@ -18,7 +19,7 @@ const OUTCOMES: Series[] = [
 export function StackedAreasSample() {
   return (
     <ChartCard words={sampleWords("A fix started by itself for more risky orders than any other outcome", "Number of risky orders on each day, split by what happened to them.", "The full height is every risky order. Each colour is one outcome.", ["Day", ...OUTCOMES.map((one) => one.label)], LABELS.map((day, i) => [day, ...OUTCOMES.map((one) => formatAs("count", one.values[i] ?? null))]))}>
-      {(size) => <StackedAreas labels={LABELS} series={OUTCOMES} format="count" height={size === "full" ? FULL_HEIGHT : 220} />}
+      {(size) => <StackedAreas labels={LABELS} series={OUTCOMES} format="count" height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid} />}
     </ChartCard>
   );
 }

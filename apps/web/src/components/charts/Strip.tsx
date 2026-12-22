@@ -1,13 +1,12 @@
 "use client";
 
-import type { Format, Reference, StripMark } from "@/lib/charts";
+import { CHAR, type Format, type Reference, type StripMark } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
 import { clampCenter, linear } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const CHAR = 7;
 /** Room for half of the strong dot at either end. */
 const PAD = 8;
 
@@ -31,7 +30,7 @@ export function Strip({ marks, domain, line, zones, format = "decimal", onPick }
       {(width, tips) => {
         const scale = linear(domain, [PAD, width - PAD]);
         const x = (value: number) => Math.min(width - PAD, Math.max(PAD, scale(value)));
-        const inside = (text: string, center: number) => clampCenter(center, Math.min(text.length * CHAR, width), 0, width);
+        const inside = (text: string, center: number) => clampCenter(center, Math.min(text.length * CHAR.dense, width), 0, width);
         return (
           <div className="text-dense">
             <div className="relative" style={{ height: middle + 16 }}>

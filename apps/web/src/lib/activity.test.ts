@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { actorName, kindName, markRead, mergeLines, notice, NOTIFY_KINDS, toastLines, unreadCount } from "./activity.ts";
+import { actorName, kindName, markRead, mergeLines, notice, NOTIFY_GROUPS, NOTIFY_KINDS, setMuted, toastLines, unreadCount } from "./activity.ts";
+import { initialStreamState, streamReducer } from "./stream.ts";
 import type { ActivityKind, ActivityLine } from "./api/types.ts";
 
 const openapi = JSON.parse(readFileSync(new URL("./api/openapi.json", import.meta.url), "utf8"));
@@ -70,11 +71,28 @@ test("a clinic reads about patients, and an account takes \"an\"", () => {
   assert.equal(notice(line("order_checked"), () => "", { one: "account", many: "accounts" }).text, "An account was checked");
 });
 
-test("a toast pushed out or dismissed never brings an older one back", () => {
-  const live = Array.from({ length: 12 }, (_, i) => line("fix_started", `f${12 - i}`));
-  const shown = toastLines(live, [], new Set()).map((l) => l.id);
-  assert.deepEqual(shown, ["f12", "f11", "f10"]);
-  assert.deepEqual(toastLines(live, [], new Set(shown)), []);
+test("toasts wait behind the first three until dismissed, at most twenty", () => {
+  const live = Array.from({ length: 30 }, (_, i) => line("fix_started", `f${30 - i}`));
+  const waiting = toastLines(live, [], new Set()).map((l) => l.id);
+  assert.equal(waiting.length, 20);
+  assert.deepEqual(waiting.slice(0, 3), ["f30", "f29", "f28"]);
+  assert.equal(toastLines(live, [], new Set(["f30"]))[0]?.id, "f29");
+});
+
+test("an error toast stays through 60 newer lines until it is dismissed", () => {
+  const all = [line("part_down", "down", "2026-12-21T09:00:00Z"), ...Array.from({ length: 60 }, (_, i) => line("fix_started", `f${i}`, `2026-12-21T10:${String(i).padStart(2, "0")}:00Z`))];
+  const state = all.reduce((held, data) => streamReducer(held, { type: "event", event: { event: "activity_added", data } }), initialStreamState);
+  assert.equal(state.activity.length, 51);
+  const waiting = toastLines(state.activity, [], new Set());
+  assert.equal(waiting.length, 21);
+  assert.equal(waiting.at(-1)?.id, "down");
+  assert.ok(!toastLines(state.activity, [], new Set(["down"])).some((l) => l.id === "down"));
+});
+
+test("every kind that rings is in exactly one group, and a group's tick mutes or unmutes all of its own", () => {
+  assert.deepEqual(NOTIFY_GROUPS.flatMap((group) => group.kinds).sort(), [...NOTIFY_KINDS].sort());
+  assert.deepEqual(setMuted(["part_up", "gpu_started"], ["gpu_started", "gpu_stopped"], true), ["part_up"]);
+  assert.deepEqual(setMuted(["part_up", "gpu_started"], ["gpu_started", "gpu_stopped"], false), ["part_up", "gpu_started", "gpu_stopped"]);
 });
 
 test("with a clock running ahead, a line after opening the bell is still unread", async () => {

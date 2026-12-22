@@ -1,5 +1,6 @@
 "use client";
 
+import { CHART_HEIGHT } from "@/lib/charts";
 import type { Format, Series } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { AreaTrend } from "../AreaTrend";
@@ -13,7 +14,7 @@ const ONE: Series = { id: "one", label: "Orders", color: "series-1", values: [12
 
 const card = (finding: string, shows: string, series: Series, labels: string[], format: Format, reference?: number) => (
   <ChartCard words={sampleWords(finding, shows, "Higher is more. Point at the line to read one day.", ["Day", series.label], labels.map((day, i) => [day, formatAs(format, series.values[i] ?? null)]))}>
-    {(size) => <AreaTrend labels={labels} series={series} format={format} reference={reference === undefined ? undefined : { value: reference, label: "Daily target" }} height={size === "full" ? FULL_HEIGHT : 220} />}
+    {(size) => <AreaTrend labels={labels} series={series} format={format} reference={reference === undefined ? undefined : { value: reference, label: "Daily target" }} height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid} />}
   </ChartCard>
 );
 

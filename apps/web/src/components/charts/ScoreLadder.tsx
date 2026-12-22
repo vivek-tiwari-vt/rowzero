@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import type { Format, LadderRow, Reference } from "@/lib/charts";
+import { CHAR, type Format, type LadderRow, type Reference } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { SLIDE } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
@@ -22,7 +22,7 @@ export function ScoreLadder({ rows, domain, line, format = "score", onPick }: Pr
   const scale = linear(domain, [0, 100]);
   const x = (value: number) => Math.min(100, Math.max(0, scale(value)));
   const ranked = [...rows].sort((a, b) => b.value - a.value);
-  const labelWidth = Math.ceil(7 * Math.max(0, ...rows.map((row) => row.label.length)));
+  const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...rows.map((row) => row.label.length)));
 
   return (
     <Plot>
@@ -38,7 +38,7 @@ export function ScoreLadder({ rows, domain, line, format = "score", onPick }: Pr
                 <Mark
                   index={index}
                   count={ranked.length}
-                  content={{ label: words ? `${row.label}, ${words}` : row.label, rows: [{ label: "Score", value: figure, color }, { label: "Low to high", value: range }, ...(row.note ? [{ value: row.note }] : [])] }}
+                  content={{ label: words ? `${row.label}, ${words}` : row.label, rows: [{ label: "Score", value: figure, color }, { label: "Low to high", value: range }, ...(row.note ? [{ value: row.note, isNote: true }] : [])] }}
                   tips={tips}
                   onPick={onPick && (() => onPick(row.id))}
                   className="flex w-full items-stretch gap-3 rounded-sm px-1 text-left text-dense hover:bg-subtle"

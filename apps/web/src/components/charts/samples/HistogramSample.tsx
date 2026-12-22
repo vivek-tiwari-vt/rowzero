@@ -1,5 +1,6 @@
 "use client";
 
+import { CHART_HEIGHT } from "@/lib/charts";
 import type { Reference } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { ChartCard, FULL_HEIGHT } from "../ChartCard";
@@ -12,7 +13,7 @@ const MANY = wave(200, 40, 30).map((value, i) => ({ label: `${i} to ${i + 1}`, v
 
 const card = (finding: string, shows: string, bins: { label: string; value: number }[], marker?: Reference) => (
   <ChartCard words={sampleWords(finding, shows, "A taller bar means more orders in that range.", ["Range", "Orders"], bins.map((bin) => [bin.label, formatAs("count", bin.value)]))}>
-    {(size) => <Histogram bins={bins} marker={marker} format="count" height={size === "full" ? FULL_HEIGHT : 200} />}
+    {(size) => <Histogram bins={bins} marker={marker} format="count" height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid} />}
   </ChartCard>
 );
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHART_HEIGHT } from "@/lib/charts";
 import type { Series } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import type { Range } from "@/lib/trendLayout";
@@ -28,7 +29,7 @@ const card = (finding: string, shows: string, name: string, series: Series[], la
       labels.map((label, i) => [label, ...[...series.map((one) => one.values), ...(range ? [range.low, range.high] : [])].map((values) => formatAs(format, values[i] ?? null))]),
     )}
   >
-    {(size) => <LineTrend labels={labels} series={series} format={format} range={range} height={size === "full" ? FULL_HEIGHT : 220} onPick={format === "score" ? () => undefined : undefined} />}
+    {(size) => <LineTrend labels={labels} series={series} format={format} range={range} height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid} onPick={format === "score" ? () => undefined : undefined} />}
   </ChartCard>
 );
 

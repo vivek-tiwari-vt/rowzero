@@ -1,3 +1,5 @@
+import { CHAR } from "../charts.ts";
+
 /** The lane, 0 at the bottom, of each position: marks closer than `size` stack upward. */
 export function lanes(positions: readonly number[], size: number): number[] {
   const ends: number[] = [];
@@ -47,3 +49,6 @@ export function minuteTicks(from: number, to: number, most: number): number[] {
 }
 
 export const utcTime = (at: number) => new Date(at).toISOString().slice(11, 16);
+
+/** Whether a band `width` px wide holds its word whole, in 12 px type with 4 px on each side. */
+export const fitsBand = (label: string, width: number) => width >= label.length * CHAR.micro + 8;

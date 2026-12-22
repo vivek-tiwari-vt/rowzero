@@ -17,7 +17,7 @@ const ALL = [...EVENTS, ...BURST];
 export function EventStripSample() {
   return (
     <ChartCard
-      words={sampleWords("A burst of orders arrived at 10:45", "Orders and fixes in one hour.", "Left to right is time in UTC. Dots that would touch are stacked.", ["Time (UTC)", "What"], ALL.map((e) => [utcTime(e.at), e.label]))}
+      words={sampleWords("A burst of orders arrived at 10:45", "Orders and fixes in one hour.", "Left to right is time in UTC. Dots that would touch are stacked.", ["Time (UTC)", "What"], [["10:20 to 10:30", "Stopped"], ...ALL.map((e) => [utcTime(e.at), e.label])])}
       legend={[{ label: "Order came in", color: "series-none" }, { label: "Fix started", color: "series-1" }]}
     >
       {() => <EventStrip events={ALL} from={FROM} to={TO} bands={[{ from: FROM + 20 * 60_000, to: FROM + 30 * 60_000, label: "Stopped" }]} />}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import type { ChartBase, Datum } from "@/lib/charts";
+import { CHART_HEIGHT, type ChartBase, type Datum } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { cssVar } from "@/lib/palette";
 import { ringArcs } from "@/lib/paths";
@@ -18,7 +18,7 @@ interface Props extends ChartBase {
   centreLabel: string;
 }
 
-export function Ring({ parts, centre, centreLabel, format, height = 160, onPick }: Props) {
+export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT.low, onPick }: Props) {
   const shown = parts.slice(0, 3);
   const size = Math.min(height, 280);
   const radius = (size - THICK) / 2;
@@ -31,7 +31,7 @@ export function Ring({ parts, centre, centreLabel, format, height = 160, onPick 
   return (
     <Plot>
       {(_, tips) => (
-        <div className="flex flex-wrap items-center justify-center gap-6">
+        <div className="flex flex-wrap items-center gap-6">
           <div className="relative shrink-0" style={{ width: size, height: size }}>
             <svg width={size} height={size} aria-hidden className="draw-x -rotate-90">
               <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth={THICK} />
@@ -80,7 +80,7 @@ export function Ring({ parts, centre, centreLabel, format, height = 160, onPick 
                 key={part.id}
                 index={index}
                 count={shown.length}
-                content={{ label: part.label, rows: [{ value: formatAs(format, part.value), color: color(index) }, ...(part.note ? [{ value: part.note }] : [])] }}
+                content={{ label: part.label, rows: [{ value: formatAs(format, part.value), color: color(index) }, ...(part.note ? [{ value: part.note, isNote: true }] : [])] }}
                 tips={tips}
                 tipId={`${id}${part.id}`}
                 onPick={onPick && (() => onPick(part.id))}

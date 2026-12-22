@@ -10,3 +10,7 @@ export function find<T extends { label: string }>(items: readonly T[], query: st
     .slice(0, limit)
     .map(({ item }) => item);
 }
+
+/** The same search under headings: the groups in the given order, each narrowed by itself, empty ones left out. */
+export const findGroups = <T extends { label: string; group: string }>(items: readonly T[], query: string, groups: readonly string[], limit = 5): Array<{ group: string; items: T[] }> =>
+  groups.map((group) => ({ group, items: find(items.filter((item) => item.group === group), query, limit) })).filter((found) => found.items.length > 0);

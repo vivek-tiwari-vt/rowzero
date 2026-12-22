@@ -93,7 +93,10 @@
   --ramp-ink-high: oklch(0.15 0.011 267); /* text on ramp steps 5 to 7 and on div steps ±3 */
 
   --shadow-float: 0 0 0 1px var(--border-strong), 0 12px 32px oklch(0 0 0 / 0.5);
-  --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.07);
+
+  --control: 36px;     /* buttons, inputs, selects; 44 on a phone */
+  --card-pad: 24px;    /* inside a card; 16 on a phone */
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 120ms;   /* hover, press, colour */
@@ -104,10 +107,10 @@
 }
 
 .light {
-  --bg-canvas: oklch(0.984 0.003 247);
+  --bg-canvas: oklch(0.972 0.006 255);
   --bg-panel: oklch(1 0 0);
   --bg-elevated: oklch(1 0 0);
-  --bg-subtle: oklch(0.955 0.008 250);
+  --bg-subtle: oklch(0.94 0.010 252);
   --scrim: oklch(0.21 0.04 265 / 0.4);
 
   --border-subtle: oklch(0 0 0 / 0.08);
@@ -175,9 +178,16 @@
 
   --shadow-float: 0 0 0 1px var(--border-subtle), 0 1px 1px oklch(0 0 0 / 0.04),
     0 4px 8px oklch(0 0 0 / 0.05), 0 16px 32px oklch(0 0 0 / 0.07);
-  --shadow-tile: 0 1px 2px oklch(0 0 0 / 0.04);
+  --shadow-tile: 0 1px 2px oklch(0.27 0.062 264 / 0.06), 0 4px 12px oklch(0.27 0.062 264 / 0.05);
 
   color-scheme: light;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --control: 44px;
+    --card-pad: 16px;
+  }
 }
 
 @layer base {
@@ -190,8 +200,8 @@
     background: var(--bg-canvas);
     color: var(--text-primary);
     font-family: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
-    font-size: 14px;
-    line-height: 21px;
+    font-size: 15px;
+    line-height: 23px;
     font-weight: 400;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -201,6 +211,10 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   ::selection {
@@ -234,14 +248,19 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Extends the hit area to 32 px around a 28 px control without changing layout. */
+  /* A target of 32 px, 44 on a phone, without changing layout. */
   .hit {
     position: relative;
   }
   .hit::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: min(0px, calc(50% - 16px));
+  }
+  @media (max-width: 767px) {
+    .hit::after {
+      inset: min(0px, calc(50% - 22px));
+    }
   }
 
   /* The part of the screen a tour step is explaining. */
@@ -261,6 +280,66 @@
   /* Scroll containers that overflow sideways fade their edges instead of a hard cut. */
   .fade-x {
     mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+  }
+
+  /* Inputs stand on the panel with a strong hairline: grey reads as switched off (docs/03 11.4). */
+  .field {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-panel);
+  }
+  /* `:where` keeps hover weaker than focus and wrong; focus comes last so it always turns the hairline navy. */
+  .field:where(:hover:not(:disabled):not([readonly])) {
+    border-color: var(--text-muted);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--status-critical);
+  }
+  .field:disabled {
+    border-color: var(--border-subtle);
+    background: var(--bg-subtle);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--accent-text);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .field[aria-invalid="true"]:focus-visible {
+    box-shadow: 0 0 0 3px var(--status-critical-bg);
+  }
+
+  /* The main button: its edge, and a lit top edge that goes when it is pressed. */
+  .main-button {
+    box-shadow: inset 0 0 0 1px var(--action-edge), inset 0 2px 0 oklch(1 0 0 / 0.35);
+  }
+  .main-button:active {
+    box-shadow: inset 0 0 0 1px var(--action-edge);
+  }
+  .main-button:disabled {
+    box-shadow: none;
+  }
+
+  /* A link that is a line of its own needs a target of a control's height. */
+  .lone-link {
+    display: inline-flex;
+    min-height: var(--control);
+    align-items: center;
+    color: var(--accent-text);
+  }
+  .lone-link:hover {
+    text-decoration: underline;
+  }
+
+  /* The top bar and a sticky table head take their hairline once something has scrolled under them. */
+  .edge {
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .edge[data-under="true"] {
+    border-bottom-color: var(--border-subtle);
+  }
+  [data-under="true"] .edge-cell {
+    background: var(--bg-panel);
+    box-shadow: 0 1px 0 var(--border-subtle);
   }
 
   /* Pending: the spinner fades in only if the call passes 150 ms. */
@@ -295,11 +374,6 @@
     transition-delay: 0s;
   }
 
-  /* Menus and popovers scale from 0.96 at their trigger. */
-  .layer-pop {
-    animation: pop var(--dur-base) var(--ease-out);
-  }
-
   /* Modals fade and rise 8 px over a flat scrim. */
   dialog.layer-modal[open] {
     animation: rise var(--dur-slow) var(--ease-out);
@@ -308,13 +382,14 @@
     background: var(--scrim);
   }
 
-  /* A toast holds for 5 s, then fades; hovering the stack pauses every toast's clock. */
+  /* A toast holds for --toast-hold, then fades; the pointer over the stack pauses every toast's clock. */
   .toast-life {
-    animation: toast-out var(--dur-base) var(--ease-out) 5s forwards;
+    animation: toast-out var(--dur-base) var(--ease-out) var(--toast-hold, 5s) forwards;
   }
   .toast-stack:hover .toast-life,
   .toast-stack:focus-within .toast-life {
-    animation-play-state: paused;
+    /* Important: the reduced-motion shorthand below would set it running again. */
+    animation-play-state: paused !important;
   }
 
   /* Fresh-row wash: the row that arrived in the latest stream event fades from accent-soft over 900 ms. */
@@ -373,6 +448,22 @@
   }
   .press:active:not(:disabled):not([aria-disabled="true"]) {
     transform: scale(0.97);
+  }
+
+  /* A waiting button keeps its words for its width and name, and hides them when the spinner comes. */
+  .press.words-away {
+    color: transparent !important;
+    transition: color 0s linear 150ms;
+  }
+
+  /* A scroll area keeps room for its scrollbar, so nothing shifts when one appears. */
+  .gutter {
+    scrollbar-gutter: stable;
+  }
+
+  /* docs/03 2: icons are heavier beside medium or heavier words. */
+  :is(.font-medium, .font-semibold) .lucide {
+    stroke-width: 1.75;
   }
 
   .ring-critical {
@@ -438,7 +529,7 @@
     animation-timing-function: var(--ease-out);
     animation-fill-mode: backwards;
   }
-  /* Small blocks travel along a line while something is really running. */
+  /* Small dots travel along a line while something is really running. */
   .travel {
     animation: travel 800ms linear infinite;
   }
@@ -452,6 +543,65 @@
   to { clip-path: inset(-8px); }
 }
 
+/* The chart card (docs/03 5.1). Full size is quiet until the card is used; on touch it is always there. */
+@media (hover: hover) {
+  .chart-full {
+    opacity: 0;
+  }
+  [data-chart]:is(:hover, :focus-within) .chart-full {
+    opacity: 1;
+  }
+}
+
+/* The card grows into its dialog and back (hooks/useGrow.ts). */
+[data-growing] dialog[open]:has([data-grown]) {
+  view-transition-name: chart-grow;
+}
+dialog[open]:has([data-grown="true"]),
+[data-growing] dialog[open]:has([data-grown]) {
+  animation: none;
+}
+
+/* Pointing at a name in a legend raises its marks and quiets the others. */
+[data-chart]:has([data-legend="series-1"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-1"]),
+[data-chart]:has([data-legend="series-2"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-2"]),
+[data-chart]:has([data-legend="series-3"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-3"]),
+[data-chart]:has([data-legend="series-4"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-4"]),
+[data-chart]:has([data-legend="series-5"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-5"]),
+[data-chart]:has([data-legend="series-6"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-6"]),
+[data-chart]:has([data-legend="series-none"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-none"]),
+[data-chart]:has([data-legend="status-safe"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-safe"]),
+[data-chart]:has([data-legend="status-warn"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-warn"]),
+[data-chart]:has([data-legend="status-critical"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-critical"]) {
+  opacity: 0.25;
+}
+
+/* Words over a ribbon or a line are outlined in the panel colour. */
+.halo {
+  -webkit-text-stroke: 4px var(--bg-panel);
+  paint-order: stroke fill;
+}
+
+/* The tooltip fades in once, glides between marks, and waits a moment before it goes. */
+[data-tip-in] {
+  animation: appear 100ms var(--ease-out) backwards;
+}
+[data-tip-glide] {
+  transition: left 100ms var(--ease-out), top 100ms var(--ease-out);
+}
+.tip-out {
+  animation: tip-out 100ms var(--ease-out) 80ms forwards;
+}
+@keyframes tip-out {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* It still has to leave, and onAnimationEnd still has to fire. */
+  .tip-out {
+    animation: tip-out 1ms linear 80ms forwards !important;
+  }
+}
+
 /* A small dot's pointer target, 24 px and more, without growing the dot. */
 .hit-dot::after {
   content: "";
@@ -459,9 +609,9 @@
   inset: -8px;
 }
 
-/* The dashes are the blocks; they stay, still, under reduced motion. */
+/* Dashes of no length with round ends are the dots; they stay, still, under reduced motion. */
 .travel {
-  stroke-dasharray: 4 12;
+  stroke-dasharray: 0 16;
 }
 @keyframes travel {
   to { stroke-dashoffset: -16; }
@@ -471,9 +621,6 @@
 }
 @keyframes appear {
   from { opacity: 0; }
-}
-@keyframes pop {
-  from { opacity: 0; transform: scale(0.96); }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(8px); }
@@ -506,6 +653,6 @@
 
   /* A toast still has to leave: it fades with no movement, and onAnimationEnd still fires. */
   .toast-life {
-    animation: toast-out 1ms linear 5s forwards !important;
+    animation: toast-out 1ms linear var(--toast-hold, 5s) forwards !important;
   }
 }

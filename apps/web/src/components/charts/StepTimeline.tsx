@@ -26,11 +26,11 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
                 count={bars.length}
                 content={{
                   label: step.label,
-                  rows: [{ label: "Took", value: time, color }, { label: "Started at", value: formatAs("ms", step.startMs) }, ...(step.failed ? [{ value: `Failed: ${step.failed}` }] : []), ...(step.note ? [{ value: step.note }] : [])],
+                  rows: [{ label: "Took", value: time, color }, { label: "Started at", value: formatAs("ms", step.startMs) }, ...(step.failed ? [{ value: `Failed: ${step.failed}`, isNote: true }] : []), ...(step.note ? [{ value: step.note, isNote: true }] : [])],
                 }}
                 tips={tips}
                 onPick={onPick && (() => onPick(step.id))}
-                className="flex min-h-row items-center gap-3 rounded-sm px-1 text-left text-dense hover:bg-subtle"
+                className="flex min-h-row items-center gap-3 rounded-sm px-1 py-1 text-left text-dense hover:bg-subtle"
               >
                 <span className="flex min-w-0 shrink-0 flex-col break-words" style={{ width: "34%", paddingLeft: Math.min(4, step.depth) * 12 }}>
                   <span className="line-clamp-2 text-secondary">{step.label}</span>

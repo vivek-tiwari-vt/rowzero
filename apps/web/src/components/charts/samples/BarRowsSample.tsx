@@ -21,6 +21,12 @@ const HARD: Datum[] = [
   { id: "zero", label: "Nothing at all", value: 0, color: "series-4" },
 ];
 
+const KINDS: Datum[] = [
+  { id: "card", label: "Stolen card", value: 24 },
+  { id: "account", label: "Borrowed account", value: 9 },
+  { id: "farm", label: "Fake accounts", value: 5 },
+];
+
 const card = (finding: string, shows: string, rows: Datum[], format: "usd" | "count") => (
   <ChartCard
     words={sampleWords(finding, shows, "Longer to the right is more. A bar to the left of the start costs more than it saves.", ["Name", "Amount"], rows.map((row) => [row.label, formatAs(format, row.value)]))}
@@ -35,6 +41,12 @@ export function BarRowsSample() {
       {card("A face check is worth the most, about $147", "Expected gain in US dollars from each fix, largest first.", FIXES, "usd")}
       {card("Hard case: long names and a zero", "Number of orders under each name, largest first.", HARD, "count")}
       {card("Hard case: all zeros", "Number of orders under each name.", HARD.map((row) => ({ ...row, value: 0 })), "count")}
+      <ChartCard words={sampleWords("Stolen cards are 24 of 60 flagged orders", "Orders under each kind of trouble, out of all 60 flagged.", "The grey track is all 60.", ["Name", "Orders"], KINDS.map((row) => [row.label, row.value]))}>
+        {() => <BarRows rows={KINDS} max={60} format="count" />}
+      </ChartCard>
+      <ChartCard words={sampleWords("Borrowed accounts are the ones to watch", "Orders under each kind of trouble.", "The bar in full colour is the one the title talks about.", ["Name", "Orders"], KINDS.map((row) => [row.label, row.value]))}>
+        {() => <BarRows rows={KINDS} lead="account" format="count" />}
+      </ChartCard>
       <ChartCard words={sampleWords("Hard case: nothing to rank", "The empty state.", "There is nothing to read yet.", ["Name", "Amount"], [])} empty="Bars appear when the first fix has been priced.">
         {() => null}
       </ChartCard>

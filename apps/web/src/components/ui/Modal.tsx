@@ -15,10 +15,15 @@ interface Props {
   isWide?: boolean;
   /** The whole screen, for a side panel on a phone. */
   isSheet?: boolean;
+  /** A sheet that rises from the bottom edge and is as high as what it holds. */
+  isDrawer?: boolean;
+  /** No heading row and no padding: the caller draws the whole of it. `title` still names it. */
+  isBare?: boolean;
+  className?: string;
 }
 
 /** Native <dialog>: focus is trapped, Escape and a click on the scrim close it, modals fade and rise 8 px. */
-export function Modal({ open, onClose, title, children, isWide = false, isSheet = false }: Props) {
+export function Modal({ open, onClose, title, children, isWide = false, isSheet = false, isDrawer = false, isBare = false, className }: Props) {
   const ref = useDialog(open, onClose);
   return (
     <dialog
@@ -27,15 +32,26 @@ export function Modal({ open, onClose, title, children, isWide = false, isSheet 
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className={cn("layer-modal m-auto w-full rounded-lg bg-elevated p-0 text-primary shadow-float", isWide ? "max-w-page" : "max-w-modal", isSheet && "m-0 h-dvh max-h-full max-w-full rounded-none")}
+      className={cn(
+        "layer-modal m-auto w-full rounded-lg bg-elevated p-0 text-primary shadow-float",
+        isWide ? "max-w-page" : "max-w-modal",
+        isSheet && "m-0 h-dvh max-h-full max-w-full rounded-none",
+        isDrawer && "mb-0 max-h-full max-w-full rounded-b-none",
+        className,
+      )}
     >
-      <div className="flex flex-col gap-4 p-4">
-        <header className="flex items-center justify-between gap-4">
-          <h2 className="min-w-0 break-words text-title font-semibold">{title}</h2>
-          <Button variant="ghost" icon={X} aria-label="Close" onClick={onClose} />
-        </header>
-        {children}
-      </div>
+      {isBare ? (
+        children
+      ) : (
+        <div className="flex flex-col gap-4 p-card">
+          {isDrawer ? <span aria-hidden className="mx-auto h-track w-8 rounded-full bg-muted" /> : null}
+          <header className="flex items-center justify-between gap-4">
+            <h2 className="min-w-0 break-words text-title font-semibold">{title}</h2>
+            <Button variant="ghost" icon={X} aria-label="Close" onClick={onClose} className="-mr-2" />
+          </header>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }

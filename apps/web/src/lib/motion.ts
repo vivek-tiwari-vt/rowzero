@@ -11,3 +11,5 @@ export const PAGE = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0
 export const MENU = { initial: { opacity: 0, x: -8 }, animate: { opacity: 1, x: 0 }, transition: seconds(220) } as const;
 export const PANEL = { initial: { opacity: 0, x: 24 }, animate: { opacity: 1, x: 0 }, transition: seconds(220) } as const;
 export const LIST_ITEM = { layout: true, initial: { opacity: 0, y: -8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: seconds(220) } as const;
+/** Menus: from their button in 160 ms, back in 120. */
+export const POP = { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1, transition: seconds(160) }, exit: { opacity: 0, scale: 0.96, transition: seconds(120) } } as const;

@@ -21,7 +21,7 @@ export function Select<T extends string>({ options, value, onChange, label, disa
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value as T)}
-        className="press h-control w-full appearance-none rounded-md border bg-subtle pl-3 pr-8 text-base text-primary hover:border-strong disabled:cursor-not-allowed disabled:text-muted"
+        className="field press h-control w-full appearance-none rounded-md pl-3 pr-8 text-base text-primary disabled:cursor-not-allowed disabled:text-muted"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

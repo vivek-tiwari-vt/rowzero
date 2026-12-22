@@ -28,6 +28,7 @@ import { HardCases } from "@/components/charts/samples/HardCases";
 import { FlowGraphSample } from "@/components/charts/samples/FlowGraphSample";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import { ControlsSample } from "@/components/ui/ControlsSample";
 
 /** Every chart of the kit with sample data. Not part of the product: it does not exist in production. */
 export default function KitPage() {
@@ -73,6 +74,7 @@ export default function KitPage() {
         <FlowGraphSample />
         <HardCases />
       </div>
+      <ControlsSample />
     </div>
   );
 }

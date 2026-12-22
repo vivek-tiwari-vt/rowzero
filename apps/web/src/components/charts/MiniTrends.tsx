@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { ChartBase, ColorKey } from "@/lib/charts";
+import { CHAR, edgeOf, type ChartBase, type ColorKey } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
-import { cssVar } from "@/lib/palette";
 import { linePath, runs } from "@/lib/paths";
 import { linear, nearestIndex } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const CHAR = 7;
 
 interface Props extends ChartBase {
   /** When each value was, oldest first. */
@@ -27,12 +25,12 @@ export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
   const plotHeight = rowHeight - 12;
   const y = linear([low, high], [plotHeight - 4, 4]);
   const longest = Math.max(0, ...rows.map((row) => row.label.length));
-  const figureWidth = CHAR * Math.max(1, ...rows.map((row) => formatAs(format, row.last).length)) + 4;
+  const figureWidth = CHAR.dense * Math.max(1, ...rows.map((row) => formatAs(format, row.last).length)) + 4;
 
   return (
     <Plot>
       {(width, tips) => {
-        const labelWidth = Math.min(Math.ceil(width * 0.35), CHAR * longest);
+        const labelWidth = Math.min(Math.ceil(width * 0.35), CHAR.dense * longest);
         // The name column is sized by CSS, so it is right before anything is measured.
         // Two 12 px gaps.
         const spark = Math.max(0, width - labelWidth - figureWidth - 24);
@@ -52,7 +50,7 @@ export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
               className="flex items-center gap-3 rounded-sm border-b px-1 text-left text-dense last:border-b-0 hover:bg-subtle"
               style={{ minHeight: rowHeight }}
             >
-              <span className="line-clamp-2 shrink-0 break-words text-secondary" style={{ width: `min(35%, ${CHAR * longest}px)` }}>
+              <span className="line-clamp-2 shrink-0 break-words text-secondary" style={{ width: `min(35%, ${CHAR.dense * longest}px)` }}>
                 {row.label}
               </span>
               <span
@@ -63,10 +61,12 @@ export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
               <svg width={spark} height={plotHeight} aria-hidden className="draw-x block">
                 {spark ? (
                   <>
-                    <path d={linePath(points)} fill="none" stroke={cssVar(row.color)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                    <path d={linePath(points)} fill="none" stroke={edgeOf(row.color)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                     {/* A lone measured point has no line to show it. */}
-                    {runs(points).map(([first, second]) => (second || first === end ? null : <circle key={first.x} cx={first.x} cy={first.y} r={2} fill={cssVar(row.color)} />))}
-                    {end ? <circle cx={end.x} cy={end.y} r={3} fill={cssVar(row.color)} /> : null}
+                    {(row.values.length <= 12 ? runs(points).flat() : runs(points).flatMap((run) => (run.length > 1 ? [] : run))).map((point) =>
+                      point === end ? null : <circle key={point.x} cx={point.x} cy={point.y} r={2} fill={edgeOf(row.color)} />,
+                    )}
+                    {end ? <circle cx={end.x} cy={end.y} r={3} fill={edgeOf(row.color)} /> : null}
                   </>
                 ) : null}
               </svg>

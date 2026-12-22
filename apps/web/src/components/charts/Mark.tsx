@@ -56,12 +56,14 @@ export function Mark({ index, count, columns = 1, content, tips, tipId, onPick, 
         aria-label={name}
         tabIndex={roving && index !== stop ? -1 : 0}
         data-mark
+        // For the legend: the colour names the thing.
+        data-color={content.rows.find((row) => row.color)?.color}
         className={className}
         style={style}
       >
         {children}
       </Element>
-      {tips.at?.id === id ? createPortal(<Tooltip tip={{ ...content, x: tips.at.x, y: tips.at.y }} />, tips.at.plot) : null}
+      {tips.at?.id === id ? createPortal(<Tooltip tip={{ ...content, x: tips.at.x, y: tips.at.y, isLeaving: tips.at.isLeaving, onGone: tips.gone }} />, tips.at.plot) : null}
     </>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useCountUp } from "@/hooks/useCountUp";
-import type { FigureTileData } from "@/lib/charts";
+import { edgeOf, tintOf, type FigureTileData } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
-import { linePath } from "@/lib/paths";
+import { bandPath, linePath } from "@/lib/paths";
 import { linear } from "@/lib/scale";
 import { FigureChange } from "./FigureChange";
 import { Plot } from "./Plot";
@@ -15,20 +15,26 @@ export function FigureTile({ data, height = 40 }: { data: FigureTileData; height
   const trend = data.trend ?? [];
   const low = Math.min(...trend);
   const high = Math.max(...trend);
+  const color = data.color ?? "series-1";
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-dense text-secondary">{data.label}</p>
-      <p className={cn("num break-words text-figure font-medium", data.value === null && "text-muted")}>{formatAs(data.format, shown)}</p>
+      <p className={cn("num break-words text-figure font-medium", data.value === null && "text-muted")}>{data.value === null ? "Not measured" : formatAs(data.format, shown)}</p>
       {data.change ? <FigureChange change={data.change} /> : null}
       {trend.length > 1 ? (
         <Plot height={height}>
           {(width) => {
-            const x = linear([0, trend.length - 1], [1, width - 1]);
-            const y = linear([low, high], [height - 2, 2]);
-            const d = linePath(trend.map((value, index) => ({ x: x(index), y: y(value) })));
+            const y = linear([low, high], [height - 6, 4]);
+            // Room for the end dot on every side.
+            const inner = linear([0, trend.length - 1], [4, width - 4]);
+            const points = trend.map((value, index) => ({ x: inner(index), y: y(value) }));
+            const end = points[points.length - 1];
             return width ? (
               <svg width={width} height={height} aria-hidden className="draw-x">
-                <path d={d} fill="none" stroke="var(--accent-text)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                {/* A flat line is its own lowest value: there is nothing under it to fill. */}
+                {high > low ? <path d={bandPath(points, points.map((point) => ({ x: point.x, y: height - 4 })))} fill={tintOf(color, 18)} /> : null}
+                <path d={linePath(points)} fill="none" stroke={edgeOf(color)} strokeWidth={2} strokeLinecap="round" />
+                <circle cx={end.x} cy={end.y} r={3} fill={edgeOf(color)} />
               </svg>
             ) : null;
           }}

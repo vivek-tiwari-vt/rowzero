@@ -21,9 +21,9 @@ export function Switch({ checked, onChange, children, label, disabled }: Props) 
       aria-label={children ? undefined : label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="hit inline-flex min-h-control items-center gap-2 text-base text-secondary disabled:cursor-not-allowed disabled:text-muted"
+      className="group hit inline-flex min-h-control items-center gap-2 text-base text-secondary disabled:cursor-not-allowed disabled:text-muted"
     >
-      <span className={cn("press inline-flex h-4 w-8 shrink-0 items-center rounded-full border p-px", checked ? "border-accent bg-accent" : "border-strong bg-subtle")}>
+      <span className={cn("press inline-flex h-4 w-8 shrink-0 items-center rounded-full border p-px", checked ? "border-accent bg-accent" : "border-strong bg-subtle group-enabled:group-hover:border-muted")}>
         <span className={cn("press size-3 rounded-full", checked ? "translate-x-4 bg-accent-contrast" : "bg-muted")} />
       </span>
       {children}

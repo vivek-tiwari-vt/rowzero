@@ -1,4 +1,4 @@
-import { NOTIFY_KINDS } from "./activity.ts";
+import { capLines, NOTIFY_KINDS } from "./activity.ts";
 import type {
   ActiveLearningLift,
   ActivityLine,
@@ -122,7 +122,8 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
     case "activity_added":
       // Only lines that ring are kept: a busy stream of checked orders must not push them out.
       if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return state;
-      return { ...state, activity: [event.data, ...state.activity].slice(0, MAX_ACTIVITY) };
+      // shortcut: errors are never dropped, so a long storm of them grows this list; bound it if one does.
+      return { ...state, activity: capLines([event.data, ...state.activity], MAX_ACTIVITY) };
   }
 }
 

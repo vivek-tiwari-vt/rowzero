@@ -1,14 +1,15 @@
 "use client";
 
-import type { ChartBase, RangeData } from "@/lib/charts";
+import { CHAR, edgeOf, type ChartBase, type RangeData } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { clampCenter, linear } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const CHAR = 7;
 /** Room for the ring of an actual value that sits on an end. */
 const PAD = 8;
+/** The line height of the words. */
+const LINE = 19;
 
 /** A forecast: the span from low to high, the likely value, and what really happened. */
 export function RangeBar({ data, format, height, onPick }: ChartBase & { data: RangeData }) {
@@ -21,21 +22,21 @@ export function RangeBar({ data, format, height, onPick }: ChartBase & { data: R
     { label: "High", value: said(high) },
     ...(actual === undefined ? [] : [{ label: "Actual", value: said(actual) }]),
   ];
-  // Top to bottom: the actual value over its ring, the likely value, the bar, its ends. Each has its own line.
-  const top = actual === undefined ? 0 : 16;
-  const tall = Math.max(height ?? 0, top + 72);
-  const middle = top + (tall - top) / 2;
+  // Top to bottom: the actual value over its ring, the likely value, the bar, its ends. Each has its own line,
+  // kept even with no actual value, so ranges beside each other match.
+  const tall = Math.max(height ?? 0, LINE + 72);
+  const middle = LINE + (tall - LINE) / 2;
 
   return (
     <Plot>
       {(width, tips) => {
         const x = linear([Math.min(...ends), Math.max(...ends)], [PAD, width - PAD]);
-        const inside = (text: string, center: number) => clampCenter(center, text.length * CHAR, 0, width);
+        const inside = (text: string, center: number) => clampCenter(center, text.length * CHAR.dense, 0, width);
         const likelyText = `Likely ${said(likely)}`;
         const actualText = `Actual ${said(actual ?? null)}`;
         const lowText = `Low ${said(low)}`;
         const highText = `High ${said(high)}`;
-        const underEnds = x(high) - x(low) >= (lowText.length + highText.length) * CHAR + 8;
+        const underEnds = x(high) - x(low) >= (lowText.length + highText.length) * CHAR.dense + 8;
         const bothText = `${lowText}, high ${said(high)}`;
         return (
           <Mark index={0} count={1} content={{ label: "Forecast", rows }} tips={tips} onPick={onPick && (() => onPick("range"))} className="block w-full rounded-sm text-left">
@@ -43,7 +44,7 @@ export function RangeBar({ data, format, height, onPick }: ChartBase & { data: R
               {width ? (
                 <>
                   {actual === undefined ? null : (
-                    <text x={inside(actualText, typeof actual === "number" ? x(actual) : width / 2)} y={middle - 36} textAnchor="middle" fill="var(--text-primary)" className="font-medium">
+                    <text x={inside(actualText, typeof actual === "number" ? x(actual) : width / 2)} y={middle - 20 - LINE} textAnchor="middle" fill="var(--text-primary)" className="font-medium">
                       {actualText}
                     </text>
                   )}
@@ -51,7 +52,7 @@ export function RangeBar({ data, format, height, onPick }: ChartBase & { data: R
                     {likelyText}
                   </text>
                   <g className="draw-x">
-                    <rect className="move fill-series-1" x={x(low)} y={middle - 6} width={Math.max(2, x(high) - x(low))} height={12} rx={4} fillOpacity={0.24} />
+                    <rect className="move fill-series-1" x={x(low)} y={middle - 6} width={Math.max(2, x(high) - x(low))} height={12} rx={4} fillOpacity={0.24} stroke={edgeOf("series-1")} strokeWidth={2} />
                     <rect className="move fill-series-1" x={x(likely) - 2} y={middle - 11} width={4} height={22} rx={2} />
                     {typeof actual === "number" ? <circle className="move" cx={x(actual)} cy={middle} r={6} fill="none" stroke="var(--text-primary)" strokeWidth={2} /> : null}
                   </g>

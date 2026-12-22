@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
+import { Section } from "@/components/ui/Section";
 import { Select } from "@/components/ui/Select";
 import type { useTeam } from "@/hooks/useTeam";
 import type { Role, Team } from "@/lib/api/types";
@@ -22,11 +23,7 @@ interface Props {
 export function Invites({ invites, canChange, invite, onWithdraw }: Props) {
   const [role, setRole] = useState<Role>("approver");
   return (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h2 className="text-title font-medium text-primary">Invite by link</h2>
-        <p className="text-dense text-secondary">A link works once and for 7 days. It is shown only now, so copy it and send it yourself.</p>
-      </div>
+    <Section title="Invite by link" line="A link works once and for 7 days. It is shown only now, so copy it and send it yourself.">
       <div className="flex flex-wrap items-center gap-2">
         <span className="w-badge">
           <Select label="Role for the new person" options={OPTIONS} value={role} disabled={!canChange} onChange={setRole} />
@@ -42,17 +39,17 @@ export function Invites({ invites, canChange, invite, onWithdraw }: Props) {
       ) : (
         <ul>
           {invites.map((waiting) => (
-            <li key={waiting.id} className="flex flex-wrap items-center gap-4 border-t py-2">
+            <li key={waiting.id} className="flex flex-wrap items-center gap-4 border-t py-2 first:border-t-0">
               <p className="num min-w-0 flex-1 text-base text-primary">
                 {ROLE_NAMES[waiting.role as Role]}, runs out {dayTime(waiting.expires_at)}
               </p>
-              <Button variant="ghost" disabled={!canChange} onClick={() => void onWithdraw(waiting.id)}>
+              <Button variant="danger" disabled={!canChange} onClick={() => void onWithdraw(waiting.id)}>
                 Withdraw
               </Button>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }

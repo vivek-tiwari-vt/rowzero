@@ -82,7 +82,7 @@ export function FileDrop({ accept, onFile, label, children, disabled, pending }:
           </span>
         ) : null}
         <span className="relative flex max-w-prose flex-col items-start gap-1 rounded-md border bg-panel p-4">
-          <span className="text-title font-medium text-primary">{label}</span>
+          <span className="text-title font-semibold text-primary">{label}</span>
           {children}
         </span>
       </label>

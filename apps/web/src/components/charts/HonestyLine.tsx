@@ -1,6 +1,6 @@
 "use client";
 
-import type { HonestyPoint } from "@/lib/charts";
+import { CHART_HEIGHT, type HonestyPoint } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { bandPath, linePath } from "@/lib/paths";
 import { linear, squareRoot } from "@/lib/scale";
@@ -8,13 +8,14 @@ import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
 const LEFT = 40;
-const TOP = 24;
+const TOP = 32;
 const BOTTOM = 40;
-const RIGHT = 12;
+/** Half of "100%", which is centred under the last mark. */
+const RIGHT = 16;
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
 
 /** How sure it said it was against how often it was right. Both are fractions of 1. */
-export function HonestyLine({ points, height = 260, onPick }: { points: readonly HonestyPoint[]; height?: number; onPick?: (id: string) => void }) {
+export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { points: readonly HonestyPoint[]; height?: number; onPick?: (id: string) => void }) {
   const known = points.filter((point): point is HonestyPoint & { was: number } => point.was !== null && point.count > 0).sort((a, b) => a.said - b.said);
   const radius = squareRoot([0, Math.max(0, ...known.map((point) => point.count))], [0, 10]);
 
@@ -33,11 +34,11 @@ export function HonestyLine({ points, height = 260, onPick }: { points: readonly
             <svg width={width} height={height} aria-hidden className="block">
               {TICKS.map((tick) => (
                 <g key={tick}>
-                  <line x1={LEFT} x2={width - RIGHT} y1={y(tick)} y2={y(tick)} stroke="var(--border-strong)" strokeDasharray="1 4" strokeLinecap="round" />
+                  <line x1={LEFT} x2={width - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
                   <text x={LEFT - 8} y={y(tick) + 4} textAnchor="end" fill="var(--text-muted)">
                     {formatAs("percent", tick)}
                   </text>
-                  <text x={x(tick)} y={height - BOTTOM + 16} textAnchor={tick === 1 ? "end" : "middle"} fill="var(--text-muted)">
+                  <text x={x(tick)} y={height - BOTTOM + 16} textAnchor="middle" fill="var(--text-muted)">
                     {formatAs("percent", tick)}
                   </text>
                 </g>
@@ -55,7 +56,7 @@ export function HonestyLine({ points, height = 260, onPick }: { points: readonly
               </text>
               {known.length ? (
                 <g className="draw-x">
-                  <path d={bandPath(was, perfect)} fill="var(--series-1)" fillOpacity={0.14} />
+                  <path d={bandPath(was, perfect)} fill="var(--series-1)" fillOpacity={0.16} />
                   <path d={linePath(was)} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" />
                 </g>
               ) : null}

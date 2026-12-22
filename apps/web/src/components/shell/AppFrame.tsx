@@ -8,8 +8,12 @@ import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-re
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Note } from "@/components/ui/Note";
+import { PageColumn } from "@/components/ui/PageColumn";
 import { useMinWidth } from "@/hooks/useMinWidth";
+import { useScrolledUnder } from "@/hooks/useScrolledUnder";
+import { cn } from "@/lib/cn";
 import { MENU, PAGE } from "@/lib/motion";
+import { isNarrowPage } from "@/lib/pages";
 import { useAccount } from "@/state/account";
 import { useWorkspace } from "@/state/workspace";
 import { AppTopBar } from "./AppTopBar";
@@ -28,6 +32,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const layout = useDefaultLayout({ id: "rowzero-menu", panelIds: wide ? ["menu", "page"] : ["page"] });
   const { error, refresh, refreshWorkspaces } = useWorkspace();
   const { reload } = useAccount();
+  const { under, onScroll } = useScrolledUnder(pathname);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -49,7 +54,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
               onResize={(size) => setFolded(size.inPixels < 200)}
             >
               <motion.div {...MENU} data-rail className="flex h-full flex-col bg-rail">
-                <div className="flex h-bar shrink-0 items-center justify-between gap-2 px-3 text-title font-semibold text-rail-text">
+                <div className={cn("flex h-bar shrink-0 items-center justify-between gap-2 pr-3 text-title font-semibold text-rail-text", folded ? "pl-3" : "pl-4")}>
                   {folded ? null : (
                     <span className="inline-flex items-center gap-2">
                       <Mark onRail />
@@ -73,11 +78,11 @@ export function AppFrame({ children }: { children: ReactNode }) {
         ) : null}
         <Panel id="page">
           <div className="flex h-full min-w-0 flex-col">
-            <AppTopBar />
+            <AppTopBar under={under} />
             <StopStrip />
-            <main id="content" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            <main id="content" onScrollCapture={onScroll} className="gutter min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
               {error ? (
-                <div className="flex flex-col items-start gap-2 p-4 md:px-8">
+                <PageColumn isNarrow={isNarrowPage(pathname)} className="items-start gap-2 pb-0">
                   <Note tone="warn" title={error.status === 0 ? "The service cannot be reached" : "This business could not be opened"} role="alert">
                     {error.status === 0 ? "What is shown may be out of date. Check your connection, then try again." : error.detail}
                   </Note>
@@ -91,7 +96,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
                   >
                     Try again
                   </Button>
-                </div>
+                </PageColumn>
               ) : null}
               {/* h-full: a SidePanel is as tall as the window, and each of its sides scrolls itself. */}
               <motion.div key={pathname} {...PAGE} className="h-full">

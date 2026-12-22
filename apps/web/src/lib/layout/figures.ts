@@ -42,3 +42,6 @@ export function slopeWords({ before, after }: Pick<SlopeRow, "before" | "after">
   const end = after === null ? "not measured" : `${written(after)}, ${change ?? "new"}`;
   return { before: written(before), after: written(after), change, end };
 }
+
+/** How a figure moved, `size` without a sign: the word says which way. */
+export const changeWord = (value: number, size: string) => (value > 0 ? `Up ${size}` : value < 0 ? `Down ${size}` : "No change");

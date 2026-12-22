@@ -278,7 +278,7 @@ async def try_team(
     users = [
         User(
             team_id=team.id,
-            email=f"{name.split()[0].lower()}.{team.id.hex}@example.com",
+            email=f"{name.split()[0].lower()}.{team.id.hex[:10]}@example.com",
             name=name,
             password_hash=None,
             role=role,

@@ -266,6 +266,8 @@ Built once in `src/components/charts/`, generic data in, no product words inside
 | Flow | `Flow` | where every order went |
 | Area over time | `AreaTrend` | expected savings, busy times |
 | Lines | `LineTrend` | learning curves, response time |
+| Live line | `LiveLine` | orders and their risk as they arrive |
+| Path of steps | `StepPath` | how an order travels, with blocks that move while orders are really being checked |
 | Stacked areas | `StackedAreas` | outcomes by batch |
 | Areas by size | `Treemap` | money at stake by problem and fix |
 | Bubbles | `Bubbles` | chance against money, per order |
@@ -295,8 +297,11 @@ One place: the five-step path on the front page and Watch it work. Fixed-angle S
 | What moves | How | Why |
 |---|---|---|
 | Page change | content fades and rises 6 px, 180 ms | shows where new content starts |
-| Figures | count from the old value to the new, 500 ms | shows a change |
-| Charts | draw once when first seen, 500 ms: lines by stroke, bars from the baseline, flows left to right, cells by column | shows the shape forming |
+| Figures | count from the old value to the new, 250 ms, so a figure lands with its line | shows a change |
+| Charts | draw once when first seen, 500 ms: lines by stroke, bars from the baseline, flows left to right, cells by column. End dots and names come 100 ms later. Charts seen together start 50 ms apart in reading order, four steps at most. Wipes use `--ease-draw`; the last thing has stopped after 800 ms | shows the shape forming |
+| Charts, new data | lines, bars, cells and axis numbers glide to their new place, 250 ms; rows of a ranking change places | shows what changed |
+| Pointer on a chart | the line, its dots, the date pill and the tooltip follow on one spring and never overshoot | answers the hand |
+| Live line | one step per order, 1.5 s, one ring for the order that just arrived; it stands still while pointed at | shows orders coming in |
 | Live marks | new marks slide in, others make room, 250 ms | shows what just arrived |
 | Lists | items enter, leave and reorder in place, 220 ms | shows what was decided |
 | Panel, dialog, menu, sheet | from their edge or trigger, 220 ms | shows where they came from |
@@ -362,16 +367,17 @@ A card that opens something takes a stronger hairline on hover. It does not grow
 ### 11.3 Marks
 
 1. **The finding decides the colour.** In a ranking by one measure, what the title talks about is `series-1` in full, the rest the same hue mixed 45% into the panel. Where colour names a thing (a problem, an outcome), every mark keeps its own colour.
-2. **Large areas are tints, edges are solid.** Stacked and plain areas, ribbons and treemap boxes fill at 16 to 30% with a 2 px edge in the full colour. Bubbles fill at 70% with a full ring and a 2 px gap to their neighbours. A ribbon under the pointer goes to 45%, the others fade.
+2. **Large areas are tints, edges are solid.** Stacked areas, ribbons and treemap boxes fill at 16 to 30%; a plain area is 28% at its far end and thins out to 4% on the zero line. Areas and boxes have a 2 px edge in the full colour, ribbons only under the pointer, so no line runs through a word. Bubbles fill at 70% with a full ring and a 2 px gap to their neighbours. A ribbon under the pointer goes to 45%, the others fade.
 3. **Lines are smooth but honest:** a monotone curve through every measured point, never above or below what was measured. Up to 12 points show their dots. A gap stays a gap.
 4. **A grey track behind a bar means "out of the whole".** Without a whole there is no track, only the zero line.
 5. **Names at line ends** sit 8 px away on the height of their mark. When they would touch they are spread evenly and joined by a hairline. One dot per end, not two.
 6. **Axis labels are evenly spaced,** six at most. If they do not all fit, every second or third is shown, never an uneven rest.
 7. **Words over a ribbon or a line** have an outline in the panel colour, so they are readable without a box.
-8. **Legends** start at the plot's left edge, say what low and high mean in words, and point at a name to raise its marks.
-9. **Tooltip:** the name small and quiet above, figures larger and right-aligned. It fades in once in 100 ms and then glides between marks. A line chart shows a hairline and a ringed point.
+8. **Legends** sit under the plot and start at the card's left edge like everything else (11.2.2), say what low and high mean in words, and point at a name to raise its marks.
+9. **Tooltip:** the name small and quiet above, figures larger and right-aligned. It fades in once in 100 ms and then glides between marks. A time chart shows a hairline, a ringed point and a pill on the axis with the date.
 10. **A step worth zero** says "$0" without a sign.
 11. **Sparklines** use the colour of the thing they show, `series-1` when it has none.
+12. **A change** is a chip: arrow, word, amount. Its colour says whether the change is welcome, not whether it went up.
 
 ### 11.4 Controls
 

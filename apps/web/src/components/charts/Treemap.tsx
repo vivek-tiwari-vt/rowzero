@@ -1,24 +1,24 @@
 "use client";
 
-import type { ChartBase, TreeGroup } from "@/lib/charts";
+import { CHART_HEIGHT, edgeOf, tintOf, type ChartBase, type TreeGroup } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
-import { squarify } from "@/lib/layout/treemap";
-import { cssVar } from "@/lib/palette";
+import { boxWords, squarify } from "@/lib/layout/treemap";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const CHAR = 7;
-/** Depth of a group's hue, mixed into the panel so ordinary ink stays readable on all of them. The edge, the hue nudged towards the ink, is what stands 3:1 off the card. */
-const DEPTH = [48, 38, 30, 22, 16];
+/** A box is drawn 6 px thick at least, and 2 px from the next. */
+const THINNEST = 8;
+/** Tints of a group's hue, so ordinary ink stays readable on all of them; the solid edge is what sets a box off. */
+const DEPTH = [30, 26, 22, 19, 16];
 
 /** Areas by size, grouped. Legends name the groups; a name is printed only where it fits, the tooltip has everything. */
-export function Treemap({ groups, format, height = 240, onPick }: ChartBase & { groups: readonly TreeGroup[] }) {
+export function Treemap({ groups, format, height = CHART_HEIGHT.mid, onPick }: ChartBase & { groups: readonly TreeGroup[] }) {
   return (
     <Plot height={height}>
       {(width, tips) => {
         const sized = groups.map((group) => ({ id: group.id, value: group.children.reduce((sum, child) => sum + Math.max(0, child.value), 0), group }));
-        const cells = squarify(sized, { x: 0, y: 0, width, height }).flatMap(({ item, ...box }) =>
-          squarify(item.group.children, box).map(({ item: child, ...rect }, depth) => ({ group: item.group, child, rect, depth })),
+        const cells = squarify(sized, { x: 0, y: 0, width, height }, THINNEST).flatMap(({ item, ...box }) =>
+          squarify(item.group.children, box, THINNEST).map(({ item: child, ...rect }, depth) => ({ group: item.group, child, rect, depth })),
         );
         return (
           <div className="relative text-micro" style={{ height }}>
@@ -26,9 +26,8 @@ export function Treemap({ groups, format, height = 240, onPick }: ChartBase & { 
               const figure = formatAs(format, child.value);
               const w = rect.width - 2;
               const h = rect.height - 2;
-              const fits = (text: string) => w >= text.length * CHAR + 8;
-              // The largest box of a group also says whose it is, where there is room for all three lines.
-              const titled = depth === 0 && h >= 52 && fits(group.label);
+              // The largest box of a group also says whose it is.
+              const words = boxWords(w, h, depth === 0 ? group.label : null, child.label, figure);
               return (
                 <Mark
                   key={`${group.id} ${child.id}`}
@@ -38,13 +37,13 @@ export function Treemap({ groups, format, height = 240, onPick }: ChartBase & { 
                   tips={tips}
                   onPick={onPick && (() => onPick(child.id))}
                   className="draw-x move absolute overflow-hidden rounded-sm text-left hover:border hover:border-strong"
-                  style={{ left: rect.x, top: rect.y, width: Math.max(1, w), height: Math.max(1, h), background: `color-mix(in oklab, ${cssVar(group.color)} ${DEPTH[Math.min(depth, DEPTH.length - 1)]}%, var(--bg-panel))`, boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cssVar(group.color)} 80%, var(--text-primary))` }}
+                  style={{ left: rect.x, top: rect.y, width: Math.max(1, w), height: Math.max(1, h), background: tintOf(group.color, DEPTH[Math.min(depth, DEPTH.length - 1)]), boxShadow: `inset 0 0 0 2px ${edgeOf(group.color)}` }}
                 >
-                  {h >= 20 && fits(child.label) ? (
-                    <span className="absolute left-1 top-0.5 flex flex-col whitespace-nowrap text-primary">
-                      {titled ? <span className="font-medium">{group.label}</span> : null}
-                      {child.label}
-                      {h >= 36 && fits(figure) ? <span className="font-medium">{figure}</span> : null}
+                  {words.title || words.fix ? (
+                    <span className="absolute left-2 top-2 flex flex-col whitespace-nowrap text-primary">
+                      {words.title ? <span className="font-medium">{group.label}</span> : null}
+                      {words.fix ? <span>{child.label}</span> : null}
+                      {words.figure ? <span className="font-medium">{figure}</span> : null}
                     </span>
                   ) : null}
                 </Mark>

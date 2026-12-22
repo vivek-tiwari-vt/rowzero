@@ -1,7 +1,8 @@
 import type { Format, Reference, Series } from "./charts.ts";
 import { formatTicks } from "./format.ts";
-import { runs, stack, type Point } from "./paths.ts";
-import { linear, niceScale } from "./scale.ts";
+import { spread } from "./layout/spread.ts";
+import { bandAround, runs, stack, stackSlopes, type Point } from "./paths.ts";
+import { fitLabels, linear, niceScale } from "./scale.ts";
 
 export interface Range {
   /** What the band means, for the legend and the tooltip. */
@@ -23,9 +24,16 @@ export const TOP = 16;
 export const BOTTOM = 24;
 export const CHAR = 7;
 /** Line-end names need this much room between them, and a chart this wide to sit beside. */
-const NAME_GAP = 16;
+const NAME_GAP = 24;
 const NAME_WIDTH = 140;
 const MIN_WIDTH_FOR_NAMES = 360;
+/** The most of the width the plot gives up at one end for half of a label. */
+const END_ROOM = 0.15;
+
+const nameRoom = (series: readonly Series[]) => 16 + CHAR * Math.max(0, ...series.map((entry) => entry.label.length));
+
+/** Whether names can sit at the line ends of a wide enough chart. It does not depend on the width. */
+export const namesFit = (series: readonly Series[]) => series.length > 1 && series.length <= 4 && nameRoom(series) <= NAME_WIDTH;
 
 /** Where everything of a line, area or stack chart goes in a box of this size. */
 export function trendLayout({ kind, labels, series, reference, range, format }: TrendData, width: number, height: number) {
@@ -39,7 +47,9 @@ export function trendLayout({ kind, labels, series, reference, range, format }: 
   const scale = niceScale(all, { zero, whole: format === "count" || format === "score" });
   const texts = formatTicks(format, scale.ticks);
   const ticks = scale.ticks.map((value, index) => ({ value, text: texts[index] }));
-  const left = 8 + CHAR * Math.max(...ticks.map((tick) => tick.text.length));
+  // Room for the tick words, and for half of the first label, which is centred on the first point.
+  const half = (label: string | undefined) => Math.min(Math.ceil((CHAR * (label?.length ?? 0)) / 2), Math.floor(END_ROOM * width));
+  const left = Math.max(8 + CHAR * Math.max(...ticks.map((tick) => tick.text.length)), labels.length > 1 ? half(labels[0]) : 0);
   const y = linear(scale.domain, [height - BOTTOM, TOP]);
 
   const last = series.map((entry, which) => labels.findLastIndex((_, index) => (layers ? layers[which][index] : typeof entry.values[index] === "number")));
@@ -48,22 +58,32 @@ export function trendLayout({ kind, labels, series, reference, range, format }: 
     const pair = layers?.[which]?.[at];
     return at < 0 ? null : y(pair ? (pair[0] + pair[1]) / 2 : (entry.values[at] as number));
   });
-  const nameWidth = 16 + CHAR * Math.max(0, ...series.map((entry) => entry.label.length));
-  const ys = nameAt.filter((value): value is number => value !== null).sort((a, b) => a - b);
-  // Whether names could sit at the line ends on a wide enough chart. It does not depend on the width.
-  const fits = series.length > 1 && series.length <= 4 && nameWidth <= NAME_WIDTH && ys.every((value, index) => !index || value - ys[index - 1] >= NAME_GAP);
+  const nameWidth = nameRoom(series);
+  const fits = namesFit(series);
   const named = fits && width >= MIN_WIDTH_FOR_NAMES;
-  const right = width - (named ? nameWidth : 8);
+  const right = width - (named ? nameWidth : Math.max(8, half(labels.at(-1))));
+  const marked = nameAt.filter((value): value is number => value !== null);
+  const spaced = spread(marked, NAME_GAP, TOP, height - BOTTOM);
+  let taken = 0;
+  /** Where each name is written: at its mark, or spread off it when two would touch. */
+  const nameY = nameAt.map((value) => (value === null ? null : spaced[taken++]));
   const x = labels.length > 1 ? linear([0, labels.length - 1], [left, right]) : () => (left + right) / 2;
 
   const at = (index: number, value: number | null | undefined): Point | null => (typeof value === "number" ? { x: x(index), y: y(value) } : null);
-  const lines = series.map((entry, which) => labels.map((_, index) => at(index, layers ? layers[which][index]?.[1] : entry.values[index])));
+  const points = series.map((entry, which) => labels.map((_, index) => at(index, layers ? layers[which][index]?.[1] : entry.values[index])));
+  const stacked = layers ? stackSlopes(points, y(0)) : null;
+  const lines = stacked?.roofs ?? points;
   // An area stands on zero, which its scale always includes, so losses hang below the baseline.
-  const floors = kind === "line" ? [] : series.map((_, which) => labels.map((__, index) => at(index, layers ? layers[which][index]?.[0] : lines[which][index] ? 0 : null)));
-  const band = range && { low: labels.map((_, index) => at(index, range.low[index])), high: labels.map((_, index) => at(index, range.high[index])) };
+  const floors = stacked?.floors ?? (kind === "line" ? [] : lines.map((line) => line.map((point) => point && { x: point.x, y: y(0) })));
+  const edges = range && { low: labels.map((_, index) => at(index, range.low[index])), high: labels.map((_, index) => at(index, range.high[index])) };
+  const band = edges && bandAround(lines[0] ?? [], edges.low, edges.high);
   const drawn = [...lines, ...(band ? [band.low, band.high] : [])].flatMap(runs);
   const referenceAt = reference && freeSpot(drawn, CHAR * reference.label.length, y(reference.value), left, right, height - BOTTOM);
-  return { ticks, left, right, x, y, lines, floors, band, last, nameAt, named, fits, referenceAt };
+  // A first label wider than its room is cut short, or it would be pushed over its neighbours. The tooltip has it whole.
+  const most = Math.max(1, Math.floor((2 * x(0)) / CHAR));
+  const words = labels.map((label, index) => (index === 0 && label.length > most ? `${label.slice(0, most - 1)}…` : label));
+  const axis = !labels.length ? [] : fitLabels(labels.map((_, index) => x(index)), words.map((word) => word.length * CHAR), 0, width).map(({ index, at }) => ({ index, at, text: words[index] }));
+  return { ticks, axis, left, right, x, y, lines, floors, band, last, nameAt, nameY, named, fits, referenceAt };
 }
 
 /** Where the reference label covers the fewest lines: left or right end, above or below its own line. */

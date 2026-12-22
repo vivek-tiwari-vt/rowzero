@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import type { Format, LimitDot } from "@/lib/charts";
+import { CHAR, CHART_HEIGHT, type Format, type LimitDot } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs, formatTicks } from "@/lib/format";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit, startsAlone } from "@/lib/layout/limit";
@@ -12,7 +12,6 @@ import { Plot } from "./Plot";
 const TOP = 52;
 const BOTTOM = 40;
 const RIGHT = 24;
-const CHAR = 7;
 
 interface Props {
   dots: readonly LimitDot[];
@@ -26,7 +25,7 @@ interface Props {
 }
 
 /** Each fix by what it costs and what it is worth, split by a line you drag: what starts by itself, what asks you. */
-export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = 260, onPick }: Props) {
+export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = CHART_HEIGHT.mid, onPick }: Props) {
   const press = useRef<{ x: number; y: number; limit: number; grip: boolean; dragging: boolean } | null>(null);
   const at = snapLimit(limit, max);
   const { alone, asks } = splitAtLimit(dots, at);
@@ -36,7 +35,7 @@ export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = 
   const costs = niceScale([0, max], { zero: true });
   const costTicks = costs.ticks.filter((tick) => tick <= max);
   const costTexts = formatTicks(format, costTicks);
-  const left = 20 + CHAR * Math.max(...worthTexts.map((text) => text.length));
+  const left = 20 + CHAR.micro * Math.max(...worthTexts.map((text) => text.length));
   const tag = `Up to ${money(at)}`;
   const said = limitSaid({ count: alone.count, worth: money(alone.worth) }, { count: asks.count, worth: money(asks.worth) });
   const sides = [
@@ -115,10 +114,10 @@ export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = 
                   <span className="absolute -translate-y-1/2 whitespace-nowrap text-right" style={{ width: left - 12 }}>
                     {worthTexts[index]}
                   </span>
-                  <span className="absolute border-t border-dotted border-strong" style={{ left, right: RIGHT }} />
+                  <span className={cn("absolute border-t", tick === 0 && "border-strong")} style={{ left, right: RIGHT }} />
                 </div>
               ))}
-              {fitLabels(costTicks.map(x), costTexts.map((text) => text.length * CHAR), left, width).map(({ index, at: center }) => (
+              {fitLabels(costTicks.map(x), costTexts.map((text) => text.length * CHAR.micro), left, width).map(({ index, at: center }) => (
                 <span key={index} aria-hidden className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: center, top: height - BOTTOM + 4 }}>
                   {costTexts[index]}
                 </span>
@@ -136,7 +135,7 @@ export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = 
                     key={dot.id}
                     index={index}
                     count={dots.length}
-                    content={{ label: dot.label, rows: [{ label: "Cost", value: money(dot.cost) }, { label: "Worth", value: money(dot.worth) }, { value: starts ? "Starts by itself" : "Asks you first" }] }}
+                    content={{ label: dot.label, rows: [{ label: "Cost", value: money(dot.cost) }, { label: "Worth", value: money(dot.worth) }, { value: starts ? "Starts by itself" : "Asks you first", isNote: true }] }}
                     tips={tips}
                     onPick={onPick && (() => onPick(dot.id))}
                     className={cn("hit-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full", starts ? "bg-series-1" : "border border-muted bg-panel")}
@@ -158,7 +157,7 @@ export function LimitDots({ dots, limit, onLimit, max, format = "usd", height = 
                 style={{ left: x(at), top: 0, bottom: BOTTOM, width: 44 }}
               >
                 <span aria-hidden className="absolute bottom-0 border-l border-accent-text" style={{ top: TOP - 8, left: 21, borderLeftWidth: 2 }} />
-                <span aria-hidden className="absolute top-0 whitespace-nowrap rounded-md bg-accent px-2 py-0.5 text-dense font-medium text-accent-contrast group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent-text" style={{ left: 22 + clampCenter(x(at), tag.length * CHAR + 16, 0, width) - x(at), transform: "translateX(-50%)" }}>
+                <span aria-hidden className="absolute top-0 whitespace-nowrap rounded-md bg-accent px-2 py-0.5 text-dense font-medium text-accent-contrast group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent-text" style={{ left: 22 + clampCenter(x(at), tag.length * CHAR.dense + 16, 0, width) - x(at), transform: "translateX(-50%)" }}>
                   {tag}
                 </span>
                 <span aria-hidden data-grip className="pointer-events-auto absolute touch-none" style={{ width: 44, height: 44, top: "calc(50% - 22px)", left: 0 }}>

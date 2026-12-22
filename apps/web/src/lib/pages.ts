@@ -6,14 +6,18 @@ export interface Page {
   group: PageGroup;
   path: string;
   name: string;
+  /** A name that fits on one line of the phone bar; the full one stays the accessible name. */
+  short?: string;
   question: string;
+  /** Rows of a name and its buttons: the column is narrower. */
+  narrow?: true;
   /** The screen that still does this job until the page is built. */
   old?: string;
 }
 
 export const PAGES: readonly Page[] = [
   { group: "Work", path: "/app", name: "Home", question: "What needs me, and what happened?", old: "/" },
-  { group: "Work", path: "/app/inbox", name: "Needs your OK", question: "What should I decide, and why?", old: "/" },
+  { group: "Work", path: "/app/inbox", name: "Needs your OK", short: "Your OK", question: "What should I decide, and why?", old: "/" },
   { group: "Work", path: "/app/orders", name: "Orders", question: "What came in, what did it make of each one, and what if a value were different?", old: "/" },
   { group: "Work", path: "/app/results", name: "Results", question: "Is it paying off, and what keeps going wrong?" },
   { group: "Work", path: "/app/ask", name: "Ask for a screen", question: "Can it show me exactly what I want to see?" },
@@ -24,8 +28,8 @@ export const PAGES: readonly Page[] = [
   { group: "Automate", path: "/app/add", name: "Add your data", question: "Can I try it on my own table?", old: "/connect" },
   { group: "Trust", path: "/app/proof", name: "Does it work?", question: "Is it better than the usual tools, and where is it not?", old: "/arena" },
   { group: "Trust", path: "/app/record", name: "Behind the scenes", question: "What did it do, step by step, and is everything running?", old: "/finops" },
-  { group: "Account", path: "/app/team", name: "Team and roles", question: "Who can do what?" },
-  { group: "Account", path: "/app/account", name: "Your account", question: "My details, sessions, notifications" },
+  { group: "Account", path: "/app/team", name: "Team and roles", question: "Who can do what?", narrow: true },
+  { group: "Account", path: "/app/account", name: "Your account", question: "My details, sessions, notifications", narrow: true },
 ];
 
 export function pageAt(path: string): Page {
@@ -37,6 +41,8 @@ export function pageAt(path: string): Page {
 /** The orders page is named for what the business calls them: patients, jobs, shipments. */
 export const pageName = (page: Page, many: string | null): string =>
   page.path === "/app/orders" && many ? many.charAt(0).toUpperCase() + many.slice(1) : page.name;
+
+export const isNarrowPage = (path: string): boolean => PAGES.some((page) => page.path === path && page.narrow);
 
 /** A link inside the app keeps the chosen business. */
 export const withBusiness = (path: string, slug: string | null): string => (slug ? `${path}${path.includes("?") ? "&" : "?"}ws=${encodeURIComponent(slug)}` : path);

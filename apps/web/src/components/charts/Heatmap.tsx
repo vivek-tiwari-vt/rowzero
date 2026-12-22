@@ -34,11 +34,12 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
         const named = 16 + CHAR * Math.max(0, ...rows.map((row) => row.label.length));
         const labelWidth = Math.min(Math.ceil(width * 0.35), named);
         const room = (width - labelWidth) / Math.max(1, columns.length);
-        const gap = width && room < 8 ? 0 : 2;
+        const gap = 2;
         const cellWidth = room - gap;
         const wide = width ? room >= 40 : columns.length <= 8;
         // Square where there is room, between 20 and 32 px; a given height is shared by the rows.
-        const size = height ? { height: Math.round(Math.min(56, Math.max(20, height / Math.max(1, rows.length)))) } : { aspectRatio: "1", minHeight: 20, maxHeight: 32 };
+        // Cells stretch to their row, which a wrapped name makes taller, so the gaps stay 2 px.
+        const size = height ? { minHeight: Math.round(Math.min(56, Math.max(20, height / Math.max(1, rows.length)))) } : { aspectRatio: "1", minHeight: 20, maxHeight: 32 };
         const template = { gridTemplateColumns: `min(35%, ${named}px) repeat(${columns.length}, minmax(0, 1fr))`, columnGap: gap };
         const centers = columns.map((_, index) => labelWidth + (index + 0.5) * room);
         const widths = columns.map((name) => name.length * CHAR);
@@ -47,24 +48,24 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
           <div className="flex flex-col gap-3" onPointerLeave={() => setOver(null)}>
             <div className="draw-x flex flex-col" style={{ rowGap: 2 }}>
               {rows.map((row, r) => (
-                    <div key={row.id} className="grid items-center" style={template}>
-                      <span className={cn("line-clamp-2 break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
+                    <div key={row.id} className="grid" style={template}>
+                      <span className={cn("line-clamp-2 self-center break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
                       {columns.map((column, c) => {
                         const cell = row.cells[c] ?? { value: null };
                         const step = rampStep(cell.value, domain);
                         const figure = formatAs(format, cell.value);
                         const dim = over !== null && over.row !== r && over.column !== c;
                         return (
-                          <div key={c} onPointerEnter={() => setOver({ row: r, column: c })} onFocus={() => setOver({ row: r, column: c })} onBlur={() => setOver(null)}>
+                          <div key={c} className="flex" onPointerEnter={() => setOver({ row: r, column: c })} onFocus={() => setOver({ row: r, column: c })} onBlur={() => setOver(null)}>
                             <Mark
                               index={r * columns.length + c}
                               count={rows.length * columns.length}
                               columns={columns.length}
-                              content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note }] : [])] }}
+                              content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note, isNote: true }] : [])] }}
                               tips={tips}
                               onPick={onPick && (() => onPick(`${row.id}:${column}`))}
-                              className={cn("press flex w-full items-center justify-center overflow-hidden whitespace-nowrap text-micro", gap ? "rounded-sm" : "rounded-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
-                              style={{ ...size, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)) }}
+                              className={cn("press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
+                              style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)) }}
                             >
                               {showValues && cell.value !== null && cellWidth >= figureWidth ? figure : null}
                             </Mark>
@@ -95,14 +96,14 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2 text-micro text-muted" style={{ paddingLeft: `min(35%, ${named}px)` }}>
-              <span>{values.length ? formatAs(format, domain[0]) : "Low"}</span>
+            <div className="flex items-center gap-2 text-micro text-muted">
+              <span>{values.length ? `Low ${formatAs(format, domain[0])}` : "Low"}</span>
               <span aria-hidden className="flex gap-0.5">
                 {STEPS.map((step) => (
                   <span key={step} className="h-2 w-4 rounded-sm" style={{ background: cssVar(rampToken(ramp, step)) }} />
                 ))}
               </span>
-              <span>{values.length ? formatAs(format, domain[1]) : "High"}</span>
+              <span>{values.length ? `High ${formatAs(format, domain[1])}` : "High"}</span>
             </div>
           </div>
         );

@@ -38,7 +38,7 @@ export function RescueTab({ decision, detail, approve, teachOpen, onTeach }: Pro
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="min-w-0 truncate font-mono text-title font-medium text-primary">{decision.external_row_id}</h2>
+          <h2 className="min-w-0 truncate font-mono text-title font-semibold text-primary">{decision.external_row_id}</h2>
           <StateChip status={decision.execution_status} />
         </div>
         <p className="flex items-baseline gap-2">

@@ -25,7 +25,7 @@ export function WorkspaceSwitcher() {
       open={open}
       onClose={() => setOpen(false)}
       rootClassName="static min-w-0 max-w-menu md:relative"
-      className="w-switcher max-w-full"
+      className="w-switcher"
       trigger={
         <button
           type="button"

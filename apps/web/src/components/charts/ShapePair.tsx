@@ -1,7 +1,8 @@
 "use client";
 
-import type { Format, ShapeBin } from "@/lib/charts";
+import { CHART_HEIGHT, edgeOf, type Format, type ShapeBin } from "@/lib/charts";
 import { formatAs, formatTicks } from "@/lib/format";
+import { stepPath } from "@/lib/paths";
 import { fitLabels, linear, niceScale } from "@/lib/scale";
 import { Legend } from "./Legend";
 import { Mark } from "./Mark";
@@ -20,39 +21,33 @@ interface Props {
 }
 
 /** Two step shapes over the same bins on one scale: the first filled, the second outlined. */
-export function ShapePair({ bins, aLabel, bLabel, format = "count", height = 180 }: Props) {
+export function ShapePair({ bins, aLabel, bLabel, format = "count", height = CHART_HEIGHT.low }: Props) {
   const scale = niceScale(bins.flatMap((bin) => [bin.a, bin.b]), { zero: true, whole: format === "count" });
   const texts = formatTicks(format, scale.ticks);
   const left = 8 + CHAR * Math.max(...texts.map((text) => text.length));
   const y = linear(scale.domain, [height - BOTTOM, TOP]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <Legend
-        items={[
-          { label: `${aLabel}, filled`, color: "series-1", mark: "band" },
-          { label: `${bLabel}, outlined`, color: "series-4", mark: "line" },
-        ]}
-      />
+    <div className="flex flex-col gap-3">
       <Plot height={height}>
         {(width, tips) => {
           if (!width || !bins.length) return null;
           const step = (width - left) / bins.length;
-          const steps = (side: "a" | "b") => bins.map((bin, index) => `V${y(bin[side])}H${left + (index + 1) * step}`).join("");
+          const outline = (side: "a" | "b") => stepPath(bins.map((bin) => y(bin[side])), left, step, y(0));
           return (
             <div className="relative text-micro text-muted" style={{ height }}>
               <svg width={width} height={height} aria-hidden className="block">
                 {scale.ticks.map((tick, index) => (
                   <g key={tick}>
-                    <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border-strong)" strokeDasharray="1 4" strokeLinecap="round" />
+                    <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
                     <text x={left - 8} y={y(tick) + 4} textAnchor="end" fill="var(--text-muted)">
                       {texts[index]}
                     </text>
                   </g>
                 ))}
                 <g className="draw-y">
-                  <path d={`M${left} ${y(0)}${steps("a")}V${y(0)}Z`} fill="var(--series-1)" fillOpacity={0.35} />
-                  <path d={`M${left} ${y(0)}${steps("b")}V${y(0)}`} fill="none" stroke="var(--series-4)" strokeWidth={2} />
+                  <path d={outline("a")} data-color="series-1" fill="var(--series-1)" fillOpacity={0.24} stroke={edgeOf("series-1")} strokeWidth={2} />
+                  <path d={outline("b")} data-color="series-4" fill="none" stroke="var(--series-4)" strokeWidth={2} />
                 </g>
               </svg>
               {bins.map((bin, index) => (
@@ -75,6 +70,12 @@ export function ShapePair({ bins, aLabel, bLabel, format = "count", height = 180
           );
         }}
       </Plot>
+      <Legend
+        items={[
+          { label: `${aLabel}, filled`, color: "series-1", mark: "band" },
+          { label: `${bLabel}, outlined`, color: "series-4", mark: "line" },
+        ]}
+      />
     </div>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { edgeOf } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { cssVar } from "@/lib/palette";
-import { bandPath, linePath } from "@/lib/paths";
-import { fitLabels, nearestIndex } from "@/lib/scale";
-import { BOTTOM, CHAR, TOP, trendLayout, type TrendData } from "@/lib/trendLayout";
+import { bandPath, hasThickness, layerEdge, linePath } from "@/lib/paths";
+import { nearestIndex } from "@/lib/scale";
+import { BOTTOM, TOP, trendLayout, type TrendData } from "@/lib/trendLayout";
 import { Tooltip } from "./Tooltip";
 
 /** A path that also glides from its old shape to its new one where the browser can transition `d`. */
@@ -20,11 +21,10 @@ interface SurfaceProps extends TrendData {
 /** The drawing itself, with a crosshair that snaps to the nearest point under the pointer or the arrow keys. */
 export function TrendSurface(props: SurfaceProps) {
   const { kind, labels, series, reference, range, format, onPick, width, height } = props;
-  const gradient = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [picked, setPicked] = useState<{ index: number; y: number } | null>(null);
   const [said, setSaid] = useState("");
   if (!width || !labels.length) return null;
-  const { ticks, left, right, x, y, lines, floors, band, last, nameAt, named, referenceAt } = trendLayout(props, width, height);
+  const { ticks, axis, left, right, x, y, lines, floors, band, last, nameAt, nameY, named, referenceAt } = trendLayout(props, width, height);
   const active = picked && picked.index < labels.length ? picked.index : null;
 
   const rowsAt = (index: number) => [
@@ -46,51 +46,56 @@ export function TrendSurface(props: SurfaceProps) {
     say(Math.min(labels.length - 1, Math.max(0, next)));
   };
   const Overlay = onPick ? "button" : "div";
+  /** False where a stacked layer is worth nothing: a dot there would sit on the layer below in the wrong colour. */
+  const shows = (which: number, index: number) => kind !== "stack" || hasThickness(lines[which][index], floors[which][index]);
+
+  const names = named
+    ? series.flatMap((entry, which) => {
+        const [mark, at] = [nameAt[which], nameY[which]];
+        return mark === null || at === null ? [] : [{ entry, mark, at }];
+      })
+    : [];
 
   return (
     <>
       <svg width={width} height={height} aria-hidden className="block overflow-visible text-micro">
         {ticks.map((tick) => (
           <g key={tick.value}>
-            <line x1={left} x2={right} y1={y(tick.value)} y2={y(tick.value)} stroke="var(--border-strong)" strokeDasharray="1 4" strokeLinecap="round" />
+            <line x1={left} x2={right} y1={y(tick.value)} y2={y(tick.value)} stroke={tick.value === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
             <text x={left - 8} y={y(tick.value) + 4} textAnchor="end" fill="var(--text-muted)">
               {tick.text}
             </text>
           </g>
         ))}
-        {fitLabels(labels.map((_, index) => x(index)), labels.map((label) => label.length * CHAR), left, right).map(({ index, at }) => (
+        {axis.map(({ index, at, text }) => (
           <text key={index} x={at} y={height - 6} textAnchor="middle" fill="var(--text-muted)">
-            {labels[index]}
+            {text}
           </text>
         ))}
         <g className="draw-x">
-          {band ? <path {...shape(bandPath(band.high, band.low))} fill={cssVar(series[0]?.color ?? "series-1")} fillOpacity={0.14} /> : null}
-          {series.map((entry, which) => (
-            <g key={entry.id}>
-              {kind === "area" ? (
-                <linearGradient id={`${gradient}${which}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor={cssVar(entry.color)} stopOpacity={0.28} />
-                  <stop offset="1" stopColor={cssVar(entry.color)} stopOpacity={0.02} />
-                </linearGradient>
-              ) : null}
-              {kind === "stack" ? <path {...shape(bandPath(lines[which], floors[which]))} fill={cssVar(entry.color)} stroke="var(--bg-panel)" strokeWidth={2} /> : null}
-              {kind === "area" ? <path {...shape(bandPath(lines[which], floors[which]))} fill={`url(#${gradient}${which})`} /> : null}
-              {kind === "stack" ? null : (
-                <path {...shape(linePath(lines[which]))} fill="none" stroke={cssVar(entry.color)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={entry.dashed ? "5 5" : undefined} />
-              )}
-              {/* A lone measured point has no line to show it. */}
-              {lines[which].map((point, index) =>
-                point && !lines[which][index - 1] && !lines[which][index + 1] && index !== last[which] ? <circle key={index} cx={point.x} cy={point.y} r={3} fill={cssVar(entry.color)} /> : null,
-              )}
-            </g>
-          ))}
-          {/* After every fill, or the layer above cuts the dot in half. Named stacks have their dots beside the names. */}
-          {kind === "stack" && named
-            ? null
-            : series.map((entry, which) => {
-                const end = lines[which][last[which]];
-                return end ? <circle key={entry.id} className="move" cx={end.x} cy={end.y} r={4} fill={cssVar(entry.color)} stroke="var(--bg-panel)" strokeWidth={2} /> : null;
-              })}
+          {band ? <path {...shape(bandPath(band.high, band.low))} fill={cssVar(series[0]?.color ?? "series-1")} fillOpacity={0.16} /> : null}
+          {series.map((entry, which) => {
+            const points = lines[which];
+            const few = points.filter(Boolean).length <= 12;
+            const line = kind === "stack" ? layerEdge(points, floors[which]) : linePath(points);
+            const solid = edgeOf(entry.color);
+            return (
+              <g key={entry.id} data-color={entry.color}>
+                {kind === "line" ? null : <path {...shape(bandPath(points, floors[which]))} fill={cssVar(entry.color)} fillOpacity={0.2} />}
+                <path {...shape(line)} fill="none" stroke={solid} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={entry.dashed ? "5 5" : undefined} />
+                {/* Every point of a short series; of a long one, only those with no line to show them. */}
+                {points.map((point, index) =>
+                  point && index !== last[which] && shows(which, index) && (few || (!points[index - 1] && !points[index + 1])) ? <circle key={index} cx={point.x} cy={point.y} r={3} fill={solid} /> : null,
+                )}
+              </g>
+            );
+          })}
+          {/* After every fill, or the layer above cuts the dot in half. A stack's end dot sits in the middle of its layer. */}
+          {series.map((entry, which) => {
+            const end = lines[which][last[which]];
+            const at = kind === "stack" ? nameAt[which] : end?.y;
+            return end && typeof at === "number" && shows(which, last[which]) ? <circle key={entry.id} data-color={entry.color} className="move" cx={end.x} cy={at} r={4} fill={edgeOf(entry.color)} stroke="var(--bg-panel)" strokeWidth={2} /> : null;
+          })}
         </g>
         {reference && referenceAt ? (
           <g>
@@ -100,24 +105,16 @@ export function TrendSurface(props: SurfaceProps) {
             </text>
           </g>
         ) : null}
-        {named
-          ? series.map((entry, which) =>
-              nameAt[which] === null ? null : (
-                <g key={entry.id}>
-                  <circle cx={right + 10} cy={nameAt[which]} r={3} fill={cssVar(entry.color)} />
-                  <text x={right + 16} y={(nameAt[which] as number) + 4} fill="var(--text-secondary)">
-                    {entry.label}
-                  </text>
-                </g>
-              ),
-            )
-          : null}
+        {/* A name that had to move to make room is joined to its mark. */}
+        {names.map(({ entry, mark, at }) =>
+          Math.abs(at - mark) > 1 ? <line key={entry.id} data-color={entry.color} x1={right + 4} y1={mark} x2={right + 10} y2={at} stroke="var(--border-strong)" /> : null,
+        )}
         {active === null ? null : (
           <g>
             <line x1={x(active)} x2={x(active)} y1={TOP} y2={height - BOTTOM} stroke="var(--border-strong)" />
             {lines.map((points, which) => {
               const point = points[active];
-              return point ? <circle key={series[which].id} cx={point.x} cy={point.y} r={4} fill={cssVar(series[which].color)} stroke="var(--bg-panel)" strokeWidth={2} /> : null;
+              return point && shows(which, active) ? <circle key={series[which].id} cx={point.x} cy={point.y} r={4} fill={edgeOf(series[which].color)} stroke="var(--bg-panel)" strokeWidth={2} /> : null;
             })}
           </g>
         )}
@@ -141,6 +138,12 @@ export function TrendSurface(props: SurfaceProps) {
         // `detail` is 0 for a click made with the keyboard.
         onClick={onPick && ((event: MouseEvent<HTMLElement>) => onPick(labels[event.detail ? indexAt(event) : (active ?? labels.length - 1)]))}
       />
+      {/* HTML and after the overlay, so a name can be pointed at and focused to raise its series. */}
+      {names.map(({ entry, at }) => (
+        <span key={entry.id} data-legend={entry.color} data-color={entry.color} tabIndex={0} className="absolute flex min-h-6 -translate-y-1/2 items-center whitespace-nowrap rounded-sm text-micro text-secondary" style={{ left: right + 12, top: at }}>
+          {entry.label}
+        </span>
+      ))}
       {active === null || !picked ? null : <Tooltip tip={{ label: labels[active], rows: rowsAt(active), x: x(active), y: picked.y }} />}
       <span className="sr-only" aria-live="polite">
         {said}

@@ -3,6 +3,9 @@ import { wordsFor } from "./labels/index.ts";
 /** How apps/api names the sample team's private copy of a demo business. */
 const COPY = " (your copy)";
 
+/** For a list whose heading already says these are the team's own. */
+export const plainName = (name: string): string => name.replace(COPY, "");
+
 interface Business {
   slug: string;
   name: string;

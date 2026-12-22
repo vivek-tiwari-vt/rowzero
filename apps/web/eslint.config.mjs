@@ -62,6 +62,26 @@ const ACTION = classBan(
   `${B}(bg|text|border|ring|fill|stroke|outline|decoration|divide|from|via|to)-action|var\\(--action`,
   'No action (amber) colour here. Use <Button variant="primary"> for the one next step, ui/CountBadge for what waits, and the navy accent tokens for anything selected, linked or active.',
 );
+// The finish (docs/03 11): spacing, weight and floating widths are set once, in components/ui.
+const TITLE = classBan(
+  `${B}(text-title${E}.*font-medium|font-medium${E}.*text-title${E})`,
+  "A title is semibold (550), not medium. Use font-semibold, or ui/Section, which sets its heading for you.",
+);
+// shadow-tile, or the box without it: rounded-lg together with a card's ground or padding.
+const CARD = classBan(
+  `${B}shadow-tile${E}|^(?=.*(^|\\s)rounded-lg(\\s|$))(?=.*(^|\\s)(bg-panel|p-card)(\\s|$))`,
+  "No card built by hand. Use ui/Card (side by side in ui/CardRow) or charts/ChartCard.",
+);
+const HEADINGS = {
+  selector: "JSXOpeningElement[name.name=/^h[12]$/]",
+  message: "No page or section heading set by hand. Use ui/PageHeader or ui/Section, inside ui/PageColumn.",
+};
+const POPOVER = {
+  selector: "JSXOpeningElement[name.name='Popover'] > JSXAttribute[name.name='className'] Literal[value=/(^|[\\s:])(m(ax|in)-)?w-full($|\\s)/]",
+  message: "A popover's width must not come from the button that opens it (w-full, min-w-full and max-w-full are that button's). Give it a width such as w-menu or w-notify, or none.",
+};
+// The screens built on PageHeader, Section and Card; the old ones go away.
+const PAGES_OF_UI = ["home", "inbox", "orders", "results", "ask", "automations", "models", "own-ai", "apps", "add", "proof", "record", "team", "account"];
 const EFFECTS = ["useEffect", "useLayoutEffect"].flatMap((name) => {
   const message = `No ${name} in components or pages. Move it into a hook in src/hooks (data loading and DOM effects alike) and call that hook.`;
   return [
@@ -115,15 +135,23 @@ const config = [
   { files: ["src/hooks/useWorkspaceStream.ts"], rules: { "no-restricted-syntax": syntax(FETCH, HEX) } },
   {
     files: ["src/components/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION) },
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION, TITLE, POPOVER) },
+  },
+  {
+    files: PAGES_OF_UI.map((name) => `src/components/${name}/**/*.{ts,tsx}`),
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION, TITLE, POPOVER, CARD, HEADINGS) },
+  },
+  {
+    files: ["src/components/shell/**/*.{ts,tsx}", "src/components/auth/**/*.{ts,tsx}"],
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION, TITLE, POPOVER, CARD) },
   },
   {
     files: ["src/components/charts/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, ACTION) },
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, ACTION, TITLE, POPOVER) },
   },
   {
     files: ["src/components/ui/Button.tsx", "src/components/ui/CountBadge.tsx"],
-    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT) },
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, TITLE) },
   },
   { files: ["src/lib/**/*.ts"], rules: { "no-restricted-imports": imports(LIB_UP, CLIENT, OPENUI) } },
   { files: ["src/hooks/**/*.{ts,tsx}", "src/state/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(DOWN, OPENUI) } },
