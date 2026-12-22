@@ -12,6 +12,7 @@ import { useStepFocus } from "@/hooks/useStepFocus";
 import { EMPTY, baseName, buildCreate, checkFile, checkSchema, errorHome, fromIngest, reduce } from "@/lib/connectDraft";
 import { withPreset, type SampleTable } from "@/lib/connectDraftSamples";
 import { pageAt } from "@/lib/pages";
+import { refusal } from "@/lib/roles";
 import { useAccount } from "@/state/account";
 import { useHealth } from "@/state/health";
 import { useWorkspace } from "@/state/workspace";
@@ -35,6 +36,7 @@ export function AddScreen() {
   const focus = useStepFocus(launch.created ? 4 : step);
   const { workspaces } = useWorkspace();
   const { data: me } = useAccount();
+  const refused = refusal(me, "add_data");
   // Only a reader of pictures needs the key; unknown while health is on its way.
   const cannotSee = useHealth().health?.nebius_token_factory.connected === false;
   const page = pageAt("/app/add");
@@ -62,9 +64,10 @@ export function AddScreen() {
   return (
     <PageColumn>
       <PageHeader title={page.name} question={page.question} />
-      {me ? <p className="text-base text-secondary">{me.user ? "Only your team can see what you add." : "Only this browser can see what you add."}</p> : null}
+      {me && !refused ? <p className="text-base text-secondary">{me.user ? "Only your team can see what you add." : "Only this browser can see what you add."}</p> : null}
+      {refused ? <p className="max-w-prose text-base text-secondary">{refused}</p> : null}
       <div ref={focus.top} className="flex flex-col gap-6">
-        {launch.created ? (
+        {refused ? null : launch.created ? (
           <Section title="Your data is ready" headingRef={focus.heading}>
             <Ready created={launch.created} startError={launch.startError} />
           </Section>

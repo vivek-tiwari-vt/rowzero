@@ -10,5 +10,5 @@ export function whyFinding(chanceBad: number, reasons: readonly { name: string; 
 /** The order keeps the chance it arrived with; "why" scores it with the model as it is now. Says so when the two differ. */
 export function rescored(stored: number, now: number): string | null {
   const [then, again] = [Math.round(stored * 100), Math.round(now * 100)];
-  return then === again ? null : `It has learned since: scored again now, this would be ${again} in 100.`;
+  return then === again ? null : `Scored again now, this would be ${again} in 100.`;
 }

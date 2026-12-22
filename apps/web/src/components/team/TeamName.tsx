@@ -30,7 +30,7 @@ export function TeamName({ name, canChange, pending, onRename }: { name: string;
         </Button>
       </div>
       {errors.team ? (
-        <p id={`${id}-note`} className="text-dense text-critical">
+        <p role="alert" id={`${id}-note`} className="text-dense text-critical">
           {errors.team}
         </p>
       ) : null}

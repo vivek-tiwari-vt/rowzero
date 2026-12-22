@@ -12,7 +12,7 @@ import { shownModel } from "@/lib/own-ai/state";
 import { SOURCES, WAYS } from "@/lib/own-ai/words";
 import { ByAnswerCard } from "./ByAnswerCard";
 
-const COLOURS: ColorKey[] = ["series-1", "series-2", "series-4", "series-5", "series-3", "series-6"];
+const COLOURS: ColorKey[] = ["series-1", "series-2", "series-3", "series-4", "series-5", "series-6"];
 
 /** How the trained AIs did. One alone is not ranked against itself: it shows its own exam, answer by answer. */
 export function Results({ all }: { all: readonly Loaded[] }) {

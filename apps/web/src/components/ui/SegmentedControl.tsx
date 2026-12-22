@@ -13,19 +13,18 @@ interface Props<T extends string | number> {
   disabled?: boolean;
 }
 
-/** Radio group drawn as segments; the thumb slides to the chosen one. Concentric: the outer 8 px radius less the 4 px padding is the inner 4 px. */
+/** A group of pressed buttons drawn as segments; the thumb slides to the chosen one. Concentric: the outer 8 px radius less the 4 px padding is the inner 4 px. */
 export function SegmentedControl<T extends string | number>({ options, value, onChange, label, disabled }: Props<T>) {
   const thumb = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex h-control shrink-0 whitespace-nowrap rounded-md border p-1">
+    <div role="group" aria-label={label} className="inline-flex h-control shrink-0 whitespace-nowrap rounded-md border p-1">
       {options.map((option) => {
         const active = option.value === value;
         return (
           <button
             key={option.value}
             type="button"
-            role="radio"
-            aria-checked={active}
+            aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(

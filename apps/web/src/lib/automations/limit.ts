@@ -42,7 +42,7 @@ export function modeSentence(mode: ExecutionMode, limit: number, orders: readonl
   if (!figures.orders) return `No ${noun.one} has needed a fix yet, so there is nothing to compare.`;
   if (mode === "shadow") return one ? `The one ${noun.one} with a fix would only have been noted, not started.` : `Of ${all} ${noun.many} with a fix it would have started none, and only noted them.`;
   if (mode === "copilot") return one ? `It would have asked you about the one ${noun.one} with a fix.` : `It would have asked you about all ${all} ${noun.many} with a fix.`;
-  return `At ${usd(limit)} it would have started ${integer(figures.started)} of ${all}, costing ${formatAs("usd", figures.cost)}, worth ${formatAs("usd", figures.worth)} on average.`;
+  return `At ${usd(limit)} it would have started ${integer(figures.started)} of ${all}, costing ${formatAs("usd", figures.cost)}, expected to be worth ${formatAs("usd", figures.worth)} in all.`;
 }
 
 /** The highest amount the slider offers: a little over the dearest fix seen, never over the ceiling. */

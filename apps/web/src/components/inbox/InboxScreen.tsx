@@ -2,7 +2,6 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { NewOnes } from "@/components/data/NewOnes";
@@ -14,6 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useOpenInAddress } from "@/hooks/useAddress";
 import { useAnswer } from "@/hooks/useAnswer";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import { useHeightLeft } from "@/hooks/useHeightLeft";
@@ -53,18 +53,16 @@ function Inbox({ slug }: { slug: string }) {
   const context = useOrderContext(insights);
   const { answer, teach } = useAnswer();
   const wide = useMinWidth(768);
-  /** A link from an order's panel names it. */
-  const asked = useSearchParams().get("order");
+  /** The order a person opened, here or by a link. The first waiting one is shown without being in the address. */
+  const [asked, setAsked] = useOpenInAddress("order");
   const [selectedId, setSelected] = useState<string | null>(asked);
-  const [sheet, setSheet] = useState(asked !== null);
   const [seenAsked, setSeenAsked] = useState(asked);
   if (seenAsked !== asked) {
     setSeenAsked(asked);
-    if (asked) {
-      setSelected(asked);
-      setSheet(true);
-    }
+    setSelected(asked);
   }
+  // On a phone: the sheet is open while the order in the address is the one shown.
+  const sheet = asked !== null && asked === selectedId;
   const older = useOlderOrders(slug, true);
   const link = useOrder(slug, selectedId);
   /** Why the order asked for is not the one shown. */
@@ -97,8 +95,6 @@ function Inbox({ slug }: { slug: string }) {
   if (selected && selected.id !== selectedId) {
     setSelected(selected.id);
     if (selectedId) setMissed(trouble);
-    // On a phone the sentence about it is under the sheet, which would show another order.
-    if (selectedId && trouble) setSheet(false);
   }
   const refused = refusal(me, "approve");
 
@@ -108,7 +104,7 @@ function Inbox({ slug }: { slug: string }) {
     setDeclining(null);
     setSent(null);
     answer.reset();
-    setSheet(true);
+    setAsked(id, trouble === "gone");
   };
   const move = (step: 1 | -1) => {
     const next = selected && nextWaiting(loaded, selected.id, step);
@@ -118,8 +114,8 @@ function Inbox({ slug }: { slug: string }) {
     const next = nextWaiting(loaded, from, 1) ?? nextWaiting(loaded, from, -1);
     // Unless the person has chosen another one meanwhile.
     setSelected((now) => (now === from ? next : now));
+    setAsked((now) => (now === from ? (wide ? next : null) : now));
     setSent(null);
-    setSheet(false);
     focusSoon("[data-detail]");
   };
   const decide = async (order: Decision, approve: boolean, label = "") => {
@@ -135,19 +131,14 @@ function Inbox({ slug }: { slug: string }) {
     if (!approve || window.matchMedia("(prefers-reduced-motion: reduce)").matches) advance(order.id);
     if (label) await teach.run(order.id, label);
   };
-  /** A key may decide only about an order that is in front of the person. */
-  const inFront = (order: Decision) => (wide || sheet) && waits(order) && document.querySelectorAll("dialog[open]").length === (wide ? 0 : 1);
+  // No key approves: a single letter must never spend money (WCAG 2.1.4).
   useShortcuts({
     j: () => move(1),
     k: () => move(-1),
-    a: (event) => {
-      if (event.repeat || !selected?.recommended_action || !inFront(selected)) return;
-      if (decliningId !== selected.id && !workspace?.is_stopped) void decide(selected, true);
-    },
     d: () => {
       if (!selected || refused || !waits(selected)) return;
       setDeclining(selected.id);
-      setSheet(true);
+      setAsked(selected.id, trouble === "gone");
     },
   });
 
@@ -248,7 +239,7 @@ function Inbox({ slug }: { slug: string }) {
         )}
       </div>
       {wide ? null : (
-        <Modal open={sheet && detail !== null} onClose={() => setSheet(false)} title={page.name} isSheet>
+        <Modal open={sheet && detail !== null} onClose={() => setAsked(null)} title={page.name} isSheet>
           {sheet ? detail : null}
         </Modal>
       )}

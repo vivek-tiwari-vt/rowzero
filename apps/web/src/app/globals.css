@@ -13,13 +13,14 @@
 
   --border-subtle: oklch(1 0 0 / 0.07);
   --border-strong: oklch(1 0 0 / 0.14);
+  --border-control: oklch(1 0 0 / 0.35);   /* the edge of a box, a switch or a field: 3:1 */
 
   --text-primary: oklch(0.970 0.006 264);
   --text-secondary: oklch(0.74 0.030 261);
   --text-muted: oklch(0.66 0.035 262);
 
   /* Support: navy (where am I, what is chosen) */
-  --accent: oklch(0.50 0.10 264);              /* switch on, selection bar, progress */
+  --accent: oklch(0.52 0.10 264);              /* switch on, selection bar, progress */
   --accent-contrast: oklch(1 0 0);             /* text on --accent */
   --accent-text: oklch(0.80 0.08 264);         /* active tab, links, focus ring, chart brand line */
   --accent-soft: oklch(0.62 0.10 264 / 0.20);  /* selected row, active nav, fresh-row wash */
@@ -75,7 +76,7 @@
   --cool-1: oklch(0.30 0.06 262);
   --cool-2: oklch(0.38 0.09 258);
   --cool-3: oklch(0.47 0.12 252);
-  --cool-4: oklch(0.57 0.13 242);
+  --cool-4: oklch(0.54 0.13 242);
   --cool-5: oklch(0.67 0.12 228);
   --cool-6: oklch(0.78 0.10 208);
   --cool-7: oklch(0.89 0.08 190);
@@ -122,10 +123,11 @@
 
   --border-subtle: oklch(0 0 0 / 0.08);
   --border-strong: oklch(0 0 0 / 0.16);
+  --border-control: oklch(0 0 0 / 0.45);
 
   --text-primary: oklch(0.21 0.040 265);
   --text-secondary: oklch(0.45 0.037 257);
-  --text-muted: oklch(0.52 0.040 257);
+  --text-muted: oklch(0.51 0.040 257);
 
   --accent: oklch(0.38 0.115 266);
   --accent-text: oklch(0.38 0.115 266);
@@ -141,7 +143,7 @@
 
   --status-critical: oklch(0.53 0.21 18);
   --status-critical-bg: oklch(0.53 0.21 18 / 0.10);
-  --status-warn: oklch(0.53 0.12 70);
+  --status-warn: oklch(0.51 0.12 70);
   --status-warn-bg: oklch(0.53 0.12 70 / 0.12);
   --status-safe: oklch(0.49 0.12 160);
   --status-safe-bg: oklch(0.49 0.12 160 / 0.10);
@@ -150,7 +152,7 @@
   --accent-nebius: oklch(0.55 0.13 235);
 
   --series-1: #5252d8;
-  --series-2: #c49800;
+  --series-2: #ae8700;
   --series-3: #c62685;
   --series-4: #da6600;
   --series-5: #0087ad;
@@ -169,7 +171,7 @@
   --cool-2: oklch(0.87 0.06 212);
   --cool-3: oklch(0.78 0.09 225);
   --cool-4: oklch(0.68 0.12 238);
-  --cool-5: oklch(0.57 0.14 248);
+  --cool-5: oklch(0.56 0.14 248);
   --cool-6: oklch(0.46 0.14 256);
   --cool-7: oklch(0.35 0.11 262);
 
@@ -294,9 +296,9 @@
     mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
   }
 
-  /* Inputs stand on the panel with a strong hairline: grey reads as switched off (docs/03 11.4). */
+  /* Inputs stand on the panel with an edge that shows: grey reads as switched off (docs/03 11.4). */
   .field {
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-control);
     background: var(--bg-panel);
   }
   /* `:where` keeps hover weaker than focus and wrong; focus comes last so it always turns the hairline navy. */
@@ -876,4 +878,13 @@ dialog[open]:has([data-grown="true"]),
 }
 [data-stretch] > :is(.stretch-before, .stretch-after) {
   opacity: 0.6;
+}
+
+/* Safari on a phone zooms into a field under 16 px and stays there. Outside every layer, or `text-base` would win. */
+@media (pointer: coarse) {
+  input.text-base,
+  select.text-base,
+  textarea.text-base {
+    font-size: 16px;
+  }
 }

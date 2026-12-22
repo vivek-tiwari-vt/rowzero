@@ -199,6 +199,8 @@ const OUTCOMES: Record<Decision["execution_status"], { word: string; tone: Tone 
   declined: { word: "Declined", tone: "neutral" },
 };
 
+export const isOutcome = (text: string): text is Decision["execution_status"] => Object.hasOwn(OUTCOMES, text);
+
 /** The words are the same in every industry today; `words` keeps the call like its neighbours. */
 export function outcomeText(words: IndustryWords, outcome: Decision["execution_status"]): { word: string; tone: Tone } {
   return OUTCOMES[outcome];

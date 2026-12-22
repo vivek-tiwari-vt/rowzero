@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
 import { useSignOut } from "@/hooks/useAuth";
 import { ROLE_NAMES } from "@/lib/roles";
+import { withBusiness } from "@/lib/pages";
 import { useAccount } from "@/state/account";
+import { useWorkspace } from "@/state/workspace";
 import { SeeAs } from "./SeeAs";
 
 const item = "press flex min-h-row items-center rounded-md px-2 text-base text-secondary hover:bg-subtle hover:text-primary max-md:min-h-touch";
@@ -16,6 +18,7 @@ export function AccountMenu() {
   const { data: me } = useAccount();
   const [open, setOpen] = useState(false);
   const signOut = useSignOut();
+  const { activeSlug } = useWorkspace();
   const user = me?.user;
 
   if (!user) {
@@ -44,16 +47,16 @@ export function AccountMenu() {
           {ROLE_NAMES[user.role]} in {me.team?.name}
         </p>
         {me.team?.is_demo ? <SeeAs /> : null}
-        <Link href="/app/account" onClick={() => setOpen(false)} className={item}>
+        <Link href={withBusiness("/app/account", activeSlug)} onClick={() => setOpen(false)} className={item}>
           Your account
         </Link>
-        <Link href="/app/team" onClick={() => setOpen(false)} className={item}>
+        <Link href={withBusiness("/app/team", activeSlug)} onClick={() => setOpen(false)} className={item}>
           Team and roles
         </Link>
         <Button variant="ghost" pending={signOut.pending} onClick={() => void signOut.run()} className="justify-start px-2">
           Sign out
         </Button>
-        {signOut.error ? <p className="px-2 text-dense text-critical">{signOut.error.detail}</p> : null}
+        {signOut.error ? <p role="alert" className="px-2 text-dense text-critical">{signOut.error.detail}</p> : null}
       </div>
     </Popover>
   );

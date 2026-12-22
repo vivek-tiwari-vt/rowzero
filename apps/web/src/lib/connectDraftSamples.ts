@@ -43,7 +43,7 @@ export const SAMPLE_TABLES: readonly SampleTable[] = [
       safe: "On time",
       meanings: { "On time": "It arrived when promised.", Late: "It arrived after the promised time." },
       descriptions: { route: "Where the delivery goes", leaves: "When it sets off", boxes: "Boxes on board", order_value_usd: "What the order is worth" },
-      policy: "A delivery may be late: rain on a cargo bike, the ring road at the usual time, or more than 24 boxes without the large van.",
+      policy: "A delivery may be late: Rain on a Cargo bike; the Ring road when it leaves at the Usual time; boxes above 24 without the Large van.",
     },
   },
   {
@@ -64,7 +64,7 @@ export const SAMPLE_TABLES: readonly SampleTable[] = [
       safe: "Came",
       meanings: { Came: "They turned up.", "No-show": "The place stayed empty." },
       descriptions: { days_ahead: "Days between booking and the class", past_visits: "Classes they came to before", price_usd: "Price of the place" },
-      policy: "A booking may be a no-show: no deposit and booked more than 14 days ahead, or a first visit with no reminder.",
+      policy: "A booking may be a no-show: deposit Not paid and days_ahead above 14; past_visits below 1 with reminder Not sent.",
     },
   },
 ];

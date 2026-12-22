@@ -67,7 +67,7 @@ test("live lines merge without repeats, muted and silent kinds, newest first, an
 
 test("a clinic reads about patients, and an account takes \"an\"", () => {
   const patient = { one: "patient", many: "patients" };
-  assert.equal(notice(line("correction_learned"), () => "", patient).text, "A visitor corrected a patient, and it learned from it");
+  assert.equal(notice(line("correction_learned"), () => "", patient).text, "A visitor corrected a patient, and it was saved as an example");
   assert.equal(notice(line("approval_needed"), () => "", patient).text, "A risky patient needs your OK");
   assert.equal(notice(line("order_checked"), () => "", { one: "account", many: "accounts" }).text, "An account was checked");
 });

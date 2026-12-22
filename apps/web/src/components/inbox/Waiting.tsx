@@ -105,7 +105,7 @@ export function Waiting({ order, context, refused, stopped, pending, error, decl
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" pending={pending} disabled={refused !== null || stopped || !fix} aria-keyshortcuts="a" onClick={onApprove}>
+            <Button variant="primary" pending={pending} disabled={refused !== null || stopped || !fix} onClick={onApprove}>
               {approveLabel(fix?.direct_cost_usd ?? 0)}
             </Button>
             <Button variant="quiet" disabled={refused !== null} aria-keyshortcuts="d" onClick={() => onDeclining(true)}>

@@ -18,7 +18,7 @@ export function Field({ label, hint, error, ...input }: Props) {
       </label>
       <Input id={id} aria-invalid={error ? true : undefined} aria-describedby={hint || error ? `${id}-note` : undefined} {...input} />
       {hint || error ? (
-        <p id={`${id}-note`} className={error ? "text-dense text-critical" : "text-dense text-muted"}>
+        <p role={error ? "alert" : undefined} id={`${id}-note`} className={error ? "text-dense text-critical" : "text-dense text-muted"}>
           {error ?? hint}
         </p>
       ) : null}

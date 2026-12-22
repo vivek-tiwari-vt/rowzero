@@ -69,7 +69,7 @@ export function StartForm({ onCreate, pending, why, error }: Props) {
             </Button>
             {why ?? missing ? <p className="text-dense text-secondary">{why ?? missing}</p> : null}
           </div>
-          {error ? <p className="text-dense text-critical">{error}</p> : null}
+          {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
         </form>
         <div className="flex min-w-0 flex-col items-start gap-2 lg:col-span-2">
           <Button variant="ghost" className="lg:hidden" aria-expanded={isExampleOpen} onClick={() => setExampleOpen(!isExampleOpen)}>

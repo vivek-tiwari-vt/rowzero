@@ -17,9 +17,11 @@ import type { useDecide } from "@/hooks/useWatch";
 import type { Decision } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { usdDelta } from "@/lib/format";
+import { refusal } from "@/lib/roles";
 import { waits } from "@/lib/orders/queue";
 import { approveLabel, costLine, decidedText } from "@/lib/orders/waiting";
 import { outgoing } from "@/lib/watch";
+import { useAccount } from "@/state/account";
 
 interface Props {
   order: Decision;
@@ -48,6 +50,8 @@ function WillSend({ decisionId }: { decisionId: string }) {
 export function StepQuestion({ order, context, answer, onDecline }: Props) {
   const { words } = context;
   const fix = order.recommended_action;
+  const { data: me } = useAccount();
+  const refused = refusal(me, "approve");
   const why = decidedText(order.decided_by, order.execution_status);
   const costs = fix ? costLine(fix) : null;
   const [isDeclining, setIsDeclining] = useState(false);
@@ -78,14 +82,14 @@ export function StepQuestion({ order, context, answer, onDecline }: Props) {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col items-start gap-2 border-t border-strong pt-3">
-            <Button variant="primary" pending={answer.pending} disabled={!fix} onClick={() => void answer.run(true)}>
+            <Button variant="primary" pending={answer.pending} disabled={refused !== null || !fix} onClick={() => void answer.run(true)}>
               {approveLabel(fix?.direct_cost_usd ?? 0)}
             </Button>
             <p className="text-dense text-secondary">{fix ? `The fix starts. It is expected to be worth ${usdDelta(fix.delta_ev_usd)}.` : "There is no fix to start."}</p>
           </div>
           <div className="flex flex-col items-start gap-2 border-t border-strong pt-3">
             <span ref={opener}>
-              <Button variant="quiet" disabled={answer.pending} onClick={() => setIsDeclining(true)}>
+              <Button variant="quiet" disabled={refused !== null || answer.pending} onClick={() => setIsDeclining(true)}>
                 No, decline it
               </Button>
             </span>
@@ -93,6 +97,7 @@ export function StepQuestion({ order, context, answer, onDecline }: Props) {
           </div>
         </div>
       )}
+      {refused ? <p className="text-dense text-secondary">{refused}</p> : null}
       {answer.error ? <ErrorNote error={answer.error} /> : null}
       {fix ? <WillSend decisionId={order.id} /> : null}
     </div>

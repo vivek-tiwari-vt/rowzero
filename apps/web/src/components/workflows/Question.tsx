@@ -44,7 +44,7 @@ export function Question({ job, question, onAnswer, isPrimary, pending, why, yes
           </Button>
         </div>
         <p className="text-dense text-secondary">{why ?? yesWhy ?? "Not now ends this run without doing what it asks."}</p>
-        {error ? <p className="text-dense text-critical">{error}</p> : null}
+        {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
       </div>
     </Note>
   );

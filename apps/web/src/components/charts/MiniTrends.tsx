@@ -52,7 +52,7 @@ export function MiniTrends({ labels, rows, format, height, chosen, onPick }: Pro
               content={{ label: row.label, rows: [{ label: at === null ? "Latest" : labels[at], value: formatAs(format, at === null ? row.last : (row.values[at] ?? null)), color: row.color }] }}
               tips={tips}
               onPick={onPick && (() => onPick(row.id))}
-              className={cn("flex items-center gap-3 rounded-sm border-b px-1 text-left text-dense last:border-b-0 hover:bg-subtle", chosen !== undefined && chosen !== row.id && "opacity-60")}
+              className={cn("flex items-center gap-3 rounded-sm border-b px-1 text-left text-dense last:border-b-0 hover:bg-subtle")}
               style={{ minHeight: rowHeight }}
             >
               <span className="line-clamp-2 shrink-0 break-words text-secondary" style={{ width: `min(35%, ${CHAR.dense * longest}px)` }}>
@@ -67,7 +67,7 @@ export function MiniTrends({ labels, rows, format, height, chosen, onPick }: Pro
                 }}
                 onPointerLeave={(event) => event.pointerType !== "touch" && setOver(null)}
               >
-              <svg width={spark} height={plotHeight} aria-hidden className="block">
+              <svg width={spark} height={plotHeight} aria-hidden className={cn("block", chosen !== undefined && chosen !== row.id && "opacity-30")}>
                 {spark ? (
                   <>
                     <g className="draw-x">

@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { ShowOlder } from "@/components/data/ShowOlder";
@@ -12,6 +11,7 @@ import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { SidePanel } from "@/components/shell/SidePanel";
+import { useOpenInAddress } from "@/hooks/useAddress";
 import { useInsights } from "@/hooks/useInsights";
 import { useOlderOrders } from "@/hooks/useOlderOrders";
 import { useOrder } from "@/hooks/useOrder";
@@ -38,15 +38,10 @@ function Orders({ slug }: { slug: string }) {
   const { insights, error, reload } = useInsights(slug, state.decisions[0]?.id);
   const context = useOrderContext(insights);
   const [chosen, setChosen] = useState<Chosen>(NOTHING_CHOSEN);
-  const asked = useSearchParams().get("order");
-  const [openId, setOpen] = useState<string | null>(asked);
-  const [seenAsked, setSeenAsked] = useState(asked);
-  if (seenAsked !== asked) {
-    setSeenAsked(asked);
-    if (asked) setOpen(asked);
-  }
+  const [openId, setOpen] = useOpenInAddress("order");
   const older = useOlderOrders(slug, false);
   const link = useOrder(slug, openId);
+  const openOrder = useCallback((id: string | null) => setOpen(id, link.gone), [setOpen, link.gone]);
   const [every, setEvery] = useRemembered("rowzero-orders-every");
   const [compact, setCompact] = useRemembered("rowzero-orders-compact");
 
@@ -94,7 +89,7 @@ function Orders({ slug }: { slug: string }) {
               chosen={chosen}
               onBox={onBox}
               onProblem={onProblem}
-              onOpen={setOpen}
+              onOpen={openOrder}
             />
             <Section
               title={`Latest ${noun.many}`}
@@ -120,7 +115,7 @@ function Orders({ slug }: { slug: string }) {
                 loading={rows.length === 0 && (older.loading || (!state.complete && !state.error))}
                 onStart={() => void start()}
                 openId={openId}
-                onOpen={setOpen}
+                onOpen={openOrder}
                 showEvery={every === "1"}
                 compact={compact === "1"}
                 end={<ShowOlder older={older} />}

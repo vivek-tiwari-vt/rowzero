@@ -41,7 +41,7 @@ export function FromHub({ own, gather, why }: Props) {
           Search
         </Button>
       </form>
-      {search.error ? <p className="text-dense text-critical">{search.error.detail}</p> : null}
+      {search.error ? <p role="alert" className="text-dense text-critical">{search.error.detail}</p> : null}
       {search.data && !preview.data ? (
         search.data.length ? (
           <ul className="flex w-full flex-col">
@@ -64,7 +64,7 @@ export function FromHub({ own, gather, why }: Props) {
           <p className="text-base text-secondary">No dataset by that name.</p>
         )
       ) : null}
-      {preview.error ? <p className="text-dense text-critical">{preview.error.detail}</p> : null}
+      {preview.error ? <p role="alert" className="text-dense text-critical">{preview.error.detail}</p> : null}
       {preview.data ? <Preview
           key={preview.data.name}
           own={own}
@@ -135,7 +135,7 @@ function Preview({ own, dataset, gather, why, onBack }: Props & { dataset: HubDa
         </Button>
       </div>
       {why ? <p className="text-dense text-secondary">{why}</p> : null}
-      {gather.error ? <p className="text-dense text-critical">{gather.error.detail}</p> : null}
+      {gather.error ? <p role="alert" className="text-dense text-critical">{gather.error.detail}</p> : null}
     </div>
   );
 }

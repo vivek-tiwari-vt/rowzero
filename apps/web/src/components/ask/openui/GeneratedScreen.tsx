@@ -28,6 +28,7 @@ export function GeneratedScreen({ program, tools, isWriting = false, isPreview =
   const [toCome, setToCome] = useState(0);
   const [errors, setErrors] = useState<readonly OpenUIError[]>([]);
   const queries = useRef<readonly string[]>([]);
+  const box = useRef<HTMLDivElement>(null);
   const failed = errors.some((error) => error.source === "query");
   const mode = useMemo(() => ({ isPreview, isWriting, isFailed: failed }), [isPreview, isWriting, failed]);
   const onParse = (result: ParseResult | null) => {
@@ -42,14 +43,21 @@ export function GeneratedScreen({ program, tools, isWriting = false, isPreview =
 
   return (
     <Mode.Provider value={mode}>
-      <div className={cn("flex flex-col gap-4", isPreview && "flex-1")}>
+      <div ref={box} tabIndex={-1} className={cn("flex flex-col gap-4", isPreview && "flex-1")}>
         {unread.length && !isPreview ? <Note>Some of this screen could not be read. What was understood is shown; the text is under For engineers.</Note> : null}
         {/* An empty loader: each piece holds its own place, so no spinner is wanted. */}
         <Renderer.Root response={program} library={library} toolProvider={tools} queryLoader={<></>} onError={onError} onParseResult={onParse}>
           <AskAgain asked={asked} queries={() => queries.current} />
           {/* A preview's pieces say it themselves, and have no button. */}
           {failed && !isPreview ? (
-            <div role="alert" className="flex flex-wrap items-center gap-2 text-base text-secondary">
+            // "Try again" goes once the figures load, so the screen takes the focus, at once: a second failure renders nothing.
+            <div
+              role="alert"
+              onClickCapture={(event) => {
+                if ((event.target as Element).closest("button")) box.current?.focus({ preventScroll: true });
+              }}
+              className="flex flex-wrap items-center gap-2 text-base text-secondary"
+            >
               <p>Some figures could not be loaded.</p>
               <Renderer.Retry className="press h-control rounded-md border border-strong px-3 font-medium text-primary hover:bg-subtle">Try again</Renderer.Retry>
             </div>

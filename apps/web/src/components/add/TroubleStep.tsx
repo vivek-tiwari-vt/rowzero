@@ -27,11 +27,18 @@ export function TroubleStep({ draft, dispatch, taken, pending, error, onStart }:
       </div>
       <Outcomes draft={draft} dispatch={dispatch} />
       {draft.kind === "image" ? <Examples draft={draft} dispatch={dispatch} /> : null}
-      <label className="flex flex-col gap-1 text-base font-medium text-primary">
-        What does trouble look like?
-        <span className="text-dense font-normal text-secondary">Write it as you would tell a new colleague. Use the column names.</span>
-        <Textarea rows={5} className="max-w-prose" value={draft.policy} onChange={(event) => dispatch({ type: "policy", text: event.target.value })} />
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-base font-medium text-primary">
+          What does trouble look like?
+          <span className="max-w-prose text-dense font-normal text-secondary">Use column names with above or below and a number, or exact values as in your table. Other sentences are not used.</span>
+          <Textarea rows={5} className="max-w-prose" value={draft.policy} onChange={(event) => dispatch({ type: "policy", text: event.target.value })} />
+        </label>
+        <ul aria-label="Forms that are read" className="text-dense text-secondary">
+          <li>A number: boxes above 24</li>
+          <li>An exact value, capitals as in the table: Rain</li>
+          <li>Words in a text column: note mentions broken seal</li>
+        </ul>
+      </div>
       {error && !inName ? <ErrorNote error={error} /> : null}
       <div className="flex flex-wrap items-center gap-4">
         <Button variant="primary" pending={pending} disabled={problem !== null} onClick={onStart}>

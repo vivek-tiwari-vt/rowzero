@@ -131,7 +131,7 @@ export function AskBox({ card, ask, thumbs }: { card: OwnAiCard; ask: Hook["ask"
                 ) : null}
               </>
             )}
-            {thumbs.error ? <p className="text-dense text-critical">{thumbs.error.detail}</p> : null}
+            {thumbs.error ? <p role="alert" className="text-dense text-critical">{thumbs.error.detail}</p> : null}
           </div>
         ) : null}
         {ask.pending || !said ? <p className={cn("text-base text-muted", said && "absolute top-4")}>{ask.pending ? "Thinking…" : "The answer appears here."}</p> : null}

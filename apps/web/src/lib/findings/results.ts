@@ -6,7 +6,7 @@ import type { Insights } from "../api/types.ts";
 import { atRisk, fromPoint } from "../arrivals.ts";
 import { formatAs, usd } from "../format.ts";
 import type { FigureTileData } from "../charts.ts";
-import { outcomeText, type IndustryWords } from "../labels/index.ts";
+import { isOutcome, outcomeText, type IndustryWords } from "../labels/index.ts";
 import type { Reading } from "../stretch.ts";
 import type { Noun } from "./record.ts";
 
@@ -29,6 +29,18 @@ export interface Filter {
   status?: Status;
   /** Certainty from, up to but not including `to`. */
   sure?: { from: number; to: number };
+}
+
+/** The choices of Results that an address holds. A value nobody offers is dropped. */
+export function choiceOfAddress(get: (name: string) => string | null, ranges: readonly number[], problems: ReadonlySet<string>): { newest: number; problem?: string; status?: Status } {
+  const asked = Number(get("newest"));
+  const problem = get("problem");
+  const status = get("status");
+  return {
+    newest: ranges.includes(asked) ? asked : 0,
+    ...(problem !== null && problems.has(problem) ? { problem } : {}),
+    ...(status !== null && isOutcome(status) ? { status } : {}),
+  };
 }
 
 export interface Shown {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { JobBoard, Model, WorkflowRun } from "../api/types.ts";
 import { wordsFor } from "../labels/index.ts";
-import { against, builtInOf, builtInScore, candidateOf, contestRows, examLines, jobTitle, examFinding, foundRows, foundFinding, holderOf, isWorthPutting, ladderFinding, mixFinding, satLine, stepsDown, ladderRows, primaryOf, titleOf } from "./board.ts";
+import { against, contestLine, builtInOf, builtInScore, candidateOf, contestRows, examLines, jobTitle, examFinding, foundRows, foundFinding, holderOf, isWorthPutting, ladderFinding, mixFinding, satLine, stepsDown, ladderRows, primaryOf, titleOf } from "./board.ts";
 import { budgetSteps, money } from "./budget.ts";
 import { binText, choicesOf, exampleValues, mapGroups } from "./data.ts";
 import { actionName, answerName, checkName, FAMILIES, jobQuestion, modelName, ORIGIN_COLORS, originName, outcomeName, realName, within } from "./words.ts";
@@ -218,4 +218,9 @@ test("a range cut by a machine is said in round figures with its unit", () => {
   assert.equal(binText(words, "cart_total_usd", "120.55 to 1e+03"), "$121 to $1,000");
   assert.equal(binText(words, "sku_category", "physical_goods"), "Delivered goods");
   assert.equal(binText(words, "sku_category", ""), "Not recorded");
+});
+
+test("the contest promises no exam for the job that cannot have one", () => {
+  assert.match(contestLine("problem"), /final exam\.$/);
+  assert.doesNotMatch(contestLine("new_kind"), /exam/);
 });

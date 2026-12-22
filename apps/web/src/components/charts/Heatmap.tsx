@@ -70,8 +70,9 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                               content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note, isNote: true }] : [])] }}
                               tips={tips}
                               onPick={onPick && (() => onPick(r, c))}
-                              className={cn(each && "draw-pop cell", "press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
-                              style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)), ...(each && wave(r, c)) }}
+                              className={cn(each && "draw-pop cell", "press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong")}
+                              // A dimmed cell is a tint of its colour with ordinary ink, so its figure still reads.
+                              style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : dim ? `color-mix(in oklab, ${cssVar(rampToken(ramp, step))} 30%, var(--bg-panel))` : cssVar(rampToken(ramp, step)), color: cssVar(dim ? "text-primary" : rampInk(step)), ...(each && wave(r, c)) }}
                             >
                               {showValues && cell.value !== null && cellWidth >= figureWidth ? figure : null}
                             </Mark>

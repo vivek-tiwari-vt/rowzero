@@ -41,7 +41,7 @@ export function RuleForm({ slug, start, isChange, isStopped, choices, names, wor
       <Button variant="primary" pending={pending} disabled={!isWhole} onClick={() => onSave(body)}>
         {verb}
       </Button>
-      {error ? <p className="text-dense text-critical">{error}</p> : null}
+      {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
     </div>
   );
   return (

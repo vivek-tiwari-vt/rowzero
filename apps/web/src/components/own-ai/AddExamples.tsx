@@ -67,8 +67,8 @@ export function AddExamples({ own, actions, words, isPrimary, why }: Props) {
         {added && !text ? `${added} ${added === 1 ? "example" : "examples"} added.` : null}
       </p>
       {why ?? problem ? <p className="text-dense text-secondary">{why ?? problem}</p> : null}
-      {add.error ? <p className="text-dense text-critical">{add.error.detail}</p> : null}
-      {gather.error ? <p className="text-dense text-critical">{gather.error.detail}</p> : null}
+      {add.error ? <p role="alert" className="text-dense text-critical">{add.error.detail}</p> : null}
+      {gather.error ? <p role="alert" className="text-dense text-critical">{gather.error.detail}</p> : null}
     </div>
   );
 }

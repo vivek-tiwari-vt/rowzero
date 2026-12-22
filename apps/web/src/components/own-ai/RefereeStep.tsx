@@ -73,7 +73,7 @@ export function RefereeStep({ own, run }: { own: OwnAiOut; run: WorkflowRun | nu
         <p className="text-base" role="status">
           {claim.data ? verdictWords(claim.data) : null}
         </p>
-        {claim.error ? <p className="text-dense text-critical">{claim.error.detail}</p> : null}
+        {claim.error ? <p role="alert" className="text-dense text-critical">{claim.error.detail}</p> : null}
       </div>
     </Step>
   );

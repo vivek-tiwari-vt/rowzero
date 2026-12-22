@@ -58,7 +58,7 @@ export function HubAccount({ me }: { me: Me | null }) {
         </form>
       )}
       {why && account.is_connected ? <p className="text-dense text-secondary">{why}</p> : null}
-      {failed ? <p className="text-dense text-critical">{failed.detail}</p> : null}
+      {failed ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
     </div>
   );
 }

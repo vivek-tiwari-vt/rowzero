@@ -52,7 +52,7 @@ export function TrainStep({ run, actions, words, me, onAnswered }: Props) {
               <Button variant="outline-warn" pending={answer.pending} disabled={why !== null} onClick={stop}>
                 Stop the training
               </Button>
-              {why || answer.error ? <p className="text-dense text-secondary">{why ?? answer.error?.detail}</p> : null}
+              {why || answer.error ? <p role={answer.error ? "alert" : undefined} className="text-dense text-secondary">{why ?? answer.error?.detail}</p> : null}
             </>
           ) : null}
           <div className="w-full">

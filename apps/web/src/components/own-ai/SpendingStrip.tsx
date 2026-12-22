@@ -51,7 +51,7 @@ export function SpendingStrip({ me, paid: { spending, stop } }: { me: Me | null;
           {why ? <p className="text-dense text-secondary">{why}</p> : null}
         </>
       ) : null}
-      {stop.error ? <p className="text-dense text-critical">{stop.error.detail}</p> : null}
+      {stop.error ? <p role="alert" className="text-dense text-critical">{stop.error.detail}</p> : null}
     </div>
   );
 }

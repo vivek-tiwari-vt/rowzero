@@ -6,7 +6,8 @@ export function useFocusHeading<T extends HTMLElement>(view: string) {
   const ref = useRef<T>(null);
   useOnChange(view, () => {
     const heading = ref.current?.querySelector("h1");
-    if (!heading) return;
+    // While the new view still loads, its first link (the way back) takes the focus.
+    if (!heading) return ref.current?.querySelector("a")?.focus({ preventScroll: true });
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   });

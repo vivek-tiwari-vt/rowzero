@@ -96,7 +96,7 @@ export function PutToWork({ board, boards, candidate, words, isStopped, builtIn,
         </ul>
       ) : null}
       {why ? <p className="text-dense text-secondary">{why}</p> : null}
-      {error ? <p className="text-dense text-critical">{error}</p> : null}
+      {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
     </Section>
   );
 }

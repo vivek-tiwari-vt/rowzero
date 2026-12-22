@@ -61,10 +61,10 @@ export function HubPicker({ ownId, rounds, written, signal, base, me, onPick }: 
           Search
         </Button>
       </form>
-      {search.error ? <p className="text-dense text-critical">{search.error.detail}</p> : null}
+      {search.error ? <p role="alert" className="text-dense text-critical">{search.error.detail}</p> : null}
       {found && !found.length ? <p className="text-base text-secondary">{search.data?.length ? "Every match is in the list above." : "No model by that name."}</p> : null}
       {more.length ? <ModelTable label="Other models" rows={more} {...table} /> : null}
-      {chosen.error ? <p className="text-dense text-critical">{chosen.error.detail}</p> : null}
+      {chosen.error ? <p role="alert" className="text-dense text-critical">{chosen.error.detail}</p> : null}
       {chosen.model?.fit === "needs_account" ? <HubAccount me={me} /> : null}
     </div>
   );

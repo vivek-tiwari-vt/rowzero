@@ -12,7 +12,7 @@ const result = (lanes: LaneMetrics[]): ArenaResult => ({ run_id: "r", anchor_cou
 
 test("where another does better it is said, a tie is not a loss, a skipped one is not compared", () => {
   const run = result([lane("rowzero_gpu", { p95_latency_ms: 90 }), lane("cold_start_xgboost", { p95_latency_ms: 2 }), lane("csv_prompt_llm", { status: "skipped", macro_f1: 0.9 })]);
-  assert.deepEqual(losses(run), ["Time for one check: Tree model 2.0 ms, RowZero 90 ms."]);
+  assert.deepEqual(losses(run), ["Time per check, 25 at a time: Tree model 2.0 ms, RowZero 90 ms."]);
   assert.equal(measureFinding(run, measure("score")), "Score out of 100: two are level");
   assert.equal(compared(run), 2);
   assert.equal(measureFinding(result([lane("rowzero_gpu")]), measure("score")), "Score out of 100: not enough to compare");

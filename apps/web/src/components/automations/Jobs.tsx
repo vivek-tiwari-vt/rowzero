@@ -50,7 +50,7 @@ export function Jobs({ workflows: { jobs, runs, error, reload, start, change }, 
 
   return (
     <Section title="Whole jobs it does from start to finish" line="Each runs step by step where you can watch, and asks before the step that acts unless you let it finish alone.">
-      {failed ? <p className="text-dense text-critical">{failed.detail}</p> : null}
+      {failed ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
       {opened && runs && !run ? <p className="text-dense text-secondary">That run is not in the list any more, or belongs to another business.</p> : null}
       {run ? (
         <div id={RUN_PANEL} ref={panel} tabIndex={-1} aria-label="The opened run" className="flex min-w-0 flex-col gap-3 border-y py-4">

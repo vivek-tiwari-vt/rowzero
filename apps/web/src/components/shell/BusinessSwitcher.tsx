@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { businessName, plainName } from "@/lib/businessName";
 import { cn } from "@/lib/cn";
 import { useAccount } from "@/state/account";
+import { withBusiness } from "@/lib/pages";
 import { useWorkspace } from "@/state/workspace";
 import { workspaceIcon } from "./workspaceIcon";
 
@@ -75,7 +76,7 @@ export function BusinessSwitcher() {
           </li>
         ))}
         <li className="mt-1 border-t pt-1">
-          <Link href="/app/add" onClick={() => setOpen(false)} className={cn(row, "text-secondary")}>
+          <Link href={withBusiness("/app/add", activeSlug)} onClick={() => setOpen(false)} className={cn(row, "text-secondary")}>
             <Icon as={Plus} />
             Add your data
           </Link>

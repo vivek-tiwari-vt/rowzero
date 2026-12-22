@@ -99,13 +99,13 @@ export function OpenStep({ own, run, actions, me, isPrimary: main, canChange, is
           {canChange
             ? own.models.map((one) =>
                 one.error && one.status !== "failed" && one.id !== own.live_id ? (
-                  <p key={one.id} className="text-dense text-critical">
+                  <p role="alert" key={one.id} className="text-dense text-critical">
                     {WAYS[one.way].name}, try {one.number} did not open: {one.error}
                   </p>
                 ) : null,
               )
             : null}
-          {failed ? <p className="text-dense text-critical">{failed.detail}</p> : null}
+          {failed ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
           <KeyDialog slug={own.slug} accessKey={open.data?.access_key ?? null} isWaiting={open.data !== null && open.data.modelId !== own.live_id} onClose={open.reset} />
         </div>
       ) : null}

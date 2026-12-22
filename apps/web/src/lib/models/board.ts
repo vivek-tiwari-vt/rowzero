@@ -78,6 +78,10 @@ export function jobTitle(board: JobBoard, runs: readonly WorkflowRun[], builtIn:
   return `${question}${question.endsWith("?") ? "" : "."} ${!name ? "Nothing does this job yet." : score === null ? `${name} does it.` : `${name} scores ${Math.round(score)} out of 100.`}`;
 }
 
+/** Under "The contest": one job has no exam to go on to. */
+export const contestLine = (job: string): string =>
+  `Several kinds of model learn from the same rows, and the best one ${job === "new_kind" ? "is kept" : "goes on to the final exam"}.`;
+
 /** Said where the exam would stand. */
 export const noExamLine = (job: string): string =>
   job === "new_kind"

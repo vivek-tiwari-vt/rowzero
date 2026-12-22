@@ -10,12 +10,15 @@ import { NotifyGroup } from "./NotifyGroup";
 /** Which kinds of news ring the bell. A change is saved as it is made. */
 export function MutedKinds({ muted }: { muted: readonly string[] }) {
   const update = useUpdateProfile();
-  const set = (kinds: readonly string[], wanted: boolean) => void update.run({ muted_kinds: setMuted(muted, kinds, wanted) });
+  // Ignored while saving, not disabled: a disabled box drops the focus.
+  const set = (kinds: readonly string[], wanted: boolean) => {
+    if (!update.pending) void update.run({ muted_kinds: setMuted(muted, kinds, wanted) });
+  };
   return (
     <Section title="Notifications" line="Choose what you are told about.">
       <CardRow>
         {NOTIFY_GROUPS.map((group) => (
-          <NotifyGroup key={group.name} group={group} muted={muted} disabled={update.pending} onSet={set} />
+          <NotifyGroup key={group.name} group={group} muted={muted} onSet={set} />
         ))}
       </CardRow>
       {update.error ? <ErrorNote error={update.error} /> : null}

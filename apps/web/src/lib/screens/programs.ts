@@ -123,6 +123,12 @@ export function shapesFor(measure: Measure, by: By): As[] {
   return ADDS.includes(measure) ? ["bars", "ring", "table"] : ["bars", "table"];
 }
 
+/** The column to group by: the address's, else the last one chosen, else the first. Until the columns are known (null) the address is believed. */
+export function columnFor(asked: string, last: string, columns: readonly string[] | null): string {
+  if (!columns) return asked || last;
+  return [asked, last].find((column) => columns.includes(column)) ?? columns[0] ?? "";
+}
+
 /** The same choice, with a grouping and a shape that make sense for it. */
 export function fitted(choice: Built): Built {
   const shapes = shapesFor(choice.measure, choice.by);

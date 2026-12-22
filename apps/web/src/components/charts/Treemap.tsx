@@ -12,6 +12,8 @@ import { Plot } from "./Plot";
 const THINNEST = 8;
 /** Tints of a group's hue, so ordinary ink stays readable on all of them; the solid edge is what sets a box off. */
 const DEPTH = [30, 26, 22, 19, 16];
+const FADED = 6;
+const FADED_EDGE = 30;
 
 /**
  * Areas by size, grouped. Legends name the groups; a name is printed where it fits, and from 96 px on the
@@ -33,6 +35,8 @@ export function Treemap({ groups, format, height = CHART_HEIGHT.mid, chosen, onP
               const w = rect.width - 2;
               const h = rect.height - 2;
               // The largest box of a group also says whose it is.
+              // A box not chosen fades its fill and edge, never its words.
+              const faded = chosen !== undefined && !chosen.has(child.id);
               const words = boxWords(w, h, depth === 0 ? group.label : null, child.label, figure);
               return (
                 <Mark
@@ -42,8 +46,8 @@ export function Treemap({ groups, format, height = CHART_HEIGHT.mid, chosen, onP
                   content={{ label: child.label, rows: [{ label: group.label, value: figure, color: group.color }] }}
                   tips={tips}
                   onPick={onPick && (() => onPick(child.id))}
-                  className={cn("absolute overflow-hidden rounded-sm text-left hover:border hover:border-strong", each && "draw-pop move", chosen && !chosen.has(child.id) && "opacity-30")}
-                  style={{ left: rect.x, top: rect.y, width: Math.max(1, w), height: Math.max(1, h), background: tintOf(group.color, DEPTH[Math.min(depth, DEPTH.length - 1)]), boxShadow: `inset 0 0 0 2px ${edgeOf(group.color)}`, ...(each && drawWave(rect.x / width)) }}
+                  className={cn("absolute overflow-hidden rounded-sm text-left hover:border hover:border-strong", each && "draw-pop move")}
+                  style={{ left: rect.x, top: rect.y, width: Math.max(1, w), height: Math.max(1, h), background: tintOf(group.color, faded ? FADED : DEPTH[Math.min(depth, DEPTH.length - 1)]), boxShadow: `inset 0 0 0 2px ${faded ? tintOf(group.color, FADED_EDGE) : edgeOf(group.color)}`, ...(each && drawWave(rect.x / width)) }}
                 >
                   {words.title || words.fix ? (
                     <span className="absolute inset-x-2 top-2 flex flex-col text-primary">

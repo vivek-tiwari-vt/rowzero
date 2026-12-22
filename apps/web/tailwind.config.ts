@@ -66,6 +66,7 @@ const config: Config = {
       DEFAULT: token("border-subtle"),
       subtle: token("border-subtle"),
       strong: token("border-strong"),
+      control: token("border-control"),
       muted: token("text-muted"),
       transparent: "transparent",
       current: "currentColor",

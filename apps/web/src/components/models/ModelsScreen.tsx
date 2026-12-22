@@ -171,13 +171,15 @@ const Workshop = memo(function Workshop({ detail, workspace, me, live }: Props) 
             </Button>
             <p className="max-w-prose text-dense text-secondary">
               {whyMake ??
-                `${board ? "For this job only: cleans" : "Cleans"} the ${words.noun.many}, makes extra examples, trains up to 9 kinds of model, lets them sit an exam none has seen, and ${
-                  isFinishing ? "puts them to work without asking if every one it judged is better. Otherwise it asks you first." : "asks you before anything changes."
-                }`}
+                (board?.job === "new_kind"
+                  ? `For this job only: cleans the ${words.noun.many}, tries three kinds of model by hiding one problem at a time, and asks you before anything changes.`
+                  : `${board ? "For this job only: cleans" : "Cleans"} the ${words.noun.many}, makes extra examples, ${board ? "tries several kinds of model" : "trains up to 9 kinds of model"}, lets them sit an exam none has seen, and ${
+                      isFinishing ? "puts them to work without asking if every one it judged is better. Otherwise it asks you first." : "asks you before anything changes."
+                    }`)}
             </p>
           </div>
         )}
-        {failed && view !== "budget" ? <p className="text-dense text-critical">{failed.detail}</p> : null}
+        {failed && view !== "budget" ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
         {elsewhere ? (
           <Link className="hit self-start text-base text-accent-text underline" href={withBusiness(`/app/automations?run=${elsewhere.id}`, slug)}>
             {`${KIND_WORDS[elsewhere.kind].name} ${elsewhere.status === "running" ? "is running" : "waits for your answer"}`}

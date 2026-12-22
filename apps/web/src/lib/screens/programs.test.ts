@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { builtFrom, fitted, GROUPS, keyOf, MEASURES, PREPARED, piecesToCome, programFor, SHAPES, shapesFor, shortTitle, titleOf, type Built } from "./programs.ts";
+import { builtFrom, columnFor, fitted, GROUPS, keyOf, MEASURES, PREPARED, piecesToCome, programFor, SHAPES, shapesFor, shortTitle, titleOf, type Built } from "./programs.ts";
 import { annotate, queryString } from "./rows.ts";
 
 const keys = <T extends object>(words: T) => Object.keys(words) as (keyof T)[];
@@ -69,4 +69,15 @@ test("a title is never longer than the API keeps, and is cut between words", () 
 test("each tool's rows come under a name of their own", () => {
   assert.match(programFor({ measure: "worth_usd", by: "time", column: "", as: "line" }), /\ntrend = Query\("trend"/);
   assert.match(programFor({ measure: "orders", by: "problem", column: "", as: "bars" }), /\ngroups = Query\("breakdown"/);
+});
+
+test("the column is the address's, else the last one chosen, else the first", () => {
+  const columns = ["amount", "country", "region"];
+  assert.equal(columnFor("country", "region", columns), "country");
+  // Grouped otherwise for a while, the address has no column.
+  assert.equal(columnFor("", "region", columns), "region");
+  assert.equal(columnFor("gone", "also_gone", columns), "amount");
+  assert.equal(columnFor("", "", []), "");
+  // Before the columns are known the address is believed, so no query goes out without its column.
+  assert.equal(columnFor("region", "", null), "region");
 });

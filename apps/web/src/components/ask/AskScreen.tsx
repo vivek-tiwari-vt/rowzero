@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useWords } from "@/components/shell/useWords";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageColumn } from "@/components/ui/PageColumn";
+import { LoadError } from "@/components/ui/LoadError";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useFocusHeading } from "@/hooks/useFocusHeading";
@@ -49,7 +50,7 @@ function Ask({ slug }: { slug: string }) {
   const { data: me } = useAccount();
   const why = useHealth().health?.nebius_token_factory.connected === false ? NO_KEY : null;
   const whyKeep = refusal(me, "add_data");
-  const columns = useMemo(() => [...new Set(insights?.values.map((value) => value.column))], [insights]);
+  const columns = useMemo(() => (insights ? [...new Set(insights.values.map((value) => value.column))] : null), [insights]);
 
   const home = withBusiness(page.path, slug);
   const hrefOf = (screen: string) => withBusiness(`${page.path}?screen=${encodeURIComponent(screen)}`, slug);
@@ -65,12 +66,22 @@ function Ask({ slug }: { slug: string }) {
       void saved.save.run(screen).then((kept) => {
         if (!kept) return;
         writer.close();
-        router.push(hrefOf(kept.id));
+        // Saved, `?screen=new` is nothing: Back must not lead to it.
+        router[key === "new" ? "replace" : "push"](hrefOf(kept.id));
       }),
   });
+  // True when `?screen=new` is reached with no screen written: a reload, a shared link, or Back after closing.
+  // Not worked out from the draft alone, which close and save drop before the address has moved.
+  const [seen, setSeen] = useState(key);
+  const [isLost, setLost] = useState(key === "new");
+  if (seen !== key) {
+    setSeen(key);
+    setLost(key === "new" && !writer.draft);
+  }
   // A written screen has its own address, so Back, the menu and a shared link all mean what they say.
   const ask = (question: string, base?: Base) => {
     saved.save.reset();
+    setLost(false);
     void writer.write(question, base);
     if (key !== "new") router.push(hrefOf("new"));
   };
@@ -102,7 +113,7 @@ function Ask({ slug }: { slug: string }) {
       );
     }
 
-    if (key && key !== "new") {
+    if (key && (key !== "new" || isLost)) {
       const ready = PREPARED.find((screen) => screen.key === key);
       const built = builtFrom(key);
       const kept = saved.screens?.find((screen) => screen.id === key);
@@ -130,9 +141,11 @@ function Ask({ slug }: { slug: string }) {
           ) : (
             <>
               <PageHeader title={page.name} question={page.question} />
-              {saved.screens || saved.error ? (
+              {saved.error && key !== "new" ? (
+                <LoadError error={saved.error} onRetry={saved.reload} />
+              ) : saved.screens || key === "new" ? (
                 <EmptyState
-                  message={saved.error ? saved.error.detail : "That screen is not here. A saved screen is seen only by who saved it."}
+                  message={key === "new" ? "A written screen is kept only once it is saved. Ask again to have it written." : "That screen is not here. A saved screen is seen only by who saved it."}
                   action={
                     <Button variant="quiet" onClick={close}>
                       See all screens

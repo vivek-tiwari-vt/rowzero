@@ -71,7 +71,7 @@ export function BudgetView({ slug, words, saved, waiting, isAlone, onStart, isPr
         </div>
         {planError ? (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-dense text-critical">{planError.detail}</p>
+            <p role="status" className="text-dense text-critical">{planError.detail}</p>
             <Button variant="quiet" onClick={retry}>
               Try again
             </Button>
@@ -129,7 +129,7 @@ export function BudgetView({ slug, words, saved, waiting, isAlone, onStart, isPr
                   (planError ? `No plan could be made for ${money(budget)} yet.` : null) ??
                   `Runs "Work through the waiting list"${needsSave ? ` and saves ${money(budget)} as its budget` : ""}. It plans again from what waits then${isAlone ? " and starts without asking." : ", and asks you before it starts anything."}`}
               </p>
-              {error ? <p className="text-dense text-critical">{error}</p> : null}
+              {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
             </div>
           </>
         ) : null}

@@ -96,7 +96,7 @@ export function MemberRow({ member, isDemo, canChange, onRole, onRemove }: Props
           {member.is_you ? "Leave the team" : `Remove ${member.name}`}
         </Button>
       </Modal>
-      {switchTo.error ? <p className="w-full text-dense text-critical">{switchTo.error.detail}</p> : null}
+      {switchTo.error ? <p role="alert" className="w-full text-dense text-critical">{switchTo.error.detail}</p> : null}
     </li>
   );
 }

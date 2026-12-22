@@ -61,7 +61,11 @@ export function ExampleList({ own, actions, isLocked, canChange, why }: Props) {
                       options={[{ value: "", label: "Change the answer" }, ...answers]}
                       value=""
                       disabled={isOff}
-                      onChange={(answer) => answer && void change.run(row.id, { answer }).then(reload)}
+                      onChange={(answer) => {
+                        if (!answer) return;
+                        focusSoon(); // the row is no longer flagged, so this goes
+                        void change.run(row.id, { answer }).then(reload);
+                      }}
                     />
                   ) : null}
                   <Button variant="danger" pending={removing.includes(row.id)} disabled={isOff} aria-label={`Remove the example: ${row.question.slice(0, 60)}`} onClick={() => remove(row.id)}>
@@ -87,7 +91,7 @@ export function ExampleList({ own, actions, isLocked, canChange, why }: Props) {
           <p className="text-dense text-secondary">The first 200 of {page.total} are shown.</p>
         )
       ) : null}
-      {failed ? <p className="text-dense text-critical">{failed.detail}</p> : null}
+      {failed ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
     </div>
   );
 }

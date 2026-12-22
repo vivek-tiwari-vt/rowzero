@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { Button } from "@/components/ui/Button";
@@ -9,12 +9,13 @@ import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useKeepInAddress } from "@/hooks/useAddress";
 import { useInsights } from "@/hooks/useInsights";
 import { useMoments } from "@/hooks/useMoments";
 import { useOrderContext } from "@/hooks/useOrderContext";
 import { momentsOf } from "@/lib/chartMoments";
 import { cn } from "@/lib/cn";
-import { many, shownOf, type Filter } from "@/lib/findings/results";
+import { choiceOfAddress, many, shownOf, type Filter } from "@/lib/findings/results";
 import { outcomeText, problemOf } from "@/lib/labels";
 import { pageAt, withBusiness } from "@/lib/pages";
 import { useStream } from "@/state/stream";
@@ -26,6 +27,7 @@ const RANGES = [
   { value: 200, label: "200" },
   { value: 0, label: "All" },
 ] as const;
+const RANGE_VALUES = RANGES.map((range) => range.value);
 
 /** Results: is it paying off, and what keeps going wrong? Keyed by business, so nothing carries over. */
 export function ResultsScreen() {
@@ -41,13 +43,25 @@ function Results({ slug }: { slug: string }) {
   const { insights, error, reload } = useInsights(slug, `${state.decisions[0]?.id ?? "none"} ${waiting ?? ""}`);
   const context = useOrderContext(insights);
   const activity = useMoments(slug);
-  const [newest, setNewest] = useState<number>(0);
-  const [filter, setFilter] = useState<Filter>({});
+  // The range and the choice live in the address, so Back and a shared link show the same page.
+  const params = useSearchParams();
+  const keep = useKeepInAddress();
+  const problems = useMemo(() => new Set((insights?.points ?? []).map((point) => point.problem)), [insights]);
+  const { newest, problem, status } = choiceOfAddress((name) => params.get(name), RANGE_VALUES, problems);
+  // shortcut: the certainty range is not in the address; put it there if a link to it is ever wanted.
+  const [sure, setSure] = useState<Filter["sure"]>();
+  const filter = useMemo<Filter>(() => ({ ...(problem !== undefined ? { problem } : {}), ...(status ? { status } : {}), ...(sure ? { sure } : {}) }), [problem, status, sure]);
   const router = useRouter();
   const page = pageAt("/app/results");
   const words = context?.words;
   const moments = useMemo(() => (words ? momentsOf(activity?.items ?? [], (_, key) => problemOf(words, key).short, words.noun) : []), [activity, words]);
-  const pick = useCallback((picked: Filter) => setFilter((now) => ({ ...now, ...picked })), []);
+  const pick = useCallback(
+    (picked: Filter) => {
+      if ("sure" in picked) setSure(picked.sure);
+      keep({ ...("problem" in picked ? { problem: picked.problem ?? null } : {}), ...("status" in picked ? { status: picked.status ?? null } : {}) });
+    },
+    [keep],
+  );
   const open = useCallback((id: string) => router.push(withBusiness(`/app/orders?order=${encodeURIComponent(id)}`, slug)), [router, slug]);
 
   const header = (
@@ -56,7 +70,7 @@ function Results({ slug }: { slug: string }) {
       question={page.question}
       actions={
         <div className="flex flex-wrap items-center gap-4">
-          <SegmentedControl label="How many of the newest" options={RANGES} value={newest} onChange={setNewest} />
+          <SegmentedControl label="How many of the newest" options={RANGES} value={newest} onChange={(value) => keep({ newest: value ? String(value) : null })} />
           <ExplainSwitch />
         </div>
       }
@@ -96,7 +110,8 @@ function Results({ slug }: { slug: string }) {
                   variant="quiet"
                   onClick={(event) => {
                     event.currentTarget.parentElement?.focus({ preventScroll: true }); // this button is about to go
-                    setFilter({});
+                    setSure(undefined);
+                    keep({ problem: null, status: null });
                   }}
                 >
                   Show all

@@ -85,7 +85,7 @@ export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRu
       <div ref={step} tabIndex={-1} aria-busy={isStale && !needsModel} className={cn("flex flex-col items-start gap-4", isStale && estimate && "opacity-60")}>
         <h3 className="text-figure font-medium">{sentence}</h3>
         {caveat ? <p className="text-dense text-warn">{caveat}</p> : null}
-        {error && estimate ? <p className="text-dense text-critical">{error.detail}</p> : null}
+        {error && estimate ? <p role="alert" className="text-dense text-critical">{error.detail}</p> : null}
         {error && !estimate ? <LoadError error={error} onRetry={reload} /> : null}
         {!estimate && !error && !needsModel ? <Skeleton className="h-band" /> : null}
         {estimate && rows.length && estimate.high_usd > 0 ? (

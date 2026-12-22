@@ -17,7 +17,7 @@ export function SeeAs() {
       {!data && loading ? [1, 2, 3].map((row) => <Skeleton key={row} className="h-control" />) : null}
       {!data && error ? (
         <>
-          <p className="px-2 text-dense text-critical">{error.detail}</p>
+          <p role="alert" className="px-2 text-dense text-critical">{error.detail}</p>
           <Button variant="ghost" onClick={() => void reload()} className="justify-start px-2">
             Try again
           </Button>
@@ -29,7 +29,7 @@ export function SeeAs() {
           <span className="text-dense text-muted">{member.is_you ? "You" : ROLE_NAMES[member.role as keyof typeof ROLE_NAMES]}</span>
         </Button>
       ))}
-      {change.error ? <p className="px-2 text-dense text-critical">{change.error.detail}</p> : null}
+      {change.error ? <p role="alert" className="px-2 text-dense text-critical">{change.error.detail}</p> : null}
     </div>
   );
 }

@@ -27,7 +27,7 @@ const patients = { one: "patient", many: "patients", id: "Patient" };
 const point = (status: OrderPoint["status"], cost: number | null): OrderPoint => ({ decision_id: status, external_row_id: "r", created_at: "2026-12-20T10:00:00Z", problem: "p", status, chance_bad: 1, certainty: 1, unusual_score: 0, at_stake_usd: 1, cost_usd: cost, worth_usd: 5, check_ms: 1 });
 const orders = fixOrders([point("auto_executed", 10), point("awaiting_approval", 90), point("no_action", null), point("no_viable_action", 3)]);
 assert.equal(orders.length, 2);
-assert.equal(modeSentence("autonomous", 40, orders, noun), "At $40 it would have started 1 of 2, costing $10, worth $5 on average.");
+assert.equal(modeSentence("autonomous", 40, orders, noun), "At $40 it would have started 1 of 2, costing $10, expected to be worth $5 in all.");
 assert.match(modeSentence("copilot", 40, orders, noun), /all 2/);
 assert.match(modeSentence("shadow", 40, orders, noun), /none/);
 assert.match(modeSentence("shadow", 40, [], noun), /nothing to compare/);

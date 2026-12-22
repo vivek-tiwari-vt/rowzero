@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CardRow } from "@/components/ui/CardRow";
@@ -13,13 +13,21 @@ import { GeneratedScreen, type ToolProvider } from "./openui/GeneratedScreen";
 export function PreparedScreens({ tools, hrefOf }: { tools: ToolProvider; hrefOf: (key: string) => string }) {
   const [asked, setAsked] = useState(0);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <Section
       title="Ready-made screens"
+      headingRef={heading}
       line="Open one to see all of it."
       actions={
         Object.values(failed).some(Boolean) ? (
-          <Button variant="quiet" onClick={() => setAsked(asked + 1)}>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              heading.current?.focus({ preventScroll: true }); // this button goes once they load
+              setAsked(asked + 1);
+            }}
+          >
             Try again
           </Button>
         ) : null

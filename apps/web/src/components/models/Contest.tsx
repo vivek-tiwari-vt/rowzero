@@ -3,7 +3,7 @@ import { ScoreLadder } from "@/components/charts/ScoreLadder";
 import { Section } from "@/components/ui/Section";
 import type { JobBoard, WorkflowRun } from "@/lib/api/types";
 import type { LadderRow } from "@/lib/charts";
-import { contestRows, ladderFinding, ladderRows, satLine } from "@/lib/models/board";
+import { contestLine, contestRows, ladderFinding, ladderRows, satLine } from "@/lib/models/board";
 
 const tableOf = (rows: readonly LadderRow[]) => ({ head: ["Model", "Known as", "Score", "Low", "High"], rows: rows.map((r) => [r.label, r.note ?? "", Math.round(r.value), Math.round(r.low), Math.round(r.high)]) });
 
@@ -14,7 +14,7 @@ export function Contest({ board, runs }: { board: JobBoard; runs: readonly Workf
   // One winner alone is already the first row of the contest above it.
   const showsWinners = !entries.length || winners.length > 1;
   return (
-    <Section title="The contest" line="Several kinds of model learn from the same rows, and the best one goes on to the final exam.">
+    <Section title="The contest" line={contestLine(board.job)}>
       {entries.length ? (
         <ChartCard
           height={entries.length * 48}
@@ -22,7 +22,7 @@ export function Contest({ board, runs }: { board: JobBoard; runs: readonly Workf
             finding: ladderFinding(entries),
             shows: `All ${entries.length} that took part in the newest contest, best first. Under each is the name engineers use.`,
             howToRead: "Further right is better. The thin line runs from the lower to the higher end of the repeated checks; where two lines overlap, the difference may be luck.",
-            source: "Repeated checks on rows held back in turn. NVIDIA's model gets one round of five checks, the others two.",
+            source: board.job === "new_kind" ? "Each problem hidden from learning in turn, once." : "Repeated checks on rows held back in turn. NVIDIA's model gets one round of five checks, the others two.",
             table: tableOf(entries),
           }}
         >

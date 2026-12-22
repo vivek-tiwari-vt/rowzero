@@ -129,12 +129,12 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
               Make a copy to change
             </Button>
             {whyKeep ? <p className="text-dense text-secondary">{whyKeep}</p> : null}
-            {actions.copy.error ? <p className="text-dense text-critical">{actions.copy.error.detail}</p> : null}
+            {actions.copy.error ? <p role="alert" className="text-dense text-critical">{actions.copy.error.detail}</p> : null}
           </>
         ) : null}
       </div>
       <SpendingStrip me={me} paid={actions.paid} />
-      <GoalStep own={own} canRemove={canChange} why={refusal(me, "train_models")} remove={actions.remove} onRemoved={() => router.push(withBusiness("/app/own-ai", slug))} />
+      <GoalStep own={own} canRemove={canChange} why={refusal(me, "train_models")} remove={actions.remove} onRemoved={() => router.replace(withBusiness("/app/own-ai", slug))} />
       <ExamplesStep own={own} actions={actions} words={words} isPrimary={state.main === "add"} isLocked={isRunOn} canChange={canChange} why={whyKeep} />
       {canChange ? (
         <>

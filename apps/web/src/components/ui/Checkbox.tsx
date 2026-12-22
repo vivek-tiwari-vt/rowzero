@@ -32,7 +32,7 @@ export function Checkbox({ checked, onChange, children, label, disabled, mixed =
       <span
         className={cn(
           "press inline-flex size-4 shrink-0 items-center justify-center rounded-sm border peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
-          checked || mixed ? "border-accent bg-accent text-accent-contrast" : "border-strong bg-panel peer-enabled:peer-hover:border-muted",
+          checked || mixed ? "border-accent bg-accent text-accent-contrast" : "border-control bg-panel peer-enabled:peer-hover:border-muted",
           disabled && "opacity-50",
         )}
       >

@@ -113,7 +113,7 @@ export function HowMuch({ saved, choice, onChoose, orders, hasFailed, names, wor
         ) : null}
         {why ? <p className="text-dense text-secondary">{why}</p> : null}
         {isDemo ? <p className="text-dense text-muted">This is a demo business: your change is put back after an idle hour.</p> : null}
-        {error ? <p className="text-dense text-critical">{error}</p> : null}
+        {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
       </div>
     </Section>
   );

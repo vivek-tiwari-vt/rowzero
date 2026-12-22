@@ -47,7 +47,7 @@ export function GoalStep({ own, canRemove, why, remove, onRemoved }: Props) {
             <Button variant="primary" pending={remove.pending} onClick={() => void remove.run().then((gone) => gone && onRemoved())}>
               Remove it for good
             </Button>
-            {remove.error ? <p className="text-dense text-critical">{remove.error.detail}</p> : null}
+            {remove.error ? <p role="alert" className="text-dense text-critical">{remove.error.detail}</p> : null}
           </div>
         </Modal>
       </div>

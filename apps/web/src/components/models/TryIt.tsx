@@ -110,7 +110,7 @@ function Trial({ model, order, columns, words }: { model: Model; order: Decision
           Put the real values back
         </Button>
       ) : null}
-      {error ? <p className="text-dense text-critical">{error.detail}</p> : null}
+      {error ? <p role="status" className="text-dense text-critical">{error.detail}</p> : null}
       {/* With bars the card says it; read aloud either way. */}
       <p className={rows.length ? "sr-only" : "num text-title font-semibold"} role="status">
         {finding}

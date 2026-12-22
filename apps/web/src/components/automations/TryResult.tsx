@@ -47,7 +47,7 @@ export function TryResult({ slug, body, names, words, save }: Props) {
   if (error) {
     return (
       <>
-        <p className="text-dense text-critical">{error.detail}</p>
+        <p role="status" className="text-dense text-critical">{error.detail}</p>
         {save(null)}
       </>
     );
@@ -70,7 +70,7 @@ export function TryResult({ slug, body, names, words, save }: Props) {
         <>
           {preview.started_cost_usd || preview.started_worth_usd ? (
             <p className="num text-dense text-secondary">
-              The newly started fixes cost {formatAs("usd", preview.started_cost_usd)} and are worth {formatAs("usd", preview.started_worth_usd)} on average.
+              The newly started fixes cost {formatAs("usd", preview.started_cost_usd)} and are expected to be worth {formatAs("usd", preview.started_worth_usd)} in all.
             </p>
           ) : null}
           {changedBy(preview) && preview.example_ids.length ? (

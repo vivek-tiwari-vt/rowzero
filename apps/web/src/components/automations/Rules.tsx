@@ -95,7 +95,7 @@ export function Rules({ rules: { rules, error, reload, act, enable, order, remov
             </Button>
           </p>
         ) : null}
-        {act.error ? <p className="text-dense text-critical">{act.error.detail}</p> : null}
+        {act.error ? <p role="alert" className="text-dense text-critical">{act.error.detail}</p> : null}
       </div>
     </Section>
   );

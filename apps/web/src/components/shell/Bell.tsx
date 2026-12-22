@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Popover } from "@/components/ui/Popover";
 import { useReturnFocus } from "@/hooks/useReturnFocus";
+import { withBusiness } from "@/lib/pages";
 import { useFeed } from "@/state/feed";
+import { useWorkspace } from "@/state/workspace";
 import { NoticeList } from "./NoticeList";
 
 /** The bell, its unread count, and the panel that opens from it. */
 export function Bell() {
   const { unread, latest, markSeen, reload } = useFeed();
+  const { activeSlug } = useWorkspace();
   const [open, setOpen] = useState(false);
   /** How many were news when the list was opened; opening reads them. */
   const [news, setNews] = useState(0);
@@ -53,7 +56,7 @@ export function Bell() {
         <header className="flex h-toolbar shrink-0 items-center justify-between gap-2 border-b px-3">
           <h2 className="min-w-0 flex-1 text-base font-semibold text-primary">Notifications</h2>
           {news > 0 ? <span className="num text-dense text-muted">{news} new</span> : null}
-          <Link href="/app/account" onClick={() => setOpen(false)} className="lone-link text-dense">
+          <Link href={withBusiness("/app/account", activeSlug)} onClick={() => setOpen(false)} className="lone-link text-dense">
             Choose what rings
           </Link>
         </header>

@@ -35,7 +35,7 @@ Scrolling down is fine and expected: a page is a column of titled sections. Noth
 3. **Show, then tell.** Lead with the chart or the figure, then the sentence.
 4. **Every chart explains itself** (section 5).
 5. **Technical names live behind "For engineers".** Class names, column names, model ids, SQL and ids never appear outside it, except that "Built with" names NVIDIA and Nebius products.
-6. **Never colour alone.** Every status has a word; every series has a label.
+6. **Never colour alone.** Every status has a word; every series has a label. A total is never called an average.
 7. **Animate less what is used more.** Movement answers an action, shows a change in live data, or explains a sequence.
 8. **At most two levels of opening.** A closed line opens in place; a panel or a dialog is the second level. Never a third.
 9. **Undo or preview before anything leaves the building.** The exact message is shown before it is sent.
@@ -44,7 +44,7 @@ Scrolling down is fine and expected: a page is a column of titled sections. Noth
 
 Only these two files hold a colour literal. Tailwind's palette, radii, shadows and spacing are replaced, not extended.
 
-- **Theme.** Light by default, dark on request, remembered. The data and status colours of the second edition stay (they passed the palette validator in both themes); the interface colours follow the rule below.
+- **Theme.** Light by default, dark on request, remembered. The data and status colours of the second edition stay (they passed the palette validator in both themes), but for light `series-2`, darkened for contrast (section 2); the interface colours follow the rule below.
 - **60, 30, 10** (asked for by the owner on 2026-12-21). The button must find the reader, not the other way round.
 
 | Share | Job | Tokens | Where |
@@ -57,7 +57,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 
   | Token | Light | Dark |
   |---|---|---|
-  | `accent` | `oklch(0.38 0.115 266)` | `oklch(0.50 0.10 264)` |
+  | `accent` | `oklch(0.38 0.115 266)` | `oklch(0.52 0.10 264)` |
   | `accent-text` | `oklch(0.38 0.115 266)` | `oklch(0.80 0.08 264)` |
   | `accent-soft` | `oklch(0.38 0.115 266 / 0.09)` | `oklch(0.62 0.10 264 / 0.20)` |
   | `action` | `oklch(0.80 0.16 74)` | `oklch(0.80 0.155 76)` |
@@ -69,7 +69,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
   Measured: button text 8.6:1, menu text at least 8.2:1, links at least 8.1:1, the button's edge 3.7:1 on white.
 - **Warm means look here.** The amber button, the "waiting" status and the hot end of the risk ramp are one family on purpose. They stay apart by form: the button is a solid shape with a verb, a status is a word with an icon on a pale tint, risk is a mark in a chart with a scale.
 - **Five jobs of colour, never mixed:** support (`accent*`, `rail*`), action (`action*`), status (`safe`, `warn`, `critical`, never as a solid fill), data (`series-*`, `heat-*`, `cool-*`, `div-*`), makers (`nvidia`, `nebius`, only beside their names). Lint allows `action` classes in `ui/Button.tsx` and `ui/CountBadge.tsx` only; the density test counts amber buttons on every screen and fails above one.
-- **Colour follows the thing.** A problem keeps its colour on every screen: safe classes wear `series-none`, the others take `series-1` upward in the policy's class order. Order outcomes have fixed colours: started and approved `series-1`, waiting `series-2`, no fix worth it `series-4`, noted `series-5`, declined `series-3`, fine `series-none`.
+- **Colour follows the thing.** A problem keeps its colour on every screen: safe classes wear `series-none`, the others take `series-1` upward in the policy's class order. Order outcomes have fixed colours: started and approved `series-1`, waiting `series-2`, no fix worth it `series-4`, noted `series-5`, declined `series-3`, fine `series-none`. Where the series only tell sources apart they go in number order: light `series-2` is `#ae8700` (3:1 on white), too close to `series-4` to stand beside it.
 - **Type.** IBM Plex Sans for everything, figures included, always with tabular numbers (`.num`). JetBrains Mono only for text quoted from a machine, inside "For engineers".
 
 | Class | Size / line | Tracking | Use |
@@ -89,7 +89,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 - **Shape.** `sm` 4 bars and cells, `md` 8 buttons and inputs, `lg` 12 cards and dialogs, `full` dots and avatars.
 - **Card.** Panel colour, one hairline, `shadow-tile`, `lg`, padding 24. A card holds one chart or one repeated thing. Never a card in a card. Lists and forms sit on the page with hairlines, not in cards.
 - **Icons.** Lucide, 16 or 20 px, stroke 1.5 beside normal text and 1.75 beside medium or heavier. No emoji, no sparkles for AI.
-- **Contrast.** Text 4.5:1, marks 3:1, both themes.
+- **Contrast.** Text 4.5:1, marks 3:1, both themes; `src/lib/contrast.test.ts` reads `globals.css` and checks it. The edge of a box, radio, switch or field is `border-control` (`oklch(0 0 0 / 0.45)` light, `oklch(1 0 0 / 0.35)` dark), not the hairline. What is not chosen fades its fill or line, never its words.
 
 ## 3. The shells
 
@@ -326,7 +326,7 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 
 ## 8. Accessibility and widths
 
-390 to 1920 px, nothing sideways. Targets 32 px in the app, 44 on a phone. All flows work from the keyboard with visible focus. Dialogs trap and return focus. Live regions announce new approvals politely. One `h1` per page, headings in order. Forms have labels, errors tied to fields, and correct autocomplete names. `e2e/a11y.spec.ts` checks every page.
+390 to 1920 px, nothing sideways. Targets 32 px in the app, 44 on a phone. All flows work from the keyboard with visible focus. A single-letter key never decides anything that spends or sends. The open order, the run opened on Automations, the screen and chart on Ask, the job on Models, the AI on own-AI and what Results keeps of its choices are in the address. Opening an order or a run adds a history entry, so Back closes it. Dialogs trap and return focus. Live regions announce new approvals politely. One `h1` per page, headings in order. Forms have labels, errors tied to fields, and correct autocomplete names. `e2e/a11y.spec.ts` checks every page.
 
 ## 9. Code boundaries (enforced by ESLint)
 
@@ -385,7 +385,7 @@ A card that opens something takes a stronger hairline on hover. It does not grow
 
 - **Main button:** amber, 36 px, a lit top edge, `semibold` words. Pressed it goes to 0.97 and loses the lit edge.
 - **Quiet button:** words only, a soft shape on hover. **Second choice** beside a main one: hairline.
-- **Inputs** stand on the panel with a strong hairline, not on grey: grey reads as switched off. In focus the hairline turns navy with a 3 px soft ring. An error is under the field, in words, and the field keeps what was typed.
+- **Inputs** stand on the panel with a `border-control` edge, not on grey: grey reads as switched off. In focus the hairline turns navy with a 3 px soft ring. An error is under the field, in words, and the field keeps what was typed.
 - **Menus** grow from the button that opened them in 160 ms and close in 120. Their items are concentric with them, the chosen one has a check.
 - **Tables:** names of columns small and quiet, rows 44 px, one hairline between, none after the last. The header sticks and takes its hairline only once something has scrolled under it.
 - **The top bar** is the page's colour and takes its hairline the same way.

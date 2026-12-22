@@ -6,6 +6,7 @@ import { Heatmap } from "@/components/charts/Heatmap";
 import { Select } from "@/components/ui/Select";
 import { valueFinding, valueRows } from "@/lib/findings/results";
 import { formatAs } from "@/lib/format";
+import { aNoun } from "@/lib/automations/limit";
 import { columnName, problemOf, valueText } from "@/lib/labels";
 import { emptyText, type ResultsData } from "./shared";
 
@@ -26,7 +27,7 @@ export function Values({ data }: { data: ResultsData }) {
   return (
     <ChartCard
       waiting={isWaiting ? { kind: "cells", rows: 5, columns: 4 } : null}
-      empty={emptyText(data, rows.length > 0 && problems.length > 0, `The squares fill once a ${noun.one} has looked like a problem.`)}
+      empty={emptyText(data, rows.length > 0 && problems.length > 0, `The squares fill once ${aNoun(noun.one)} has looked like a problem.`)}
       controls={columns.length > 1 ? <Select label="Which value" value={column} onChange={setChosen} options={columns.map((one) => ({ value: one, label: columnName(words, one) }))} /> : undefined}
       words={{
         finding: isWaiting ? "" : valueFinding(rows, names),

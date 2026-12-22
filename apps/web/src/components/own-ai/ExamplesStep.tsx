@@ -28,7 +28,7 @@ interface Props {
   why: string | null;
 }
 
-const COLOURS: ColorKey[] = ["series-1", "series-2", "series-4", "series-5", "series-3", "series-6"];
+const COLOURS: ColorKey[] = ["series-1", "series-2", "series-3", "series-4", "series-5", "series-6"];
 
 export function ExamplesStep({ own, actions, words, isPrimary, isLocked, canChange, why }: Props) {
   const split = own.by_part.exam !== undefined;

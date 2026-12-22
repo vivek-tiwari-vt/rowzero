@@ -47,7 +47,7 @@ export function PastRuns({ runs, shown, isRunning, isLoading, noun, onShow }: Pr
           finding: isLoading ? "" : curve.length > 1 ? "Score out of 100, by how many examples each could learn from" : "Run it with more or fewer examples to compare",
           shows: "The newest run at each number of examples.",
           howToRead: "A line that climbs to the right learned more from more examples.",
-          source: `${runs.length} stored runs.`,
+          source: "The newest stored runs.",
           table: { head: ["Examples", ...series.map((entry) => entry.label)], rows: curve.map((row, index) => [row.anchors, ...series.map((entry) => formatAs("score", entry.values[index]!))]) },
         }}
       >

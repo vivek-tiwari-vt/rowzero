@@ -63,7 +63,7 @@ export function Proof() {
               {data.behind.length === 0 ? <li>XGBoost was not level or ahead in any of the stored comparisons.</li> : null}
               {data.speed && data.speed.rowzeroMs > data.speed.xgboostMs ? (
                 <li>
-                  It is slower: {ms(data.speed.rowzeroMs)} against {ms(data.speed.xgboostMs)} to check one order, at the slow end.
+                  It is slower: {ms(data.speed.rowzeroMs)} against {ms(data.speed.xgboostMs)} per order when 25 are checked together.
                 </li>
               ) : null}
               {data.lessHonest && data.lessHonest.worse > 0 ? (

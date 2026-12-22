@@ -28,7 +28,7 @@ export function Radio({ name, checked, onChange, children, label, disabled }: Pr
       <span
         className={cn(
           "press inline-flex size-4 shrink-0 items-center justify-center rounded-full border bg-panel peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
-          checked ? "border-accent" : "border-strong",
+          checked ? "border-accent" : "border-control",
           disabled && "opacity-50",
         )}
       >

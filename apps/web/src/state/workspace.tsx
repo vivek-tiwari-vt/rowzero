@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { OF_ONE_BUSINESS } from "@/lib/address";
 import { ApiError, getWorkspace, listWorkspaces } from "@/lib/api/client";
 import type { WorkspaceDetail, WorkspaceSummary } from "@/lib/api/types";
 
@@ -72,6 +73,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     (slug: string) => {
       const next = new URLSearchParams(params.toString());
       next.set("ws", slug);
+      for (const name of OF_ONE_BUSINESS) next.delete(name);
       router.replace(`${pathname}?${next.toString()}`, { scroll: false });
     },
     [params, pathname, router],

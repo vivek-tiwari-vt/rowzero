@@ -12,6 +12,7 @@ export function InviteLink({ token }: { token: string }) {
   const link = `${window.location.origin}/join/${encodeURIComponent(token)}`;
   return (
     <div className="flex max-w-modal items-center gap-2">
+      <p className="sr-only">Your invite link is ready.</p>
       <Input readOnly value={link} aria-label="Invite link" onFocus={(event) => event.target.select()} />
       <Button variant="quiet" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => undefined)}>
         <IconSwap from={Copy} to={Check} swapped={copied} />

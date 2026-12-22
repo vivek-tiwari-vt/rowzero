@@ -578,3 +578,7 @@ The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at 
 10. **Canonical Root `LICENSE`:** Yes — replace `/LICENSE` with the verbatim 202-line canonical Apache-2.0 license text (preserving the copyright line) so GitHub's licensee parser detects `Apache-2.0` in the repository About header.
 11. **Git Workflow & Phase 0 Fixes:** Yes — fix the `.env` inline-comment parser in `verify_phase0.py`, update `Dockerfile.cuda` base image to `pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime`, add missing `apps/api/Dockerfile` and `apps/web/Dockerfile`, record everything in `docs/07-DECISION-LOG.md` + `docs/05-ARCHITECTURE-DECISIONS-ADR.md`, make the baseline commit on `main`, and commit cleanly per phase with no remote push until I tell you. ([EDIT THIS: "No public GitHub repo created yet" OR "Remote URL is https://github.com/..."]).
 ```
+
+### 2026-12-22 — Contrast: three colour tokens moved
+- Light `--series-2` `#c49800` to `#ae8700`, so dots, keys and bars in it reach 3:1 on white. `validate_palette.js` passes all checks in number order; own-AI charts now use that order, because the darker yellow is hard to tell from `series-4`.
+- Light `--text-muted` lightness 0.52 to 0.51 (muted words on a chosen row, 4.5:1). Dark `--accent` 0.50 to 0.52 (ticked box, switch and focus ring in a popover, 3:1).

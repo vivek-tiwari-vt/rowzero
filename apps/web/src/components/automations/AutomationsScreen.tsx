@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { memo, useMemo, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { SidePanel } from "@/components/shell/SidePanel";
@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Question } from "@/components/workflows/Question";
+import { useOpenInAddress } from "@/hooks/useAddress";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import { useInsights } from "@/hooks/useInsights";
 import { useRules, useSaveMode, useSetStop } from "@/hooks/useRules";
@@ -89,7 +90,7 @@ const Automations = memo(function Automations({ detail, workspace, me, newest, l
   const { insights, error: insightsError, reload } = useInsights(slug, newest);
   const rules = useRules(slug, newest);
   // The address is the only record of the opened run, so a link to it works every time.
-  const opened = useSearchParams().get("run");
+  const [opened, setOpened] = useOpenInAddress("run");
   const runHref = (ref: string | null) => withBusiness(ref ? `/app/automations?run=${ref}` : "/app/automations", slug);
   // The address does not change for the run that is already open, so a second click brings it into view itself.
   const reveal = (ref: string | null) => {
@@ -100,9 +101,11 @@ const Automations = memo(function Automations({ detail, workspace, me, newest, l
   };
   const open = (ref: string | null) => {
     reveal(ref);
-    router.replace(runHref(ref), { scroll: false });
+    setOpened(ref, isLost());
   };
   const workflows = useWorkflows(slug, live, opened);
+  /** The address names a run that is not there, so no run is open. */
+  const isLost = () => opened !== null && workflows.runs !== null && !findRun(workflows.runs, opened);
   const [page, focusSoon] = useFocusSoon<HTMLDivElement>();
   const [writing, setWriting] = useState<{ id: string | null; start: AutomationCreate; key: number } | null>(null);
 
@@ -142,24 +145,26 @@ const Automations = memo(function Automations({ detail, workspace, me, newest, l
   const isInRun = opened !== null && workflows.runs !== null && waiting !== undefined && findRun(workflows.runs, opened) === waiting;
   const asked =
     waiting && question ? (
-      <Question
-        job={KIND_WORDS[waiting.kind].name}
-        question={question}
-        isPrimary={primary === "question"}
-        pending={workflows.answer.pending}
-        why={refusal(me, KIND_WORDS[waiting.kind].permission)}
-        yesWhy={workspace.is_stopped ? "Start again first: nothing starts while everything is stopped." : null}
-        error={workflows.answer.error?.detail ?? null}
-        onAnswer={(go) => {
-          setAnswered(waiting.id);
-          void workflows.answer.run(waiting.id, go).then((run) => run && focusSoon(isInRun ? `#${RUN_PANEL}` : "#answered"));
-        }}
-      />
+      <div id="question" tabIndex={-1}>
+        <Question
+          job={KIND_WORDS[waiting.kind].name}
+          question={question}
+          isPrimary={primary === "question"}
+          pending={workflows.answer.pending}
+          why={refusal(me, KIND_WORDS[waiting.kind].permission)}
+          yesWhy={workspace.is_stopped ? "Start again first: nothing starts while everything is stopped." : null}
+          error={workflows.answer.error?.detail ?? null}
+          onAnswer={(go) => {
+            setAnswered(waiting.id);
+            void workflows.answer.run(waiting.id, go).then((run) => run && focusSoon(isInRun ? `#${RUN_PANEL}` : "#answered"));
+          }}
+        />
+      </div>
     ) : done && done !== findRun(workflows.runs ?? [], opened ?? "") ? (
       <div id="answered" tabIndex={-1}>
         <Note role="status" title={KIND_WORDS[done.kind].name}>
           {done.status === "running" ? "Going on now." : done.status === "stopped" ? "Not done: the run was ended and nothing more happens." : `${resultOf(done)}.`}{" "}
-          <Link className="text-accent-text underline" href={runHref(done.id)} replace scroll={false} onClick={() => reveal(done.id)}>
+          <Link className="text-accent-text underline" href={runHref(done.id)} replace={opened !== null && !isLost()} scroll={false} onClick={() => reveal(done.id)}>
             See the run
           </Link>
         </Note>
@@ -210,7 +215,7 @@ const Automations = memo(function Automations({ detail, workspace, me, newest, l
             />
             {week !== null ? <p className="num min-h-6 text-base text-primary">{week}</p> : null}
             <p className="max-w-prose text-dense text-secondary">{why ?? meaning}</p>
-            {toggle.error ? <p className="text-dense text-critical">{toggle.error.detail}</p> : null}
+            {toggle.error ? <p role="alert" className="text-dense text-critical">{toggle.error.detail}</p> : null}
           </div>
           {isInRun ? null : asked}
           {insightsError && !insights ? <LoadError error={insightsError} onRetry={reload} /> : null}
@@ -226,7 +231,7 @@ const Automations = memo(function Automations({ detail, workspace, me, newest, l
               void save.run({ execution_mode: choice.mode, auto_approve_max_cost_usd: choice.limit }).then((ok) => {
                 if (!ok) return;
                 setDraft(null);
-                focusSoon("[role=radio][aria-checked=true]"); // its button is gone
+                focusSoon('[aria-label="How much it may do alone"] [aria-pressed=true]'); // its button is gone
               })
             }
             onOpen={(id) => router.push(withBusiness(`/app/orders?order=${id}`, slug))}

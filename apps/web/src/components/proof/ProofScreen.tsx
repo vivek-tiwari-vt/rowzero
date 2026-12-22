@@ -94,7 +94,7 @@ function Proof({ slug }: { slug: string }) {
                 <span className="text-base text-secondary">Examples each may learn from</span>
                 <SegmentedControl label="Examples each may learn from" options={EXAMPLES} value={examples} onChange={setExamples} disabled={running} />
                 <Switch checked={hasNewKind} onChange={setNewKind} disabled={running}>
-                  Include a new kind of problem
+                  Include the changed later {noun.many}
                 </Switch>
               </div>
             </Popover>
@@ -148,7 +148,7 @@ function Proof({ slug }: { slug: string }) {
         </CardRow>
         <CardRow>
           <Compare one={measure("alarms")} result={result} isWaiting={waiting} noun={noun} howToRead={`Fine ${noun.many} that were called trouble.`} />
-          <Compare one={measure("time")} result={result} isWaiting={waiting} noun={noun} howToRead={`19 of 20 ${noun.many} were checked at least this fast.`} />
+          <Compare one={measure("time")} result={result} isWaiting={waiting} noun={noun} howToRead={`The time to check 25 ${noun.many} together, shared out between them. The AI model answers one ${noun.one} at a time.`} />
         </CardRow>
       </Section>
 
@@ -182,14 +182,14 @@ function Proof({ slug }: { slug: string }) {
         ) : null}
       </Section>
 
-      <Section title="What gets mistaken for what" line="And what happens with a kind of problem none of them was shown.">
+      <Section title="What gets mistaken for what" line={`And what happens when the later ${noun.many} change.`}>
         <CardRow>
           <MixUps result={result} words={words} isWaiting={waiting} />
           <NewKind state={state} noun={noun} />
         </CardRow>
       </Section>
 
-      <Section title="Past runs" line="Every run is kept. Choose one to see it above.">
+      <Section title="Past runs" line="The newest runs at each number of examples. Choose one to see it above.">
         <PastRuns runs={runs} shown={result?.run_id ?? null} isRunning={running} isLoading={isLoading} noun={noun} onShow={show} />
       </Section>
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import type { OrderContext } from "@/hooks/useOrderContext";
+import { aNoun } from "@/lib/automations/limit";
 import { problemOf } from "@/lib/labels";
 
 interface Props {
@@ -29,10 +30,10 @@ export function Correction({ context, decline = false, pending, onSubmit, onCanc
       <Select label="What it really is" options={options} value={label} onChange={setLabel} />
       <p className="text-dense text-secondary">
         {label
-          ? `It will save this ${noun} as an example of “${problemOf(context.words, label).name}” and sit the final exam again.`
+          ? `It will save this ${noun} as an example of “${problemOf(context.words, label).name}” and check the score again.`
           : decline
             ? "The fix will be declined. Nothing is taught."
-            : `An example teaches it what a ${noun} like this really is.`}
+            : `An example teaches it what ${aNoun(noun)} like this really is.`}
       </p>
       <div className="flex flex-wrap gap-2">
         {decline ? (

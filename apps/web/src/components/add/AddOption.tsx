@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { parseOption, type Cell } from "@/lib/connectDraft";
@@ -10,6 +10,7 @@ import type { ColumnProfile } from "@/lib/api/types";
 export function AddOption({ column, onAdd }: { column: ColumnProfile; onAdd: (value: Cell) => void }) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
+  const note = useId();
   return (
     <form
       className="flex items-center gap-2 pt-2"
@@ -26,6 +27,7 @@ export function AddOption({ column, onAdd }: { column: ColumnProfile; onAdd: (va
       <Input
         aria-label={`Another choice for ${column.name}`}
         aria-invalid={bad || undefined}
+        aria-describedby={bad ? note : undefined}
         placeholder="Another choice"
         className="w-badge"
         value={text}
@@ -37,7 +39,7 @@ export function AddOption({ column, onAdd }: { column: ColumnProfile; onAdd: (va
       <Button type="submit" variant="ghost">
         Add choice
       </Button>
-      {bad ? <span className="text-dense text-critical">Enter a number.</span> : null}
+      {bad ? <span id={note} role="alert" className="text-dense text-critical">Enter a number.</span> : null}
     </form>
   );
 }

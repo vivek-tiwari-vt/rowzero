@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useSize } from "@/hooks/useSize";
-import { CHAR, CHART_HEIGHT, edgeOf, type FlowEdge, type FlowNode, type Format } from "@/lib/charts";
+import { CHAR, CHART_HEIGHT, edgeOf, tintOf, type FlowEdge, type FlowNode, type Format } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
 import { flowColumns, flowLayout, through } from "@/lib/layout/flow";
@@ -113,10 +113,10 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
                     className="absolute rounded-sm text-left"
                     style={{ left: left(column), top, width: NODE, height: box }}
                   >
-                    <span className="absolute left-0 rounded-sm" style={{ top: pad + y - top, width: NODE, height: Math.max(2, h), background: cssVar(node.color) }} />
+                    <span className="absolute left-0 rounded-sm" style={{ top: pad + y - top, width: NODE, height: Math.max(2, h), background: dim ? tintOf(node.color, 30) : cssVar(node.color) }} />
                     {/* Only as wide as the words, so the ribbons beside them can still be pointed at. */}
-                    <span className={cn("halo absolute line-clamp-2 w-max break-words px-0.5 text-secondary", isLast ? "top-1/2 -translate-y-1/2" : "-left-0.5", dim && "opacity-60")} style={isLast ? { left: NODE + 2, maxWidth: lastRoom + 4 } : { bottom: Math.max(2, h) + 1, maxWidth: roomOf(column) }}>
-                      <span className="font-medium text-primary">{figure}</span> {node.label}
+                    <span className={cn("halo absolute line-clamp-2 w-max break-words px-0.5 text-secondary", isLast ? "top-1/2 -translate-y-1/2" : "-left-0.5", dim && "text-muted")} style={isLast ? { left: NODE + 2, maxWidth: lastRoom + 4 } : { bottom: Math.max(2, h) + 1, maxWidth: roomOf(column) }}>
+                      <span className={cn("font-medium", !dim && "text-primary")}>{figure}</span> {node.label}
                     </span>
                   </Mark>
                 </div>
