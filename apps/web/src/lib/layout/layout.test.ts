@@ -5,7 +5,7 @@ import { inBox, shownBubbles, toggled } from "./bubbles.ts";
 import { formatAs } from "../format.ts";
 import { changeWord, sharedFigures, slopeWords } from "./figures.ts";
 import { flowColumns, flowLayout, through } from "./flow.ts";
-import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups } from "./graph.ts";
+import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups, wrapNodes } from "./graph.ts";
 import { clipBands, fitsBand, lanes, minuteTicks, stackDots, timeLabels, utcTime } from "./lanes.ts";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit } from "./limit.ts";
 import { block } from "./path.ts";
@@ -355,4 +355,15 @@ test("a strip has at least three times under it on a phone, apart, with UTC afte
         assert.ok(labels.every((label, i) => label.text.endsWith(" UTC") === (i === labels.length - 1)), where);
         assert.ok(labels.every((label, i) => !i || label.left - labels[i - 1]!.left >= ((label.text.length + labels[i - 1]!.text.length) * 7) / 2), where);
       }
+});
+
+test("a wrapped path keeps its columns aligned and its line between the rows", () => {
+  const path = Array.from({ length: 9 }, (_, column): GraphNode => ({ id: `${column}`, label: "s", column, row: 0, state: "done" }));
+  const wrapped = wrapNodes(path, 5);
+  assert.deepEqual(wrapped.map((n) => [n.column, n.row]).slice(4, 7), [[4, 0], [0, 1], [1, 1]]);
+  const { boxes } = graphLayout(wrapped, 1084)!;
+  assert.equal(boxes[5].x, boxes[0].x);
+  const [from, to] = [boxes[4].x + boxes[4].width / 2, boxes[5].width / 2];
+  assert.equal(graphPath(boxes[4], boxes[5], boxes), `M${from} 80L${from} 88L${to} 88L${to} 96`);
+  assert.equal(graphHeight(wrapped, [{ source: "4", target: "5" }]), 176);
 });

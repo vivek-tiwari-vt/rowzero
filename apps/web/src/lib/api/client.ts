@@ -52,6 +52,11 @@ import type {
   AutomationPreview,
   Workflow,
   WorkflowUpdate,
+  Models,
+  WorkshopData,
+  FixPlan,
+  Prediction,
+  GoLive,
 } from "./types.ts";
 
 export { ApiError };
@@ -206,8 +211,15 @@ export const listWorkflowRuns = (slug: string) => call<WorkflowRun[]>("GET", `/w
 export const getWorkflowRun = (id: string) => call<WorkflowRun>("GET", `/workflow-runs/${seg(id)}`);
 export const listWorkflows = (slug: string) => call<Workflow[]>("GET", `/workspaces/${seg(slug)}/workflows`);
 export const changeWorkflow = (slug: string, kind: string, body: WorkflowUpdate) => call<Workflow[]>("PUT", `/workspaces/${seg(slug)}/workflows/${seg(kind)}`, { json: body });
-export const runWorkflow = (slug: string, kind: string) => call<WorkflowRun>("POST", `/workspaces/${seg(slug)}/workflows/${seg(kind)}/run`, { json: {} });
+export const runWorkflow = (slug: string, kind: string, only: { job?: string; target?: string } = {}) => call<WorkflowRun>("POST", `/workspaces/${seg(slug)}/workflows/${seg(kind)}/run`, { json: only });
 export const answerRun = (id: string, go: boolean) => call<WorkflowRun>("POST", `/workflow-runs/${seg(id)}/answer`, { json: { go } });
+
+// The model workshop
+export const getModels = (slug: string) => call<Models>("GET", `/workspaces/${seg(slug)}/models`);
+export const putModelLive = (slug: string, body: GoLive) => call<Models>("POST", `/workspaces/${seg(slug)}/models/live`, { json: body });
+export const predictRow = (modelId: string, row: Record<string, unknown>) => call<Prediction>("POST", `/models/${seg(modelId)}/predict`, { json: { row } });
+export const getWorkshopData = (slug: string) => call<WorkshopData>("GET", `/workspaces/${seg(slug)}/data`);
+export const getFixPlan = (slug: string, budget_usd: number) => call<FixPlan>("POST", `/workspaces/${seg(slug)}/fix-plan`, { json: { budget_usd } });
 
 // Automation rules
 export const listAutomations = (slug: string) => call<AutomationRule[]>("GET", `/workspaces/${seg(slug)}/automations`);

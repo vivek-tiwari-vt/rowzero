@@ -1,7 +1,7 @@
 "use client";
 
 import type { GraphEdge, GraphNode } from "@/lib/charts";
-import { BOX_HEIGHT, graphHeight, graphLayout, graphPath, listGroups } from "@/lib/layout/graph";
+import { BOX_HEIGHT, graphHeight, graphLayout, graphPath, listGroups, wrapNodes } from "@/lib/layout/graph";
 import { cn } from "@/lib/cn";
 import { GraphBox } from "./GraphBox";
 import { Plot } from "./Plot";
@@ -10,6 +10,10 @@ interface Props {
   nodes: readonly GraphNode[];
   edges: readonly GraphEdge[];
   onPick?: (id: string) => void;
+  /** The box whose details are shown elsewhere. */
+  chosen?: string;
+  /** At most this many columns: a longer path goes on below. The narrow list is not changed. */
+  wrap?: number;
 }
 
 /** A line, with small dots travelling along it while it is busy. */
@@ -23,15 +27,16 @@ function Wire({ d, busy }: { d: string; busy?: boolean }) {
 }
 
 /** Steps joined by lines. Where the columns do not fit, a list, with steps of one column boxed together. */
-export function FlowGraph({ nodes, edges, onPick }: Props) {
-  const height = graphHeight(nodes, edges);
+export function FlowGraph({ nodes, edges, onPick, chosen, wrap }: Props) {
+  const placed = wrap ? wrapNodes(nodes, wrap) : nodes;
+  const height = graphHeight(placed, edges);
 
   return (
     <Plot>
       {(width, tips) => {
         if (!width) return <div style={{ height }} />;
-        const layout = graphLayout(nodes, width);
-        const box = (node: GraphNode, index: number) => ({ node, index, count: nodes.length, tips, onPick });
+        const layout = graphLayout(placed, width);
+        const box = (node: GraphNode, index: number) => ({ node, index, count: nodes.length, tips, onPick, isChosen: node.id === chosen });
         if (layout) {
           const boxes = new Map(layout.boxes.map((item) => [item.node.id, item]));
           return (

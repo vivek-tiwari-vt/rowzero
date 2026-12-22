@@ -382,7 +382,8 @@
     transition: visibility 0s linear var(--dur-base);
   }
   .disclosure[data-open="true"] > div {
-    visibility: visible;
+    /* Not `visible`: an open fold inside a closed one stays hidden. */
+    visibility: inherit;
     transition-delay: 0s;
   }
 
