@@ -75,3 +75,49 @@ ADR-007 onward were accepted on 2026-12-20 after the Phase 0 audit. Details and 
 - **Context:** The starter `generate_all.py` had fewer classes, columns and levers than `docs/01-PRD.md`, five of six streams emitted two labels on a fixed pattern, and seeds had 3–6 anchors against arena budgets of up to 32. Benchmarks on that data would be trivially separable.
 - **Decision:** The generator is upgraded to the PRD: full schemas and class lists, per-option lever constraints, at least 32 labelled anchors per template covering every class, stochastic noise with overlapping classes, a marked zero-day segment, at least 200 stream rows so 150 held-out rows and 32 anchors never overlap, and deterministic visual-evidence PNGs. It keeps a fixed seed and gains a `--check` mode that asserts these properties.
 - **Consequence:** Arena and benchmark results mean something. Rendering a missing evidence image needs `matplotlib`; the data itself is still generated with the standard library only.
+
+---
+
+ADR-013 to ADR-019 record decisions taken on 2026-12-21 and 2026-12-22 UTC. Where ADR-001 to ADR-012 describe the first edition's screens, these and `docs/09` describe what is built now.
+
+## ADR-013: One address, through the web server
+- **Context:** The app has sign-in cookies and a public link. A browser that calls a second address needs cross-site cookies and two tunnels.
+- **Decision:** The browser talks only to the web server, which passes `/api/v1` on to the API (a Next rewrite), in development, tests and on the public link.
+- **Why:** Cookies are first-party, one tunnel is enough, and a foreign `Origin` can be refused.
+- **Given up:** The web server is in the path of every call and stream, with its limits (10 MB a body). The number of proxies in front has to be set (`TRUSTED_PROXY_HOPS`), or visitors share one rate limit.
+
+## ADR-014: Our own small LoRA trainer on Nebius AI Cloud
+- **Context:** "Train your own AI" lets a visitor pick any suitable Hugging Face model. Token Factory's fine-tuning offers a fixed list of base models, and serving the result is a beta by request.
+- **Decision:** `services/trainer/train.py` runs as a Nebius job in a pinned Axolotl image and the result is served by vLLM on a Nebius endpoint (`docs/09` section 9.6).
+- **Why:** Any model on the list of families can be chosen, the cost is shown before spending, and the exam's answers stay with us, so code can recompute every score.
+- **Given up:** We keep the script, the image versions, the watch over money and the clean-up of machines ourselves. None of it has run against the real service yet.
+
+## ADR-015: OpenUI Lang for written screens, with our own pieces
+- **Context:** "Ask for a screen" has a language model lay out a screen. A model that writes HTML or figures can write anything.
+- **Decision:** The model writes OpenUI Lang using only our pieces, which wrap our charts. Every figure comes from a fixed query. A check refuses other pieces and any figure written by the model, line by line (`docs/09` section 8).
+- **Why:** An old screen shows today's figures, a half-written screen can be shown safely, and no figure can be made up.
+- **Given up:** The model can draw only what the pieces draw. We keep the piece library and the prompt in step (a test does), and stub two outside calls in OpenUI's packages (`apps/web/next.config.ts`).
+
+## ADR-016: Hand-built charts instead of a chart library
+- **Context:** The design requires every chart to explain itself, to be readable as a table, to move when data changes and to answer the pointer and keys (`docs/03` sections 5 and 6). The first redesign used Recharts and plain SVG together.
+- **Decision:** The forms are built once in `apps/web/src/components/charts/` on SVG and CSS. Recharts was removed when nothing used it. One curve-morph file is adapted from Bklit UI (MIT, `THIRD_PARTY_NOTICES.md`).
+- **Why:** One component set carries the explanation, the table, the colours and the motion rules.
+- **Given up:** Every mark, scale and interaction is ours to write and test.
+
+## ADR-017: Composio through a fixed table of four tools
+- **Context:** Started fixes should reach the tools a business uses. An agent that picks tools could be steered by the text of an order.
+- **Decision:** Four tools and every argument stand in one table (`services/connectors/composio.py`), called directly with `httpx`. No model chooses a tool or writes an argument. Only a public demo's own rows go out.
+- **Why:** Visitor input never leaves the building, and each send can be shown in advance, word for word.
+- **Given up:** Four fixed messages and no more. Composio does not enforce such a list on direct calls, so the table is the only guard; the accounts behind the key must hold nothing of value. Never run with a real key.
+
+## ADR-018: A daily budget for language models
+- **Context:** The demo needs no sign-in, and each language-model call spends the owner's credit.
+- **Decision:** Each call reserves its dearest cost before it is made. Limits per UTC day: $1.00 for all calls except "Train your own AI", of which the comparison's lane may use $0.25; $2 for "Train your own AI". GPUs have a total limit that starts at $0 (`docs/09` section 12).
+- **Why:** A public link cannot spend more than the owner set.
+- **Given up:** After the limit these features are unavailable to everyone until 00:00 UTC, and one visitor can use it up.
+
+## ADR-019: Next.js 16
+- **Context:** React inside Next.js 15.5 can lose a page change (react/react issue 37830, vercel/next.js issue 98305). Seen on 2026-12-22 on the production build: the page change from the sign-up page to the app hung every time it was tried on 15.5.31, and did not hang on 16.5.3.
+- **Decision:** `apps/web` uses Next.js 16.5.3, building with `--webpack` because our configuration is a webpack one (on `build/e2e`, not joined yet).
+- **Why:** No 15.x release had the fix.
+- **Given up:** A major upgrade late in the build, with its lint configuration changes.

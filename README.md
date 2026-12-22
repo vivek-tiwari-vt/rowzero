@@ -1,166 +1,158 @@
-# RowZero 3.0
-**Operational Decision & Tabular Intelligence Platform — Powered by Nebius AI Cloud (NVIDIA GPUs), NVIDIA Structured Data Models (`Kumo-Labs TLP` & `KumoTabular`), and Nebius Token Factory (`NVIDIA Nemotron`).**
+# RowZero
 
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![Nebius AI Cloud](https://img.shields.io/badge/Compute-Nebius_AI_Cloud_NVIDIA_GPU-38BDF8)](https://nebius.com/)
-[![Nebius Token Factory](https://img.shields.io/badge/Inference-Nebius_Token_Factory_Direct-76B900)](https://nebius.com/)
+RowZero watches a business's orders (or patients, jobs, shipments), says which ones are about to go wrong, prices each possible fix, and then starts the fix or asks you first. It is a web app with six made-up businesses in it, and you do not need to sign in to use them.
 
-## Why RowZero exists
-High-stakes operational data lives in relational tables and live event streams (checkout transactions, cold-chain shipments, hospital discharges, SaaS usage telemetry, GPU cluster queues, CNC sensor batches). New rules and incident exceptions arrive in plain English (Slack alerts, customs bulletins, clinical notes).
+It learns from a small set of examples whose answer is known (each sample business starts with 32), plus rules written in plain words. The six businesses are online shop checkout, freight and customs, hospital discharge, software subscriptions, a cloud computing bill and precision machining.
 
-- **Classical tabular ML (XGBoost)** needs labelled history. In our benchmark, XGBoost fitted on 4 labelled rows scores a mean Macro-F1 of 0.080 over six templates, and 0.693 at 32 rows.
-- **CSV-in-prompt LLMs** are a design concern, not a measured one: the benchmark's LLM lane needs a Nebius Token Factory key and has not been run.
-- **Score-only dashboards** show a risk percentage without saying which lever changes the outcome at the lowest cost. RowZero prices each lever change (`Delta-EV`).
+The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothing has been run with a Nebius Token Factory key or a Nebius AI Cloud project.
 
-RowZero lets you connect a table or a stream, tag 2 to 32 anchor rows, write the operating rules in plain English, and get predictions, priced what-if changes, one-click correction of a wrong prediction (override and teach), and DuckDB SQL-verified forensics. Predictions run today on two CPU engines (`cpu-dev-fallback`, `kumo-tabular-small-cpu`). The Nebius GPU tier has not been run. Forensics needs a Token Factory key. Measured results, and where they do not favour RowZero, are in [Measured results](#measured-results).
+<!-- public link -->
 
----
+## What to look at first
 
-## Architecture Overview
+No sign-in is needed for any of these. The orders are sample orders laid over the last seven days.
 
-```text
-Incoming CSV/Parquet / Webhook Stream + Plain-English Operational Policy
-                                   │
-                                   ▼
-         ┌───────────────────────────────────────────────────┐
-         │      FastAPI Control Plane & Schema Profiler      │
-         │    (PII Redaction, Rate Limiter, SSE Streamer)    │
-         └──────────────────┬───────────────────┬────────────┘
-                            │                   │
-       Batched HTTP/JSON    │                   │  Direct OpenAI SDK (No Routers)
-                            ▼                   ▼
-┌─────────────────────────────────────┐ ┌──────────────────────────────────────┐
-│   Nebius AI Cloud (NVIDIA GPU VM)   │ │     Nebius Token Factory (Direct)    │
-│ • NVIDIA Kumo-Labs TLP (<=10 class) │ │ • Nemotron 3.5 Super VL: Forensics   │
-│ • NVIDIA KumoTabular (P10/P50/P90)  │ │   + vision (evidence, /connect)      │
-│ • 64-Action Delta-EV Counterfactual │ │ • Read-Only DuckDB SQL Verification  │
-│ • Median-IQR/Entropy OOD Sentinel   │ │   (Every metric has a query_hash)    │
-│ • Spot SIGTERM -> Nebius S3 Sync    │ └──────────────────────────────────────┘
-└─────────────────────────────────────┘
-```
+1. **Watch it work** (`/watch`): one order goes through five steps, from arriving to learning whether the fix was right.
+2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
+3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
+4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
+5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. One ready-made project sorts customer messages and needs no key and no GPU.
+6. **Behind the scenes** (`/app/record`): every run step by step, how fast it was, and which parts are running.
 
----
+## What it does
 
-## Quickstart
+| Page | What you can do |
+|---|---|
+| Home | See what waits, what happened and what is expected to be kept safe |
+| Needs your OK | Approve or decline waiting fixes |
+| Orders | Follow orders as they arrive, open one, try other values, correct a wrong answer |
+| Results | See what the fixes are expected to keep safe and what keeps going wrong |
+| Ask for a screen | Build a chart, open a ready-made screen, or have one written from a question (needs a key) |
+| Automations | Choose how much it may do alone, write rules, stop everything, run three whole jobs step by step |
+| Model workshop | Clean the data, train several kinds of model, compare them on an exam, put the winner to work |
+| Train your own AI | Gather examples, see the cost, train, test, and open the AI to users |
+| Connected apps | See where started fixes go and the exact text each app gets |
+| Add your data | Try it on your own CSV or Parquet file (up to 9 MB) |
+| Does it work? | Compare it with XGBoost, see where it loses, run the recovery drill |
+| Behind the scenes | Runs, timings, costs, errors, and the health of each part |
+| Team and roles, Your account | Invite people, give roles, manage sessions and notifications |
 
-### 1. Configure environment
+There is also a public site (front page, six businesses, how it works, words explained, status, your data, for developers, what changed). [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) lists every screen.
+
+## How Nebius and NVIDIA are used
+
+| Part | Model or service | Where in the code | State |
+|---|---|---|---|
+| Scoring orders and pricing fixes | NVIDIA KumoTabular, small | [`services/gpu_worker/adapters/tabular_foundation.py`](./services/gpu_worker/adapters/tabular_foundation.py) | Runs now, on CPU |
+| One of the models compared in Model workshop | NVIDIA KumoTabular, small | [`services/gpu_worker/worker.py`](./services/gpu_worker/worker.py) | Runs now, on CPU |
+| Scoring that reads the rules in words | NVIDIA Kumo-Labs TLP and KumoTabular, large | [`services/gpu_worker/Dockerfile.cuda`](./services/gpu_worker/Dockerfile.cuda) | Written, never run on a GPU |
+| Scoring worker on a GPU machine | Nebius AI Cloud GPU VM | [`docker-compose.nebius-gpu.yml`](./docker-compose.nebius-gpu.yml) | Written, never run there |
+| "What happened here?" report, table from a picture, second AI that judges written answers | NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory | [`apps/api/app/services/forensics_agent.py`](./apps/api/app/services/forensics_agent.py) | Waits for a key, never run with one |
+| Written screens, own AI by instructions, written examples, the language model in the comparison | NVIDIA Nemotron 3.5 Lightning, on Nebius Token Factory | [`apps/api/app/services/screens.py`](./apps/api/app/services/screens.py) | Waits for a key, never run with one |
+| Calls to the language model | Nebius Token Factory through the `openai` SDK, no router | [`apps/api/app/services/nebius_llm.py`](./apps/api/app/services/nebius_llm.py) | Waits for a key, never run with one |
+| Training and serving your own AI | Nebius AI Cloud jobs and endpoints; one suggested base model is `nvidia/Llama-3.1-Nemotron-Nano-8B-v1` | [`apps/api/app/services/own_ai/nebius_cloud.py`](./apps/api/app/services/own_ai/nebius_cloud.py) | Waits for a project and a spending limit, never run there |
+| Saved state of the scoring worker, training files | S3-compatible object storage | [`services/gpu_worker/checkpoint_store.py`](./services/gpu_worker/checkpoint_store.py) | Checkpoints run now against a local store; never run on Nebius Object Storage |
+| A copy of each step's timing | Nebius Tracing | [`apps/api/app/services/trace_export.py`](./apps/api/app/services/trace_export.py) | Waits for a key, never sent |
+| A second opinion on fixes | NVIDIA Nemotron 3.5 Decision | not built | The app says "Not connected" |
+
+The model names above are the first choice; the API picks from the list that Token Factory returns when it starts.
+
+If `structured-data-models` is not installed (`make worker`), a simple stand-in model scores the orders and the app says so. `make worker-kumo` and `make dev` install NVIDIA's package.
+
+## How it was measured
+
+Source: [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md), written by `make bench` and `make bench-kumo`, run on 2026-12-21 UTC. Six made-up data sets, 150 test orders each. The last 35% of them follow a new rule: a kind of trouble the examples did not show. RowZero is compared with XGBoost, the usual tool for tables. The score is out of 100, higher is better, averaged over the six (it is the file's Macro-F1 times 100). These figures measure the scoring engines only.
+
+| Labelled examples | XGBoost | RowZero, NVIDIA KumoTabular on CPU | RowZero, stand-in model | KumoTabular plus 4 corrections | Stand-in plus 4 corrections |
+|---|---|---|---|---|---|
+| 4 | 8.0 | 54.3 | 54.4 | 63.1 | 31.6 |
+| 8 | 35.2 | 60.3 | 26.3 | 64.5 | 42.6 |
+| 16 | 51.6 | 61.1 | 56.3 | 71.4 | 63.8 |
+| 32 | 69.3 | 77.5 | 69.1 | 81.7 | 72.7 |
+
+The first two RowZero columns use the same labelled rows as XGBoost, plus the business's rules. The "plus 4 corrections" columns have four more labelled rows than XGBoost.
+
+- With the same rows, KumoTabular is ahead of XGBoost in 22 of 24 cases and behind in 2. The stand-in model is ahead in 11 and behind in 13.
+- XGBoost is much cheaper to run. For 10,000 orders KumoTabular used 40.1 CPU-seconds to score them and 639.5 with the fixes priced as well. XGBoost used 0.06 to score them.
+- How sure RowZero says it is stays further from how often it is right than XGBoost's figure, at every number of examples.
+- The "unusual row" score does not pick out the orders under the new rule. It flagged 35 of 1,272 of them and 79 of 2,328 ordinary ones.
+- 95th percentile on CPU with KumoTabular, each for its slowest data set: 167.1 ms to score one order, 292.9 ms to price its fixes.
+- Not measured: the language model, anything on a GPU.
+
+## Run it yourself
+
+You need [`uv`](https://docs.astral.sh/uv/) and Podman or Docker. No key is needed.
+
 ```bash
 cp .env.example .env
-# Optional: set NEBIUS_API_KEY (Nebius Token Factory). It is a placeholder in .env.example.
+make verify-phase0     # licence, the Nebius address, NVIDIA's package
+make seed-check        # the sample data is as generated
+make dev               # builds and starts everything
 ```
 
-### 2. Verify Phase 0 and check the deterministic industry datasets
-Needs [`uv`](https://docs.astral.sh/uv/) (it provides Python 3.12) and Podman or Docker; the Makefile detects which.
+Open `http://localhost:3000`. The first start downloads images and NVIDIA's model weights, so it needs the internet.
+
+To fill the businesses with a week of sample orders, run this in a second terminal:
+
 ```bash
-make verify-phase0
-make seed-check
+make demo-seed         # about 3 minutes with the stand-in model; longer with NVIDIA's, not timed
 ```
 
-### 3. Launch the full stack locally
+Without containers for the app itself (Node is also needed):
+
 ```bash
-make dev
+make infra-up          # Postgres, Redis and an S3-compatible store
+make api               # terminal 1
+make worker-kumo       # terminal 2
+cd apps/web && npm install && cd ../.. && make web   # terminal 3
 ```
-- **Web command center:** `http://localhost:3000`
-- **API and health:** `http://localhost:8000/api/v1/health`
-- The first `make dev` builds three images, and the worker downloads the NVIDIA KumoTabular weights from Hugging Face, so it needs internet access. No Hugging Face account or token is needed.
-- `make dev` needs these host ports free: 3000 (web), 8000 (API), 8090 (GPU worker), 5433 (Postgres), 6379 (Redis), 9000 and 9001 (S3 store and its console).
-- For native development: `make infra-up`, `make infra-check`, then `make api`, `make worker`, `make web`.
 
-**What works with no key.** All four screens open with no login. The stream plays and scores rows, the what-if levers are priced, approve works, override and teach adds an anchor, the Arena runs its XGBoost and RowZero lanes, the FinOps drill runs, and a CSV upload on Connect creates a workspace. Each of these is covered by the Playwright suite (`make test-e2e`), which runs with no key.
+Tests need the web packages on your machine (Node), also if you ran everything in containers:
 
-**What shows "Token Factory is not connected" until `NEBIUS_API_KEY` is set.** Forensics (the tab's `Run forensics` is disabled), the CSV-in-prompt LLM lane in the Arena (it reads `Skipped`), and image upload on Connect. No part of these has been run against a live key.
-
-### 4. Deploy the GPU worker on Nebius AI Cloud
 ```bash
-make gpu-up
+cd apps/web && npm install && npx playwright install chromium && cd ../..   # the browser is only for test-e2e
+make test
+make lint
+make test-e2e
 ```
-This starts `docker-compose.nebius-gpu.yml`. It has not been run on a Nebius GPU, so the `kumo-tlp+kumo-tabular-large-cuda` tier has no results.
 
----
+[`docs/04`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md) explains each.
 
-## Tests and benchmarks
-| Command | What it does |
-|---|---|
-| `make test-api` | API tests (`apps/api/tests`), one SQLite file per test |
-| `make test-gpu` | GPU worker tests on the `cpu-dev-fallback` engine |
-| `make test-gpu-kumo` | The same worker tests on the real KumoTabular small model (`kumo-tabular-small-cpu`) |
-| `make test-scripts` | Tests for `scripts/` (the `.env` parser, Phase 0 audit helpers, benchmark script) |
-| `make lint-py` | `ruff check`, `ruff format --check` and the import-linter contract |
-| `cd apps/web && npm run typecheck` | `tsc --noEmit` |
-| `cd apps/web && npm run lint` | ESLint, no warnings allowed |
-| `cd apps/web && npm test` | Node tests for `apps/web/src/lib` |
-| `make test-e2e` | Playwright against the real API and worker, nothing mocked: 50 tests. With no key, 49 pass and 1 (the live forensic brief) is skipped |
-| `make bench` | Regenerates the seed data, then runs `scripts/run_reproducible_benchmarks.py` on `cpu-dev-fallback` and writes `docs/BENCHMARK_RESULTS.md` |
-| `make bench-kumo` | The same on `kumo-tabular-small-cpu`, with the worker as a child process |
+## Connected apps
 
-Details are in [`docs/04-TESTING-EVALS-AND-SUBMISSION.md`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md).
+A started fix can change a line in a Google Sheet, open a GitHub to-do, add a calendar follow-up and post in a Slack channel, all through [Composio](https://composio.dev/). The four actions and their arguments are fixed in code; no model chooses them. Only the demo's own sample data is sent. Once a day [Tavily](https://tavily.com/) searches a short list of official sites and may offer a rule, which a person accepts or refuses. The hospital and subscription businesses are not searched.
 
----
+Both have been tested against stand-ins only, never with a real key. Without keys the apps say "Not connected", each order still shows the message an app would get, and a practice order book inside the demo takes the fix.
 
-## Demo profile and a public link
+## Limits and known weaknesses
 
-To show RowZero to someone on another device, fill a demo profile and share one link.
+- CPU only so far. No GPU run, no Token Factory call, no training on Nebius.
+- The businesses and their orders are made up. Figures such as money at stake are expected values on that data, not money received. The two ready-made projects in Train your own AI use public text from Hugging Face.
+- The stand-in model is behind XGBoost in 13 of 24 cases in the benchmark.
+- The unusual-row score does not catch the new-rule orders.
+- The model that runs now does not read the rules in words. A parser turns the parts it understands into yes/no columns. Reading the words needs the GPU model.
+- Each business has 200 sample orders to replay. When they run out, the same ones come again under new numbers.
+- Anyone on a public link can change a demo business. After an hour with no change, its rules, settings, apps, examples and models are put back. Putting it back does not remove the orders visitors added or the record.
+- Rate limits and live replays live in one API process. Tables are created at start and there are no migrations.
+- A picture you add is sent to the model as it is: personal details in it cannot be hidden first.
+- The browser tests are written, but no complete passing run is recorded yet.
 
-1. `make infra-up`
-2. Start the API (`make api`) and the worker (`make worker-kumo`).
-3. Build the web app and start it. In `apps/web`, run `npm run build`, then `npm run start` (set `API_PROXY_TARGET` for the build when the API is not at `http://localhost:8000`). The web server now serves the API under its own address, so one public link is enough.
-4. `make demo-seed`. It drives the real API: it streams rows, approves some actions and stores Arena runs at 4, 8, 16 and 32 anchors for every workspace. A second run only tops up. It takes a few minutes, mostly the Arena runs. `SEED_ARGS` passes options, for example `make demo-seed SEED_ARGS="--rows 60 --skip-arena"`.
-5. `ngrok http 3000`
+## Documents
 
-Use ngrok, not a Cloudflare quick tunnel. Through `cloudflared tunnel --url` no stream event arrived in 12 seconds. Through ngrok the events arrived one a second, the same as locally.
+- [`docs/01-PRD.md`](./docs/01-PRD.md): the first product requirements
+- [`docs/02-TECHNICAL-SPEC.md`](./docs/02-TECHNICAL-SPEC.md): architecture, tables, routes, settings
+- [`docs/03-DESIGN-SYSTEM-AND-FRONTEND.md`](./docs/03-DESIGN-SYSTEM-AND-FRONTEND.md): how it looks, reads and moves
+- [`docs/04-TESTING-EVALS-AND-SUBMISSION.md`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md): tests and the submission checklist
+- [`docs/05-ARCHITECTURE-DECISIONS-ADR.md`](./docs/05-ARCHITECTURE-DECISIONS-ADR.md): decision records
+- [`docs/06-IMPLEMENTATION-TASK-CHECKLIST.md`](./docs/06-IMPLEMENTATION-TASK-CHECKLIST.md): done and open
+- [`docs/07-DECISION-LOG.md`](./docs/07-DECISION-LOG.md): decisions and discoveries, by date
+- [`docs/08-REDESIGN-PLAN.md`](./docs/08-REDESIGN-PLAN.md): the redesign plan of 2026-12-21
+- [`docs/09-PLATFORM-SPEC.md`](./docs/09-PLATFORM-SPEC.md): accounts, record, automations, workshop, own AI, outside apps, limits
+- [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md): measured results
+- [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md): every screen and what tests it
+- [`AGENTS.md`](./AGENTS.md): rules for coding agents
+- [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)
 
-Behind the one address every visitor shares the API's rate limits. Anyone with the link can use the demo, so stop the tunnel when you are finished.
+## Licence
 
----
-
-## Measured results
-Source: [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md), generated by `make bench` and `make bench-kumo` on one Apple Silicon Mac on 2026-12-21. Six seeded synthetic templates, 150 holdout rows each, the last 35% in the zero-day regime. Values are Macro-F1 averaged over the six templates (the "mean over 6 templates" rows of Table 1).
-
-| Anchors (N) | XGBoost, N labels | RowZero anchors + policy, N labels, `cpu-dev-fallback` | RowZero anchors + policy, N labels, `kumo-tabular-small-cpu` | RowZero + 4 overrides, N+4 labels, `cpu-dev-fallback` | RowZero + 4 overrides, N+4 labels, `kumo-tabular-small-cpu` |
-|---|---|---|---|---|---|
-| 4 | 0.080 | 0.544 | 0.543 | 0.316 | 0.631 |
-| 8 | 0.352 | 0.263 | 0.603 | 0.426 | 0.645 |
-| 16 | 0.516 | 0.563 | 0.611 | 0.638 | 0.714 |
-| 32 | 0.693 | 0.691 | 0.775 | 0.727 | 0.817 |
-
-The fair comparison with XGBoost is the "anchors + policy" columns: the same N labelled rows. The "+ 4 overrides" columns use N+4 labelled rows, because the four overrides are corrections picked from that model's own errors, so XGBoost is given fewer labels there.
-
-| Tier | Worst-template P95, single-row score (end to end) |
-|---|---|
-| `cpu-dev-fallback` (worker in process) | 4.3 ms |
-| `kumo-tabular-small-cpu` (worker over loopback HTTP) | 167.1 ms |
-
-**Limits, as the results file states them.**
-- At equal labels (anchors + policy), `cpu-dev-fallback` is below XGBoost at N = 8 (0.263 against 0.352) and level at N = 32 (0.691 against 0.693); `kumo-tabular-small-cpu` is above it at every budget in the means. Cell by cell at equal labels, `kumo-tabular-small-cpu` is ahead of XGBoost in 22 of 24 and behind in 2; `cpu-dev-fallback` is ahead in 11 and behind in 13. With the four overrides (N+4 labels), `kumo-tabular-small-cpu` is ahead of XGBoost in 23 of 24 template-and-budget cells and tied in 1; `cpu-dev-fallback` is ahead in 18, tied in 2 and behind in 4. Per-template cells are in the results file.
-- XGBoost is cheaper to run. For 10,000 score-only decisions the file measures 40.1 CPU-seconds for `kumo-tabular-small-cpu` (a what-if sweep of the risky rows raises that to 639.5) and 0.4 for `cpu-dev-fallback`. XGBoost's own figure, the same model timed in each of the two runs, came out at 0.06 and 0.53 CPU-seconds, so treat it as tens of microseconds a row and no finer. The file has no single-row latency for XGBoost.
-- Calibration error (ECE) is higher for RowZero than for XGBoost at every budget on both tiers.
-- The drift (OOD) score does not separate zero-day rows from normal ones. On `kumo-tabular-small-cpu` it flagged 35 of 1272 zero-day rows and 79 of 2328 stationary rows (37 and 92 on `cpu-dev-fallback`). The drift ring in the UI has never been seen firing (decision log O-16).
-- Net dollars saved and Macro-F1 disagree about which of XGBoost and RowZero (with 4 overrides) is better in 7 of 24 cells on each tier, because a false alarm costs only the cheapest lever action (O-18).
-- Not run: the CSV-in-prompt LLM lane and the forensic brief latency (no Token Factory key), and the CUDA tier `kumo-tlp+kumo-tabular-large-cuda` (needs the Nebius GPU).
-- Neither engine reads the policy text. It reaches them as 0/1 columns pulled out by a text parser, so the "policy" effect here is the effect of those columns.
-
----
-
-## 6 built-in industry workspaces
-1. **Fintech and e-commerce checkout shield:** zero-day gift-card triangulation and account takeover, with enterprise-tier exceptions.
-2. **Global supply chain and cold-chain tariff rescue:** customs bulletin holds (`HS-3002*`) and spoilage prevention across entry hubs.
-3. **Healthcare care-transition and 30-day readmission triage:** post-discharge vitals and nurse transit and dosing notes.
-4. **B2B SaaS revenue and silent-churn interceptor:** seasonal seat dips against API friction and competitor migration.
-5. **Cloud and AI GPU cluster FinOps:** interruptible AI training and eval jobs on Nebius preemptible Spot GPUs.
-6. **Semiconductor and precision CNC yield guard:** alloy-lot vibration anomalies and feed-rate scrap.
-
----
-
-## Engineering Documentation
-- [`AGENTS.md`](./AGENTS.md) — Coding agent operating manual & compliance rules
-- [`docs/01-PRD.md`](./docs/01-PRD.md) — Full Product Requirements, 6 Industry Schemas & User Stories
-- [`docs/02-TECHNICAL-SPEC.md`](./docs/02-TECHNICAL-SPEC.md) — GPU Adapters, `Delta-EV` Math, DDL & API Contracts
-- [`docs/03-DESIGN-SYSTEM-AND-FRONTEND.md`](./docs/03-DESIGN-SYSTEM-AND-FRONTEND.md) — Obsidian Precision UI System & Workflows
-- [`docs/04-TESTING-EVALS-AND-SUBMISSION.md`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md) — Test Suites, Scarce-Label Benchmarks & Devpost Checklist
-- [`docs/05-ARCHITECTURE-DECISIONS-ADR.md`](./docs/05-ARCHITECTURE-DECISIONS-ADR.md) — Architecture Decision Records
-- [`docs/06-IMPLEMENTATION-TASK-CHECKLIST.md`](./docs/06-IMPLEMENTATION-TASK-CHECKLIST.md) — Phase 0–5 Build Checklist
-- [`docs/07-DECISION-LOG.md`](./docs/07-DECISION-LOG.md) — Decisions, resolved model IDs, phase gates
-- [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) — User-facing features and their status
-
-## License
-Licensed under the **Apache License, Version 2.0** — see [`LICENSE`](./LICENSE).
+Apache License 2.0, see [`LICENSE`](./LICENSE).

@@ -1,55 +1,54 @@
-# Feature Map: RowZero 3.0
+# Feature map: RowZero 3.0
 
-User-facing features and the one name each goes by. A feature's row is updated in the same commit that changes the feature. Status: `planned`, `built` (tests pass), `live-verified` (checked against the Nebius GPU and Token Factory). Nothing is `live-verified` yet: the Token Factory key is a placeholder and the CUDA tier has never run. The words in brackets say what a `built` row still lacks: `needs a key` (shows "Token Factory is not connected" until `NEBIUS_API_KEY` is set), `needs the Nebius GPU`, or `known limit`. `e2e` means a Playwright spec in `apps/web/e2e/` covers it (`make test-e2e`, 39 tests; 38 pass and 1 is skipped with no key).
+Every screen, what a person can do on it, what serves it and what tests it. A row changes in the same commit as its screen. Names and addresses come from `apps/web/src/lib/pages.ts` and `lib/site.ts`.
 
-| Feature | Where | Phase | Status |
-|---|---|---|---|
-| Six seeded industry workspaces | Loaded at API startup when the database is empty (`services/seeder.py`) | 1 | built |
-| Column profiling and PII masking | `services/profiler.py`; reached through `POST /workspaces/{slug}/ingest` (Phase 3); the `/connect` page is Phase 4 | 1 | built (service and API) |
-| Row scoring engine (three tiers) | `services/gpu_worker`: `POST /score`, `POST /context/sync`; the two CPU tiers are tested, the GPU tier is written and untested | 2 | built (CPU tiers) |
-| Drift (OOD) score | `services/gpu_worker/adapters/ood_sentinel.py`; returned with every score | 2 | built |
-| Checkpoint and SIGTERM recovery | `services/gpu_worker`: S3 checkpoint per workspace, `POST /preemption/simulate` | 2 | built |
-| Worker contract for the control plane | `services/gpu_worker/contracts.py`, `worker.py`, `server.py`: `context_key`, `POST /context/sync?persist=false`, `409` on a stale context, optional regression value per anchor. Test: `services/gpu_worker/tests/test_server.py`, `test_tabular_adapter_contracts.py` | 3 | built (CPU tiers) |
-| Dual-tier worker client with failover | `services/gpu_client.py` (primary, fallback after a timeout, re-sync on a stale or lost context). Test: `tests/test_gpu_client.py` | 3 | built |
-| Score endpoint with Delta-EV rescue actions | `POST /workspaces/{slug}/score`; `services/scoring.py`, `services/counterfactual.py` (single and two-lever candidates, constraint pruning, ranking). Test: `tests/test_counterfactual_delta_ev.py`, `tests/test_api_endpoints.py` | 3 | built |
-| What-if endpoint | `POST /workspaces/{slug}/what-if`; `routes/workspaces.py`. Test: `tests/test_api_endpoints.py` | 3 | built |
-| Policy update and hot deploy (API) | `PUT /workspaces/{slug}/policy`: new policy version, bundle sent to the worker. Test: `tests/test_api_endpoints.py` | 3 | built |
-| Execution modes and approval | `services/scoring.py` (`shadow`, `copilot`, `autonomous`), `POST /decisions/{id}/approve`. Test: `tests/test_api_endpoints.py` | 3 | built |
-| Live stream replay over SSE | `services/stream_manager.py`; `POST /workspaces/{slug}/stream/control`, `GET /workspaces/{slug}/stream`. Test: `tests/test_api_endpoints.py`, `tests/test_sse_over_http.py` | 3 | built |
-| Active learning from operator feedback | `services/active_learning.py`; `POST /decisions/{id}/feedback` (new anchor, validation Macro-F1 before and after). Test: `tests/test_active_learning_loop.py` | 3 | built (CPU fallback engine) |
-| Read-only SQL sandbox | `services/forensics_sandbox.py` (parser-based SELECT-only guard, row limit, timeout, ledger). Test: `tests/test_forensics_duckdb_sandbox.py` | 3 | built |
-| Forensics brief with numeric verification gate | `services/forensics_agent.py`; `POST /decisions/{id}/forensics`. Test: `tests/test_forensics_agent.py`, `tests/test_forensics_duckdb_sandbox.py` | 3 | built (scripted Token Factory; not run against a live key) |
-| Direct Token Factory client | `services/nebius_llm.py` (model discovery, content normalisation, `json_schema` with `json_object` retry). Test: `tests/test_nebius_llm.py`, `tests/test_compliance_nebius_direct.py` | 3 | built (scripted Token Factory; not run against a live key) |
-| Image to draft workspace | `services/vision.py`; image branch of `POST /workspaces/{slug}/ingest`. Test: `tests/test_vision_connect.py` | 3 | built (scripted Token Factory; not run against a live key) |
-| Workspace creation from CSV, Parquet or JSON rows | `services/workspace_builder.py`; `POST /workspaces`; `database_uri` always rejected. Test: `tests/test_api_endpoints.py` | 3 | built |
-| Benchmark Arena (API) | `services/arena_runner.py`; `POST /workspaces/{slug}/arena/run` (SSE). Test: `tests/test_arena_runner.py`, `tests/test_api_endpoints.py` | 3 | built (CSV-in-prompt lane needs a key) |
-| Per-address rate limits | `services/rate_limiter.py`, `routes/deps.py`; `TRUSTED_PROXY_HOPS`. Test: `tests/test_rate_limiter.py`, `tests/test_api_endpoints.py` | 3 | built (in memory, one process) |
-| Preemption drill (API) | `POST /finops/simulate-preemption`; `routes/system.py`. Test: `tests/test_api_endpoints.py` | 3 | built (CPU tiers) |
-| Health and asset endpoints | `GET /health`; `/api/v1/assets/evidence`, `/api/v1/assets/connect_samples`. Test: `tests/test_api_endpoints.py` | 3 | built |
-| LLM eval set (forensics and vision) | `apps/api/evals/` (`make eval-llm`). Test: `tests/test_llm_evals.py` | 3 | built (harness; live run needs a key) |
-| Delta-EV coverage measurement | `scripts/measure_delta_ev_coverage.py` (`make measure-coverage`); output `docs/measurements/delta_ev_coverage.json` | 3 | built |
-| Shell: workspace switcher, engine badge, Token Factory badge | Every page (`apps/web/src/components/shell/`); `GET /health`, `GET /workspaces`. e2e: `command-center.spec.ts`, `forensics.spec.ts` (badge reads not connected) | 4 | built |
-| Notification centre | Top bar bell, its list and toasts (`state/feed.tsx`, `lib/activity.ts`). Unit test: `lib/activity.test.ts` | 4 | built |
-| Light and dark themes | Theme toggle in the top bar (`components/shell/ThemeToggle.tsx`, `state/theme.tsx`). e2e: `layout.spec.ts` loads every screen in both themes. The theme-change animation is not covered (the suite runs with reduced motion) | 4 | built |
-| Guided tour and narrow top bar | `Guide` button, first visit and `?guide=1` (`components/guide/GuideCard.tsx`, `state/guide.tsx`, `lib/guide.ts`, `hooks/useGuideMark.ts`): twelve steps that move the app to each screen and outline the part explained; under 768 px the top bar is two rows. Unit test: `lib/guide.test.ts`. e2e: `guide.spec.ts` | 4 | built |
-| Keyboard shortcuts | Bound per screen with `hooks/useShortcuts.ts` and `lib/shortcuts.ts`. Unit test: `lib/shortcuts.test.ts` | 4 | built |
-| Command center: live decision grid | `/` (`components/command/DecisionGrid.tsx`, `state/stream.tsx`); `GET /workspaces/{slug}/stream`, `POST …/stream/control`. e2e: `command-center.spec.ts` (play, pause, reset) | 4 | built |
-| Command center: overview band | `/` (`components/command/OverviewBand.tsx`): four KPI tiles with sparklines (`KpiTiles.tsx`), risk map (`RiskMapTile.tsx`), class ribbon (`ClassRibbonTile.tsx`), value at risk (`ValueAtRiskTile.tsx`). e2e: `command-center.spec.ts` (risk map and value-at-risk chart) | 4 | built |
-| Drift burst and drift ring | `/` toolbar `Inject drift burst`, key `B`; the grid's OOD column shows a `warn` tick from 0.55 and a pulsing ring at the policy's `ood_threshold`. The burst works; the ring has never been seen firing, because the drift score does not separate the zero-day rows (O-16). Not asserted in any spec | 4 | built (known limit: O-16) |
-| Command center: policy, anchors and lever costs | `/` left rail (`PolicyEditor.tsx`, `AnchorList.tsx`, `LeverList.tsx`); `PUT /workspaces/{slug}/policy`, `PATCH …/anchors/{id}`. Anchor class-balance bar in the rail. e2e: `what-if-and-teach.spec.ts` (anchor count) | 4 | built |
-| Execution modes | `/` toolbar `Shadow`, `Copilot`, `Autonomous` (`ModeControl.tsx`). Autonomous was used in the browser review; no spec switches modes | 4 | built |
-| Row Inspector: priced rescue and approval | `/` inspector, Rescue tab (`ActionCard.tsx`, `ActionsSection.tsx`), key `Enter`; `POST /decisions/{id}/approve`. e2e: `what-if-and-teach.spec.ts` | 4 | built |
-| Row Inspector: priced lever grid | `/` inspector, Rescue tab (`PricedOptions.tsx`): every option from the what-if sweep as a heatmap with the measured sweep time and candidate count; a cell prices that combination. e2e: `command-center.spec.ts` | 4 | built |
-| Row Inspector: What-If | `/` inspector, Rescue tab (`WhatIf.tsx`); `POST /workspaces/{slug}/what-if`. e2e: `what-if-and-teach.spec.ts` (risk after, cost, signed Net ΔEV, worker ms) | 4 | built |
-| Row Inspector: Override and Teach | `/` inspector, Rescue tab (`TeachForm.tsx`), key `O`; `POST /decisions/{id}/feedback`. e2e: `what-if-and-teach.spec.ts` (anchor count rises by one) | 4 | built |
-| Forensics with SQL provenance pills | `/` inspector, Forensics tab (`ForensicsTab.tsx`, `ForensicsTimeline.tsx`, `lib/forensics.ts`); `POST /decisions/{id}/forensics`. e2e covers the not-connected state; the connected test is skipped without a key. A real report has not been rendered | 4 | built (needs a key) |
-| Visual Evidence | `/` inspector, Forensics tab (`EvidenceImage.tsx`) | 4 | built (needs a key; not seen with a real report) |
-| Benchmark Arena | `/arena` (`components/arena/`, `hooks/useArenaRun.ts`, `lib/arena.ts`); `POST /workspaces/{slug}/arena/run`. Lane tiles, rolling Macro-F1 and P95 charts, exposure bars (`ExposureTile.tsx`) and a confusion matrix per lane (`ConfusionTile.tsx`). Past runs: the screen opens on the newest stored run (`GET /workspaces/{slug}/arena/runs`, `hooks/useArenaRuns.ts`) and `PastRuns.tsx` holds the learning curve and the table of runs; the stacked lane tiles and wrapping controls below 768 px. e2e: `arena.spec.ts` (XGBoost and RowZero lanes; LLM lane `Skipped` with the API's reason; a stored run reopens and the table lists runs newest first) | 4 | built (LLM lane needs a key) |
-| Arena dollar figure | The lane tile's net saved. It barely separates a good model from a bad one: net dollars and Macro-F1 disagree about the better of XGBoost and RowZero in 7 of 24 cells on each tier (O-18) | 4 | built (known limit: O-18) |
-| Connect wizard: CSV or Parquet | `/connect` (`components/connect/`, `lib/connectDraft.ts`); `POST /workspaces`, `POST /workspaces/{slug}/ingest`. Step 2 shows the column-quality bars and step 3 the class-balance bar over the sample rows. e2e: `connect-custom-csv.spec.ts` (CSV only; no Parquet upload in any spec) | 4 | built |
-| Connect wizard: image upload | `/connect`, Add data step; three sample images. Needs Token Factory; no spec uploads an image | 4 | built (needs a key; not run against a live key) |
-| FinOps: hardware, latency histogram, cost | `/finops` (`HardwareTile.tsx`, `LatencyTile.tsx`, `CostTile.tsx`, `lib/finopsCost.ts`): the histogram of recent decision latency with P50 and P95, and the visitor's Spot and On-Demand prices applied to the measured time per row. CSV-in-prompt has no measured value (decision log: not run without a key). e2e: `finops.spec.ts` (histogram). The hardware tile shows the engine the worker reports; the GPU strip has never shown a Nebius GPU | 4 | built (needs the Nebius GPU for the GPU strip) |
-| FinOps: spot preemption drill | `/finops` (`DrillTile.tsx`, `hooks/useFinopsDrill.ts`); `POST /finops/simulate-preemption`. Timeline of recovery against the worker's in-memory checkpoint store in e2e; the S3 store is covered by the two `s3` worker tests. e2e: `finops.spec.ts` | 4 | built (CPU tiers) |
-| Responsive layout | All four screens at 900, 1280 and 1440 px, no sideways or downward page scroll; at 900 px the inspector is a sheet closed by its button or `Esc`. e2e: `layout.spec.ts` (24 route, width and theme cases, the sheet case and a 375 px case for `/`). The desk layout's floor is 900 px; a phone gets the reading view of `docs/03` 3.3 | 4 | built |
-| End-to-end browser suite | `apps/web/e2e/` (eight specs, 50 tests), `make test-e2e`; real API, worker and production web build, nothing mocked. No key: 49 pass, 1 skipped | 5 | built |
-| Reproducible benchmark | `scripts/run_reproducible_benchmarks.py`; `make bench` (`cpu-dev-fallback`), `make bench-kumo` (`kumo-tabular-small-cpu`); output `docs/BENCHMARK_RESULTS.md`. Results exist for those two tiers. The CSV-in-prompt LLM lane, the forensic brief latency and the CUDA tier `kumo-tlp+kumo-tabular-large-cuda` are not run. Test: `scripts/tests/test_benchmark.py` | 5 | built (two CPU tiers; LLM lane needs a key; CUDA tier needs the Nebius GPU) |
+**Reading the test columns.** "Server" names files in `apps/api/tests/` without `test_` and `.py`. "Browser" names specs in `apps/web/e2e/` without `.spec.ts`. The browser specs are written (branch `build/e2e`); no complete passing run of them is recorded, so a browser entry is not proof. The specs `axe`, `checks`, `density` and `finish` also load the pages listed in `e2e/support/pages.ts` (not Ask this AI or Join) for accessibility, console errors, how full it is and its finish. Nothing has been checked against a real Token Factory key, Nebius project or GPU.
+
+Routes are under `/api/v1`. `{ws}` means `/workspaces/{slug}`.
+
+## Public site
+
+| Screen | What a person can do | Served by | Server | Browser |
+|---|---|---|---|---|
+| Front page `/` | See one sample order on its way, read what it does, go on | `GET {ws}`, `{ws}/stream`, `{ws}/insights`, `{ws}/apps`, `{ws}/arena/runs`, `{ws}/workflow-runs` | api_endpoints, insights, arena_runs, workflows, composio | watch |
+| Watch it work `/watch` | Follow one order through five steps, approve its fix, start the orders again | `{ws}/stream`, `{ws}/stream/control`, `/decisions/{id}/approve` | api_endpoints, deciding | watch |
+| Six businesses `/for/{business}` | Read what it watches for in one kind of business | `GET {ws}` | api_endpoints | checks |
+| How it works `/how-it-works` | Read the five steps | no data needed | none | checks |
+| Words explained `/help` | Look up a word, a problem or a chart | no data needed | none | checks |
+| Is it running? `/status` | See which parts are up | `/parts` | health | checks |
+| Your data `/privacy` | Read what is hidden and what is stored | no data needed | profiler_and_pii (the hiding itself) | checks |
+| For developers `/developers` | Read how to run it and call it | no data needed | none | checks |
+| What changed `/changes` | Read what was added | no data needed | none | checks |
+| Ask this AI `/ai/{slug}` | Ask an AI that its owner opened, say whether the answer was good | `/own-ai/{slug}/card`, `/ask`, `/thumbs` | own_live, own_live_faults | own-ai |
+
+## The app
+
+| Screen | What a person can do | Served by | Server | Browser |
+|---|---|---|---|---|
+| Frame around every page | Switch business, search and jump, read notifications, stop everything's strip, light or dark, sign in | `GET /workspaces`, `/notifications`, `/notifications/seen`, `/me` | access, record, accounts | behaviour, notifications |
+| Home `/app` | See what waits, money at stake, what happened, what it did alone, the latest orders | `{ws}/insights`, `{ws}/stream`, `/activity` | insights, record, endless | inbox, behaviour |
+| Needs your OK `/app/inbox` | See each waiting fix, why, and the exact messages; approve or decline; say what it really was; have a report written (needs a key) | `{ws}/decisions`, `/decisions/{id}/approve`, `/decline`, `/messages`, `/feedback`, `/forensics`, `{ws}/why` | deciding, decision_pages, why, forensics_agent, forensics_duckdb_sandbox | inbox, behaviour, stop |
+| Orders `/app/orders` | Follow arriving orders, filter by a chart, open one: Why, What happened here? (needs a key), Change a value, Fixes compared, Step by step, All values; find an official page about it (needs a Tavily key) | `{ws}/decisions`, `/decisions/{id}`, `{ws}/what-if`, `{ws}/why`, `/decisions/{id}/run`, `/forensics`, `/lookup`, `/feedback` | decision_pages, why, ui_api_additions, counterfactual_delta_ev, active_learning_loop, web_research, sse_over_http | orders, privacy |
+| Results `/app/results` | See expected savings, what became of orders, problems, fixes, values and how honest the certainty was; pick a stretch of time | `{ws}/insights`, `{ws}/query/{tool}` | insights, query_tools | behaviour |
+| Ask for a screen `/app/ask` | Build a chart, open a ready-made screen, save and delete screens; write one from a question (needs a key) | `{ws}/query/{tool}`, `{ws}/screens`, `{ws}/screens/write`, `/screens/{id}` | screens, query_tools | screen, behaviour |
+| Automations `/app/automations` | Choose how much it may do alone, write rules and try them on past orders, stop everything, run three whole jobs and answer their questions | `{ws}/automations`, `/automations/{id}`, `{ws}/policy`, `{ws}/stop`, `{ws}/workflows`, `{ws}/workflow-runs`, `/workflow-runs/{id}` | deciding, workflows, demo_seed | rules, stop |
+| Model workshop `/app/models` | See the data and what was cleaned, run the contest, read the exam, try a model, put it to work or back, plan fixes within a budget | `{ws}/data`, `/data-versions/{id}.csv`, `{ws}/models`, `{ws}/models/live`, `/models/{id}/predict`, `{ws}/fix-plan`, `{ws}/workflows/improve_models/run` | workshop_rows, workshop_train, workshop_live, workshop_fix_plan (the calculation, not the route), access (who may call `fix-plan`), workflows | models |
+| Train your own AI `/app/own-ai` | Start or copy a project, add examples (typed, CSV, past orders, Hugging Face), see the cost, train, take the exam, read the referee, claim a score, open it to users, connect Hugging Face, see spending and stop it all | `{ws}/own-ai`, `/own-ai/{id}/*`, `/own-examples/{id}`, `/own-models/{id}/claim`, `/hub/*`, `/team/hugging-face`, `/spending`, `/spending/stop-all` | own_examples, own_hub (the Hugging Face client only, not the `/hub` routes), own_costs, own_goals, own_ways, own_scoring, own_referee, own_live, own_live_faults, own_live_rules, ready_made, rentals, nebius_cloud (stand-in cloud), small_jobs (`/team/hugging-face`) | own-ai |
+| Connected apps `/app/apps` | Switch apps on and off, see the last message and what was sent, retry, use the practice order book, accept or refuse a rule offered by a found page | `{ws}/apps`, `{ws}/deliveries`, `/deliveries/{id}/retry`, `{ws}/practice-orders`, `{ws}/news` | composio, deciding, web_research, small_jobs | practice-book |
+| Add your data `/app/add` | Take a sample table or drop a CSV, Parquet or picture (picture needs a key), say what matters, and watch it score | `{ws}/ingest`, `POST /workspaces` | api_endpoints, profiler_and_pii, vision_connect, limits | account |
+| Does it work? `/app/proof` | Compare with XGBoost and the language model (needs a key), see where it loses, mix-ups and past runs, run the recovery drill | `{ws}/arena/run`, `{ws}/arena/runs`, `/finops/simulate-preemption` | arena_runner, arena_runs, api_endpoints | none |
+| Behind the scenes `/app/record` | Search what it did, open one run step by step, see timings, cost, errors and each part; download the record | `/activity`, `/activity.csv`, `/observability`, `/runs/{trace_id}`, `/parts` | record, tracing, health, trace_export | behaviour |
+| Team and roles `/app/team` | Invite by link, change roles, remove people, rename the team | `/team`, `/team/invites`, `/team/members/{id}` | accounts, access | account |
+| Your account `/app/account` | Change name and password, end sessions, mute kinds of notification, delete the account | `/me`, `/me/password`, `/me/sessions` | accounts | account |
+| Sign in, sign up, join `/signin`, `/signup`, `/join/{token}` | Make an account, sign in, take an invite, try a ready-made team | `/auth/*`, `/invites/{token}` | accounts | account |
+
+`/kit` is a gallery of the chart pieces for development; the production build answers 404 there on Next.js 16. Old addresses redirect: `/arena` and `/finops` to Does it work?, `/connect` to Add your data.
+
+## Behind every screen
+
+| What | Served by | Server |
+|---|---|---|
+| Who may see and change what | `services/access.py` | access, accounts, removal |
+| Limits on a public link | [docs/09, section 12](./09-PLATFORM-SPEC.md#12-limits) | limits, rate_limiter |
+| Demo week and putting a demo back | `make demo-seed`, `services/restore.py`, `POST {ws}/restore` (no button) | sample_week, demo_seed, endless |
+| Settings reach the containers | `docker-compose.yml` | settings_reach_containers |
