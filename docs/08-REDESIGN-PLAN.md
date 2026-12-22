@@ -92,6 +92,8 @@ Today "Approve" only changes a word in our own database. That is the main reason
 | Takes orders from a sheet | A new row in the order book is checked by itself | Composio key; stretch |
 | Watches the news | "Official source reports a new scam", quoted and linked, with a rule change you accept or refuse | Tavily key |
 
+> **As built (2026-12-22):** [docs/09, section 10](09-PLATFORM-SPEC.md#10-outside-apps-web-search-and-nebius-tracing) says what the apps do today and wins over this section. Different from this plan: our own code allows the four messages, because Composio's list of tools does not limit direct calls; found pages offer one kind of rule only; taking orders from a sheet was not built.
+
 The order book matters most. A to-do alone does not fix anything; a visible change to the order does. A real shop would plug its own order system in at the same place. Composio's docs list the action we need (`GOOGLESHEETS_VALUES_UPDATE`), but we have not run it yet: task B1 does that first. If it fails, we add a status line with the append action instead.
 
 Rules for all of them:
