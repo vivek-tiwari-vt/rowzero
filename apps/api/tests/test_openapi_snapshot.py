@@ -9,6 +9,7 @@ from pydantic.json_schema import models_json_schema
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.schemas.api import ARENA_EVENTS, STREAM_EVENTS
+from app.schemas.screens import SCREEN_EVENTS
 
 SNAPSHOT = REPO_ROOT / "apps/web/src/lib/api/openapi.json"
 APP = Path(__file__).parent.parent / "app"
@@ -18,7 +19,7 @@ CHANGED = "The API contract changed. Run `make gen-api-types` and commit the res
 def contract() -> dict[str, Any]:
     """The routes' OpenAPI document plus the models only the event streams carry, and the event names."""
     document = create_app(Settings(_env_file=None)).openapi()
-    events = STREAM_EVENTS | ARENA_EVENTS
+    events = STREAM_EVENTS | ARENA_EVENTS | SCREEN_EVENTS
     _, defs = models_json_schema(
         [(model, "serialization") for model in events.values()], ref_template="#/components/schemas/{model}"
     )

@@ -557,6 +557,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screens/{screen_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_screens__screen_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/team": {
         parameters: {
             query?: never;
@@ -1120,6 +1137,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{slug}/screens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listed
+         * @description The screens this team or browser saved in the business, newest first.
+         */
+        get: operations["listed_api_v1_workspaces__slug__screens_get"];
+        put?: never;
+        /** Save */
+        post: operations["save_api_v1_workspaces__slug__screens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/screens/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write
+         * @description Server-sent events: the names and payloads are SCREEN_EVENTS in schemas/screens.py.
+         */
+        post: operations["write_api_v1_workspaces__slug__screens_write_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{slug}/stop": {
         parameters: {
             query?: never;
@@ -1348,7 +1406,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected";
+            kind: "order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "screen_written" | "screen_deleted" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected";
             /** Trace Id */
             trace_id: string | null;
             /** Workspace Slug */
@@ -3063,6 +3121,69 @@ export interface components {
             decisions: components["schemas"]["DecisionOut"][];
             telemetry: components["schemas"]["Telemetry"];
         };
+        /** ScreenCreate */
+        ScreenCreate: {
+            /** Program */
+            program: string;
+            /** Question */
+            question: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "example" | "built" | "generated";
+            /** Title */
+            title: string;
+        };
+        /** ScreenDelta */
+        ScreenDelta: {
+            /** Text */
+            text: string;
+        };
+        /** ScreenDone */
+        ScreenDone: {
+            /** Model */
+            model: string;
+            /** Program */
+            program: string;
+            usage: components["schemas"]["LlmUsage"];
+        };
+        /** ScreenError */
+        ScreenError: {
+            /** Message */
+            message: string;
+        };
+        /** ScreenOut */
+        ScreenOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Program */
+            program: string;
+            /** Question */
+            question: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "example" | "built" | "generated";
+            /** Title */
+            title: string;
+        };
+        /** ScreenRequest */
+        ScreenRequest: {
+            /** Program */
+            program?: string | null;
+            /** Question */
+            question: string;
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -3691,7 +3812,7 @@ export interface operations {
         parameters: {
             query?: {
                 workspace?: string | null;
-                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
+                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "screen_written" | "screen_deleted" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
                 before?: string | null;
                 limit?: number;
             };
@@ -3725,7 +3846,7 @@ export interface operations {
         parameters: {
             query?: {
                 workspace?: string | null;
-                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
+                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "screen_written" | "screen_deleted" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
                 before?: string | null;
             };
             header?: never;
@@ -4691,6 +4812,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_screens__screen_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screen_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -5768,6 +5918,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listed_api_v1_workspaces__slug__screens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_v1_workspaces__slug__screens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_api_v1_workspaces__slug__screens_write_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -34,6 +34,8 @@ ActivityKind = Literal[
     "recovery_drill",
     "investigation_run",
     "screen_saved",
+    "screen_written",
+    "screen_deleted",
     "signed_up",
     "signed_in",
     "sign_in_failed",

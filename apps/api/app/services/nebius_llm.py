@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any, Literal
@@ -235,15 +236,7 @@ class NebiusLLM:
                 ) from error
             usage.calls += 1
             step.set(finish_reason=completion.choices[0].finish_reason)
-            if completion.usage:
-                sent = completion.usage.prompt_tokens or 0
-                answered = completion.usage.completion_tokens or 0
-                usage.prompt_tokens += sent
-                usage.completion_tokens += answered
-                step.set(prompt_tokens=sent, completion_tokens=answered)
-                cost = token_cost(self.prices, sent, answered)
-                if cost is not None:
-                    step.set(cost_usd=cost)
+            self._count(step, usage, completion.usage)
         message = completion.choices[0].message
         return Reply(
             text=reply_text(message.content),
@@ -252,6 +245,47 @@ class NebiusLLM:
                 for call in message.tool_calls or []
             ],
         )
+
+    async def stream(
+        self, role: Role, messages: list[dict[str, Any]], usage: LlmUsage, *, max_tokens: int
+    ) -> AsyncIterator[str]:
+        """The reply's text as it arrives. Closing the iterator stops the call; its tokens are then not known."""
+        model = self.model(role)
+        with recorder.step("ai_call", part="ai") as step:
+            step.set(model=model, role=role)
+            try:
+                chunks = await self.client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=max_tokens,
+                    extra_body=NO_THINKING,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                )
+                usage.calls += 1
+                async with chunks:
+                    async for chunk in chunks:
+                        self._count(step, usage, chunk.usage)
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            yield chunk.choices[0].delta.content
+            except (OpenAIError, httpx.HTTPError) as error:
+                raise LlmUnavailable(
+                    f"The Token Factory call failed ({type(error).__name__}): {error}",
+                    for_record=type(error).__name__,
+                ) from error
+
+    def _count(self, step: Any, usage: LlmUsage, reported: Any) -> None:
+        if not reported:
+            return
+        sent = reported.prompt_tokens or 0
+        answered = reported.completion_tokens or 0
+        usage.prompt_tokens += sent
+        usage.completion_tokens += answered
+        step.set(prompt_tokens=sent, completion_tokens=answered)
+        cost = token_cost(self.prices, sent, answered)
+        if cost is not None:
+            step.set(cost_usd=cost)
 
     async def aclose(self) -> None:
         if self.client is not None:

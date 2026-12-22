@@ -23,6 +23,7 @@ from app.routes.deps import (
     uploaded,
     viewer,
 )
+from app.routes.live import LIVE, live
 from app.schemas.api import (
     AnchorUpdate,
     AnchorUpdated,
@@ -88,7 +89,6 @@ from app.services.workspaces import (
 )
 
 # A proxy that compresses would hold small events back until the stream ends.
-LIVE = {"Cache-Control": "no-cache, no-transform"}
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
 # How long a stream may go on after its viewer lost the right to see it.
@@ -517,20 +517,7 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
                 failed = ArenaError(message=str(error)).model_dump_json()
                 said.put_nowait({"event": "arena_error", "data": failed})
 
-    async def events():
-        # The benchmark has its own task: its run must open and close in one context, also when the
-        # browser leaves and this generator is closed from another.
-        said: asyncio.Queue = asyncio.Queue()
-        task = asyncio.create_task(benchmark(said))
-        task.add_done_callback(lambda _: said.put_nowait(None))
-        try:
-            while event := await said.get():
-                yield event
-            await task
-        finally:
-            task.cancel()
-
-    return EventSourceResponse(events(), headers=LIVE)
+    return live(benchmark)
 
 
 @router.get("/{slug}/arena/runs")

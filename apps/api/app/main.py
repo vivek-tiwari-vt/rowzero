@@ -23,6 +23,7 @@ from app.routes import (
     decisions,
     insights,
     record,
+    screens,
     system,
     workflows,
     workshop,
@@ -47,6 +48,7 @@ from app.services.workflows import Engine
 from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
+SCREENS_PER_15M = 20
 STATUS = {
     SignInFailed: 401,
     Forbidden: 403,
@@ -140,6 +142,7 @@ def create_app(
     app.state.score_limiter = SlidingWindowLimiter(config.rate_limit_scores_per_15m)
     app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
     app.state.auth_limiter = SlidingWindowLimiter(config.rate_limit_auth_per_15m)
+    app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
     app.add_middleware(SameOrigin, allowed=origins)
     app.add_middleware(
@@ -160,6 +163,7 @@ def create_app(
         insights.router,
         workshop.router,
         workflows.router,
+        screens.router,
     )
     for router in routers:
         app.include_router(router, prefix=API)

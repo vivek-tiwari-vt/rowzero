@@ -92,6 +92,7 @@ PRIVATE = (
     "automation_id",
     "delivery_id",
     "app",
+    "screen_id",
 )
 # Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
 OPEN = ("token", "tool", "kind")
@@ -116,7 +117,10 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     run = await owner.post(f"{V1}/workspaces/{slug}/workflows/improve_models/run", json={"job": "problem"})
     await asyncio.gather(*api.app.state.workflows.tasks.values())
     boards = (await owner.get(f"{V1}/workspaces/{slug}/models")).json()["boards"]
+    screen = {"title": "Mine", "question": "", "source": "built", "program": "root = Screen([])"}
+    saved = await owner.post(f"{V1}/workspaces/{slug}/screens", json=screen)
     values = {
+        "screen_id": saved.json()["id"],
         "run_id": run.json()["id"],
         "model_id": boards[0]["models"][0]["id"],
         "version_id": (await owner.get(f"{V1}/workspaces/{slug}/data")).json()["versions"][0]["id"],
@@ -159,6 +163,8 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "PUT /workspaces/{slug}/workflows/{kind}": {"is_on": False, "settings": {}},
         "POST /workspaces/{slug}/workflows/{kind}/run": {},
         "POST /workflow-runs/{run_id}/answer": {"go": False},
+        "POST /workspaces/{slug}/screens": screen,
+        "POST /workspaces/{slug}/screens/write": {"question": "What costs most?"},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)

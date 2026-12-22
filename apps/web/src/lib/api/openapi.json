@@ -150,6 +150,8 @@
               "recovery_drill",
               "investigation_run",
               "screen_saved",
+              "screen_written",
+              "screen_deleted",
               "signed_up",
               "signed_in",
               "sign_in_failed",
@@ -5002,6 +5004,175 @@
         "title": "ScoreResponse",
         "type": "object"
       },
+      "ScreenCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "program": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Program",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "title": "Question",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "example",
+              "built",
+              "generated"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "question",
+          "program",
+          "source"
+        ],
+        "title": "ScreenCreate",
+        "type": "object"
+      },
+      "ScreenDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ScreenDelta",
+        "type": "object"
+      },
+      "ScreenDone": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "program": {
+            "title": "Program",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/LlmUsage"
+          }
+        },
+        "required": [
+          "program",
+          "model",
+          "usage"
+        ],
+        "title": "ScreenDone",
+        "type": "object"
+      },
+      "ScreenError": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ScreenError",
+        "type": "object"
+      },
+      "ScreenOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "program": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Program",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "title": "Question",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "example",
+              "built",
+              "generated"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "question",
+          "program",
+          "source",
+          "id",
+          "created_at"
+        ],
+        "title": "ScreenOut",
+        "type": "object"
+      },
+      "ScreenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "program": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "ScreenRequest",
+        "type": "object"
+      },
       "SessionOut": {
         "additionalProperties": false,
         "properties": {
@@ -6795,6 +6966,8 @@
                       "recovery_drill",
                       "investigation_run",
                       "screen_saved",
+                      "screen_written",
+                      "screen_deleted",
                       "signed_up",
                       "signed_in",
                       "sign_in_failed",
@@ -6950,6 +7123,8 @@
                       "recovery_drill",
                       "investigation_run",
                       "screen_saved",
+                      "screen_written",
+                      "screen_deleted",
                       "signed_up",
                       "signed_in",
                       "sign_in_failed",
@@ -8204,6 +8379,39 @@
           }
         },
         "summary": "Run"
+      }
+    },
+    "/api/v1/screens/{screen_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_screens__screen_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "screen_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Screen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete"
       }
     },
     "/api/v1/team": {
@@ -9687,6 +9895,145 @@
         "summary": "Score"
       }
     },
+    "/api/v1/workspaces/{slug}/screens": {
+      "get": {
+        "description": "The screens this team or browser saved in the business, newest first.",
+        "operationId": "listed_api_v1_workspaces__slug__screens_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScreenOut"
+                  },
+                  "title": "Response Listed Api V1 Workspaces  Slug  Screens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listed"
+      },
+      "post": {
+        "operationId": "save_api_v1_workspaces__slug__screens_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
+      }
+    },
+    "/api/v1/workspaces/{slug}/screens/write": {
+      "post": {
+        "description": "Server-sent events: the names and payloads are SCREEN_EVENTS in schemas/screens.py.",
+        "operationId": "write_api_v1_workspaces__slug__screens_write_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write"
+      }
+    },
     "/api/v1/workspaces/{slug}/stop": {
       "put": {
         "description": "While stopped nothing starts and nothing is sent; releasing sends what was held.",
@@ -10152,6 +10499,9 @@
     "decision_created": "DecisionOut",
     "decision_updated": "DecisionOut",
     "finops_telemetry": "Telemetry",
+    "screen_delta": "ScreenDelta",
+    "screen_done": "ScreenDone",
+    "screen_error": "ScreenError",
     "spot_failover_recovered": "PreemptionDrill",
     "stream_error": "StreamError",
     "stream_status": "StreamState",

@@ -1,0 +1,5 @@
+{
+  "components": ["Screen", "Section", "Row", "Figure", "Bars", "Ring", "Trend", "HeatGrid", "Dots", "Spread", "Table", "OrderList", "Note", "Choice"],
+  "tools": ["orders", "breakdown", "trend", "totals", "steps"],
+  "functions": ["Count", "First", "Last", "Sum", "Avg", "Min", "Max", "Sort", "Filter", "Round", "Abs", "Floor", "Ceil", "Each"]
+}

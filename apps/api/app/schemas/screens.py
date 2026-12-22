@@ -27,6 +27,7 @@ class ScreenOut(ScreenCreate):
 
 class ScreenRequest(Contract):
     question: str = Field(min_length=3, max_length=300)
+    program: str | None = Field(default=None, max_length=MAX_PROGRAM)
 
 
 class ScreenDelta(Contract):
