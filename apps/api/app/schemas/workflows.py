@@ -10,7 +10,7 @@ from app.schemas.profile import Contract
 from app.schemas.record import Actor
 from app.schemas.workshop import Job
 
-WorkflowKind = Literal["improve_models", "clear_queue", "health_round"]
+WorkflowKind = Literal["improve_models", "clear_queue", "health_round", "train_own_ai"]
 WorkflowStepName = Literal[
     "collect_rows",
     "clean_rows",
@@ -26,6 +26,17 @@ WorkflowStepName = Literal[
     "check_parts",
     "check_score",
     "test_recovery",
+    "gather_examples",
+    "check_examples",
+    "set_exam_aside",
+    "write_examples",
+    "score_before",
+    "agree_cost",
+    "train_on_gpu",
+    "pick_best",
+    "sit_exam",
+    "referee",
+    "open_to_users",
     "report",
 ]
 STEPS: dict[WorkflowKind, tuple[WorkflowStepName, ...]] = {
@@ -42,6 +53,20 @@ STEPS: dict[WorkflowKind, tuple[WorkflowStepName, ...]] = {
     ),
     "clear_queue": ("find_waiting", "plan_fixes", "start_fixes", "report"),
     "health_round": ("check_parts", "check_score", "test_recovery", "report"),
+    "train_own_ai": (
+        "gather_examples",
+        "check_examples",
+        "set_exam_aside",
+        "write_examples",
+        "score_before",
+        "agree_cost",
+        "train_on_gpu",
+        "pick_best",
+        "sit_exam",
+        "referee",
+        "open_to_users",
+        "report",
+    ),
 }
 StepStatus = Literal["waiting", "running", "done", "skipped", "failed", "needs_you"]
 RunStatus = Literal["running", "needs_you", "done", "failed", "stopped"]

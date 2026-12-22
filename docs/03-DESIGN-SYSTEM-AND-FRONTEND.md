@@ -21,7 +21,7 @@ Measured at 1440×900 on what is visible without scrolling. `e2e/density.spec.ts
 
 | Kind of screen | Words | Figures | Clickable | Charts visible |
 |---|---|---|---|---|
-| Overview: Home, Results, Behind the scenes, Model workshop | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Overview: Home, Results, Behind the scenes, Model workshop, Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
 | Decision: Needs your OK, Automations, Watch it work | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
 | Public pages | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
 
@@ -102,6 +102,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 | | Ask for a screen | `/app/ask` | Can it show me exactly what I want to see? |
 | Automate | Automations | `/app/automations` | What may it do alone, and what does it do from start to finish? |
 | | Model workshop | `/app/models` | Can it learn from my data and get better by itself? |
+| | Train your own AI | `/app/own-ai` | Can it build me an AI of my own for one job, and what would that cost? |
 | | Connected apps | `/app/apps` | Where does it send work? |
 | | Add your data | `/app/add` | Can I try it on my own table? |
 | Trust | Does it work? | `/app/proof` | Is it better than the usual tools, and where is it not? |
@@ -114,7 +115,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 
 ### 3.2 The public site
 
-Header: name, Watch it work, Who it is for, How it works, Is it running?, "Sign in", filled "Open the app". Footer: every page. Column 1120 px. Pages: `/`, `/watch`, `/for/[industry]`, `/how-it-works`, `/help`, `/status`, `/privacy`, `/developers`, `/changes`, `/signin`, `/signup`, `/join/[token]`, not found, error.
+Header: name, Watch it work, Who it is for, How it works, Is it running?, "Sign in", filled "Open the app". Footer: every page. Column 1120 px. Pages: `/`, `/watch`, `/for/[industry]`, `/ai/[slug]` (an AI someone opened to users), `/how-it-works`, `/help`, `/status`, `/privacy`, `/developers`, `/changes`, `/signin`, `/signup`, `/join/[token]`, not found, error.
 
 ### 3.3 Signing in
 
@@ -157,6 +158,16 @@ Nobody has to. A visitor is a **guest** and can use every demo business. Signing
 | holdout | final exam |
 | training | learning |
 | AUROC on a hidden class | spots a new kind of problem |
+| language model, LLM | an AI that reads and writes; "your own AI" for a trained one |
+| base model | the model you start from |
+| fine-tuning, LoRA | training |
+| epoch | round |
+| parameters | size, in billions ("4 billion") |
+| train, validation, test split | learn from, try out on, final exam |
+| auditor, verification | the referee |
+| tokens | not shown; "about N words" |
+| endpoint, deployment | open to users |
+| scale to zero | asleep |
 
 - Certainty words follow the number: under 60 "may be", 60 to 85 "probably", over 85 "very likely".
 - "Started a fix", never "fixed", until the outcome is known. Rounded figures shown together add up.
@@ -255,7 +266,7 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 ## 9. Code boundaries (enforced by ESLint)
 
 - `src/lib` imports nothing above it. `src/hooks` and `src/state` import `lib`. `src/components/ui` and `charts` import those. A screen folder imports `ui`, `charts`, `shell` pieces it is given, never another screen folder. `src/app` only composes.
-- Screen folders: `site`, `watch`, `home`, `inbox`, `results`, `ask`, `automations`, `models`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
+- Screen folders: `site`, `watch`, `home`, `inbox`, `results`, `ask`, `automations`, `models`, `own-ai`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
 - API calls only in `src/lib/api/client.ts`, called only from hooks and state. No `useEffect` in components. No timers outside the named hooks. No colour literals, palette classes, arbitrary values, uppercase, letter-spacing or italics.
 - `@openuidev/*` is imported only in `src/components/ask/openui/`. Its development widget is replaced by a stub in `next.config.ts` and its install report is off in `.npmrc`.
 

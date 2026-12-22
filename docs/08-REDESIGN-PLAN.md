@@ -9,6 +9,7 @@ Changes made at and after approval, which win over the text below:
 - **Accounts, teams and roles, notifications, connections, full observability**: `docs/09` sections 2 to 4. Nobody has to sign in.
 - **Screens written by AI** with OpenUI: `docs/09` section 8.
 - **A model workshop**: clean the data, make extra rows, train many kinds of model for several jobs, compare, and go live in one click; and **workflows** that do it all by themselves: `docs/09` sections 6 and 7.
+- **Train your own AI** (asked for on 2026-12-21): a separate feature that builds a small language model for one job, from gathering examples to opening it to users. Any Hugging Face model, trained on a rented NVIDIA GPU at Nebius, with the cost shown before anything is spent and a referee that blocks made-up scores: `docs/09` section 9. Everything but the GPU run works without a key.
 - Task A5's own recorder comes now; sending steps to Nebius Tracing stays in Stage C.
 
 ## 1. Overview
