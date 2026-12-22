@@ -382,6 +382,20 @@
   [data-draw="run"] .draw-y {
     animation: draw-y 500ms var(--ease-out) backwards;
   }
+  [data-draw="wait"] .draw-pop {
+    opacity: 0;
+  }
+  /* Squares fill one by one; each sets its own animation-delay. */
+  [data-draw="run"] .draw-pop {
+    animation-name: appear;
+    animation-duration: var(--dur-base);
+    animation-timing-function: var(--ease-out);
+    animation-fill-mode: backwards;
+  }
+  /* Small blocks travel along a line while something is really running. */
+  .travel {
+    animation: travel 800ms linear infinite;
+  }
 }
 @keyframes draw-x {
   from { clip-path: inset(-8px 100% -8px -8px); }
@@ -392,6 +406,20 @@
   to { clip-path: inset(-8px); }
 }
 
+/* A small dot's pointer target, 24 px and more, without growing the dot. */
+.hit-dot::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+/* The dashes are the blocks; they stay, still, under reduced motion. */
+.travel {
+  stroke-dasharray: 4 12;
+}
+@keyframes travel {
+  to { stroke-dashoffset: -16; }
+}
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
