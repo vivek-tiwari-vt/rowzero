@@ -41,7 +41,7 @@ from adapters.fallback_engine import CalibratedHybridFallbackEngine
 from adapters.tabular_foundation import SEED, Engine
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
-from app.models.entities import StreamDecision, WorkspaceRow
+from app.models.entities import Policy, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.api import LlmUsage
 from app.schemas.profile import SchemaProfile
 from app.services.access import SYSTEM
@@ -56,6 +56,7 @@ from app.services.arena_runner import (
     rowzero_batch,
     xgboost_batch,
 )
+from app.services.automations import decide
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
@@ -64,6 +65,7 @@ from app.services.gpu_client import GpuClient, Tier
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable
 from app.services.profiler import redact_row
 from app.services.scoring import (
+    Evaluation,
     Meter,
     judged,
     levers_of,
@@ -429,7 +431,7 @@ async def run_cell(session, gpu, llm, settings, slug: str, budget: int) -> dict[
     taught = []
     for position, row in enumerate(chosen):
         evaluation = judged(row.masked_payload, by_row[row.external_row_id], workspace, policy)
-        decision: StreamDecision = to_decision(evaluation, workspace, policy, row.external_row_id)
+        decision = as_decision(evaluation, workspace, policy, row.external_row_id)
         session.add(decision)
         await session.flush()
         known = {anchor.id for anchor in await all_anchors(session, workspace)}
@@ -445,6 +447,12 @@ async def run_cell(session, gpu, llm, settings, slug: str, budget: int) -> dict[
     return systems
 
 
+def as_decision(evaluation: Evaluation, workspace: Workspace, policy: Policy, order: str) -> StreamDecision:
+    """The order as the API would store it, with no rules and no ceiling but the policy's own."""
+    verdict = decide(evaluation, [], policy, is_stopped=False, ceiling_usd=float("inf"))
+    return to_decision(evaluation, workspace, policy, order, None, verdict)
+
+
 async def forensic_latency(session, llm, workspace, policy, bundle, tests, scores) -> dict[str, Any]:
     if llm is None:
         return {"status": "not_run", "reason": NO_KEY}
@@ -454,7 +462,7 @@ async def forensic_latency(session, llm, workspace, policy, bundle, tests, score
         if 1 - score.p_safe >= policy.risk_threshold
     ][:FORENSIC_BRIEFS]
     decisions = [
-        to_decision(
+        as_decision(
             judged(row.masked_payload, score, workspace, policy), workspace, policy, row.external_row_id
         )
         for row, score in risky
@@ -558,7 +566,11 @@ async def run_benchmark(
     if gpu is None:
         gpu = in_process_gpu(engine)
     templates = {t.slug: t for t in load_templates(settings.datasets_dir) if slugs is None or t.slug in slugs}
-    app = create_app(settings if use_llm else settings.model_copy(update={"nebius_api_key": ""}), gpu=gpu)
+    app = create_app(
+        settings if use_llm else settings.model_copy(update={"nebius_api_key": ""}),
+        gpu=gpu,
+        seed_own_ai=False,
+    )
     results: dict[str, Any] = {}
     async with app.router.lifespan_context(app):
         sessions, llm = app.state.sessions, app.state.llm

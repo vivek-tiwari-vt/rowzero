@@ -57,7 +57,7 @@ async def main() -> int:
             database_url=f"sqlite+aiosqlite:///{Path(folder) / 'eval.db'}",
             rate_limit_forensics_per_15m=10_000,
         )
-        app = create_app(settings, gpu=in_process_gpu())
+        app = create_app(settings, gpu=in_process_gpu(), seed_own_ai=False)
         transport = httpx.ASGITransport(app=app)
         async with (
             app.router.lifespan_context(app),

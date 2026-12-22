@@ -168,7 +168,7 @@ def _cell(value: Any, names: list[str] | None) -> str:
 
 
 def _where(column: str, only: Sequence[str], names: list[str] | None) -> str:
-    """The dataset server's filter: the column quoted, string values escaped."""
+    """The dataset server's filter: the column quoted, string values escaped. It refuses IN with a 422."""
     quoted = '"' + column.replace('"', '""') + '"'
     if names is None:
         values = ["'" + value.replace("'", "''") + "'" for value in only]
@@ -178,7 +178,7 @@ def _where(column: str, only: Sequence[str], names: list[str] | None) -> str:
         if unknown:
             raise Rejected(f"The column {column!r} has no class {unknown[0]!r}.")
         values = [numbers[_plain_name(value)] for value in only]
-    return f"{quoted} IN ({','.join(values)})"
+    return " OR ".join(f"{quoted}={value}" for value in values)
 
 
 class HubClient:

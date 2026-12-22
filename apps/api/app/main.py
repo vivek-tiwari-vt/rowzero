@@ -87,6 +87,7 @@ def create_app(
     cloud: Cloud | None = None,
     bucket: Bucket | None = None,
     hub_http: httpx.AsyncClient | None = None,
+    seed_own_ai: bool = True,
     endpoint_http: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     """The keyword arguments stand in for Composio and Tavily, Nebius AI Cloud, its bucket, Hugging Face and a
@@ -145,7 +146,8 @@ def create_app(
         async with state.sessions() as session:
             await state.own.lm.budget.load(session)
         await rentals.reconcile(datetime.now(UTC))
-        await ready_made.seed(state.own)
+        if seed_own_ai:
+            await ready_made.seed(state.own)
         await state.workflows.recover()
 
         async def expire_demo_teams(now: datetime) -> None:
