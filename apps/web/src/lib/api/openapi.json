@@ -90,6 +90,7 @@
       },
       "ActivityOut": {
         "additionalProperties": false,
+        "description": "`external_row_id` is the order's own id on lines about an order.",
         "properties": {
           "actor": {
             "$ref": "#/components/schemas/Actor"
@@ -116,6 +117,17 @@
             "title": "Details",
             "type": "object"
           },
+          "external_row_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Row Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -132,6 +144,9 @@
               "delivery_sent",
               "delivery_failed",
               "delivery_not_connected",
+              "delivery_not_sent",
+              "page_found",
+              "suggestion_refused",
               "automation_added",
               "automation_changed",
               "automation_removed",
@@ -216,6 +231,7 @@
           "actor",
           "workspace_slug",
           "decision_id",
+          "external_row_id",
           "trace_id",
           "details"
         ],
@@ -504,7 +520,8 @@
               "ready",
               "off",
               "needs_key",
-              "failing"
+              "failing",
+              "stand_in"
             ],
             "title": "State",
             "type": "string"
@@ -720,6 +737,71 @@
           "lanes"
         ],
         "title": "ArenaSummary",
+        "type": "object"
+      },
+      "Ask": {
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "Ask",
+        "type": "object"
+      },
+      "AskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "chances": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chances"
+          },
+          "is_clear": {
+            "title": "Is Clear",
+            "type": "boolean"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "number"
+          },
+          "way": {
+            "enum": [
+              "simple",
+              "instructions",
+              "trained"
+            ],
+            "title": "Way",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "is_clear",
+          "chances",
+          "way",
+          "ms"
+        ],
+        "title": "AskOut",
         "type": "object"
       },
       "AutomationCreate": {
@@ -1111,6 +1193,129 @@
         "title": "CertaintyBin",
         "type": "object"
       },
+      "CheckResult": {
+        "additionalProperties": false,
+        "description": "`expected` and `found` are what the check compared, as plain figures.",
+        "properties": {
+          "check": {
+            "enum": [
+              "same_exam",
+              "not_seen",
+              "all_answered",
+              "score_matches",
+              "second_ai",
+              "enough_rows",
+              "beats_start"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "caution",
+              "blocked"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "outcome",
+          "expected",
+          "found"
+        ],
+        "title": "CheckResult",
+        "type": "object"
+      },
+      "Claim": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Claim",
+        "type": "object"
+      },
+      "ClaimVerdict": {
+        "additionalProperties": false,
+        "description": "A claim passes when every figure in it is one the referee recomputed.",
+        "properties": {
+          "claimed": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Claimed",
+            "type": "array"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "blocked",
+              "no_figure"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "real_score": {
+            "title": "Real Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "outcome",
+          "claimed",
+          "real_score",
+          "low",
+          "high"
+        ],
+        "title": "ClaimVerdict",
+        "type": "object"
+      },
       "ColumnMatch": {
         "additionalProperties": false,
         "description": "How alike a column looks in the real and the made-up rows: 1 is identical, 0 has nothing in common.",
@@ -1339,6 +1544,80 @@
           "options"
         ],
         "title": "ControllableLever",
+        "type": "object"
+      },
+      "CostLine": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "enum": [
+              "price_list",
+              "worked_out",
+              "measured"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "high_usd": {
+            "title": "High Usd",
+            "type": "number"
+          },
+          "low_usd": {
+            "title": "Low Usd",
+            "type": "number"
+          },
+          "part": {
+            "enum": [
+              "write_examples",
+              "get_ready",
+              "training",
+              "exam",
+              "disk",
+              "second_ai"
+            ],
+            "title": "Part",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "low_usd",
+          "high_usd",
+          "basis"
+        ],
+        "title": "CostLine",
+        "type": "object"
+      },
+      "Credit": {
+        "additionalProperties": false,
+        "description": "Where text came from. `licence` None means none was stated.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "address",
+          "licence"
+        ],
+        "title": "Credit",
         "type": "object"
       },
       "DataOut": {
@@ -1844,7 +2123,8 @@
               "sent",
               "failed",
               "unsure",
-              "not_connected"
+              "not_connected",
+              "not_sent"
             ],
             "title": "Status",
             "type": "string"
@@ -1890,6 +2170,149 @@
           "member_id"
         ],
         "title": "DemoSwitch",
+        "type": "object"
+      },
+      "Estimate": {
+        "additionalProperties": false,
+        "description": "`limit_usd` is what the person approves; `worst_case_usd` is what a job left alone could still reach.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "can_rent": {
+            "title": "Can Rent",
+            "type": "boolean"
+          },
+          "cannot_rent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_connected",
+                  "no_limit_set",
+                  "sign_in",
+                  "team_not_allowed",
+                  "not_allowed",
+                  "over_limit",
+                  "already_running"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cannot Rent"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpuChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "high_usd": {
+            "title": "High Usd",
+            "type": "number"
+          },
+          "learning_examples": {
+            "title": "Learning Examples",
+            "type": "integer"
+          },
+          "learning_tokens": {
+            "title": "Learning Tokens",
+            "type": "integer"
+          },
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CostLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "low_usd": {
+            "title": "Low Usd",
+            "type": "number"
+          },
+          "memory_needed_gb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Needed Gb"
+          },
+          "open_per_day_usd": {
+            "title": "Open Per Day Usd",
+            "type": "number"
+          },
+          "open_per_hour_usd": {
+            "title": "Open Per Hour Usd",
+            "type": "number"
+          },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/GpuChoice"
+            },
+            "title": "Others",
+            "type": "array"
+          },
+          "prices_read_on": {
+            "format": "date",
+            "title": "Prices Read On",
+            "type": "string"
+          },
+          "speed_basis": {
+            "enum": [
+              "price_list",
+              "worked_out",
+              "measured"
+            ],
+            "title": "Speed Basis",
+            "type": "string"
+          },
+          "worst_case_usd": {
+            "title": "Worst Case Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "base",
+          "learning_examples",
+          "learning_tokens",
+          "memory_needed_gb",
+          "chosen",
+          "others",
+          "lines",
+          "low_usd",
+          "high_usd",
+          "limit_usd",
+          "worst_case_usd",
+          "open_per_hour_usd",
+          "open_per_day_usd",
+          "speed_basis",
+          "prices_read_on",
+          "can_rent",
+          "cannot_rent"
+        ],
+        "title": "Estimate",
         "type": "object"
       },
       "Exam": {
@@ -1994,6 +2417,218 @@
         "title": "Exam",
         "type": "object"
       },
+      "Example": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Credit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "found": {
+            "items": {
+              "enum": [
+                "exact_copy",
+                "near_copy",
+                "no_answer",
+                "too_long",
+                "answer_not_listed",
+                "two_answers",
+                "second_ai_disagrees",
+                "thumbs_down"
+              ],
+              "type": "string"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "enum": [
+                  "learn",
+                  "tune",
+                  "exam"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "typed",
+              "orders",
+              "hugging_face",
+              "web",
+              "made_up",
+              "correction"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "kept",
+              "flagged",
+              "removed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "source",
+          "credit",
+          "part",
+          "state",
+          "found",
+          "suggestion"
+        ],
+        "title": "Example",
+        "type": "object"
+      },
+      "ExampleChange": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kept",
+                  "removed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "title": "ExampleChange",
+        "type": "object"
+      },
+      "ExampleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "ExampleIn",
+        "type": "object"
+      },
+      "ExamplePage": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Example"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "rows"
+        ],
+        "title": "ExamplePage",
+        "type": "object"
+      },
+      "ExamplesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleIn"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "ExamplesIn",
+        "type": "object"
+      },
       "FeedbackRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2085,6 +2720,80 @@
           "engine_used"
         ],
         "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "FindOut": {
+        "additionalProperties": false,
+        "description": "One official page. `quote` is an exact piece of what the search returned for it. `published_at` is an estimate.",
+        "properties": {
+          "answer": {
+            "enum": [
+              "open",
+              "accepted",
+              "refused"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "found_at": {
+            "format": "date-time",
+            "title": "Found At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/AutomationCreate"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "problem",
+          "site",
+          "title",
+          "quote",
+          "url",
+          "published_at",
+          "found_at",
+          "answer",
+          "suggestion"
+        ],
+        "title": "FindOut",
         "type": "object"
       },
       "Finding": {
@@ -2445,6 +3154,81 @@
         "title": "ForensicBrief",
         "type": "object"
       },
+      "Gather": {
+        "additionalProperties": false,
+        "description": "Bring examples in from the business's own orders or from a Hugging Face dataset.",
+        "properties": {
+          "answer_column": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Column"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][\\w.-]{0,95}/[A-Za-z0-9][\\w.-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "may_use": {
+            "default": false,
+            "title": "May Use",
+            "type": "boolean"
+          },
+          "only_answers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Only Answers",
+            "type": "array"
+          },
+          "question_column": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Column"
+          },
+          "rows": {
+            "default": 300,
+            "maximum": 1000.0,
+            "minimum": 10.0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "orders",
+              "hugging_face"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Gather",
+        "type": "object"
+      },
       "GoLive": {
         "additionalProperties": false,
         "description": "`model_id` None gives the job back to the built-in NVIDIA model.",
@@ -2482,6 +3266,58 @@
           "model_id"
         ],
         "title": "GoLive",
+        "type": "object"
+      },
+      "GpuChoice": {
+        "additionalProperties": false,
+        "description": "A GPU the model fits on, what the whole training would cost there, and how long it would take.",
+        "properties": {
+          "gpu": {
+            "enum": [
+              "l40s",
+              "rtx6000",
+              "h100",
+              "h200",
+              "b200"
+            ],
+            "title": "Gpu",
+            "type": "string"
+          },
+          "high_minutes": {
+            "title": "High Minutes",
+            "type": "number"
+          },
+          "high_usd": {
+            "title": "High Usd",
+            "type": "number"
+          },
+          "low_minutes": {
+            "title": "Low Minutes",
+            "type": "number"
+          },
+          "low_usd": {
+            "title": "Low Usd",
+            "type": "number"
+          },
+          "memory_gb": {
+            "title": "Memory Gb",
+            "type": "integer"
+          },
+          "usd_per_hour": {
+            "title": "Usd Per Hour",
+            "type": "number"
+          }
+        },
+        "required": [
+          "gpu",
+          "memory_gb",
+          "usd_per_hour",
+          "low_usd",
+          "high_usd",
+          "low_minutes",
+          "high_minutes"
+        ],
+        "title": "GpuChoice",
         "type": "object"
       },
       "GpuWorkerHealth": {
@@ -2602,6 +3438,248 @@
           "gpu_worker"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HubAccountOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_connect": {
+            "title": "Can Connect",
+            "type": "boolean"
+          },
+          "is_connected": {
+            "title": "Is Connected",
+            "type": "boolean"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "is_connected",
+          "can_connect",
+          "username"
+        ],
+        "title": "HubAccountOut",
+        "type": "object"
+      },
+      "HubConnect": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "HubConnect",
+        "type": "object"
+      },
+      "HubDataset": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "downloads": {
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "sample": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "maxItems": 5,
+            "title": "Sample",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "licence",
+          "rows",
+          "downloads",
+          "columns",
+          "sample"
+        ],
+        "title": "HubDataset",
+        "type": "object"
+      },
+      "HubModel": {
+        "additionalProperties": false,
+        "description": "What Hugging Face says about a model, and whether it can be trained here.",
+        "properties": {
+          "downloads": {
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "file_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Bytes"
+          },
+          "fit": {
+            "enum": [
+              "ready",
+              "untried",
+              "needs_account",
+              "cannot"
+            ],
+            "title": "Fit",
+            "type": "string"
+          },
+          "is_suggested": {
+            "title": "Is Suggested",
+            "type": "boolean"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "licence_use": {
+            "enum": [
+              "open",
+              "read_first",
+              "not_for_business"
+            ],
+            "title": "Licence Use",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "gated",
+                "private",
+                "needs_author_code",
+                "not_a_text_model",
+                "already_compressed",
+                "no_safetensors",
+                "too_large",
+                "size_unknown",
+                "family_not_listed"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "smallest_gpu": {
+            "anyOf": [
+              {
+                "enum": [
+                  "l40s",
+                  "rtx6000",
+                  "h100",
+                  "h200",
+                  "b200"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smallest Gpu"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          }
+        },
+        "required": [
+          "name",
+          "weights",
+          "file_bytes",
+          "family",
+          "licence",
+          "licence_use",
+          "downloads",
+          "fit",
+          "reasons",
+          "smallest_gpu",
+          "is_suggested"
+        ],
+        "title": "HubModel",
         "type": "object"
       },
       "IngestResponse": {
@@ -3240,6 +4318,49 @@
         "title": "LlmUsage",
         "type": "object"
       },
+      "LookupOut": {
+        "additionalProperties": false,
+        "description": "`stored`: searched less than a day ago, so nothing was asked again. `failed` stays until the next day.",
+        "properties": {
+          "finds": {
+            "items": {
+              "$ref": "#/components/schemas/FindOut"
+            },
+            "title": "Finds",
+            "type": "array"
+          },
+          "searched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searched At"
+          },
+          "state": {
+            "enum": [
+              "searched",
+              "stored",
+              "no_topic",
+              "needs_key",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "searched_at",
+          "finds"
+        ],
+        "title": "LookupOut",
+        "type": "object"
+      },
       "MadeUpReport": {
         "additionalProperties": false,
         "description": "`told_apart` is how often a model can tell real from made-up: 0.5 is a coin flip. `used` follows the scores.",
@@ -3454,7 +4575,7 @@
       },
       "Message": {
         "additionalProperties": false,
-        "description": "The exact text an app would get.",
+        "description": "The exact text an app would get. `why` says why this order would not be sent; None when it would.",
         "properties": {
           "app": {
             "title": "App",
@@ -3469,7 +4590,8 @@
               "ready",
               "off",
               "needs_key",
-              "failing"
+              "failing",
+              "stand_in"
             ],
             "title": "State",
             "type": "string"
@@ -3477,6 +4599,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
           }
         },
         "required": [
@@ -3839,6 +4972,731 @@
           "check_ms"
         ],
         "title": "OrderPoint",
+        "type": "object"
+      },
+      "OwnAiCard": {
+        "additionalProperties": false,
+        "description": "What a user of the finished AI may know about it.",
+        "properties": {
+          "answers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "awake": {
+            "enum": [
+              "always",
+              "awake",
+              "waking",
+              "asleep"
+            ],
+            "title": "Awake",
+            "type": "string"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/Credit"
+            },
+            "title": "Credits",
+            "type": "array"
+          },
+          "exam_rows": {
+            "title": "Exam Rows",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "sort",
+              "write"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "way": {
+            "enum": [
+              "simple",
+              "instructions",
+              "trained"
+            ],
+            "title": "Way",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "goal",
+          "answers",
+          "way",
+          "base",
+          "score",
+          "low",
+          "high",
+          "exam_rows",
+          "awake",
+          "credits"
+        ],
+        "title": "OwnAiCard",
+        "type": "object"
+      },
+      "OwnAiCreate": {
+        "additionalProperties": false,
+        "description": "`answers` is the fixed list a \"sort\" job chooses from; a \"write\" job has none.",
+        "properties": {
+          "answers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Answers",
+            "type": "array"
+          },
+          "goal": {
+            "maxLength": 400,
+            "minLength": 10,
+            "title": "Goal",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sort",
+              "write"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "goal"
+        ],
+        "title": "OwnAiCreate",
+        "type": "object"
+      },
+      "OwnAiOut": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "asked": {
+            "title": "Asked",
+            "type": "integer"
+          },
+          "awake": {
+            "enum": [
+              "always",
+              "awake",
+              "waking",
+              "asleep"
+            ],
+            "title": "Awake",
+            "type": "string"
+          },
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "by_check": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "exact_copy",
+                "near_copy",
+                "no_answer",
+                "too_long",
+                "answer_not_listed",
+                "two_answers",
+                "second_ai_disagrees",
+                "thumbs_down"
+              ]
+            },
+            "title": "By Check",
+            "type": "object"
+          },
+          "by_part": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "learn",
+                "tune",
+                "exam"
+              ]
+            },
+            "title": "By Part",
+            "type": "object"
+          },
+          "by_source": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "typed",
+                "orders",
+                "hugging_face",
+                "web",
+                "made_up",
+                "correction"
+              ]
+            },
+            "title": "By Source",
+            "type": "object"
+          },
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/Credit"
+            },
+            "title": "Credits",
+            "type": "array"
+          },
+          "examples": {
+            "title": "Examples",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_ready_made": {
+            "title": "Is Ready Made",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "sort",
+              "write"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "live_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Id"
+          },
+          "live_way": {
+            "anyOf": [
+              {
+                "enum": [
+                  "simple",
+                  "instructions",
+                  "trained"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Way"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/OwnModelOut"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "seal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seal"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "thumbs_down": {
+            "title": "Thumbs Down",
+            "type": "integer"
+          },
+          "thumbs_up": {
+            "title": "Thumbs Up",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "kind",
+          "goal",
+          "is_ready_made",
+          "examples",
+          "best_score",
+          "live_way",
+          "answers",
+          "credits",
+          "by_source",
+          "by_part",
+          "by_check",
+          "seal",
+          "models",
+          "live_id",
+          "awake",
+          "asked",
+          "thumbs_up",
+          "thumbs_down",
+          "run_id"
+        ],
+        "title": "OwnAiOut",
+        "type": "object"
+      },
+      "OwnAiSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "examples": {
+            "title": "Examples",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_ready_made": {
+            "title": "Is Ready Made",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "sort",
+              "write"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "live_way": {
+            "anyOf": [
+              {
+                "enum": [
+                  "simple",
+                  "instructions",
+                  "trained"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Way"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "kind",
+          "goal",
+          "is_ready_made",
+          "examples",
+          "best_score",
+          "live_way"
+        ],
+        "title": "OwnAiSummary",
+        "type": "object"
+      },
+      "OwnExam": {
+        "additionalProperties": false,
+        "description": "One model on the sealed exam. `before` is the same model untrained, or the plain instructions.\n\n`off_list` is the share of answers that were not on the list, for \"sort\" jobs.",
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "number"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "by_answer": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "By Answer",
+            "type": "object"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "off_list_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off List After"
+          },
+          "off_list_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off List Before"
+          },
+          "outcome": {
+            "enum": [
+              "better",
+              "same",
+              "worse"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "before",
+          "after",
+          "low",
+          "high",
+          "outcome",
+          "off_list_before",
+          "off_list_after",
+          "by_answer"
+        ],
+        "title": "OwnExam",
+        "type": "object"
+      },
+      "OwnGoLive": {
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id"
+        ],
+        "title": "OwnGoLive",
+        "type": "object"
+      },
+      "OwnLiveOut": {
+        "additionalProperties": false,
+        "description": "`access_key` is shown this once; only its hash is stored.",
+        "properties": {
+          "access_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Key"
+          },
+          "own_ai": {
+            "$ref": "#/components/schemas/OwnAiOut"
+          }
+        },
+        "required": [
+          "own_ai",
+          "access_key"
+        ],
+        "title": "OwnLiveOut",
+        "type": "object"
+      },
+      "OwnModelOut": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "estimated_high_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated High Usd"
+          },
+          "estimated_low_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Low Usd"
+          },
+          "exam": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnExam"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_old_exam": {
+            "title": "Is Old Exam",
+            "type": "boolean"
+          },
+          "learned_from": {
+            "title": "Learned From",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "referee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefereeReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spent_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Usd"
+          },
+          "status": {
+            "enum": [
+              "training",
+              "tested",
+              "blocked",
+              "live",
+              "past",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "way": {
+            "enum": [
+              "simple",
+              "instructions",
+              "trained"
+            ],
+            "title": "Way",
+            "type": "string"
+          },
+          "went_live_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Went Live At"
+          },
+          "written_used": {
+            "title": "Written Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "way",
+          "base",
+          "status",
+          "learned_from",
+          "written_used",
+          "exam",
+          "is_old_exam",
+          "referee",
+          "estimated_low_usd",
+          "estimated_high_usd",
+          "spent_usd",
+          "created_at",
+          "went_live_at",
+          "error"
+        ],
+        "title": "OwnModelOut",
         "type": "object"
       },
       "PartOut": {
@@ -4546,6 +6404,48 @@
         "title": "Reason",
         "type": "object"
       },
+      "RefereeReport": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "caution",
+              "blocked"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "recomputed_score": {
+            "title": "Recomputed Score",
+            "type": "number"
+          },
+          "reported_score": {
+            "title": "Reported Score",
+            "type": "number"
+          },
+          "seal": {
+            "title": "Seal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "checks",
+          "reported_score",
+          "recomputed_score",
+          "seal"
+        ],
+        "title": "RefereeReport",
+        "type": "object"
+      },
       "RejectedMetric": {
         "additionalProperties": false,
         "properties": {
@@ -4573,6 +6473,94 @@
           "reason"
         ],
         "title": "RejectedMetric",
+        "type": "object"
+      },
+      "RentalOut": {
+        "additionalProperties": false,
+        "description": "One machine at Nebius that costs money while it runs.",
+        "properties": {
+          "gpu": {
+            "enum": [
+              "l40s",
+              "rtx6000",
+              "h100",
+              "h200",
+              "b200"
+            ],
+            "title": "Gpu",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "job",
+              "endpoint"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "number"
+          },
+          "own_ai_name": {
+            "title": "Own Ai Name",
+            "type": "string"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "number"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "usd_per_hour": {
+            "title": "Usd Per Hour",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "own_ai_name",
+          "kind",
+          "gpu",
+          "usd_per_hour",
+          "state",
+          "started_at",
+          "stopped_at",
+          "spent_usd",
+          "limit_usd"
+        ],
+        "title": "RentalOut",
         "type": "object"
       },
       "RescueAction": {
@@ -4765,7 +6753,8 @@
               "write_screen",
               "workflow",
               "workflow_step",
-              "api_request"
+              "api_request",
+              "web_search"
             ],
             "title": "Name",
             "type": "string"
@@ -4869,7 +6858,8 @@
               "write_screen",
               "workflow",
               "workflow_step",
-              "api_request"
+              "api_request",
+              "web_search"
             ],
             "title": "Name",
             "type": "string"
@@ -5167,7 +7157,8 @@
               "write_screen",
               "workflow",
               "workflow_step",
-              "api_request"
+              "api_request",
+              "web_search"
             ],
             "title": "Name",
             "type": "string"
@@ -5253,6 +7244,74 @@
         "title": "SpeedCell",
         "type": "object"
       },
+      "Spending": {
+        "additionalProperties": false,
+        "description": "`limit_usd` is the owner's ceiling for all rented GPUs together; 0 means renting is off.",
+        "properties": {
+          "has_run_on_nebius": {
+            "title": "Has Run On Nebius",
+            "type": "boolean"
+          },
+          "is_connected": {
+            "title": "Is Connected",
+            "type": "boolean"
+          },
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "number"
+          },
+          "past": {
+            "items": {
+              "$ref": "#/components/schemas/RentalOut"
+            },
+            "title": "Past",
+            "type": "array"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "running": {
+            "items": {
+              "$ref": "#/components/schemas/RentalOut"
+            },
+            "title": "Running",
+            "type": "array"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "number"
+          },
+          "tokens_per_day_usd": {
+            "title": "Tokens Per Day Usd",
+            "type": "number"
+          },
+          "tokens_today_usd": {
+            "title": "Tokens Today Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "is_connected",
+          "region",
+          "limit_usd",
+          "spent_usd",
+          "running",
+          "past",
+          "tokens_today_usd",
+          "tokens_per_day_usd",
+          "has_run_on_nebius"
+        ],
+        "title": "Spending",
+        "type": "object"
+      },
       "StepStat": {
         "additionalProperties": false,
         "properties": {
@@ -5282,7 +7341,8 @@
               "write_screen",
               "workflow",
               "workflow_step",
-              "api_request"
+              "api_request",
+              "web_search"
             ],
             "title": "Name",
             "type": "string"
@@ -5537,6 +7597,48 @@
         "title": "Telemetry",
         "type": "object"
       },
+      "Thumbs": {
+        "additionalProperties": false,
+        "description": "A thumbs down keeps the question, with the right answer if the user gives one.",
+        "properties": {
+          "answer": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "is_good": {
+            "title": "Is Good",
+            "type": "boolean"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "right_answer": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Answer"
+          }
+        },
+        "required": [
+          "is_good",
+          "question",
+          "answer"
+        ],
+        "title": "Thumbs",
+        "type": "object"
+      },
       "TimeBucket": {
         "additionalProperties": false,
         "properties": {
@@ -5632,6 +7734,155 @@
           "reasoning_model"
         ],
         "title": "TokenFactoryHealth",
+        "type": "object"
+      },
+      "TrainChoices": {
+        "additionalProperties": false,
+        "description": "What to train and how. Changing any of these changes the estimate.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][\\w.-]{0,95}/[A-Za-z0-9][\\w.-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "enum": [
+                  "l40s",
+                  "rtx6000",
+                  "h100",
+                  "h200",
+                  "b200"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          },
+          "rounds": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Rounds",
+            "type": "integer"
+          },
+          "ways": {
+            "items": {
+              "enum": [
+                "simple",
+                "instructions",
+                "trained"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Ways",
+            "type": "array"
+          },
+          "written_examples": {
+            "default": 0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Written Examples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ways"
+        ],
+        "title": "TrainChoices",
+        "type": "object"
+      },
+      "TrainStart": {
+        "additionalProperties": false,
+        "description": "`approved_limit_usd` must equal the estimate's limit; anything else is refused with the new estimate.",
+        "properties": {
+          "approved_limit_usd": {
+            "minimum": 0.0,
+            "title": "Approved Limit Usd",
+            "type": "number"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][\\w.-]{0,95}/[A-Za-z0-9][\\w.-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "enum": [
+                  "l40s",
+                  "rtx6000",
+                  "h100",
+                  "h200",
+                  "b200"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          },
+          "read_licence": {
+            "default": false,
+            "title": "Read Licence",
+            "type": "boolean"
+          },
+          "rounds": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Rounds",
+            "type": "integer"
+          },
+          "ways": {
+            "items": {
+              "enum": [
+                "simple",
+                "instructions",
+                "trained"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Ways",
+            "type": "array"
+          },
+          "written_examples": {
+            "default": 0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Written Examples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ways",
+          "approved_limit_usd"
+        ],
+        "title": "TrainStart",
         "type": "object"
       },
       "UptimeBar": {
@@ -6750,6 +9001,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[^\\x00]*$",
                   "type": "string"
                 },
                 {
@@ -6777,6 +9029,9 @@
                       "delivery_sent",
                       "delivery_failed",
                       "delivery_not_connected",
+                      "delivery_not_sent",
+                      "page_found",
+                      "suggestion_refused",
                       "automation_added",
                       "automation_changed",
                       "automation_removed",
@@ -6867,6 +9122,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 2,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
           }
         ],
         "responses": {
@@ -6905,6 +9179,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[^\\x00]*$",
                   "type": "string"
                 },
                 {
@@ -6932,6 +9207,9 @@
                       "delivery_sent",
                       "delivery_failed",
                       "delivery_not_connected",
+                      "delivery_not_sent",
+                      "page_found",
+                      "suggestion_refused",
                       "automation_added",
                       "automation_changed",
                       "automation_removed",
@@ -7009,6 +9287,25 @@
                 }
               ],
               "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 2,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           }
         ],
@@ -7555,6 +9852,47 @@
         "summary": "Forensics"
       }
     },
+    "/api/v1/decisions/{decision_id}/lookup": {
+      "post": {
+        "description": "Official pages about this order's problem: searched now, or the last day's answer.",
+        "operationId": "lookup_api_v1_decisions__decision_id__lookup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lookup"
+      }
+    },
     "/api/v1/decisions/{decision_id}/messages": {
       "get": {
         "description": "The exact text each app would get about this order's fix. Empty when the order has none.",
@@ -7716,6 +10054,203 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/v1/hub/datasets": {
+      "get": {
+        "operationId": "search_datasets_api_v1_hub_datasets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HubDataset"
+                  },
+                  "title": "Response Search Datasets Api V1 Hub Datasets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Datasets"
+      }
+    },
+    "/api/v1/hub/datasets/{owner}/{name}": {
+      "get": {
+        "operationId": "read_dataset_api_v1_hub_datasets__owner___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubDataset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Dataset"
+      }
+    },
+    "/api/v1/hub/models": {
+      "get": {
+        "operationId": "search_models_api_v1_hub_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Owner",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HubModel"
+                  },
+                  "title": "Response Search Models Api V1 Hub Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Models"
+      }
+    },
+    "/api/v1/hub/models/{owner}/{name}": {
+      "get": {
+        "operationId": "read_model_api_v1_hub_models__owner___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Model"
       }
     },
     "/api/v1/invites/{token}": {
@@ -8110,6 +10645,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[^\\x00]*$",
                   "type": "string"
                 },
                 {
@@ -8143,6 +10679,772 @@
           }
         },
         "summary": "Observe"
+      }
+    },
+    "/api/v1/own-ai/{ai_slug}/ask": {
+      "post": {
+        "description": "Programs may send the access key as `Authorization: Bearer <key>`; a wrong one is refused.",
+        "operationId": "ask_api_v1_own_ai__ai_slug__ask_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ai_slug",
+            "required": true,
+            "schema": {
+              "title": "Ai Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask"
+      }
+    },
+    "/api/v1/own-ai/{ai_slug}/card": {
+      "get": {
+        "operationId": "card_api_v1_own_ai__ai_slug__card_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ai_slug",
+            "required": true,
+            "schema": {
+              "title": "Ai Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiCard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Card"
+      }
+    },
+    "/api/v1/own-ai/{ai_slug}/thumbs": {
+      "post": {
+        "operationId": "thumbs_api_v1_own_ai__ai_slug__thumbs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ai_slug",
+            "required": true,
+            "schema": {
+              "title": "Ai Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Thumbs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thumbs"
+      }
+    },
+    "/api/v1/own-ai/{own_id}": {
+      "delete": {
+        "operationId": "delete_own_api_v1_own_ai__own_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Own"
+      },
+      "get": {
+        "operationId": "get_own_api_v1_own_ai__own_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Own"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/copy": {
+      "post": {
+        "operationId": "copy_own_api_v1_own_ai__own_id__copy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copy Own"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/estimate": {
+      "post": {
+        "operationId": "estimate_api_v1_own_ai__own_id__estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainChoices"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/examples": {
+      "get": {
+        "operationId": "list_examples_api_v1_own_ai__own_id__examples_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamplePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Examples"
+      },
+      "post": {
+        "operationId": "add_examples_api_v1_own_ai__own_id__examples_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamplesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamplePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Examples"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/gather": {
+      "post": {
+        "operationId": "gather_api_v1_own_ai__own_id__gather_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Gather"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gather"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/live": {
+      "post": {
+        "description": "`access_key` is shown this once.",
+        "operationId": "go_live_api_v1_own_ai__own_id__live_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnGoLive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnLiveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Go Live"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/sleep": {
+      "post": {
+        "operationId": "sleep_api_v1_own_ai__own_id__sleep_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sleep"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/train": {
+      "post": {
+        "description": "Refused with 409 and the new `estimate` when the approved cost no longer matches.",
+        "operationId": "train_api_v1_own_ai__own_id__train_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Train"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/wake": {
+      "post": {
+        "operationId": "wake_api_v1_own_ai__own_id__wake_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wake"
+      }
+    },
+    "/api/v1/own-examples/{example_id}": {
+      "delete": {
+        "operationId": "delete_example_api_v1_own_examples__example_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "example_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Example Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Example"
+      },
+      "patch": {
+        "operationId": "change_example_api_v1_own_examples__example_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "example_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Example Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExampleChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamplePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Example"
+      }
+    },
+    "/api/v1/own-models/{own_model_id}/claim": {
+      "post": {
+        "operationId": "claim_api_v1_own_models__own_model_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimVerdict"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim"
       }
     },
     "/api/v1/parts": {
@@ -8206,6 +11508,42 @@
         "summary": "Run"
       }
     },
+    "/api/v1/spending": {
+      "get": {
+        "operationId": "get_spending_api_v1_spending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Spending"
+      }
+    },
+    "/api/v1/spending/stop-all": {
+      "post": {
+        "operationId": "stop_all_api_v1_spending_stop_all_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stop All"
+      }
+    },
     "/api/v1/team": {
       "get": {
         "operationId": "team_api_v1_team_get",
@@ -8258,6 +11596,76 @@
           }
         },
         "summary": "Rename Team"
+      }
+    },
+    "/api/v1/team/hugging-face": {
+      "delete": {
+        "operationId": "disconnect_account_api_v1_team_hugging_face_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disconnect Account"
+      },
+      "get": {
+        "operationId": "get_account_api_v1_team_hugging_face_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Account"
+      },
+      "put": {
+        "operationId": "connect_account_api_v1_team_hugging_face_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubConnect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Account"
       }
     },
     "/api/v1/team/invites": {
@@ -9452,6 +12860,239 @@
           }
         },
         "summary": "Go Live"
+      }
+    },
+    "/api/v1/workspaces/{slug}/news": {
+      "get": {
+        "description": "Newest first, at most 20.",
+        "operationId": "news_api_v1_workspaces__slug__news_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FindOut"
+                  },
+                  "title": "Response News Api V1 Workspaces  Slug  News Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "News"
+      }
+    },
+    "/api/v1/workspaces/{slug}/news/{find_id}/accept": {
+      "post": {
+        "description": "Adds the offered rule before all others.",
+        "operationId": "accept_api_v1_workspaces__slug__news__find_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "find_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Find Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept"
+      }
+    },
+    "/api/v1/workspaces/{slug}/news/{find_id}/refuse": {
+      "post": {
+        "operationId": "refuse_api_v1_workspaces__slug__news__find_id__refuse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "find_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Find Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refuse"
+      }
+    },
+    "/api/v1/workspaces/{slug}/own-ai": {
+      "get": {
+        "operationId": "list_own_api_v1_workspaces__slug__own_ai_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnAiSummary"
+                  },
+                  "title": "Response List Own Api V1 Workspaces  Slug  Own Ai Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Own"
+      },
+      "post": {
+        "operationId": "create_own_api_v1_workspaces__slug__own_ai_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnAiCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Own"
       }
     },
     "/api/v1/workspaces/{slug}/policy": {

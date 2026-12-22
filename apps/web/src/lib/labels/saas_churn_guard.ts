@@ -6,10 +6,10 @@ export const saas_churn_guard = industry({
   idPrefix: "WSP",
   goesWell: "the customer renews",
   problems: {
-    healthy_or_seasonal_dip: ["Happy, or just a quiet season", "Staying", "The customer is fine or only quiet for the season, and is expected to renew.", true],
-    technical_reliability_churn: ["Leaving because of errors", "Errors", "The customer is leaving because the service keeps failing for them."],
-    competitor_migration_flight: ["Moving to a competitor", "Competitor", "The customer is taking their data out and trying a rival product."],
-    seat_contraction_downsize: ["Renewing with fewer people", "Fewer seats", "The customer will stay but pay for far fewer people."],
+    healthy_or_seasonal_dip: ["Staying, or just a quiet season", "Staying", "The customer is fine or only quiet for the season, and is expected to renew.", true],
+    technical_reliability_churn: ["Errors are driving them away", "Errors", "The customer is leaving because the service keeps failing for them."],
+    competitor_migration_flight: ["Competitor is winning them", "Competitor", "The customer is taking their data out and trying a rival product."],
+    seat_contraction_downsize: ["Fewer seats at the next renewal", "Fewer seats", "The customer will stay but pay for far fewer people."],
   },
   columns: {
     quarterly_arr_at_risk_usd: ["Revenue this quarter", "{} of revenue this quarter"],

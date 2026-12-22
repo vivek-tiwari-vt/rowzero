@@ -6,6 +6,7 @@ import {
   buildCreate,
   classNamesFromFile,
   checkFile,
+  readyText,
   checkLaunch,
   checkSchema,
   errorHome,
@@ -193,4 +194,15 @@ test("a failed launch is shown where it belongs", () => {
 test("what a column means can be written, and goes with the business", () => {
   const draft = reduce(table(), { type: "describe", column: "queue", text: "Which line it waits in" });
   assert.equal(buildCreate(draft).config.column_descriptions.queue, "Which line it waits in");
+});
+
+test("the end screen accounts for every row and promises none that will not come", () => {
+  const made = (validation_rows: number, stream_rows: number, rows_dropped = 0) =>
+    ({ workspace: { name: "Bakery" }, anchors_created: 32, validation_rows, stream_rows, rows_dropped }) as Parameters<typeof readyText>[0];
+  assert.equal(readyText(made(40, 128), true), "It learnt from 32 rows of Bakery and keeps 40 to try itself out on. Now it checks the remaining 128, one by one.");
+  assert.equal(readyText(made(28, 0), true), "It learnt from 32 rows of Bakery and keeps 28 to try itself out on. Every row was used for that, so new orders appear as they come in.");
+  assert.equal(readyText(made(0, 5), false), "It learnt from 32 rows of Bakery.");
+  assert.equal(readyText(made(40, 500, 9), true), "It learnt from 32 rows of Bakery and keeps 40 to try itself out on. Now it checks 500, one by one.");
+  assert.match(checkFile({ name: "a.png", size: 10, type: "image/png" }, true) ?? "", /not connected/);
+  assert.equal(checkFile({ name: "a.csv", size: 10, type: "text/csv" }, true), null);
 });

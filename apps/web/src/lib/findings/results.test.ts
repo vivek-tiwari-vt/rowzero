@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestFixes, costFinding, flowOf, honestyFinding, honestyPoints, outcomeSeries, resultsFigures, runsOf, shownOf, trendsFinding, valueFinding, valueRows, worthFinding, worthReading, worthSoFar, type Point, type Status } from "./results.ts";
+import { bestFixes, costFinding, flowOf, honestyFinding, honestyPoints, joinSmallRest, outcomeSeries, resultsFigures, runsOf, shownOf, trendsFinding, valueFinding, valueRows, worthFinding, worthReading, worthSoFar, type Point, type Status } from "./results.ts";
 import { wordsFor } from "../labels/index.ts";
 
 let seed = 5;
@@ -47,7 +47,7 @@ test("findings on empty, zero and a tie", () => {
   assert.equal(worthFinding([], noun), "No orders to show");
   assert.equal(worthFinding([point("awaiting_approval")], noun), "No fix has been started on this order");
   assert.equal(trendsFinding([]), "No problem has come up");
-  assert.equal(trendsFinding([{ name: "A", values: [1, 1] }]), "No problem is coming up more often than it did");
+  assert.equal(trendsFinding([{ name: "A", values: [1, 1] }]), "“A” is the commonest problem now");
   assert.deepEqual(bestFixes([{ changes: {}, suggested: 0, acted: 2, cost_usd: 0, worth_usd: 9 }]), []);
 });
 
@@ -96,12 +96,12 @@ test("an approved fix and one started alone are one outcome, in the flow, the fi
   assert.deepEqual(flowOf(points).map((link) => [link.target, link.orders]), [["problem:p1", 2], ["auto_executed", 2]]);
   assert.equal(shownOf(points, null, { status: "auto_executed" }).points.length, 2);
   const layers = outcomeSeries(runsOf(shownOf(points, null, {})), wordsFor("fintech_checkout"));
-  assert.equal(layers.length, 6);
-  assert.equal(layers[0]!.label, "Started a fix");
+  assert.equal(layers.length, 1);
+  assert.deepEqual([layers[0]!.label, layers[0]!.values.every((value) => value === 1)], ["Started a fix", true]);
 });
 
 test("a value's share is said as what it looked like, not as what happened", () => {
-  assert.equal(valueFinding([{ label: "x", shares: [{ share: 0.5 }] }], ["Late"]), "With “x”, 50% looked like “Late”");
+  assert.equal(valueFinding([{ label: "x", shares: [{ share: 0.5 }] }], ["Late"]), "With “x”, 50 in 100 looked like “Late”");
 });
 
 test("the four totals are over the orders shown, so they follow the filter", () => {
@@ -109,4 +109,38 @@ test("the four totals are over the orders shown, so they follow the filter", () 
   const values = (filter: Parameters<typeof shownOf>[2]) => resultsFigures(shownOf(points, null, filter), noun).map((figure) => figure.value);
   assert.deepEqual(values({}), [10, 1, 1, 200]);
   assert.deepEqual(values({ problem: "b" }), [0, 0, 1, 100]);
+});
+
+test("loop: a small oldest rest joins its neighbour, no order is lost, and the shares of each group make 100 in 100", () => {
+  for (let size = 1; size <= 200; size += 1) {
+    const runs = joinSmallRest(runsOf(shownOf(make(size), null, {})));
+    assert.equal(runs.reduce((sum, run) => sum + run.points.length, 0), size);
+    assert.equal(runs[0]!.first, 1);
+    if (runs.length > 1) assert.ok(runs[0]!.points.length >= runs.at(-1)!.points.length / 2);
+    const layers = outcomeSeries(runs, wordsFor("fintech_checkout"));
+    runs.forEach((_, at) => assert.ok(Math.abs(layers.reduce((sum, layer) => sum + layer.values[at]!, 0) - 1) < 1e-9));
+  }
+  assert.equal(joinSmallRest(runsOf(shownOf(make(169), null, {})))[0]!.label, "1–9");
+});
+
+test("loop: with a filter no group is empty or thin, none is lost, and no order is not 0%", () => {
+  for (let size = 1; size <= 200; size += 1) {
+    const shown = shownOf(make(size), null, { problem: "p1" });
+    const cut = runsOf(shown);
+    const runs = joinSmallRest(cut);
+    assert.equal(runs.reduce((sum, run) => sum + run.points.length, 0), shown.points.length);
+    assert.deepEqual([runs[0]!.first, runs.at(-1)!.last], [1, size]);
+    runs.slice(1).forEach((run, at) => assert.equal(run.first, runs[at]!.last + 1));
+    const half = (cut.at(-1)!.last - cut.at(-1)!.first + 1) / 2;
+    if (runs.length > 1) assert.ok(runs.every((run) => run.points.length >= half));
+  }
+  const none = runsOf(shownOf(make(9), null, { problem: "nobody" }));
+  assert.ok(outcomeSeries(runsOf(shownOf([point("approved", 1, "a"), point("approved", 1, "b")], null, { problem: "b" })), wordsFor("fintech_checkout"))[0]!.values[0] === null);
+  assert.deepEqual(outcomeSeries(joinSmallRest(none), wordsFor("fintech_checkout")), []);
+});
+
+test("a few orders either way are no trend", () => {
+  assert.equal(trendsFinding([{ name: "A", values: [1, 3, 1] }, { name: "B", values: [0, 1, 0] }]), "“A” is the commonest problem now");
+  assert.equal(trendsFinding([{ name: "A", values: [20, 24] }]), "“A” is the commonest problem now");
+  assert.equal(trendsFinding([{ name: "A", values: [2, 3, 6, 7] }]), "“A” is coming up more often than it did");
 });

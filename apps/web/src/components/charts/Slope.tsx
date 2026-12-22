@@ -87,7 +87,7 @@ export function Slope({ rows, beforeLabel, afterLabel, format = "decimal", heigh
                   index={index}
                   count={rows.length}
                   content={{
-                    label: row.label,
+                    label: row.name ?? row.label,
                     rows: [
                       { label: beforeLabel, value: words[index].before ?? "not measured" },
                       { label: afterLabel, value: words[index].after ?? "not measured", color: row.color ?? "series-1" },

@@ -21,7 +21,7 @@ export const MoneyByProblem = memo(function MoneyByProblem({ context, insights, 
   const { noun } = words;
   const groups = moneyGroups(insights?.flow ?? []).map((group) => ({
     id: group.problem,
-    label: problemOf(words, group.problem).name,
+    label: problemOf(words, group.problem).short,
     color: context.colorOf(group.problem),
     atStake: group.atStake,
     children: group.parts.map((part) => ({ id: `${group.problem} ${part.status}`, label: outcomeText(words, part.status).word, value: part.atStake, orders: part.orders })),
@@ -29,7 +29,7 @@ export const MoneyByProblem = memo(function MoneyByProblem({ context, insights, 
   const isWaiting = !insights && !failed;
   // While waiting, the problems the business knows hold the legend's place.
   const legend = isWaiting
-    ? context.classes.filter((one) => !context.safe.includes(one)).map((one) => ({ label: problemOf(words, one).name, color: context.colorOf(one) }))
+    ? context.classes.filter((one) => !context.safe.includes(one)).map((one) => ({ label: problemOf(words, one).short, color: context.colorOf(one) }))
     : groups.map((group) => ({ label: group.label, color: group.color }));
 
   return (

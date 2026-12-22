@@ -61,13 +61,13 @@ export function FileDrop({ accept, onFile, label, children, disabled, pending }:
           if (!blocked) take(event.dataTransfer.files);
         }}
         className={cn(
-          "relative flex h-band items-center overflow-hidden rounded-lg border border-dashed bg-panel p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
+          "relative flex h-band items-center justify-center overflow-hidden rounded-lg border border-dashed bg-panel p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
           over ? "border-accent" : "border-strong",
           blocked ? "cursor-not-allowed" : "cursor-pointer",
         )}
       >
         {colors ? (
-          <span aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity", over ? "opacity-60" : "opacity-30")}>
+          <span aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity", over ? "opacity-60" : "opacity-10")}>
             <Dithering
               width="100%"
               height="100%"
@@ -81,7 +81,7 @@ export function FileDrop({ accept, onFile, label, children, disabled, pending }:
             />
           </span>
         ) : null}
-        <span className="relative flex max-w-prose flex-col items-start gap-1 rounded-md border bg-panel p-4">
+        <span className="relative flex max-w-prose flex-col items-center gap-1 rounded-md border bg-panel p-4 text-center">
           <span className="text-title font-semibold text-primary">{label}</span>
           {children}
         </span>

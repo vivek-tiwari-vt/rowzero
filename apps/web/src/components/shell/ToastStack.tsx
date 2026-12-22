@@ -6,7 +6,7 @@ import { useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { SLIDE } from "@/lib/motion";
-import type { NotificationTone } from "@/lib/notifications";
+import type { Tone } from "@/lib/activity";
 import { stackToasts, toastMs } from "@/lib/toasts";
 import { NotificationIcon } from "./NotificationIcon";
 
@@ -16,7 +16,7 @@ const PEEK = 8;
 
 export interface Toast {
   id: string | number;
-  tone: NotificationTone;
+  tone: Tone;
   title: string;
   detail: string;
   action?: { label: string; run: () => void } | null;

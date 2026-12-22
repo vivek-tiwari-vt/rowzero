@@ -1,0 +1,482 @@
+[
+ {
+  "question": "I cannot find my debit card on my phone",
+  "answer": "card lost"
+ },
+ {
+  "question": "my shipment is stuck after the last update",
+  "answer": "delivery"
+ },
+ {
+  "question": "my wallet with the card is gone today",
+  "answer": "card lost"
+ },
+ {
+  "question": "I dropped my card somewhere this is urgent",
+  "answer": "card lost"
+ },
+ {
+  "question": "I want my money back today",
+  "answer": "refund"
+ },
+ {
+  "question": "the refund has not arrived since Monday",
+  "answer": "refund"
+ },
+ {
+  "question": "I cannot find my debit card for the second time",
+  "answer": "card lost"
+ },
+ {
+  "question": "my package is late can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "please refund my order after the last update",
+  "answer": "refund"
+ },
+ {
+  "question": "someone stole my card please",
+  "answer": "card lost"
+ },
+ {
+  "question": "my account is locked on my phone",
+  "answer": "password"
+ },
+ {
+  "question": "how do I change my passcode for the second time",
+  "answer": "password"
+ },
+ {
+  "question": "I lost my card please",
+  "answer": "card lost"
+ },
+ {
+  "question": "I want my money back since Monday",
+  "answer": "refund"
+ },
+ {
+  "question": "my account is locked please",
+  "answer": "password"
+ },
+ {
+  "question": "I cannot log in since Monday",
+  "answer": "password"
+ },
+ {
+  "question": "my shipment is stuck what should I do",
+  "answer": "delivery"
+ },
+ {
+  "question": "the delivery never came can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "sign in keeps failing and I need help",
+  "answer": "password"
+ },
+ {
+  "question": "I was promised a refund please",
+  "answer": "refund"
+ },
+ {
+  "question": "someone stole my card on my phone",
+  "answer": "card lost"
+ },
+ {
+  "question": "I lost my card can someone check",
+  "answer": "card lost"
+ },
+ {
+  "question": "please refund my order what should I do",
+  "answer": "refund"
+ },
+ {
+  "question": "the delivery never came today",
+  "answer": "delivery"
+ },
+ {
+  "question": "where is my parcel can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "how do I change my passcode can someone check",
+  "answer": "password"
+ },
+ {
+  "question": "my account is locked this is urgent",
+  "answer": "password"
+ },
+ {
+  "question": "the courier did not show up on my phone",
+  "answer": "delivery"
+ },
+ {
+  "question": "can you return the payment please",
+  "answer": "refund"
+ },
+ {
+  "question": "how do I change my passcode today",
+  "answer": "password"
+ },
+ {
+  "question": "send the money back to me on my phone",
+  "answer": "refund"
+ },
+ {
+  "question": "my card is missing this is urgent",
+  "answer": "card lost"
+ },
+ {
+  "question": "my package is late since Monday",
+  "answer": "delivery"
+ },
+ {
+  "question": "can you return the payment can someone check",
+  "answer": "refund"
+ },
+ {
+  "question": "my package is late today",
+  "answer": "delivery"
+ },
+ {
+  "question": "my card is missing on my phone",
+  "answer": "card lost"
+ },
+ {
+  "question": "my wallet with the card is gone please",
+  "answer": "card lost"
+ },
+ {
+  "question": "the refund has not arrived and I need help",
+  "answer": "refund"
+ },
+ {
+  "question": "can you return the payment after the last update",
+  "answer": "refund"
+ },
+ {
+  "question": "my wallet with the card is gone on my phone",
+  "answer": "card lost"
+ },
+ {
+  "question": "sign in keeps failing since Monday",
+  "answer": "password"
+ },
+ {
+  "question": "I forgot my password after the last update",
+  "answer": "password"
+ },
+ {
+  "question": "I forgot my password on my phone",
+  "answer": "password"
+ },
+ {
+  "question": "how do I change my passcode what should I do",
+  "answer": "password"
+ },
+ {
+  "question": "where is my parcel after the last update",
+  "answer": "delivery"
+ },
+ {
+  "question": "my package is late what should I do",
+  "answer": "delivery"
+ },
+ {
+  "question": "the delivery never came on my phone",
+  "answer": "delivery"
+ },
+ {
+  "question": "where is my parcel and I need help",
+  "answer": "delivery"
+ },
+ {
+  "question": "I dropped my card somewhere what should I do",
+  "answer": "card lost"
+ },
+ {
+  "question": "my wallet with the card is gone what should I do",
+  "answer": "card lost"
+ },
+ {
+  "question": "I lost my card on my phone",
+  "answer": "card lost"
+ },
+ {
+  "question": "my shipment is stuck for the second time",
+  "answer": "delivery"
+ },
+ {
+  "question": "the refund has not arrived can someone check",
+  "answer": "refund"
+ },
+ {
+  "question": "I cannot log in after the last update",
+  "answer": "password"
+ },
+ {
+  "question": "my card is missing since Monday",
+  "answer": "card lost"
+ },
+ {
+  "question": "the courier did not show up since Monday",
+  "answer": "delivery"
+ },
+ {
+  "question": "my package is late this is urgent",
+  "answer": "delivery"
+ },
+ {
+  "question": "send the money back to me today",
+  "answer": "refund"
+ },
+ {
+  "question": "where is my parcel for the second time",
+  "answer": "delivery"
+ },
+ {
+  "question": "the courier did not show up after the last update",
+  "answer": "delivery"
+ },
+ {
+  "question": "the reset link does not work on my phone",
+  "answer": "password"
+ },
+ {
+  "question": "send the money back to me since Monday",
+  "answer": "refund"
+ },
+ {
+  "question": "the reset link does not work for the second time",
+  "answer": "password"
+ },
+ {
+  "question": "I cannot log in on my phone",
+  "answer": "password"
+ },
+ {
+  "question": "I forgot my password and I need help",
+  "answer": "password"
+ },
+ {
+  "question": "the reset link does not work after the last update",
+  "answer": "password"
+ },
+ {
+  "question": "I want my money back what should I do",
+  "answer": "refund"
+ },
+ {
+  "question": "sign in keeps failing on my phone",
+  "answer": "password"
+ },
+ {
+  "question": "I was promised a refund since Monday",
+  "answer": "refund"
+ },
+ {
+  "question": "I want my money back please",
+  "answer": "refund"
+ },
+ {
+  "question": "someone stole my card what should I do",
+  "answer": "card lost"
+ },
+ {
+  "question": "where is my parcel since Monday",
+  "answer": "delivery"
+ },
+ {
+  "question": "the reset link does not work can someone check",
+  "answer": "password"
+ },
+ {
+  "question": "my account is locked and I need help",
+  "answer": "password"
+ },
+ {
+  "question": "the courier did not show up can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "I want my money back after the last update",
+  "answer": "refund"
+ },
+ {
+  "question": "send the money back to me and I need help",
+  "answer": "refund"
+ },
+ {
+  "question": "please refund my order please",
+  "answer": "refund"
+ },
+ {
+  "question": "I cannot find my debit card please",
+  "answer": "card lost"
+ },
+ {
+  "question": "where is my parcel on my phone",
+  "answer": "delivery"
+ },
+ {
+  "question": "when will my order ship can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "I was promised a refund what should I do",
+  "answer": "refund"
+ },
+ {
+  "question": "I want my money back can someone check",
+  "answer": "refund"
+ },
+ {
+  "question": "my card is missing today",
+  "answer": "card lost"
+ },
+ {
+  "question": "my package is late on my phone",
+  "answer": "delivery"
+ },
+ {
+  "question": "someone stole my card after the last update",
+  "answer": "card lost"
+ },
+ {
+  "question": "I forgot my password this is urgent",
+  "answer": "password"
+ },
+ {
+  "question": "can you return the payment this is urgent",
+  "answer": "refund"
+ },
+ {
+  "question": "where is my parcel what should I do",
+  "answer": "delivery"
+ },
+ {
+  "question": "the delivery never came this is urgent",
+  "answer": "delivery"
+ },
+ {
+  "question": "my card is missing and I need help",
+  "answer": "card lost"
+ },
+ {
+  "question": "my card is missing can someone check",
+  "answer": "card lost"
+ },
+ {
+  "question": "I want my money back this is urgent",
+  "answer": "refund"
+ },
+ {
+  "question": "I cannot find my debit card since Monday",
+  "answer": "card lost"
+ },
+ {
+  "question": "I was promised a refund can someone check",
+  "answer": "refund"
+ },
+ {
+  "question": "sign in keeps failing today",
+  "answer": "password"
+ },
+ {
+  "question": "the courier did not show up this is urgent",
+  "answer": "delivery"
+ },
+ {
+  "question": "my shipment is stuck can someone check",
+  "answer": "delivery"
+ },
+ {
+  "question": "I forgot my password please",
+  "answer": "password"
+ },
+ {
+  "question": "I forgot my password can someone check",
+  "answer": "password"
+ },
+ {
+  "question": "I dropped my card somewhere please",
+  "answer": "card lost"
+ },
+ {
+  "question": "please refund my order for the second time",
+  "answer": "refund"
+ },
+ {
+  "question": "sign in keeps failing for the second time",
+  "answer": "password"
+ },
+ {
+  "question": "I dropped my card somewhere today",
+  "answer": "card lost"
+ },
+ {
+  "question": "my package is late for the second time",
+  "answer": "delivery"
+ },
+ {
+  "question": "I lost my card and I need help",
+  "answer": "card lost"
+ },
+ {
+  "question": "the courier did not show up please",
+  "answer": "delivery"
+ },
+ {
+  "question": "I dropped my card somewhere can someone check",
+  "answer": "card lost"
+ },
+ {
+  "question": "I cannot find my debit card can someone check",
+  "answer": "card lost"
+ },
+ {
+  "question": "the refund has not arrived today",
+  "answer": "refund"
+ },
+ {
+  "question": "when will my order ship after the last update",
+  "answer": "delivery"
+ },
+ {
+  "question": "can you return the payment for the second time",
+  "answer": "refund"
+ },
+ {
+  "question": "I dropped my card somewhere and I need help",
+  "answer": "card lost"
+ },
+ {
+  "question": "sign in keeps failing after the last update",
+  "answer": "password"
+ },
+ {
+  "question": "I was promised a refund today",
+  "answer": "refund"
+ },
+ {
+  "question": "I forgot my password today",
+  "answer": "password"
+ },
+ {
+  "question": "the reset link does not work this is urgent",
+  "answer": "password"
+ },
+ {
+  "question": "sign in keeps failing please",
+  "answer": "password"
+ },
+ {
+  "question": "I cannot find my debit card and I need help",
+  "answer": "card lost"
+ },
+ {
+  "question": "please refund my order today",
+  "answer": "refund"
+ }
+]

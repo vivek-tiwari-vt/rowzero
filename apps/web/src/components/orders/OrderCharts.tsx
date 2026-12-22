@@ -15,6 +15,7 @@ import { riskFinding, troubleFinding } from "@/lib/findings/orders";
 import { usd } from "@/lib/format";
 import { problemOf, rowName } from "@/lib/labels";
 import { FINE, isChoosing, matches, type Chosen } from "@/lib/orders/filter";
+import { useWorkspace } from "@/state/workspace";
 
 interface Props {
   context: OrderContext;
@@ -29,6 +30,7 @@ interface Props {
 
 /** "Every order by money and risk" beside "What kind of trouble"; choosing in one dims or recounts the other. */
 export const OrderCharts = memo(function OrderCharts({ context, insights, error, onRetry, chosen, onBox, onProblem, onOpen }: Props) {
+  const limit = useWorkspace().detail?.policy.risk_threshold;
   if (!insights && error) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -45,7 +47,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
   const inDots = points.filter((point) => chosen.dots === null || chosen.dots.has(point.decision_id));
   const problems = (insights?.problems ?? []).map(({ problem }) => {
     const mine = inDots.filter((point) => point.problem === problem);
-    return { id: problem, name: problemOf(words, problem).name, orders: mine.length, atStake: mine.reduce((sum, point) => sum + point.at_stake_usd, 0) };
+    return { id: problem, name: problemOf(words, problem).short, orders: mine.length, atStake: mine.reduce((sum, point) => sum + point.at_stake_usd, 0) };
   });
   const bubbles = points.map((point) => ({
     id: point.decision_id,
@@ -69,7 +71,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
         words={{
           finding: insights ? riskFinding(points, noun) : "",
           shows: `Every ${noun.one} by money and risk.`,
-          howToRead: `Right is more likely to go wrong, up is more money. A bigger dot has a fix worth more. Drag a box over dots to see them in the table.`,
+          howToRead: `Right is more likely to go wrong, up is more money; the line marks 50 in 100. The title counts every ${noun.one} ${limit === undefined ? "it flagged" : `with a chance of ${Math.round(limit * 100)} in 100 or more, the limit this business acts on`}, as Home does. A bigger dot has a fix worth more. Drag a box over dots to see them in the table.`,
           source,
           table: { head: [noun.id, "Chance of going wrong, in 100", "At stake, $"], rows: points.map((point) => [rowName(words, point.external_row_id), Math.round(point.chance_bad * 100), Math.round(point.at_stake_usd)]) },
         }}
@@ -106,6 +108,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
         {(size) => (
           <BarRows
             rows={problems.map((row) => ({ id: row.id, label: row.name, value: row.orders, color: context.colorOf(row.id), note: `${usd(row.atStake)} at stake` }))}
+            fills
             format="count"
             chosen={chosen.problem === null ? undefined : new Set([chosen.problem])}
             height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid}

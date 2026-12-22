@@ -34,7 +34,9 @@ function Home({ slug }: { slug: string }) {
   const { state, start } = useStream();
   const { decisions, complete } = state;
   const { workspaces, detail, error: unopened } = useWorkspace();
-  const waiting = workspaces.find((one) => one.slug === slug)?.waiting;
+  const business = workspaces.find((one) => one.slug === slug);
+  const waiting = business?.waiting;
+  const stopped = business?.is_stopped ?? false;
   // A reset empties the newest id and an answer changes the count, so both ask for the figures again.
   const { insights, error, reload } = useInsights(slug, `${decisions[0]?.id ?? "none"} ${waiting ?? ""}`);
   // An empty, complete list means every stored order is gone, whatever the last answer still says.
@@ -65,7 +67,7 @@ function Home({ slug }: { slug: string }) {
             </CardRow>
             <BusyTimes context={context} insights={figures} failed={failed} onOpen={openOrder} />
           </Section>
-          <OwnWork context={context} slug={slug} insights={figures} failed={failed} decisions={decisions} onOpen={openOrder} />
+          <OwnWork context={context} slug={slug} insights={figures} failed={failed} decisions={decisions} policy={detail?.policy ?? null} stopped={stopped} signal={state.activity[0]?.id ?? ""} latest={state.latest} onOpen={openOrder} />
           <LatestOrders context={context} slug={slug} decisions={decisions} complete={complete} onOpen={openOrder} />
         </>
       ) : (

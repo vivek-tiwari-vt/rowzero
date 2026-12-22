@@ -22,10 +22,11 @@ interface Props {
   tips: Tips;
   onPick?: (id: string) => void;
   style?: CSSProperties;
+  isChosen?: boolean;
 }
 
 /** One step of a FlowGraph: a button when it can be opened. The tooltip has the name and note that do not fit. */
-export function GraphBox({ node, index, count, tips, onPick, style }: Props) {
+export function GraphBox({ node, index, count, tips, onPick, style, isChosen }: Props) {
   const { icon, word, tone, edge } = STATE[node.state];
   return (
     <Mark
@@ -34,7 +35,8 @@ export function GraphBox({ node, index, count, tips, onPick, style }: Props) {
       content={{ label: node.label, rows: [{ value: word, isNote: true }, ...(node.note ? [{ value: node.note, isNote: true }] : [])] }}
       tips={tips}
       onPick={onPick && (() => onPick(node.id))}
-      className={cn("flex flex-col justify-center overflow-hidden rounded-md border bg-panel px-2 text-left", edge, onPick && "press hover:bg-subtle")}
+      className={cn("flex flex-col justify-center overflow-hidden rounded-md border bg-panel px-2 text-left", edge, onPick && "press hover:bg-subtle", isChosen && "border-accent-text bg-accent-soft")}
+      isCurrent={isChosen}
       style={style}
     >
       <span className="line-clamp-2 break-words text-dense font-medium">{node.label}</span>

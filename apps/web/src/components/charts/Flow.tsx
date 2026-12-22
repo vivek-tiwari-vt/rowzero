@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { useSize } from "@/hooks/useSize";
 import { CHAR, CHART_HEIGHT, edgeOf, type FlowEdge, type FlowNode, type Format } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
@@ -12,9 +13,8 @@ import { Plot } from "./Plot";
 import { Tooltip } from "./Tooltip";
 
 const NODE = 12;
-const GAP = 16;
-/** Between nodes whose figure sits under a name of up to two lines. */
-const TALL_GAP = 48;
+/** One line of a name, which stands above its block, or right of it in the last column. */
+const LINE = 19;
 
 interface Props {
   nodes: readonly FlowNode[];
@@ -24,27 +24,32 @@ interface Props {
   /** The node whose ways stay lit while nothing is pointed at. */
   chosen?: string;
   onPick?: (id: string) => void;
+  /** Takes the height its card has left over; `height` is the least. */
+  fills?: boolean;
 }
 
 /** Ribbons between stages: how much went from where to where. Pointing at a node lights all that passes through it. */
-export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.high, chosen, onPick }: Props) {
+export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.high, chosen, onPick, fills }: Props) {
+  const space = useSize();
   const [over, setOver] = useState<string | null>(null);
   const stages = [...new Set(nodes.map((node) => node.stage))].sort((x, y) => x - y);
   // Room per node of the fullest column, so the height never depends on the width.
-  const tall = Math.max(height, ...stages.map((stage) => nodes.filter((node) => node.stage === stage).length * 56));
+  const least = Math.max(height, ...stages.map((stage) => nodes.filter((node) => node.stage === stage).length * 56));
+  const tall = fills ? Math.max(least, space.height) : least;
   const named = new Map(nodes.map((node) => [node.id, node]));
-  const lastWords = CHAR.dense * Math.max(0, ...nodes.filter((node) => node.stage === stages.at(-1)).map((node) => node.label.length));
 
-  return (
+  const plot = (
     <Plot height={tall}>
       {(width, tips) => {
         if (!width) return null;
-        const { step, room, lastRoom } = flowColumns(width, stages.length, NODE, lastWords);
         const sizes = flowLayout(nodes, edges, tall, 0).nodes;
-        const roomOf = (column: number) => (column === stages.length - 1 ? lastRoom : room);
-        const stacked = sizes.some(({ node, column, value }) => CHAR.dense * (node.label.length + formatAs(format, value).length) + 12 > roomOf(column));
-        const pad = stacked ? 28 : 8;
-        const layout = flowLayout(nodes, edges, tall - 2 * pad, stacked ? TALL_GAP : GAP);
+        const wordsOf = ({ node, value }: (typeof sizes)[number]) => CHAR.dense * (formatAs(format, value).length + 1 + node.label.length) + 4;
+        const last = stages.length - 1;
+        const { step, room, lastRoom } = flowColumns(width, stages.length, NODE, Math.max(0, ...sizes.filter((item) => item.column === last).map(wordsOf)));
+        const roomOf = (column: number) => (column === last ? lastRoom : room + NODE);
+        const words = sizes.some((item) => wordsOf(item) > roomOf(item.column)) ? 2 * LINE : LINE;
+        const pad = words + 4;
+        const layout = flowLayout(nodes, edges, tall - pad - LINE / 2, words + 6);
         const keyOf = (edge: FlowEdge) => `${edge.source} to ${edge.target}`;
         // A ribbon under the pointer is lit by itself; a node under it lights all that passes through.
         const held = tips.at && !tips.at.isLeaving ? layout.ribbons.find((ribbon) => keyOf(ribbon.edge) === tips.at?.id)?.edge : undefined;
@@ -93,9 +98,10 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
             {layout.nodes.map(({ node, column, y, height: h, value }, index) => {
               const figure = formatAs(format, value);
               const dim = lit !== null && !lit.nodes.has(node.id);
-              // The pointer target holds the bar and its words, so a sliver of a node is still easy to reach.
-              const box = Math.max(h, stacked ? 52 : 24);
-              const top = pad + y + h / 2 - box / 2;
+              const isLast = column === last;
+              // The pointer target holds the block and its words, so a sliver of a block is still easy to reach.
+              const box = isLast ? Math.max(h, words, 24) : Math.max(2, h) + words;
+              const top = isLast ? pad + y + h / 2 - box / 2 : pad + y - words;
               return (
                 <div key={node.id} onPointerEnter={() => setOver(node.id)} onPointerLeave={() => setOver(null)} onFocus={() => setOver(node.id)} onBlur={() => setOver(null)}>
                   <Mark
@@ -109,9 +115,8 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
                   >
                     <span className="absolute left-0 rounded-sm" style={{ top: pad + y - top, width: NODE, height: Math.max(2, h), background: cssVar(node.color) }} />
                     {/* Only as wide as the words, so the ribbons beside them can still be pointed at. */}
-                    <span className={cn("halo absolute top-1/2 flex w-max -translate-y-1/2 overflow-hidden", stacked ? "flex-col" : "gap-2 whitespace-nowrap", dim && "opacity-60")} style={{ left: NODE + 2, maxWidth: roomOf(column) + 4 }}>
-                      <span className={cn("min-w-0 px-0.5 text-secondary", stacked ? "line-clamp-2 break-words" : "truncate")}>{node.label}</span>
-                      <span className="shrink-0 px-0.5 font-medium text-primary">{figure}</span>
+                    <span className={cn("halo absolute line-clamp-2 w-max break-words px-0.5 text-secondary", isLast ? "top-1/2 -translate-y-1/2" : "-left-0.5", dim && "opacity-60")} style={isLast ? { left: NODE + 2, maxWidth: lastRoom + 4 } : { bottom: Math.max(2, h) + 1, maxWidth: roomOf(column) }}>
+                      <span className="font-medium text-primary">{figure}</span> {node.label}
                     </span>
                   </Mark>
                 </div>
@@ -121,5 +126,11 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
         );
       }}
     </Plot>
+  );
+  if (!fills) return plot;
+  return (
+    <div ref={space.ref} className="relative flex-1" style={{ minHeight: least }}>
+      <div className="absolute inset-0">{plot}</div>
+    </div>
   );
 }

@@ -8,9 +8,9 @@ export const fintech_checkout = industry({
   problems: {
     legitimate: ["Real order", "Real order", "A real customer is buying as usual.", true],
     gift_card_triangulation: ["Stolen card buying gift cards", "Stolen card", "A new account uses someone else's card to buy gift cards that are easy to sell on."],
-    credential_stuffing_ato: ["Someone else is in the account", "Account break-in", "A stranger has got into a customer's account and is trying many cards from far away."],
-    promo_abuse_ring: ["Fake accounts taking offers", "Offer abuse", "Many throwaway accounts on one device are collecting sign-up offers with small orders."],
-    enterprise_bulk_valid: ["Real bulk order from a company", "Bulk order", "A checked company account is buying many rewards for its staff, which only looks risky.", true],
+    credential_stuffing_ato: ["Account break-in by a stranger", "Account break-in", "A stranger has got into a customer's account and is trying many cards from far away."],
+    promo_abuse_ring: ["Fake accounts taking offers", "Fake accounts", "Many throwaway accounts on one device are collecting sign-up offers with small orders."],
+    enterprise_bulk_valid: ["Bulk order from a real company", "Bulk order", "A checked company account is buying many rewards for its staff, which only looks risky.", true],
   },
   columns: {
     cart_total_usd: ["Order total", "an order of {}"],

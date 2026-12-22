@@ -27,6 +27,14 @@ export const EACH_MAX = 200;
 export const REORDER = { duration: MOVE / 1000, ease: EASE_OUT } as const;
 /** What follows the pointer. */
 export const FOLLOW = { stiffness: 500, damping: 45 } as const;
+/** The front page's order walks its path: this long at a station, and at the end. */
+export const HERO_STEP = 1600;
+export const HERO_REST = 2500;
+/** The order card sliding onto the first station, and what stands out appearing one by one, in seconds. */
+export const ARRIVE = { initial: { opacity: 0, x: -48 }, animate: { opacity: 1, x: 0 }, transition: seconds(280) } as const;
+export const reveal = (index: number) => ({ delay: 0.6 + index * 0.5 });
+/** How long "Watch it work" shows a step before it moves on by itself. */
+export const WATCH_STEP = 2600;
 /** One order sliding into the live line. */
 export const LIVE_SLIDE = 1500;
 const BAR_STEP = 40;

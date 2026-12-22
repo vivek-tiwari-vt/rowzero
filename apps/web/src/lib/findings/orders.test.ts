@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Insights } from "../api/types.ts";
 import { riskFinding, troubleFinding } from "./orders.ts";
 
 const noun = { one: "order", many: "orders" };
 
 test("risk: empty, none, one and many", () => {
   assert.equal(riskFinding([], noun), "No orders yet");
-  assert.equal(riskFinding([{ chance_bad: 0.5, at_stake_usd: 9 }], noun), "None of 1 order is more likely to go wrong than not");
-  assert.equal(riskFinding([{ chance_bad: 0.9, at_stake_usd: 0 }, { chance_bad: 0.1, at_stake_usd: 5 }], noun), "1 of 2 orders is more likely to go wrong than not, with $0 at stake");
+  const point = (status: Insights["points"][number]["status"], at_stake_usd: number, chance_bad: number) =>
+    ({ decision_id: status, external_row_id: status, created_at: "2026-01-01T00:00:00Z", status, at_stake_usd, chance_bad }) as Insights["points"][number];
+  assert.equal(riskFinding([point("no_action", 9, 0.9)], noun), "None of 1 order may go wrong");
+  // Counted by the server's flag, not by the 50 in 100 line.
+  assert.equal(riskFinding([point("awaiting_approval", 7, 0.2), point("no_action", 5, 0.1)], noun), "1 of 2 orders may go wrong, with $7 at stake");
 });
 
 test("trouble: empty, zeros, one, ties and a clear first", () => {

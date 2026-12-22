@@ -125,6 +125,8 @@ export interface SlopeRow {
   before: number | null;
   after: number | null;
   color?: ColorKey;
+  /** Said in the tooltip when `label` is only a number. */
+  name?: string;
 }
 
 export interface StripMark {

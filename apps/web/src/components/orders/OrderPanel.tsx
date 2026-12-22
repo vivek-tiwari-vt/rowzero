@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { StatusWord } from "@/components/data/StatusWord";
+import { Report } from "@/components/report/Report";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Icon } from "@/components/ui/Icon";
 import type { OrderContext } from "@/hooks/useOrderContext";
@@ -18,7 +19,7 @@ import { FixesPart } from "./FixesPart";
 import { StepsPart } from "./StepsPart";
 import { WhyPart } from "./WhyPart";
 
-const PARTS = ["Why", "Change a value", "Fixes compared", "Step by step", "All values"] as const;
+const PARTS = ["Why", "What happened here?", "Change a value", "Fixes compared", "Step by step", "All values"] as const;
 type PartName = (typeof PARTS)[number];
 
 /** One order: what it is, then one part open at a time. */
@@ -31,6 +32,7 @@ export function OrderPanel({ order, context }: { order: Decision; context: Order
 
   const body = (part: PartName): ReactNode => {
     if (part === "Why") return <WhyPart order={order} context={context} />;
+    if (part === "What happened here?") return <Report order={order} words={context.words} />;
     if (part === "Change a value") return <ChangePart order={order} context={context} />;
     if (part === "Fixes compared") return <FixesPart order={order} context={context} />;
     if (part === "Step by step") return <StepsPart order={order} />;

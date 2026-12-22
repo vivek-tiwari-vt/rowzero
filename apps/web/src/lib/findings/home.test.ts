@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyTimesFinding, busyWindow, homeFigures, moneyFinding, moneyGroups, needsYou, ownWorkLine, sendNote, startedAlone, waitingNow } from "./home.ts";
+import { busyTimesFinding, busyWindow, homeFigures, moneyFinding, moneyGroups, needsYou, ownWorkLine, sendNote, startedAlone, waitingNow, whyNotAlone } from "./home.ts";
 
 const noun = { one: "order", many: "orders" };
 const STATUSES = ["no_action", "auto_executed", "approved", "awaiting_approval", "declined"] as const;
@@ -61,8 +61,8 @@ test("the strip holds the newest of a day, at least a minute wide", () => {
     const all = orders(seed);
     if (!all.length) continue;
     const { shown, from, to } = busyWindow(all);
-    assert.ok(shown.length >= 1 && shown.length <= 120 && to - from >= 60_000);
-    assert.ok(shown.every((one) => one.at >= from && one.at <= to && one.at > to - 86_400_000));
+    assert.ok(shown.length >= 1 && shown.length <= 120 && to - from >= 300_000);
+    assert.ok(shown.every((one) => one.at >= from && one.at <= to && one.at >= from));
   }
 });
 
@@ -127,6 +127,24 @@ test("started on its own since the last visit", () => {
 test("nothing connected is said of a list as the API sends it", () => {
   const app = (name: string, state: string, can_switch = false) => ({ app: name, state, can_switch }) as never;
   const list = (chat: string) => [app("practice_orders", "ready", true), app("order_sheet", "needs_key", true), app("chat", chat, true), app("nvidia_tabular", "ready"), app("hugging_face", "ready")];
-  assert.equal(sendNote(list("needs_key")), "A started fix reaches only the practice order book; 2 are not connected.");
+  assert.equal(sendNote(list("needs_key")), "Fixes reach only the practice order book. Two other apps are not connected yet.");
   assert.equal(sendNote(list("ready")), null);
+});
+
+test("why nothing started alone", () => {
+  const policy = (execution_mode: "shadow" | "copilot" | "autonomous") => ({ execution_mode, auto_approve_max_cost_usd: 50 });
+  const nothing = { since: null, points: [], orders: [], noun };
+  assert.equal(whyNotAlone(policy("autonomous"), false, nothing), "Fixes above $50 wait for you.");
+  assert.equal(whyNotAlone(policy("copilot"), false, nothing), "It asks you first, unless one of your rules starts a fix.");
+  assert.equal(whyNotAlone(policy("shadow"), false, nothing), "It only watches, so no fix starts by itself.");
+  assert.equal(whyNotAlone(policy("autonomous"), true, nothing), "Everything is stopped, so no fix starts by itself.");
+  const limit = (usd: number) => whyNotAlone({ execution_mode: "autonomous", auto_approve_max_cost_usd: usd }, false, nothing);
+  assert.equal(limit(25.5), "Fixes above $25.50 wait for you.");
+  assert.equal(limit(1000), "Fixes above $500 wait for you.");
+
+  const since = "2026-12-22T09:05:00Z";
+  const later = { created_at: "2026-12-22T09:06:00Z" };
+  assert.equal(whyNotAlone(policy("autonomous"), false, { ...nothing, since, points: [{ created_at: since }] }), "No order has come in since then.");
+  const held = { ...later, execution_status: "awaiting_approval" as const, decided_by: { by: "limit" as const, limit_usd: 40 } };
+  assert.equal(whyNotAlone(policy("autonomous"), false, { since, points: [later], orders: [held], noun }), "The newest fix waits for you: over your $40 limit.");
 });

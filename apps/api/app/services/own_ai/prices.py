@@ -61,6 +61,16 @@ PRICES = Prices(
 )
 
 
+def token_prices(model: str, prices: Prices = PRICES) -> tuple[float, float] | None:
+    """Dollars per million input and output tokens of a Token Factory model, None when it is not listed."""
+    name = model.lower().replace("_", "-").replace(".", "-")
+    if "nemotron-3-5-lightning" in name:
+        return prices.lightning_in.usd, prices.lightning_out.usd
+    if "nemotron-3-5-super-vl" in name:
+        return prices.super_in.usd, prices.super_out.usd
+    return None
+
+
 def memory_needed_gb(weights: int) -> float:
     return 2.2 * weights / 1e9 + 4
 

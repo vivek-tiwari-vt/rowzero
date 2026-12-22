@@ -1,11 +1,13 @@
 import json
 
+import httpx
 from sqlalchemy import func, select
 
 from app.config import Settings
 from app.main import create_app
 from app.models.entities import AnchorRow, Policy, Workspace
 from app.schemas.seed import SeedTemplate
+from conftest import no_internet
 
 
 async def count(session, entity) -> int:
@@ -13,13 +15,15 @@ async def count(session, entity) -> int:
 
 
 async def test_startup_seeds_six_workspaces_once(settings: Settings, templates: list[SeedTemplate]) -> None:
-    app = create_app(settings)
     for _ in range(2):
+        hub = httpx.AsyncClient(transport=httpx.MockTransport(no_internet))
+        app = create_app(settings, hub_http=hub)
         async with app.router.lifespan_context(app), app.state.sessions() as session:
             assert await count(session, Workspace) == 6
             assert await count(session, Policy) == 6
             assert await count(session, AnchorRow) == 6 * 32
 
+    app = create_app(settings, hub_http=httpx.AsyncClient(transport=httpx.MockTransport(no_internet)))
     async with app.router.lifespan_context(app), app.state.sessions() as session:
         for template in templates:
             workspace = await session.scalar(select(Workspace).where(Workspace.slug == template.slug))

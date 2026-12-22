@@ -27,6 +27,9 @@ export function pct(fraction: number, digits = 0): string {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 
+/** A share in whole numbers: "3%", "under 1%". */
+const share = (fraction: number) => (fraction >= 0.0005 && fraction < 0.01 ? "under 1%" : pct(fraction));
+
 /** Two decimals under 1 ms (zero stays 0.0), one decimal under 10 ms, whole milliseconds above, thousands grouped. */
 export function ms(value: number): string {
   if (!Number.isFinite(value)) return DASH;
@@ -81,7 +84,7 @@ export function formatAs(format: Format, value: number | null): string {
     case "score":
       return integer(Math.round(value));
     case "percent":
-      return pct(value, value !== 0 && Math.abs(value) < 0.1 ? 1 : 0);
+      return share(value);
     case "chance":
       return `${Math.round(value * 100)} in 100`;
     case "ms":

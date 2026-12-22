@@ -2,16 +2,15 @@
 
 import type { StripEvent } from "@/lib/charts";
 import { cn } from "@/lib/cn";
-import { clipBands, fitsBand, minuteTicks, stackDots, utcTime } from "@/lib/layout/lanes";
+import { clipBands, fitsBand, stackDots, timeLabels, utcTime } from "@/lib/layout/lanes";
 import { drawWave, EACH_MAX } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
-import { fitLabels, linear } from "@/lib/scale";
+import { linear } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
 const SIZE = 8;
 const PAD = 16;
-const CHAR = 7;
 /** A fixed number of lanes, so the strip is the same height before and after it is measured. */
 const LANES = 8;
 
@@ -37,12 +36,11 @@ export function EventStrip({ events, from, to, bands = [], onPick }: Props) {
         const base = 16 + LANES * (SIZE + 2);
         const shown = clipBands(bands, from, to);
         const count = shown.length + dots.length + more.length;
-        const ticks = width ? minuteTicks(from, to, Math.floor(width / 64)) : [];
-        const texts = ticks.map(utcTime);
+        const labels = width ? timeLabels(from, to, x, width) : [];
         const each = count <= EACH_MAX;
         const wave = (at: number) => (each ? drawWave(x(at) / width) : {});
         return (
-          <div className="relative text-micro text-muted" style={{ height: base + 36 }}>
+          <div className="relative text-micro text-muted" style={{ height: base + 24 }}>
             {width ? (
               <>
                 <span aria-hidden className="absolute inset-x-0 border-t border-strong" style={{ top: base }} />
@@ -94,14 +92,11 @@ export function EventStrip({ events, from, to, bands = [], onPick }: Props) {
                     );
                   })}
                 </div>
-                {fitLabels(ticks.map(x), texts.map((text) => text.length * CHAR), 0, width).map(({ index, at }) => (
-                  <span key={ticks[index]} aria-hidden className="absolute -translate-x-1/2" style={{ left: at, top: base + 4 }}>
-                    {texts[index]}
+                {labels.map((label) => (
+                  <span key={label.at} aria-hidden className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: label.left, top: base + 4 }}>
+                    {label.text}
                   </span>
                 ))}
-                <span aria-hidden className="absolute bottom-0 right-0">
-                  UTC
-                </span>
               </>
             ) : null}
           </div>

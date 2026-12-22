@@ -10,6 +10,7 @@ import { RangeBarSample } from "@/components/charts/samples/RangeBarSample";
 import { RingSample } from "@/components/charts/samples/RingSample";
 import { StackedAreasSample } from "@/components/charts/samples/StackedAreasSample";
 import { SquaresSample } from "@/components/charts/samples/SquaresSample";
+import { SplitBarSample } from "@/components/charts/samples/SplitBarSample";
 import { WaterfallSample } from "@/components/charts/samples/WaterfallSample";
 import { SlopeSample } from "@/components/charts/samples/SlopeSample";
 import { StripSample } from "@/components/charts/samples/StripSample";
@@ -62,6 +63,7 @@ export default function KitPage() {
         <RingSample />
         <SquaresSample />
         <WaterfallSample />
+        <SplitBarSample />
         <SlopeSample />
         <StripSample />
         <FlowSample />

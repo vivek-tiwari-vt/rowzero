@@ -3,7 +3,7 @@ import { usd } from "../format.ts";
 import { costParts } from "./change.ts";
 
 /** Cents only where there are some. */
-const money = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
+export const money = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
 
 /** Why this order waits, was started or was only noted, in words; "" when nothing was decided about it. */
 export function decidedText(decided: Decision["decided_by"], status: Decision["execution_status"]): string {
