@@ -68,11 +68,11 @@ async def test_each_wait_is_longer_and_counted_from_the_failure(settings: Settin
         ready = api.app.state.heartbeat.jobs[-1].__self__
         await attempts_end(api)
         first = ready.due
+        assert first - datetime.now(UTC) > timedelta(seconds=59)
         # The second attempt, one minute on; the third waits three minutes from its failure.
         second = datetime.now(UTC) + timedelta(minutes=1.5)
         await ready.beat(second)
         await attempts_end(api)
-        assert first - datetime.now(UTC) > timedelta(seconds=59)
         assert ready.due >= second + timedelta(minutes=3, seconds=0.1)
         await ready.beat(second + timedelta(minutes=2))
         await attempts_end(api)
