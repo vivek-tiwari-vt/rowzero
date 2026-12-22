@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e test-trainer allow-renting smoke-train check-apps bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-web test-e2e test-trainer allow-renting smoke-train check-apps bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
 
 UV := uv run --python 3.12
 BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
@@ -99,7 +99,11 @@ demo-seed:
 test-e2e:
 	cd apps/web && npx playwright test
 
-test: test-scripts test-gpu test-api
+# The build is a test: Next bundles its own React, and only the build notices a package that needs a newer one.
+test-web:
+	cd apps/web && npm test && npm run build
+
+test: test-scripts test-gpu test-api test-web
 
 bench: seed
 	$(BENCH_RUN) python ../../scripts/run_reproducible_benchmarks.py --engine cpu-dev-fallback $(BENCH_ARGS)
@@ -113,7 +117,7 @@ lint-py:
 	cd apps/api && $(UV) --extra dev lint-imports
 
 lint-web:
-	cd apps/web && npm run typecheck
+	cd apps/web && npm run typecheck && npm run lint
 
 lint: lint-py lint-web
 
