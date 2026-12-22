@@ -85,7 +85,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                 <div aria-hidden className="grid items-start text-center text-micro text-muted" style={template}>
                   <span />
                   {columns.map((column, c) => (
-                    <span key={c} className={cn("line-clamp-2 break-words", over?.column === c && "font-medium text-primary")}>
+                    <span key={c} className={cn("line-clamp-3 hyphens-auto break-words", over?.column === c && "font-medium text-primary")}>
                       {column}
                     </span>
                   ))}
