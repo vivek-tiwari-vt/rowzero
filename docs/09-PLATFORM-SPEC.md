@@ -429,7 +429,7 @@ What a visitor of the public link cannot go past. "Code" means a constant: chang
 | Rules in words; possible fixes; answers to one fix; a name, value or condition | 4,000 characters; 8; 8; 200 characters | code, `schemas/api.py`, `schemas/profile.py`; every request field has a maximum, and a test proves it |
 | One order of one's own, sent or stored from an upload; a demo | 20 KB, the business's columns only; only the demo's own orders, by id | code, `services/profiler.py`, `services/scoring.py` |
 | Rows and column figures stored for one uploaded business | 5 MB | code, `services/workspace_builder.py` |
-| New businesses, per address and day | 30 | code, `main.py` |
+| New businesses, per address and day | 30 | `NEW_BUSINESSES_PER_DAY` |
 | Memory of the API's container | 3 GB | `docker-compose.yml` |
 | Businesses; own AIs, for each guest or team | 10; 10 | code, `services/workspace_builder.py`, `services/own_ai/store.py` |
 | Orders in one score request; in a table a business is made from | 64; 100,000 | code, `schemas/api.py` |

@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><title>finish check</title>
+<style>
+:root{--series-1:#5252d8;--series-2:#c49800;--series-3:#c62685;--series-4:#da6600;--series-5:#0087ad;--series-6:#599305;--action:oklch(0.80 0.16 74)}
+*{box-sizing:border-box;margin:0}body{font:400 15px/23px system-ui;padding:16px;width:1100px}
+h2{font-size:17px;line-height:24px}button{height:36px;border:0;border-radius:8px;padding:0 12px;font:inherit}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.g.ok{align-items:stretch}
+figure{border:1px solid #ddd;border-radius:12px;padding:24px;position:relative}
+</style>
+<section aria-label="clean"><div class="g ok"><figure aria-label="clean A"><h2>Good card</h2><p>One line of words</p></figure><figure aria-label="clean B"><h2>Good card</h2><p>One line</p><p>Second line</p></figure></div>
+<div style="display:flex;gap:8px"><button>One</button><button>Two</button></div></section>
+<section aria-label="faults">
+<div id=wide style="width:2000px;height:1px"></div>
+<div class="g"><figure aria-label="ragged"><h2>Short</h2></figure><figure aria-label="tall"><h2>Tall</h2><p>a</p><p>b</p></figure></div>
+<p id=cut style="width:80px;overflow:hidden;white-space:nowrap">These words are cut off here</p>
+<p id=size style="font-size:16px;line-height:20px">Wrong size</p>
+<figure aria-label="overlap" style="height:90px"><span style="position:absolute;left:24px;top:24px">Under these words</span><span style="position:absolute;left:60px;top:26px">there are others</span></figure>
+<div style="display:flex;gap:8px"><button style="height:36px">Tall</button><button style="height:32px">Low</button></div>
+<button id=small style="height:20px">Tiny</button>
+<div id=space style="padding:10px">Off the scale</div>
+<div id=corner style="border-radius:12px;padding:4px;background:#eee"><div style="border-radius:12px;background:#fff">Not concentric</div></div>
+<h2 id=lonely style="width:230px;text-wrap:wrap">Four thousand two hundred up</h2>
+<p id=tint style="color:var(--series-3)">Coloured words</p>
+<button style="background:var(--action)">Approve</button><button style="background:var(--action)">Approve too</button>
+</section>

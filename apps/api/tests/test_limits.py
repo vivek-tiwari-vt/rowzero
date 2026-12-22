@@ -265,6 +265,8 @@ async def test_the_table_work_of_a_new_business_holds_no_database_connection(api
         held.append(engine.pool.checkedout())
         return profile(*args)
 
+    # The ready-made AIs are fetched in the background when the server starts, with connections of their own.
+    await asyncio.gather(*api.app.state.own.tasks)
     monkeypatch.setattr(workspace_builder, "profile_frame", looked)
     assert (await add_business(api, "mine")).status_code == 201
     assert held == [0]

@@ -333,7 +333,7 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 
 ## 8. Accessibility and widths
 
-390 to 1920 px, nothing sideways. Targets 32 px in the app, 44 on a phone. All flows work from the keyboard with visible focus. A single-letter key never decides anything that spends or sends. The open order, the run opened on Automations, the screen and chart on Ask, the job on Models, the AI on own-AI and what Results keeps of its choices are in the address. Opening an order or a run adds a history entry, so Back closes it. Dialogs trap and return focus. Live regions announce new approvals politely. One `h1` per page, headings in order. Forms have labels, errors tied to fields, and correct autocomplete names. `e2e/a11y.spec.ts` checks every page.
+390 to 1920 px, nothing sideways. Targets 32 px in the app, 44 on a phone. All flows work from the keyboard with visible focus. A single-letter key never decides anything that spends or sends. The open order, the run opened on Automations, the screen and chart on Ask, the job on Models, the AI on own-AI and what Results keeps of its choices are in the address. Opening an order or a run adds a history entry, so Back closes it. Dialogs trap and return focus. Live regions announce new approvals politely. One `h1` per page, headings in order. Forms have labels, errors tied to fields, and correct autocomplete names. `e2e/axe.spec.ts` and `e2e/checks.spec.ts` check every page.
 
 ## 9. Code boundaries (enforced by ESLint)
 

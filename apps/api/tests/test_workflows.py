@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,11 +77,18 @@ async def next_order(api: Api) -> StreamDecision:
 async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     for _ in range(5):
         await next_order(api)
-    # A typed order: it is tried, and how it ended is not known.
+    # An order with values of its own, as a team's may have: it is tried, and how it ended is not known.
     async with api.app.state.sessions() as session:
-        typed = dict((await session.scalar(select(StreamDecision))).masked_payload)
-    typed = {name: value * 1.5 if isinstance(value, float) else value for name, value in typed.items()}
-    assert (await api.client.post(f"{BASE}/score", json={"rows": [typed]})).status_code == 200
+        first = dict((await session.scalar(select(StreamDecision))).masked_payload)
+    scored = await api.client.post(f"{BASE}/score", json={"rows": [first]})
+    typed = {name: value * 1.5 if isinstance(value, float) else value for name, value in first.items()}
+    async with api.app.state.sessions() as session:
+        await session.execute(
+            update(StreamDecision)
+            .where(StreamDecision.id == uuid.UUID(scored.json()["decisions"][0]["id"]))
+            .values(masked_payload=typed)
+        )
+        await session.commit()
     queue = api.app.state.streams.subscribe(HOSPITAL)
     made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
     events = await watch_until(queue, "train_models")

@@ -1,6 +1,5 @@
-import { FlatCompat } from "@eslint/eslintrc";
-
-const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
 
 const call = (name, message) => [
   { selector: `CallExpression[callee.name='${name}']`, message },
@@ -130,8 +129,11 @@ const OPENUI = ban(["@openuidev/*"], "Only src/components/ask/openui may import 
 const base = [FETCH, TIMERS, HEX, QUOTES];
 
 const config = [
-  { ignores: [".next/**", "node_modules/**", "src/lib/api/schema.d.ts"] },
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  { ignores: [".next/**", ".next-e2e/**", "node_modules/**", "src/lib/api/schema.d.ts"] },
+  ...nextVitals,
+  ...nextTypescript,
+  // These five judge code for the React Compiler, which this project does not use.
+  { rules: Object.fromEntries(["refs", "set-state-in-effect", "immutability", "incompatible-library", "purity"].map((name) => [`react-hooks/${name}`, "off"])) },
   { linterOptions: { noInlineConfig: true } },
   { files: ["src/**/*.{ts,tsx}"], rules: { "no-restricted-syntax": syntax(...base) } },
   { files: ["src/lib/api/client.ts"], rules: { "no-restricted-syntax": syntax(TIMERS, HEX, QUOTES) } },

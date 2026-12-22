@@ -6,6 +6,8 @@ const apiProxy = (process.env.API_PROXY_TARGET ?? "http://localhost:8000").repla
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // The browser tests build beside a running `next dev`, so they use a folder of their own.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // The rewrite cuts a call after 30 s of silence; an investigation waits up to 120 s for the model.
   experimental: { proxyTimeout: 180_000 },
   // OpenUI's React package loads an inspector script from a CDN in development. A stub takes its place.

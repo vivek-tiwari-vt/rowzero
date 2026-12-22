@@ -36,8 +36,9 @@ export function AccountMenu() {
       align="right"
       className="w-menu"
       trigger={
-        <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Account: ${user.name}`} onClick={() => setOpen(!open)} className="press inline-flex min-h-control min-w-control shrink-0 items-center justify-center rounded-full">
-          <span className="inline-flex size-8 items-center justify-center rounded-full bg-accent-soft text-dense font-semibold text-accent-text">{initials}</span>
+        <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} className="press inline-flex min-h-control min-w-control shrink-0 items-center justify-center rounded-full">
+          <span className="sr-only">Account: {user.name}</span>
+          <span aria-hidden className="inline-flex size-8 items-center justify-center rounded-full bg-accent-soft text-dense font-semibold text-accent-text">{initials}</span>
         </button>
       }
     >

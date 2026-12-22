@@ -37,11 +37,12 @@ export function Bell() {
       rootClassName="static md:relative"
       className="flex max-h-notify w-notify flex-col overflow-hidden p-0 max-md:right-4"
       trigger={
-        <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className="max-md:min-h-touch max-md:min-w-touch" onClick={toggle}>
+        <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} className="max-md:min-h-touch max-md:min-w-touch" onClick={toggle}>
           <span className="relative inline-flex">
             <span key={latest} className={latest ? "nudge inline-flex" : "inline-flex"}>
               <Icon as={BellIcon} />
             </span>
+            <span className="sr-only">{unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}</span>
             {/* Navy, not amber: unread is news, not something that waits for you. */}
             {unread > 0 ? (
               <span aria-hidden className="num absolute bottom-1/2 left-1/2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-semibold text-accent-contrast">

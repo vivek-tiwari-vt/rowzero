@@ -70,7 +70,6 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 SCREENS_PER_15M = 20
-NEW_BUSINESSES_PER_DAY = 30
 logger = logging.getLogger(__name__)
 STATUS = {
     SignInFailed: 401,
@@ -250,7 +249,7 @@ def create_app(
     app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
     app.state.auth_limiter = SlidingWindowLimiter(config.rate_limit_auth_per_15m)
     app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
-    app.state.new_business_limiter = SlidingWindowLimiter(NEW_BUSINESSES_PER_DAY, window_s=86400)
+    app.state.new_business_limiter = SlidingWindowLimiter(config.new_businesses_per_day, window_s=86400)
     app.state.ask_limiter = SlidingWindowLimiter(60, window_s=3600)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
     app.add_middleware(BodyLimit)

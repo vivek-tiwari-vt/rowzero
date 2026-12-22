@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     rate_limit_scores_per_15m: int = 300
     rate_limit_forensics_per_15m: int = 30
     rate_limit_auth_per_15m: int = 20
+    new_businesses_per_day: int = 30
     allow_external_db_uri: bool = False
     auto_start_ceiling_usd: float = 500.0
     trusted_proxy_hops: int = 0
