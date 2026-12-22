@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import OwnAi, StreamDecision, TrainedModel, WorkflowRun, Workspace
 from app.services.gpu_client import GpuClient
@@ -415,6 +416,9 @@ async def test_a_live_reading_model_reads_its_data_version_and_a_broken_one_step
     )
     reply = await api.client.post(f"{V1}/decisions/{order.id}/feedback", json={"corrected_label": said})
     assert reply.status_code == 200 and reply.json()["applies"] == "now", reply.text
+    # It reads the checking rows, so it is scored on the exam rows.
+    assert reply.json()["validation_rows"] == 150 and reply.json()["f1_before"] < 1
+    assert facts(await start(api, "health_round"))["check_score"]["score"] < 100
 
     # The version's rows, with the corrected order's old answer replaced.
     async with api.app.state.sessions() as session:
@@ -423,6 +427,12 @@ async def test_a_live_reading_model_reads_its_data_version_and_a_broken_one_step
     assert len(bundle.anchors) == len(stored.recipe["kept"]) > 32
     mine = {name: value for name, value in order.masked_payload.items() if name in bundle.column_kinds}
     assert [a.label for a in bundle.anchors if mine.items() >= a.row_data.items() >= mine.items()] == [said]
+
+    # The built-in model answers with the same engine, and is still another model.
+    body = {"job": "problem", "target": boards[0]["target"], "model_id": None}
+    await api.client.post(f"{BASE}/models/live", json=body)
+    assert facts(await start(api, "health_round"))["check_score"]["last_score"] is None
+    await put_live(api, "problem")
 
     await rewrite(api, model_id, family="logistic", classes=["gone"])
     assert (await next_order(api)).engine_used == "cpu-dev-fallback"
@@ -638,17 +648,57 @@ async def test_no_model_goes_live_while_stopped(api: Api) -> None:
 
 
 async def test_one_training_at_a_time_in_the_process(api: Api) -> None:
+    other = "supply_chain_tariff"
     queue = api.app.state.streams.subscribe(HOSPITAL)
-    async with api.app.state.workflows.training:  # another business is training
-        made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={"job": "problem"})
-        await watch_until(queue, "train_models")
-        # A training that is let through reports its first figures within this time.
-        with pytest.raises(TimeoutError):
-            async with asyncio.timeout(3):
-                await watch_until(queue, "train_models")
-        run = (await api.client.get(f"{V1}/workflow-runs/{made.json()['id']}")).json()
-        assert run["status"] == "running" and facts(run)["train_models"] == {}
-    assert (await finished(api, made.json()["id"]))["status"] == "needs_you"
+    api.app.state.streams.stream(other).subscribers.add(queue)  # one queue keeps the order of both
+    runs = [f"{V1}/workspaces/{slug}/workflows/improve_models/run" for slug in (HOSPITAL, other)]
+    made = await asyncio.gather(*(api.client.post(path, json={"job": "problem"}) for path in runs))
+    for reply in made:
+        await finished(api, reply.json()["id"])
+
+    trained: list[str] = []  # who showed work in training, then who ended it, in the order seen
+    while not queue.empty():
+        event, data = queue.get_nowait()
+        if event != "workflow_step":
+            continue
+        [step] = [s for s in data["steps"] if s["name"] == "train_models"]
+        if step["status"] == "done" or step["facts"].get("done", 0) > 0:
+            trained.append(data["workspace_slug"])
+    first_to_last = list(dict.fromkeys(trained))
+    assert len(first_to_last) == 2
+    assert trained == sorted(trained, key=first_to_last.index)  # never one, the other, the first again
+
+
+async def test_a_no_that_lands_while_the_run_is_saved_stays(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    armed: list[str] = []
+    get = AsyncSession.get
+
+    async def nothing(context: Context) -> dict[str, Any]:
+        return {}
+
+    async def last_step(context: Context) -> dict[str, Any]:
+        # Two saves follow: the step's own, then the one that ends the run as done.
+        armed.extend([str(context.run_id)] * 2)
+        return {}
+
+    async def get_then_no(session: AsyncSession, table: type, *args: Any, **kwargs: Any) -> Any:
+        row = await get(session, table, *args, **kwargs)
+        if table is WorkflowRun and armed:
+            run_id = armed.pop()
+            if armed:
+                return row
+            # The engine has just read the run as running; the person's "no" commits before its write.
+            path = f"{V1}/workflow-runs/{run_id}/answer"
+            assert (await api.client.post(path, json={"go": False})).status_code == 200
+        return row
+
+    steps = dict.fromkeys(("check_parts", "check_score", "test_recovery"), nothing) | {"report": last_step}
+    monkeypatch.setitem(REGISTRY, "health_round", Kind(steps, "train_models"))
+    monkeypatch.setattr(AsyncSession, "get", get_then_no)
+    run = await start(api, "health_round")
+    assert not armed and run["status"] == "stopped", run
 
 
 async def test_a_run_that_could_not_be_saved_fails_and_frees_the_business(

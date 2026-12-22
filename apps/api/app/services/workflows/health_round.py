@@ -13,7 +13,7 @@ from app.services.activity import record
 from app.services.health import recovery_drill
 from app.services.scoring import Meter
 from app.services.workflows.engine import Context, Kind
-from app.services.workshop.live import scorer_for
+from app.services.workshop.live import live_models, scorer_for
 from app.services.workshop.pool import exam_rows
 from app.services.workspaces import active_policy
 
@@ -35,7 +35,9 @@ async def check_score(context: Context) -> dict[str, Any]:
         scorer, bundle = await scorer_for(session, workspace, policy, context.engine.gpu)
         meter = Meter()
         score = await macro_f1(scorer, bundle, await exam_rows(session, workspace), meter)
-        scored_by = meter.last.engine_used if meter.last else None
+        # The live row and the engine: a live reading model and the built-in one share an engine name.
+        live = next((str(m.id) for m in await live_models(session, workspace) if m.job == "problem"), None)
+        scored_by = [live, meter.last.engine_used if meter.last else None]
         earlier = await session.execute(
             select(WorkflowRun.steps, WorkflowRun.settings)
             .where(WorkflowRun.workspace_id == workspace.id, WorkflowRun.kind == "health_round")

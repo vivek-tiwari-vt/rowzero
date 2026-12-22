@@ -6,7 +6,7 @@ from app.schemas.api import FeedbackResponse
 from app.schemas.gpu import GPUContextBundle
 from app.services.gpu_client import GpuClient
 from app.services.scoring import Meter, score_features
-from app.services.workshop.live import LiveScorer, scorer_for
+from app.services.workshop.live import LiveScorer, live_models, scorer_for
 from app.services.workshop.pool import exam_rows, labelled
 from app.services.workspaces import Conflict, Rejected, active_policy, enabled_anchors
 
@@ -32,8 +32,8 @@ async def record_feedback(
     rationale: str | None,
 ) -> FeedbackResponse:
     """Stores the correction as an example and measures the model at work both ways, on rows it did not
-    learn from: the checking rows for the built-in model, the exam rows for a trained one, which learned
-    from the checking rows too.
+    learn from: the checking rows for the built-in model, the exam rows while a model is live, which
+    learned from the checking rows too.
 
     The NVIDIA model reads it from the next order on; a trained model waits for the next run."""
     policy = await active_policy(session, workspace)
@@ -46,7 +46,8 @@ async def record_feedback(
     meter = Meter()
     scorer, bundle = await scorer_for(session, workspace, policy, gpu)
     trained = scorer.trained.get("problem") if isinstance(scorer, LiveScorer) else None
-    if trained:
+    # A live reading model is not among `trained`, so the record of what is live decides.
+    if any(m.job == "problem" for m in await live_models(session, workspace)):
         rows = await exam_rows(session, workspace)
     else:
         rows = await labelled(session, workspace, "validation")
