@@ -329,9 +329,8 @@ async def _used(own_ai: Own, own: OwnAi) -> None:
 async def card(own_ai: Own, slug: str) -> OwnAiCard:
     async with own_ai.sessions() as session:
         own, live = await _open(session, slug)
-        await _used(own_ai, own)
         exam = live.results["exam"]
-        return OwnAiCard(
+        shown = OwnAiCard(
             slug=own.slug,
             name=own.name,
             kind=own.kind,
@@ -346,6 +345,8 @@ async def card(own_ai: Own, slug: str) -> OwnAiCard:
             awake=await store.awake(session, own, live),
             credits=store.credits_of(await store.examples_of(session, own)),
         )
+    await _used(own_ai, own)
+    return shown
 
 
 async def _simple(own_ai: Own, model: OwnModel) -> ways.Simple:

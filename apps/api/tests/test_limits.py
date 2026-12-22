@@ -485,15 +485,18 @@ async def test_a_guest_holds_ten_businesses_and_ten_own_ais(api: Api) -> None:
 
 
 async def test_fixes_answers_and_rules_have_their_stated_sizes(api: Api) -> None:
-    option = {"value": 1, "direct_cost_usd": 0, "friction_rate": 0}
-    lever = {"column": "amount", "options": [option] * 2}
-    for change in (
-        {"controllable_levers": [{"column": "amount", "options": [option] * 9}]},
-        {"controllable_levers": [lever] * 9},
-        {"natural_language_rules": "x" * 4_001},
-    ):
-        reply = await api.client.put(f"{ROUTES}/fintech_checkout/policy", json=change)
-        assert reply.status_code == 422, list(change)
+    path = f"{ROUTES}/fintech_checkout"
+    lever = (await api.client.get(path)).json()["controllable_levers"][0]
+
+    async def changed(levers: list[dict]) -> int:
+        return (await api.client.put(f"{path}/policy", json={"controllable_levers": levers})).status_code
+
+    for size, status in ((8, 200), (9, 422)):
+        answers = (lever["options"] * size)[:size]
+        assert await changed([lever | {"options": answers}]) == status, size
+        assert await changed([lever] * size) == status, size
+    reply = await api.client.put(f"{path}/policy", json={"natural_language_rules": "x" * 4_001})
+    assert reply.status_code == 422
     reply = await api.client.post(
         ROUTES, json=business_body("long") | {"natural_language_policy": "x" * 4_001}
     )
