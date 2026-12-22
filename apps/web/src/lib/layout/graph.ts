@@ -14,6 +14,12 @@ export interface Box {
 
 type Place = Pick<GraphNode, "column" | "row">;
 
+/** A long path goes on in the next row: the same columns below, so they line up and the line stays whole. */
+export const wrapNodes = (nodes: readonly GraphNode[], per: number): GraphNode[] => nodes.map((node) => ({ ...node, column: node.column % per, row: node.row + Math.floor(node.column / per) }));
+
+/** A line from the end of one row back to the start of a lower one. */
+const wraps = (a: Place, b: Place) => b.row > a.row && b.column < a.column;
+
 /** Whether a straight run from one step to the other would pass behind a third. */
 function blocked(a: Place, b: Place, nodes: readonly Place[]) {
   const within = (value: number, p: number, q: number) => value >= Math.min(p, q) && value <= Math.max(p, q);
@@ -28,7 +34,7 @@ export function graphHeight(nodes: readonly GraphNode[], edges: readonly GraphEd
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const under = edges.some((edge) => {
     const [a, b] = [byId.get(edge.source), byId.get(edge.target)];
-    return a && b && a.column !== b.column && Math.max(a.row, b.row) === rows - 1 && blocked(a, b, nodes);
+    return a && b && a.column !== b.column && !wraps(a, b) && Math.max(a.row, b.row) === rows - 1 && blocked(a, b, nodes);
   });
   return Math.max(0, rows * (BOX_HEIGHT + GAP_Y) - (under ? 0 : GAP_Y));
 }
@@ -48,6 +54,11 @@ export function graphLayout(nodes: readonly GraphNode[], width: number) {
  * would pass behind a box goes round: along the gap under the lower of the two rows, or out to the side in a column.
  */
 export function graphPath(a: Box, b: Box, boxes: readonly Box[]): string {
+  if (wraps(a.node, b.node)) {
+    // Down into the gap under the row, along it, and down into the box.
+    const lane = a.y + BOX_HEIGHT + GAP_Y / 2;
+    return `M${a.x + a.width / 2} ${a.y + BOX_HEIGHT}L${a.x + a.width / 2} ${lane}L${b.x + b.width / 2} ${lane}L${b.x + b.width / 2} ${b.y}`;
+  }
   const around = blocked(a.node, b.node, boxes.map((box) => box.node));
   const [y1, y2] = [a.y + BOX_HEIGHT / 2, b.y + BOX_HEIGHT / 2];
   if (a.node.column === b.node.column) {

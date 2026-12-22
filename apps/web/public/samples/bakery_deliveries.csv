@@ -1,0 +1,201 @@
+delivery_id,route,weather,van,leaves,boxes,order_value_usd,outcome
+D-001,Old town,Dry,Cargo bike,Early,32,384,Late
+D-002,Hill,Rain,Cargo bike,Usual,37,481,Late
+D-003,Old town,Dry,Cargo bike,Usual,5,45,On time
+D-004,Hill,Dry,Small van,Early,30,270,Late
+D-005,Ring road,Dry,Small van,Usual,8,104,Late
+D-006,Harbour,Rain,Large van,Early,27,243,On time
+D-007,Old town,Rain,Small van,Early,21,252,On time
+D-008,Ring road,Dry,Cargo bike,Early,4,40,On time
+D-009,Old town,Rain,Small van,Usual,3,42,On time
+D-010,Ring road,Dry,Small van,Usual,10,100,Late
+D-011,Harbour,Dry,Cargo bike,Usual,27,351,Late
+D-012,Harbour,Dry,Cargo bike,Usual,38,342,Late
+D-013,Ring road,Rain,Cargo bike,Early,4,48,Late
+D-014,Old town,Dry,Large van,Early,36,468,On time
+D-015,Harbour,Dry,Large van,Early,26,338,On time
+D-016,Ring road,Rain,Cargo bike,Early,12,144,Late
+D-017,Ring road,Dry,Large van,Early,9,117,On time
+D-018,Harbour,Dry,Cargo bike,Usual,12,156,On time
+D-019,Hill,Dry,Large van,Early,33,363,On time
+D-020,Old town,Dry,Small van,Usual,17,204,On time
+D-021,Old town,Dry,Cargo bike,Usual,14,140,On time
+D-022,Hill,Rain,Small van,Early,8,112,On time
+D-023,Ring road,Rain,Small van,Early,13,143,On time
+D-024,Ring road,Dry,Small van,Early,36,396,Late
+D-025,Hill,Rain,Large van,Usual,27,270,On time
+D-026,Harbour,Rain,Cargo bike,Early,10,140,On time
+D-027,Ring road,Dry,Small van,Usual,11,99,Late
+D-028,Old town,Rain,Small van,Early,28,392,Late
+D-029,Old town,Dry,Large van,Usual,3,42,On time
+D-030,Ring road,Dry,Small van,Usual,11,143,Late
+D-031,Old town,Dry,Cargo bike,Early,11,110,On time
+D-032,Ring road,Dry,Large van,Usual,11,110,Late
+D-033,Hill,Rain,Small van,Early,30,270,Late
+D-034,Hill,Dry,Large van,Early,25,225,On time
+D-035,Harbour,Dry,Cargo bike,Usual,33,297,On time
+D-036,Hill,Dry,Large van,Early,20,220,On time
+D-037,Hill,Dry,Large van,Early,19,171,On time
+D-038,Hill,Dry,Large van,Early,10,140,On time
+D-039,Harbour,Dry,Cargo bike,Early,29,261,Late
+D-040,Hill,Dry,Cargo bike,Early,14,168,On time
+D-041,Old town,Dry,Large van,Usual,25,350,On time
+D-042,Harbour,Dry,Small van,Usual,8,80,On time
+D-043,Hill,Dry,Small van,Early,14,196,On time
+D-044,Old town,Rain,Large van,Usual,14,140,On time
+D-045,Old town,Dry,Small van,Usual,29,261,Late
+D-046,Harbour,Dry,Small van,Early,27,297,Late
+D-047,Ring road,Rain,Cargo bike,Early,34,374,Late
+D-048,Old town,Dry,Cargo bike,Usual,2,24,On time
+D-049,Ring road,Dry,Cargo bike,Usual,37,370,Late
+D-050,Ring road,Dry,Small van,Usual,38,456,Late
+D-051,Harbour,Dry,Cargo bike,Early,7,84,On time
+D-052,Hill,Dry,Small van,Usual,28,308,Late
+D-053,Harbour,Dry,Large van,Early,38,494,On time
+D-054,Hill,Rain,Large van,Early,3,42,On time
+D-055,Hill,Dry,Small van,Usual,24,288,On time
+D-056,Ring road,Dry,Cargo bike,Usual,31,310,Late
+D-057,Ring road,Dry,Small van,Early,27,243,Late
+D-058,Hill,Rain,Cargo bike,Early,28,280,Late
+D-059,Old town,Dry,Cargo bike,Usual,19,266,On time
+D-060,Ring road,Dry,Cargo bike,Early,36,468,Late
+D-061,Harbour,Dry,Cargo bike,Usual,27,378,Late
+D-062,Ring road,Dry,Small van,Usual,7,77,On time
+D-063,Hill,Dry,Small van,Usual,3,27,On time
+D-064,Hill,Rain,Cargo bike,Early,12,132,Late
+D-065,Old town,Dry,Large van,Early,32,416,On time
+D-066,Old town,Rain,Small van,Usual,11,132,On time
+D-067,Hill,Rain,Large van,Usual,31,341,On time
+D-068,Ring road,Dry,Large van,Usual,36,432,Late
+D-069,Old town,Dry,Large van,Early,9,108,On time
+D-070,Old town,Dry,Cargo bike,Early,21,273,On time
+D-071,Hill,Dry,Cargo bike,Early,20,180,On time
+D-072,Harbour,Rain,Cargo bike,Early,38,418,Late
+D-073,Harbour,Dry,Large van,Usual,13,130,On time
+D-074,Ring road,Dry,Cargo bike,Early,25,225,Late
+D-075,Old town,Dry,Large van,Usual,33,363,On time
+D-076,Hill,Dry,Large van,Early,13,156,On time
+D-077,Old town,Dry,Cargo bike,Usual,9,126,On time
+D-078,Ring road,Dry,Cargo bike,Usual,30,390,Late
+D-079,Old town,Dry,Large van,Early,9,81,On time
+D-080,Harbour,Dry,Cargo bike,Early,27,351,Late
+D-081,Old town,Dry,Large van,Usual,18,198,On time
+D-082,Harbour,Rain,Large van,Early,5,65,On time
+D-083,Old town,Rain,Cargo bike,Usual,35,385,Late
+D-084,Ring road,Dry,Cargo bike,Early,37,407,Late
+D-085,Hill,Dry,Small van,Early,29,377,Late
+D-086,Ring road,Dry,Small van,Early,24,288,On time
+D-087,Harbour,Rain,Cargo bike,Early,15,165,Late
+D-088,Hill,Dry,Cargo bike,Early,18,198,Late
+D-089,Hill,Dry,Large van,Usual,8,112,Late
+D-090,Harbour,Rain,Large van,Early,2,22,On time
+D-091,Hill,Dry,Cargo bike,Early,25,300,Late
+D-092,Old town,Dry,Small van,Usual,19,228,On time
+D-093,Ring road,Dry,Cargo bike,Usual,11,110,Late
+D-094,Old town,Dry,Cargo bike,Early,28,280,On time
+D-095,Hill,Rain,Small van,Usual,27,378,Late
+D-096,Ring road,Dry,Small van,Usual,34,340,Late
+D-097,Ring road,Dry,Small van,Early,16,176,On time
+D-098,Hill,Rain,Cargo bike,Early,15,135,Late
+D-099,Ring road,Dry,Cargo bike,Early,36,324,On time
+D-100,Old town,Dry,Cargo bike,Early,5,65,Late
+D-101,Harbour,Dry,Large van,Early,12,108,Late
+D-102,Old town,Dry,Large van,Early,27,297,On time
+D-103,Old town,Dry,Small van,Early,19,190,On time
+D-104,Harbour,Rain,Small van,Early,24,288,On time
+D-105,Old town,Dry,Cargo bike,Early,3,33,On time
+D-106,Harbour,Rain,Cargo bike,Usual,4,48,Late
+D-107,Ring road,Dry,Small van,Usual,34,306,Late
+D-108,Ring road,Rain,Small van,Early,8,104,On time
+D-109,Old town,Rain,Cargo bike,Usual,27,243,Late
+D-110,Harbour,Dry,Cargo bike,Usual,16,224,On time
+D-111,Harbour,Dry,Large van,Early,29,406,On time
+D-112,Ring road,Dry,Small van,Early,37,407,On time
+D-113,Harbour,Rain,Large van,Usual,34,374,On time
+D-114,Old town,Rain,Small van,Early,2,24,On time
+D-115,Ring road,Dry,Small van,Usual,30,420,Late
+D-116,Harbour,Dry,Cargo bike,Early,33,429,Late
+D-117,Old town,Dry,Large van,Early,11,121,On time
+D-118,Hill,Dry,Small van,Early,35,490,Late
+D-119,Old town,Dry,Small van,Usual,40,440,Late
+D-120,Ring road,Rain,Large van,Usual,20,240,Late
+D-121,Hill,Dry,Small van,Early,35,455,On time
+D-122,Ring road,Rain,Small van,Early,34,442,Late
+D-123,Ring road,Rain,Large van,Early,5,60,On time
+D-124,Ring road,Rain,Small van,Early,30,420,Late
+D-125,Harbour,Rain,Small van,Usual,16,144,On time
+D-126,Hill,Dry,Small van,Early,31,310,Late
+D-127,Ring road,Dry,Large van,Early,14,140,On time
+D-128,Old town,Rain,Cargo bike,Early,9,108,Late
+D-129,Hill,Rain,Cargo bike,Early,29,319,Late
+D-130,Ring road,Dry,Cargo bike,Usual,26,338,Late
+D-131,Harbour,Dry,Small van,Usual,23,207,On time
+D-132,Old town,Dry,Large van,Early,23,207,On time
+D-133,Old town,Rain,Small van,Early,29,377,Late
+D-134,Ring road,Dry,Large van,Usual,18,216,Late
+D-135,Old town,Rain,Small van,Early,17,153,On time
+D-136,Hill,Dry,Large van,Early,31,279,On time
+D-137,Ring road,Dry,Small van,Early,23,299,On time
+D-138,Harbour,Dry,Large van,Usual,9,117,On time
+D-139,Hill,Rain,Cargo bike,Early,20,280,Late
+D-140,Ring road,Rain,Small van,Usual,37,333,Late
+D-141,Old town,Dry,Small van,Usual,23,276,On time
+D-142,Ring road,Rain,Cargo bike,Usual,8,88,Late
+D-143,Ring road,Dry,Cargo bike,Early,15,135,On time
+D-144,Hill,Rain,Cargo bike,Usual,27,378,Late
+D-145,Old town,Dry,Cargo bike,Usual,19,209,On time
+D-146,Harbour,Rain,Small van,Usual,32,384,Late
+D-147,Harbour,Rain,Large van,Usual,8,96,On time
+D-148,Old town,Rain,Large van,Early,10,120,On time
+D-149,Ring road,Dry,Large van,Early,31,279,Late
+D-150,Old town,Dry,Large van,Early,19,209,On time
+D-151,Harbour,Rain,Cargo bike,Early,8,104,Late
+D-152,Harbour,Rain,Cargo bike,Usual,5,70,Late
+D-153,Harbour,Rain,Large van,Early,21,294,On time
+D-154,Harbour,Dry,Large van,Usual,30,360,On time
+D-155,Harbour,Dry,Large van,Early,5,60,On time
+D-156,Hill,Rain,Small van,Early,10,110,On time
+D-157,Harbour,Dry,Cargo bike,Early,23,299,On time
+D-158,Ring road,Rain,Small van,Early,23,207,On time
+D-159,Old town,Rain,Small van,Usual,33,363,Late
+D-160,Old town,Rain,Small van,Early,28,364,Late
+D-161,Old town,Dry,Cargo bike,Early,9,108,On time
+D-162,Old town,Dry,Cargo bike,Early,18,162,On time
+D-163,Harbour,Dry,Cargo bike,Usual,20,200,On time
+D-164,Hill,Dry,Large van,Early,36,324,On time
+D-165,Hill,Dry,Cargo bike,Usual,15,135,On time
+D-166,Hill,Rain,Small van,Usual,13,143,On time
+D-167,Hill,Dry,Cargo bike,Early,34,306,On time
+D-168,Hill,Dry,Cargo bike,Usual,11,154,On time
+D-169,Hill,Dry,Cargo bike,Usual,33,297,Late
+D-170,Hill,Rain,Small van,Early,11,132,On time
+D-171,Ring road,Dry,Small van,Early,15,165,On time
+D-172,Ring road,Dry,Large van,Usual,4,40,Late
+D-173,Hill,Dry,Cargo bike,Usual,5,50,On time
+D-174,Hill,Dry,Cargo bike,Usual,38,494,Late
+D-175,Ring road,Rain,Small van,Usual,26,234,Late
+D-176,Old town,Dry,Cargo bike,Usual,29,319,Late
+D-177,Harbour,Rain,Small van,Usual,11,121,On time
+D-178,Old town,Dry,Cargo bike,Usual,31,279,Late
+D-179,Harbour,Rain,Large van,Early,2,20,On time
+D-180,Harbour,Rain,Cargo bike,Usual,27,351,Late
+D-181,Hill,Dry,Small van,Early,10,140,On time
+D-182,Old town,Dry,Large van,Early,25,225,On time
+D-183,Harbour,Rain,Small van,Early,29,406,Late
+D-184,Old town,Dry,Large van,Early,15,195,On time
+D-185,Harbour,Dry,Cargo bike,Early,14,182,On time
+D-186,Hill,Rain,Small van,Usual,16,160,On time
+D-187,Hill,Rain,Large van,Early,11,121,On time
+D-188,Old town,Dry,Cargo bike,Usual,4,48,On time
+D-189,Hill,Dry,Small van,Usual,22,242,On time
+D-190,Hill,Dry,Cargo bike,Usual,13,143,On time
+D-191,Harbour,Dry,Cargo bike,Early,40,440,Late
+D-192,Old town,Dry,Large van,Early,30,300,On time
+D-193,Hill,Dry,Small van,Early,36,504,On time
+D-194,Hill,Dry,Small van,Early,29,377,Late
+D-195,Ring road,Dry,Small van,Usual,17,204,Late
+D-196,Hill,Dry,Cargo bike,Usual,38,494,Late
+D-197,Old town,Dry,Cargo bike,Early,25,225,Late
+D-198,Harbour,Dry,Large van,Early,35,385,On time
+D-199,Harbour,Dry,Cargo bike,Early,40,520,Late
+D-200,Hill,Rain,Cargo bike,Early,15,150,Late

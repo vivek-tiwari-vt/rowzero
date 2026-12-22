@@ -18,6 +18,8 @@ interface Props {
   onPick?: () => void;
   /** The mark is itself the shape that goes quiet while another is pointed at. */
   isInk?: boolean;
+  /** The one of its group that is shown in detail. */
+  isCurrent?: boolean;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -27,7 +29,7 @@ interface Props {
  * One measured thing: a button when it can be opened. Up to 12 buttons are each a Tab stop; more, and pictures,
  * are one stop walked with the arrow keys.
  */
-export function Mark({ index, count, columns = 1, content, tips, tipId, onPick, isInk, className, style, children }: Props) {
+export function Mark({ index, count, columns = 1, content, tips, tipId, onPick, isInk, isCurrent, className, style, children }: Props) {
   const roving = !onPick || count > 12;
   const ownId = useId();
   const id = tipId ?? ownId;
@@ -66,6 +68,7 @@ export function Mark({ index, count, columns = 1, content, tips, tipId, onPick, 
         type={onPick ? "button" : undefined}
         role={onPick ? undefined : "img"}
         aria-label={name}
+        aria-current={isCurrent || undefined}
         tabIndex={roving && index !== stop ? -1 : 0}
         data-mark
         // Undefined when off: "false" would still match the selectors.

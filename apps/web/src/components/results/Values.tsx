@@ -5,7 +5,7 @@ import { ChartCard, FULL_HEIGHT } from "@/components/charts/ChartCard";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { Select } from "@/components/ui/Select";
 import { valueFinding, valueRows } from "@/lib/findings/results";
-import { pct } from "@/lib/format";
+import { formatAs } from "@/lib/format";
 import { columnName, problemOf, valueText } from "@/lib/labels";
 import { emptyText, type ResultsData } from "./shared";
 
@@ -33,7 +33,7 @@ export function Values({ data }: { data: ResultsData }) {
         shows: `For each entry of “${column ? columnName(words, column) : "a value"}”, the share of its ${noun.many} that looked like each problem.`,
         howToRead: "A stronger square means more of that row looked like that problem. Choose a square to narrow the page to the problem.",
         source: `Every stored ${noun.one}; the eight commonest entries.`,
-        table: { head: [column ? columnName(words, column) : "Value", ...names], rows: rows.map((row) => [row.label, ...row.shares.map((one) => pct(one.share))]) },
+        table: { head: [column ? columnName(words, column) : "Value", ...names], rows: rows.map((row) => [row.label, ...row.shares.map((one) => formatAs("percent", one.share))]) },
       }}
     >
       {(size) => (

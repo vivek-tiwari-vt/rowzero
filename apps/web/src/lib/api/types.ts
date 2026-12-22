@@ -53,10 +53,30 @@ export type ActivityLine = Schemas["ActivityOut"];
 export type ActivityKind = ActivityLine["kind"];
 export type NotificationList = Schemas["NotificationList"];
 export type Part = Schemas["PartOut"];
+export type WorkflowRun = Schemas["WorkflowRunOut"];
 export type Insights = Schemas["Insights"];
 export type Why = Schemas["Why"];
+export type Models = Schemas["ModelsOut"];
+export type JobBoard = Schemas["JobBoard"];
+export type Model = Schemas["ModelOut"];
+export type WorkshopData = Schemas["DataOut"];
+export type DataVersion = Schemas["DataVersionOut"];
+export type FixPlan = Schemas["FixPlan"];
+export type Prediction = Schemas["PredictOut"];
+export type GoLive = Schemas["GoLive"];
 export type Message = Schemas["Message"];
 export type Run = Schemas["RunOut"];
+export type AutomationRule = Schemas["AutomationOut"];
+export type AutomationCreate = Schemas["AutomationCreate"];
+export type AutomationUpdate = Schemas["AutomationUpdate"];
+export type AutomationTry = Schemas["AutomationTry"];
+export type AutomationPreview = Schemas["AutomationPreview"];
+export type Condition = Schemas["Condition"];
+export type Workflow = Schemas["WorkflowOut"];
+export type WorkflowUpdate = Schemas["WorkflowUpdate"];
+export type WorkflowSettings = Schemas["WorkflowSettings"];
+export type WorkflowStep = WorkflowRun["steps"][number];
+export type OrderPoint = Insights["points"][number];
 export type ActivityPage = Schemas["ActivityPage"];
 export type Observability = Schemas["ObservabilityOverview"];
 export type ConnectedApp = Schemas["AppOut"];
@@ -74,6 +94,7 @@ export interface StreamEventMap {
   stream_error: Schemas["StreamError"];
   activity_added: ActivityLine;
   decision_updated: Decision;
+  workflow_step: WorkflowRun;
 }
 export type StreamEvent = { [K in keyof StreamEventMap]: { event: K; data: StreamEventMap[K] } }[keyof StreamEventMap];
 

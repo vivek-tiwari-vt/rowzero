@@ -13,6 +13,7 @@ import { useInsights } from "@/hooks/useInsights";
 import { useMoments } from "@/hooks/useMoments";
 import { useOrderContext } from "@/hooks/useOrderContext";
 import { momentsOf } from "@/lib/chartMoments";
+import { cn } from "@/lib/cn";
 import { many, shownOf, type Filter } from "@/lib/findings/results";
 import { outcomeText, problemOf } from "@/lib/labels";
 import { pageAt, withBusiness } from "@/lib/pages";
@@ -71,7 +72,7 @@ function Results({ slug }: { slug: string }) {
   }
 
   const chosen = [
-    filter.problem !== undefined ? problemOf(words, filter.problem).name : null,
+    filter.problem !== undefined ? problemOf(words, filter.problem).short : null,
     filter.status ? outcomeText(words, filter.status).word : null,
     filter.sure ? `certainty from ${Math.round(filter.sure.from * 100)} to ${Math.round(Math.min(1, filter.sure.to) * 100)}%` : null,
   ].filter(Boolean);
@@ -81,26 +82,31 @@ function Results({ slug }: { slug: string }) {
     <PageColumn>
       {header}
       {failed && error ? <LoadError error={error} onRetry={reload} /> : null}
-      {/* Always on the page, so nothing shifts when a mark is picked and the sentence is read out; it stays in view. */}
-      <div role="status" tabIndex={-1} className="sticky top-0 z-20 flex min-h-control flex-wrap items-center gap-2 bg-canvas text-base text-secondary">
-        {chosen.length ? (
-          <>
-            <p>
-              Showing {many(shownOf(insights?.points ?? [], newest || null, filter).points.length, words.noun)}: {chosen.join(", ")}.
-            </p>
-            <Button
-              variant="quiet"
-              onClick={(event) => {
-                event.currentTarget.parentElement?.focus({ preventScroll: true }); // this button is about to go
-                setFilter({});
-              }}
-            >
-              Show all
-            </Button>
-          </>
-        ) : null}
+      {/* The line that names a choice rests in the column's gap above the first section and takes no room of its own. */}
+      <div className="flex flex-col gap-12">
+        {/* Always on the page, so the sentence is read out; it lies over the page and stays in view. */}
+        <div className="sticky top-0 z-20 -mt-12 h-0">
+          <div role="status" tabIndex={-1} className={cn("flex flex-wrap items-center gap-2 text-base text-secondary", chosen.length && "rounded-md border bg-elevated px-3 py-1 shadow-float")}>
+            {chosen.length ? (
+              <>
+                <p>
+                  Showing {many(shownOf(insights?.points ?? [], newest || null, filter).points.length, words.noun)}: {chosen.join(", ")}.
+                </p>
+                <Button
+                  variant="quiet"
+                  onClick={(event) => {
+                    event.currentTarget.parentElement?.focus({ preventScroll: true }); // this button is about to go
+                    setFilter({});
+                  }}
+                >
+                  Show all
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <ResultsCharts context={context} insights={insights} failed={failed} newest={newest} filter={filter} onFilter={pick} moments={moments} onOpen={open} />
       </div>
-      <ResultsCharts context={context} insights={insights} failed={failed} newest={newest} filter={filter} onFilter={pick} moments={moments} onOpen={open} />
     </PageColumn>
   );
 }

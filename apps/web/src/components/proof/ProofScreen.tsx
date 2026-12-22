@@ -10,6 +10,7 @@ import { LoadError } from "@/components/ui/LoadError";
 import { Note } from "@/components/ui/Note";
 import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Popover } from "@/components/ui/Popover";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -44,6 +45,7 @@ function Proof({ slug }: { slug: string }) {
   const [examples, setExamples] = useState(8);
   const [hasNewKind, setNewKind] = useState(true);
   const [open, setOpen] = useState(false);
+  const [isSetting, setSetting] = useState(false);
   const engineers = useId();
   const page = pageAt("/app/proof");
   const result = state.summary;
@@ -63,33 +65,45 @@ function Proof({ slug }: { slug: string }) {
         title={page.name}
         question={page.question}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex flex-wrap items-center gap-2">
             <ExplainSwitch />
             {running ? (
               <Button
                 onClick={(event) => {
-                  (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus(); // to "Run it now": Stop is about to go
+                  (event.currentTarget.parentElement?.lastElementChild as HTMLElement | null)?.focus(); // to "Run it now": Stop is about to go
                   stop();
                 }}
               >
                 Stop
               </Button>
             ) : null}
+            <Popover
+              open={isSetting}
+              onClose={() => setSetting(false)}
+              align="right"
+              // On a narrow screen it hangs from the left of the row: from its own button it would leave the screen.
+              rootClassName="max-lg:static"
+              className="w-notify max-lg:left-0 max-lg:right-auto max-lg:origin-top-left"
+              trigger={
+                <Button aria-expanded={isSetting} onClick={() => setSetting(!isSetting)}>
+                  Run settings
+                </Button>
+              }
+            >
+              <div className="flex flex-col items-start gap-3 p-3">
+                <span className="text-base text-secondary">Examples each may learn from</span>
+                <SegmentedControl label="Examples each may learn from" options={EXAMPLES} value={examples} onChange={setExamples} disabled={running} />
+                <Switch checked={hasNewKind} onChange={setNewKind} disabled={running}>
+                  Include a new kind of problem
+                </Switch>
+              </div>
+            </Popover>
             <Button variant="primary" pending={running} onClick={() => void run({ anchor_count: examples, include_zero_day: hasNewKind })}>
               Run it now
             </Button>
           </div>
         }
       />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="flex items-center gap-2">
-          <span className="text-base text-secondary">Examples each may learn from</span>
-          <SegmentedControl label="Examples each may learn from" options={EXAMPLES} value={examples} onChange={setExamples} disabled={running} />
-        </div>
-        <Switch checked={hasNewKind} onChange={setNewKind} disabled={running}>
-          Include a new kind of problem
-        </Switch>
-      </div>
       {error ? <ErrorNote error={error} /> : null}
       {state.error ? (
         <Note tone="critical" title="The run stopped" role="alert">
@@ -118,7 +132,7 @@ function Proof({ slug }: { slug: string }) {
         <>
       <Section
         title={`On the same ${noun.many}`}
-        line={`${state.storedAt ? `The stored run of ${utcStamp(state.storedAt)}. ` : ""}Us, a tree model that needs training and ${parts.readingAi.charAt(0).toLowerCase()}${parts.readingAi.slice(1)}. ${onWhat}`}
+        line={`${state.storedAt ? `${state.storedAt === runs[0]?.created_at ? "The newest stored run" : "An older stored run"}, ${utcStamp(state.storedAt)}. ` : ""}Us, a tree model that needs training and ${parts.readingAi.charAt(0).toLowerCase()}${parts.readingAi.slice(1)}. ${onWhat}`}
       >
         <ul className="flex flex-col gap-1 text-base text-secondary">
           {LANES.map(({ id, name, description }) => (
@@ -183,11 +197,14 @@ function Proof({ slug }: { slug: string }) {
       )}
 
       {/* /finops leads here. */}
-      <div id="recovery">
-        <Section title="Recovery drill" line="Can it lose its machine and carry on?">
-          <Drill />
-        </Section>
-      </div>
+      {/* After the runs are known: with none, this one would jump up the page. */}
+      {isLoading ? null : (
+        <div id="recovery">
+          <Section title="Recovery drill" line="Can it lose its machine and carry on?">
+            <Drill />
+          </Section>
+        </div>
+      )}
     </PageColumn>
   );
 }

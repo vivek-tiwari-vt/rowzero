@@ -33,6 +33,7 @@ export function Journey({ data }: { data: ResultsData }) {
     <ChartCard
       waiting={isWaiting ? { kind: "cells", rows: 4, columns: 3 } : null}
       height={CHART_HEIGHT.high}
+      fills
       empty={emptyText(data, links.length > 0, `Ribbons appear as ${noun.many} come in.`)}
       words={{
         finding: isWaiting ? "" : flowFinding(shown.points, noun),
@@ -48,6 +49,7 @@ export function Journey({ data }: { data: ResultsData }) {
           edges={links.map((link) => ({ source: link.source, target: link.target, value: link.orders }))}
           height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.high}
           chosen={chosen}
+          fills={size !== "full"}
           // A block counts every order that went through it, so picking one lets go of the other choice.
           onPick={(id) =>
             onFilter({

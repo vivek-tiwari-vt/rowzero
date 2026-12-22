@@ -1,8 +1,8 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import type { NotificationTone } from "@/lib/notifications";
+import type { Tone } from "@/lib/activity";
 
-const LOOK: Record<NotificationTone, { glyph: LucideIcon; circle: string }> = {
+const LOOK: Record<Tone, { glyph: LucideIcon; circle: string }> = {
   warn: { glyph: TriangleAlert, circle: "bg-warn-bg text-warn" },
   critical: { glyph: CircleAlert, circle: "bg-critical-bg text-critical" },
   safe: { glyph: CircleCheck, circle: "bg-safe-bg text-safe" },
@@ -10,7 +10,7 @@ const LOOK: Record<NotificationTone, { glyph: LucideIcon; circle: string }> = {
 };
 
 /** The icon in a tinted circle that opens every notification and toast. */
-export function NotificationIcon({ tone }: { tone: NotificationTone }) {
+export function NotificationIcon({ tone }: { tone: Tone }) {
   const { glyph, circle } = LOOK[tone];
   return (
     <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full ${circle}`}>

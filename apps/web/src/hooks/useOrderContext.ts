@@ -13,6 +13,8 @@ export interface OrderContext {
   columns: readonly ColumnProfile[];
   levers: readonly Lever[];
   threshold: number;
+  /** The column that holds an order's money, which its title already says. */
+  amount: string;
   colorOf: (problem: string) => SeriesKey;
   usual: readonly Usual[];
   shares: readonly Share[];
@@ -30,6 +32,7 @@ export function orderContext(slug: string, detail: WorkspaceDetail, insights: In
     columns,
     levers: detail.controllable_levers,
     threshold: ood_threshold,
+    amount: detail.value_at_risk_column,
     colorOf: (problem) => classToken(identity, problem),
     usual: insights?.usual ?? [],
     shares: insights?.values ?? [],

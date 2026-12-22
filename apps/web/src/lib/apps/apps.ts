@@ -1,4 +1,4 @@
-import type { ConnectedApp, Delivery } from "../api/types.ts";
+import type { ConnectedApp, Delivery, Part } from "../api/types.ts";
 import type { GraphEdge, GraphNode } from "../charts.ts";
 import { capital, spaced } from "../labels/text.ts";
 
@@ -50,16 +50,51 @@ export const DELIVERY_WORDS: Record<Delivery["status"], string> = {
 /** Only what a person may send again; `unsure` may then arrive twice. */
 export const canRetry = (status: Delivery["status"]): boolean => status === "failed" || status === "unsure";
 
+/** What the apps answered to one order, for a line under it. */
+export function sentAnswer(deliveries: readonly Pick<Delivery, "app" | "status">[]): string {
+  const asked = deliveries.filter((one) => one.status !== "not_connected");
+  if (asked.length) return asked.map((one) => `${appInfo(one.app).name}: ${DELIVERY_WORDS[one.status].toLowerCase()}`).join(". ");
+  return deliveries.length ? "Not sent: no app for it is connected" : "Nothing was sent to an app";
+}
+
+/** Whether what is known may still change without a line that rings the bell: it is on its way, or may be sent again. */
+export const isUnsettled = (deliveries: readonly Pick<Delivery, "status" | "decision_id">[], ids: readonly string[]): boolean =>
+  deliveries.some((one) => (one.status === "waiting" || one.status === "unsure") && ids.includes(one.decision_id));
+
+/** `GET …/deliveries` gives the newest so many only. */
+const DELIVERIES_SHOWN = 100;
+
+/** `sentAnswer` for one order; null when the order may be older than the list reaches, which proves nothing. */
+export function answerFor(deliveries: readonly Pick<Delivery, "app" | "status" | "decision_id">[], decisionId: string): string | null {
+  const mine = deliveries.filter((one) => one.decision_id === decisionId);
+  return mine.length || deliveries.length < DELIVERIES_SHOWN ? sentAnswer(mine) : null;
+}
+
 /** The apps a fix is sent to are the ones a visitor may switch. */
 export const senders = (apps: readonly ConnectedApp[]) => apps.filter((app) => app.can_switch);
+
+const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
 export function sendFinding(apps: readonly ConnectedApp[]): string {
   const all = senders(apps);
   const ready = all.filter((app) => app.state === "ready");
   const missing = all.filter((app) => app.state === "needs_key").length;
-  const reach = ready.length === 0 ? "A started fix reaches no app now" : ready.length === 1 ? `A started fix reaches only the ${appInfo(ready[0].app).name.toLowerCase()}` : `A started fix reaches ${ready.length} apps`;
-  return missing ? `${reach}; ${missing} ${missing === 1 ? "is" : "are"} not connected` : reach;
+  const reach = ready.length === 0 ? "Fixes reach no app now" : ready.length === 1 ? `Fixes reach only the ${appInfo(ready[0].app).name.toLowerCase()}` : `Fixes reach ${ready.length} apps`;
+  if (!missing) return reach;
+  const other = ready.length ? "other " : "";
+  return `${reach}. ${NUMBERS[missing] ?? missing} ${other}${missing === 1 ? "app is" : "apps are"} not connected yet`;
 }
+
+/** The part of the health check behind each app that has one (CHECKED in apps/api/app/services/connectors/status.py). */
+const PART_OF: Record<string, Part["part"]> = { nvidia_tabular: "model", token_factory: "ai", object_store: "storage" };
+
+/** The server calls an app failing when its part is down; one whose part never answered is just not connected. */
+export const heardApps = (apps: readonly ConnectedApp[], parts: readonly Pick<Part, "part" | "state">[]): ConnectedApp[] =>
+  apps.map((app) =>
+    app.state === "failing" && parts.some((part) => part.part === PART_OF[app.app] && part.state === "not_connected")
+      ? { ...app, state: "needs_key", detail: "Not connected" }
+      : app,
+  );
 
 /** GraphBox prints a word for each of these; the app's own state is said in the note under it. */
 const NODE_STATE = { ready: "done", off: "skipped", needs_key: "waiting", failing: "failed" } as const;
