@@ -2,6 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { useDismiss } from "@/hooks/useDismiss";
+import { useFocusBack } from "@/hooks/useFocusBack";
 import { cn } from "@/lib/cn";
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
 export function Popover({ open, onClose, trigger, children, align = "left", rootClassName, className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, onClose, open);
+  useFocusBack(ref, open);
   return (
     <div ref={ref} className={cn("relative", rootClassName)}>
       {trigger}

@@ -293,6 +293,13 @@ async def rules_out(session: AsyncSession, workspace: Workspace) -> list[Automat
     ]
 
 
+async def rule_out(session: AsyncSession, workspace: Workspace, rule_id: uuid.UUID) -> AutomationOut:
+    for out in await rules_out(session, workspace):
+        if out.id == rule_id:
+            return out
+    raise NotFound("The rule was removed meanwhile.")
+
+
 async def add_rule(
     session: AsyncSession, actor: Viewer, workspace: Workspace, body: AutomationCreate
 ) -> AutomationRule:

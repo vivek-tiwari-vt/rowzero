@@ -3,28 +3,33 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { useShowRow } from "@/hooks/useShowRow";
 import { cn } from "@/lib/cn";
 import { SLIDE } from "@/lib/motion";
-import { useNotifications } from "@/state/notifications";
+import type { NotificationTone } from "@/lib/notifications";
 import { NotificationIcon } from "./NotificationIcon";
 
-const TOAST_HEIGHT = 64;
+const TOAST_HEIGHT = 80;
 const GAP = 8;
 const PEEK = 8;
+
+export interface Toast {
+  id: string | number;
+  tone: NotificationTone;
+  title: string;
+  detail: string;
+  action?: { label: string; run: () => void } | null;
+}
 
 /**
  * Up to three toasts at the bottom right. Newest in front; older ones scale back behind it and the stack fans out on hover.
  * Each leaves after 5 s: a CSS animation ends and `onAnimationEnd` removes it, and hovering pauses it.
  */
-export function ToastStack() {
-  const { toasts, dismissToast } = useNotifications();
-  const showRow = useShowRow();
+export function ToastStack({ toasts, onDismiss }: { toasts: readonly Toast[]; onDismiss: (id: Toast["id"]) => void }) {
   const [fanned, setFanned] = useState(false);
   const fannedHeight = toasts.length * (TOAST_HEIGHT + GAP) - GAP;
 
   return (
-    <section aria-label="Recent notifications" aria-live="polite" className="toast-stack pointer-events-none fixed bottom-4 right-4 z-50 w-notify">
+    <section aria-label="Recent notifications" aria-live="polite" className="toast-stack pointer-events-none fixed bottom-18 md:bottom-4 right-4 z-50 w-notify">
       <ol
         className={cn("relative", toasts.length > 0 && "pointer-events-auto")}
         style={{ height: fanned && toasts.length > 0 ? fannedHeight : TOAST_HEIGHT }}
@@ -44,13 +49,15 @@ export function ToastStack() {
             >
               <div
                 onAnimationEnd={(event) => {
-                  if (event.target === event.currentTarget) dismissToast(toast.id);
+                  if (event.target === event.currentTarget) onDismiss(toast.id);
                 }}
                 className="toast-life flex h-full items-center gap-3 rounded-lg bg-elevated px-3 shadow-float"
               >
                 <NotificationIcon tone={toast.tone} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-medium text-primary">{toast.title}</p>
+                  <p className="line-clamp-2 text-base font-medium text-primary" title={toast.title}>
+                    {toast.title}
+                  </p>
                   <p className="truncate text-dense text-secondary" title={toast.detail}>
                     {toast.detail}
                   </p>
@@ -60,8 +67,8 @@ export function ToastStack() {
                     variant="ghost"
                     className="text-accent-text"
                     onClick={() => {
-                      if (toast.action) showRow(toast.action);
-                      dismissToast(toast.id);
+                      toast.action?.run();
+                      onDismiss(toast.id);
                     }}
                   >
                     {toast.action.label}

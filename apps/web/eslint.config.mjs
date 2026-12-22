@@ -57,6 +57,11 @@ const CLASSES = [
     "No arbitrary values for colour, radius or font size. Add a token to globals.css and tailwind.config.ts, or use the scale.",
   ),
 ].flat();
+// Amber means "do this next" (docs/03 2): only the one primary button and the count of what waits wear it.
+const ACTION = classBan(
+  `${B}(bg|text|border|ring|fill|stroke|outline|decoration|divide|from|via|to)-action|var\\(--action`,
+  'No action (amber) colour here. Use <Button variant="primary"> for the one next step, ui/CountBadge for what waits, and the navy accent tokens for anything selected, linked or active.',
+);
 const EFFECTS = ["useEffect", "useLayoutEffect"].flatMap((name) => {
   const message = `No ${name} in components or pages. Move it into a hook in src/hooks (data loading and DOM effects alike) and call that hook.`;
   return [
@@ -74,7 +79,7 @@ const CLIENT = ban(
   ["@/lib/api/client", "@/lib/api/client.ts", "**/api/client", "**/api/client.ts", "./client", "./client.ts"],
   "Do not import the API client here. Only src/hooks and src/state may; add or use a hook (useAction, useWorkspaceStream, ...).",
 );
-const SCREENS = ["site", "watch", "home", "inbox", "results", "ask", "automations", "models", "apps", "add", "proof", "record", "team", "account", "auth", "command", "arena", "connect", "finops"];
+const SCREENS = ["site", "watch", "home", "inbox", "orders", "own-ai", "results", "ask", "automations", "models", "apps", "add", "proof", "record", "team", "account", "auth", "command", "arena", "connect", "finops"];
 const imports = (...patterns) => ["error", { patterns }];
 const LIB_UP = ban(
   [...area("hooks"), ...area("state"), ...area("components"), ...area("app")],
@@ -110,11 +115,15 @@ const config = [
   { files: ["src/hooks/useWorkspaceStream.ts"], rules: { "no-restricted-syntax": syntax(FETCH, HEX) } },
   {
     files: ["src/components/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT) },
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION) },
   },
   {
     files: ["src/components/charts/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES) },
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, ACTION) },
+  },
+  {
+    files: ["src/components/ui/Button.tsx", "src/components/ui/CountBadge.tsx"],
+    rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT) },
   },
   { files: ["src/lib/**/*.ts"], rules: { "no-restricted-imports": imports(LIB_UP, CLIENT, OPENUI) } },
   { files: ["src/hooks/**/*.{ts,tsx}", "src/state/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(DOWN, OPENUI) } },

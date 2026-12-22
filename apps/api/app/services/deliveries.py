@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.entities import ConnectedApp, Delivery, StreamDecision, Workspace
 from app.schemas.apps import DeliveryOut, Message
@@ -206,6 +207,8 @@ class Sender:
             if delivery is None:  # removed while it was being sent
                 return None
             delivery.status, delivery.last_error, delivery.updated_at = status, error, now
+            # Unchanged since the claim, it would be left out and the column would write the clock's time.
+            flag_modified(delivery, "updated_at")
             if status != "waiting":
                 workspace = await session.get(Workspace, delivery.workspace_id)
                 decision = await session.get(StreamDecision, delivery.decision_id)

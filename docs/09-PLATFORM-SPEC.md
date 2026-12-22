@@ -291,7 +291,7 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 | Getting ready | 5 to 20 minutes, plus the model's file size at 100 to 1,000 MB/s |
 | Training | `6 × weights × tokens × rounds ÷ (peak speed × 10% to 40%)` |
 | Taking the exam, before and after | tokens to write at 20 to 400 a second |
-| Disk | GiB × hours |
+| Disk | GiB × hours × $0.071 ÷ 730 (network SSD, only while the machine runs) |
 | Writing and judging examples | tokens × Token Factory price |
 
 | GPU | Memory | Peak (BF16) | Per hour | Regions |
@@ -304,6 +304,8 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 
 Prices: docs.nebius.com, read 2026-12-21, without tax. Peaks: NVIDIA's pages, halved where NVIDIA states them with sparsity. For the RTX PRO 6000 NVIDIA gives 1,000 and does not say which it is; we take half, so the estimate errs on the dear side. Token Factory: Lightning $0.06 in and $0.24 out, Super VL $0.30 and $0.90 per million tokens.
 
+What is billed when (docs.nebius.com/serverless/resources/pricing, read 2026-12-21): a running job or endpoint pays for the machine and its disk by the second; a stopped endpoint, a cancelled or a finished job pays for neither. So asleep costs nothing but the files kept in the bucket ($0.0147 per GiB and month; one trained model is well under a GiB). Stopping also empties the machine's disk, so waking fetches the model again: minutes, and the machine is paid for while it loads.
+
 The page shows: low and high for each part, the total, the limit being approved, minutes, cheaper and faster GPUs beside it, **what it costs to keep it open to users** per hour and per day if nobody turns it off, and **the worst case**: if our own server stops, Nebius ends the job at its time limit, one hour at the least.
 
 Until the first real run the speed says "worked out, not yet measured". Each finished job stores its seconds, tokens and peak memory; from then on the estimate uses the measured share of peak speed for that GPU, and the page shows estimated beside actual. Property tests: more examples, more rounds or a larger model never cost less; low is never over high; the approved limit is never under high.
@@ -312,7 +314,7 @@ Until the first real run the speed says "worked out, not yet measured". Each fin
 
 `services/own_ai/nebius_cloud.py` holds the only client of Nebius AI Cloud (`nebius` Python SDK) behind a small interface: `start_job`, `job_state`, `stop_job`, `start_endpoint`, `endpoint_state`, `stop_endpoint`, `list_ours`. Tests use a fake with the same states.
 
-1. A row in `rentals` with a unique name (`rowzero-…`) is written before Nebius is asked, and the remote id as soon as it is known. If the answer is lost, the name finds the machine.
+1. A row in `rentals` with a unique name (`rowzero-<installation>-…`; `NEBIUS_INSTALLATION` differs per server, so two servers in one Nebius project never stop each other's machines) is written before Nebius is asked, and the remote id as soon as it is known. If the answer is lost, the name finds the machine.
 2. `recipe.json`, `learn.jsonl`, `tune.jsonl` (with answers), `questions.jsonl` (tune and exam, without answers) and `train.py` go to the bucket.
 3. The job runs our `services/trainer/train.py` in the pinned Axolotl image that Nebius's tutorial uses. It loads the model without its author's code, answers the questions untrained, trains a LoRA (`all-linear`, rank 16), saves the weights that did best on the tune part, answers the questions again, and writes whole new files to the bucket (a mounted bucket cannot be appended to): progress, both sets of answers, the LoRA, and what it used.
 4. **Same conditions before, after and in use.** The recipe fixes the instructions (for `sort` they list the allowed answers), the chat format (the model's own, else a plain question and answer), thinking switched off, temperature 0 and the longest answer. Without this an untrained model fails on form alone and the gain looks larger than it is. For `sort` the page shows, before and after, how many answers were not on the list.
@@ -372,4 +374,4 @@ A run that cannot rent (no key, no limit, a guest) still finishes with the other
 
 ### 9.10 Before it is called working
 
-`make smoke-train` runs a 30-step job on the smallest model as soon as there is GPU credit (under $2 by the estimate), and answers what no page could: is getting ready billed, does the image read each family on our list, does the endpoint load the LoRA and answer as the training job did, does an endpoint whose container ends stop costing, how far off was the estimate. Until it has passed, the page says "not run on Nebius yet", and shows no trained model.
+`make smoke-train` runs a 30-step job on the smallest model as soon as there is GPU credit (at most $1.57 for the job and $0.75 for the endpoint, by the estimate), and answers what no page could: is getting ready billed, does the image read each family on our list, does the endpoint load the LoRA and answer as the training job did, how far off was the estimate. One question it cannot answer, because nothing outside can end a container: whether an endpoint whose container has ended stops costing. Until someone has seen that on a bill it is counted as costing, and such an endpoint is stopped at once. Until it has passed, the page says "not run on Nebius yet", and shows no trained model.

@@ -448,6 +448,95 @@
         "title": "AnchorUpdated",
         "type": "object"
       },
+      "AppOut": {
+        "additionalProperties": false,
+        "description": "`can_switch` is False for parts that are not a visitor's to turn off, such as the model.",
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "can_switch": {
+            "title": "Can Switch",
+            "type": "boolean"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "group": {
+            "enum": [
+              "act",
+              "think",
+              "record",
+              "learn"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "is_on": {
+            "title": "Is On",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "off",
+              "needs_key",
+              "failing"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "group",
+          "state",
+          "is_on",
+          "can_switch",
+          "detail",
+          "sent",
+          "failed",
+          "last_used_at"
+        ],
+        "title": "AppOut",
+        "type": "object"
+      },
+      "AppSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "is_on": {
+            "title": "Is On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_on"
+        ],
+        "title": "AppSwitch",
+        "type": "object"
+      },
       "ApproveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -632,6 +721,371 @@
         "title": "ArenaSummary",
         "type": "object"
       },
+      "AutomationCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "is_enabled": {
+            "default": true,
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "start_fix",
+              "ask_person",
+              "note_only"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conditions",
+          "outcome"
+        ],
+        "title": "AutomationCreate",
+        "type": "object"
+      },
+      "AutomationOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "AutomationOrder",
+        "type": "object"
+      },
+      "AutomationOut": {
+        "additionalProperties": false,
+        "description": "`matched` counts the stored decisions this rule decided.",
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_enabled": {
+            "default": true,
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "start_fix",
+              "ask_person",
+              "note_only"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conditions",
+          "outcome",
+          "id",
+          "position",
+          "matched",
+          "created_at"
+        ],
+        "title": "AutomationOut",
+        "type": "object"
+      },
+      "AutomationPreview": {
+        "additionalProperties": false,
+        "description": "What a rule would have changed over the stored orders that have a fix.",
+        "properties": {
+          "after": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "start_fix",
+                "ask_person",
+                "note_only"
+              ]
+            },
+            "title": "After",
+            "type": "object"
+          },
+          "before": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "start_fix",
+                "ask_person",
+                "note_only"
+              ]
+            },
+            "title": "Before",
+            "type": "object"
+          },
+          "example_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Example Ids",
+            "type": "array"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "started_cost_usd": {
+            "title": "Started Cost Usd",
+            "type": "number"
+          },
+          "started_worth_usd": {
+            "title": "Started Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "matched",
+          "before",
+          "after",
+          "started_cost_usd",
+          "started_worth_usd",
+          "example_ids"
+        ],
+        "title": "AutomationPreview",
+        "type": "object"
+      },
+      "AutomationTry": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "start_fix",
+              "ask_person",
+              "note_only"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conditions",
+          "outcome"
+        ],
+        "title": "AutomationTry",
+        "type": "object"
+      },
+      "AutomationUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Condition"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "is_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Enabled"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start_fix",
+                  "ask_person",
+                  "note_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "title": "AutomationUpdate",
+        "type": "object"
+      },
+      "Batch": {
+        "additionalProperties": false,
+        "description": "A run of consecutive orders. `worth_so_far_usd` is the running expected gain of fixes that were started.",
+        "properties": {
+          "at_stake_usd": {
+            "title": "At Stake Usd",
+            "type": "number"
+          },
+          "average_certainty": {
+            "title": "Average Certainty",
+            "type": "number"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "no_action",
+                "no_viable_action",
+                "shadow_logged",
+                "awaiting_approval",
+                "auto_executed",
+                "approved",
+                "declined"
+              ]
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "first": {
+            "title": "First",
+            "type": "integer"
+          },
+          "last": {
+            "title": "Last",
+            "type": "integer"
+          },
+          "worth_so_far_usd": {
+            "title": "Worth So Far Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "by_status",
+          "at_stake_usd",
+          "worth_so_far_usd",
+          "average_certainty"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
+      "CertaintyBin": {
+        "additionalProperties": false,
+        "description": "Orders whose top answer had a certainty in [from_share, to_share).\n\n`known` of them have a known outcome and `right` of those were answered right; None when no order has one.",
+        "properties": {
+          "average_certainty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Certainty"
+          },
+          "from_share": {
+            "title": "From Share",
+            "type": "number"
+          },
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "right": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right"
+          },
+          "to_share": {
+            "title": "To Share",
+            "type": "number"
+          }
+        },
+        "required": [
+          "from_share",
+          "to_share",
+          "orders",
+          "average_certainty",
+          "known",
+          "right"
+        ],
+        "title": "CertaintyBin",
+        "type": "object"
+      },
       "ColumnProfile": {
         "additionalProperties": false,
         "properties": {
@@ -718,6 +1172,68 @@
           "cardinality"
         ],
         "title": "ColumnProfile",
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "`certainty` and `unusual_score` run from 0 to 1. `column` compares one column of the order.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "field": {
+            "enum": [
+              "problem",
+              "at_stake_usd",
+              "fix_cost_usd",
+              "worth_usd",
+              "certainty",
+              "unusual_score",
+              "column"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "is",
+              "is_not",
+              "over",
+              "under"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "op",
+          "value"
+        ],
+        "title": "Condition",
         "type": "object"
       },
       "ConfusionMatrix": {
@@ -1036,6 +1552,100 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "DeliveryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "external_row_id": {
+            "title": "External Row Id",
+            "type": "string"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "sent",
+              "failed",
+              "unsure",
+              "not_connected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "decision_id",
+          "external_row_id",
+          "app",
+          "title",
+          "body",
+          "status",
+          "attempts",
+          "last_error",
+          "external_url",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DeliveryOut",
+        "type": "object"
+      },
       "DemoSwitch": {
         "additionalProperties": false,
         "description": "Demo teams only: become another member of the same team, to see what their role allows.",
@@ -1143,6 +1753,84 @@
           "engine_used"
         ],
         "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "FixStat": {
+        "additionalProperties": false,
+        "description": "One set of changes. `worth_usd` and `cost_usd` are averages per order it was the best fix for.\n\n`acted` counts the orders it was started on, as the best fix or not. With `suggested` 0 the averages are over those.",
+        "properties": {
+          "acted": {
+            "title": "Acted",
+            "type": "integer"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "suggested": {
+            "title": "Suggested",
+            "type": "integer"
+          },
+          "worth_usd": {
+            "title": "Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "changes",
+          "suggested",
+          "acted",
+          "worth_usd",
+          "cost_usd"
+        ],
+        "title": "FixStat",
+        "type": "object"
+      },
+      "FlowLink": {
+        "additionalProperties": false,
+        "description": "Orders that went from one stage to the next. Stages: arrived, fine, problem:<class>, then an ExecutionStatus.",
+        "properties": {
+          "at_stake_usd": {
+            "title": "At Stake Usd",
+            "type": "number"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "orders",
+          "at_stake_usd"
+        ],
+        "title": "FlowLink",
         "type": "object"
       },
       "ForensicBrief": {
@@ -1417,6 +2105,115 @@
           "kind"
         ],
         "title": "IngestResponse",
+        "type": "object"
+      },
+      "Insights": {
+        "additionalProperties": false,
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/Batch"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "certainty": {
+            "items": {
+              "$ref": "#/components/schemas/CertaintyBin"
+            },
+            "title": "Certainty",
+            "type": "array"
+          },
+          "first_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First At"
+          },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/FixStat"
+            },
+            "title": "Fixes",
+            "type": "array"
+          },
+          "flow": {
+            "items": {
+              "$ref": "#/components/schemas/FlowLink"
+            },
+            "title": "Flow",
+            "type": "array"
+          },
+          "known_outcomes": {
+            "title": "Known Outcomes",
+            "type": "integer"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/OrderPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemStat"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "usual": {
+            "items": {
+              "$ref": "#/components/schemas/UsualValue"
+            },
+            "title": "Usual",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/ValueShare"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "orders",
+          "first_at",
+          "last_at",
+          "known_outcomes",
+          "flow",
+          "problems",
+          "fixes",
+          "points",
+          "batches",
+          "values",
+          "certainty",
+          "usual"
+        ],
+        "title": "Insights",
         "type": "object"
       },
       "InviteCreate": {
@@ -1950,6 +2747,42 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "Message": {
+        "additionalProperties": false,
+        "description": "The exact text an app would get.",
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "off",
+              "needs_key",
+              "failing"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "state",
+          "title",
+          "body"
+        ],
+        "title": "Message",
+        "type": "object"
+      },
       "NotificationList": {
         "additionalProperties": false,
         "properties": {
@@ -2057,6 +2890,100 @@
           "slowest"
         ],
         "title": "ObservabilityOverview",
+        "type": "object"
+      },
+      "OrderPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "at_stake_usd": {
+            "title": "At Stake Usd",
+            "type": "number"
+          },
+          "certainty": {
+            "title": "Certainty",
+            "type": "number"
+          },
+          "chance_bad": {
+            "title": "Chance Bad",
+            "type": "number"
+          },
+          "check_ms": {
+            "title": "Check Ms",
+            "type": "number"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "external_row_id": {
+            "title": "External Row Id",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "no_action",
+              "no_viable_action",
+              "shadow_logged",
+              "awaiting_approval",
+              "auto_executed",
+              "approved",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unusual_score": {
+            "title": "Unusual Score",
+            "type": "number"
+          },
+          "worth_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worth Usd"
+          }
+        },
+        "required": [
+          "decision_id",
+          "external_row_id",
+          "created_at",
+          "problem",
+          "status",
+          "chance_bad",
+          "certainty",
+          "unusual_score",
+          "at_stake_usd",
+          "cost_usd",
+          "worth_usd",
+          "check_ms"
+        ],
+        "title": "OrderPoint",
         "type": "object"
       },
       "PartOut": {
@@ -2381,6 +3308,44 @@
         "title": "PolicyUpdated",
         "type": "object"
       },
+      "PracticeOrderOut": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "external_row_id": {
+            "title": "External Row Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "external_row_id",
+          "changes",
+          "updated_at"
+        ],
+        "title": "PracticeOrderOut",
+        "type": "object"
+      },
       "PreemptionDrill": {
         "additionalProperties": false,
         "properties": {
@@ -2440,6 +3405,58 @@
         "title": "PreemptionDrill",
         "type": "object"
       },
+      "ProblemStat": {
+        "additionalProperties": false,
+        "properties": {
+          "acted": {
+            "title": "Acted",
+            "type": "integer"
+          },
+          "at_stake_usd": {
+            "title": "At Stake Usd",
+            "type": "number"
+          },
+          "average_certainty": {
+            "title": "Average Certainty",
+            "type": "number"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "recent": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "worth_usd": {
+            "title": "Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "problem",
+          "orders",
+          "at_stake_usd",
+          "waiting",
+          "acted",
+          "worth_usd",
+          "average_certainty",
+          "recent"
+        ],
+        "title": "ProblemStat",
+        "type": "object"
+      },
       "ProfileUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -2473,6 +3490,74 @@
           }
         },
         "title": "ProfileUpdate",
+        "type": "object"
+      },
+      "QueryResult": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "QueryResult",
+        "type": "object"
+      },
+      "Reason": {
+        "additionalProperties": false,
+        "description": "The chance of trouble if this one value were the usual one and everything else stayed.",
+        "properties": {
+          "chance_bad_if_usual": {
+            "title": "Chance Bad If Usual",
+            "type": "number"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "usual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Usual"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "column",
+          "value",
+          "usual",
+          "chance_bad_if_usual"
+        ],
+        "title": "Reason",
         "type": "object"
       },
       "RejectedMetric": {
@@ -3204,6 +4289,20 @@
         "title": "StepStat",
         "type": "object"
       },
+      "StopSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "is_stopped": {
+            "title": "Is Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_stopped"
+        ],
+        "title": "StopSwitch",
+        "type": "object"
+      },
       "StreamControl": {
         "additionalProperties": false,
         "properties": {
@@ -3580,6 +4679,69 @@
         "title": "UserOut",
         "type": "object"
       },
+      "UsualValue": {
+        "additionalProperties": false,
+        "description": "What a value looks like among orders known to be fine: a range for numbers, the commonest entry for names.",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "commonest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commonest"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "middle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle"
+          }
+        },
+        "required": [
+          "column",
+          "low",
+          "middle",
+          "high",
+          "commonest"
+        ],
+        "title": "UsualValue",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3618,6 +4780,38 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValueShare": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "problems": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Problems",
+            "type": "object"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "value",
+          "orders",
+          "problems"
+        ],
+        "title": "ValueShare",
         "type": "object"
       },
       "VerifiedMetric": {
@@ -3832,6 +5026,43 @@
         "title": "WhatIfResponse",
         "type": "object"
       },
+      "Why": {
+        "additionalProperties": false,
+        "properties": {
+          "chance_bad": {
+            "title": "Chance Bad",
+            "type": "number"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chance_bad",
+          "reasons"
+        ],
+        "title": "Why",
+        "type": "object"
+      },
+      "WhyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "additionalProperties": true,
+            "title": "Row",
+            "type": "object"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "WhyRequest",
+        "type": "object"
+      },
       "WorkspaceCreated": {
         "additionalProperties": false,
         "properties": {
@@ -4021,6 +5252,10 @@
           "value_at_risk_column": {
             "title": "Value At Risk Column",
             "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
           }
         },
         "required": [
@@ -4032,7 +5267,8 @@
           "execution_mode",
           "policy_version",
           "is_yours",
-          "is_stopped"
+          "is_stopped",
+          "waiting"
         ],
         "title": "WorkspaceSummary",
         "type": "object"
@@ -4522,9 +5758,90 @@
         "summary": "Try Team"
       }
     },
+    "/api/v1/automations/{automation_id}": {
+      "delete": {
+        "operationId": "remove_rule_api_v1_automations__automation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "automation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Automation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Rule"
+      },
+      "patch": {
+        "operationId": "change_rule_api_v1_automations__automation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "automation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Automation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Rule"
+      }
+    },
     "/api/v1/decisions/{decision_id}/approve": {
       "post": {
-        "description": "Marks the recommended action (index 0) or an alternative (1, 2) as executed.\n\nNothing is sent to an outside system; the action's delta_ev_usd is the expected recovery that is logged.",
+        "description": "Marks the recommended action (index 0) or an alternative (1, 2) as executed and sends it to the apps\nthat are on. The action's delta_ev_usd is the expected recovery that is logged.",
         "operationId": "approve_api_v1_decisions__decision_id__approve_post",
         "parameters": [
           {
@@ -4571,6 +5888,46 @@
           }
         },
         "summary": "Approve"
+      }
+    },
+    "/api/v1/decisions/{decision_id}/decline": {
+      "post": {
+        "operationId": "decline_api_v1_decisions__decision_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline"
       }
     },
     "/api/v1/decisions/{decision_id}/feedback": {
@@ -4665,6 +6022,51 @@
         "summary": "Forensics"
       }
     },
+    "/api/v1/decisions/{decision_id}/messages": {
+      "get": {
+        "description": "The exact text each app would get about this order's fix. Empty when the order has none.",
+        "operationId": "decision_messages_api_v1_decisions__decision_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Message"
+                  },
+                  "title": "Response Decision Messages Api V1 Decisions  Decision Id  Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Messages"
+      }
+    },
     "/api/v1/decisions/{decision_id}/run": {
       "get": {
         "description": "The run that checked this order.",
@@ -4704,6 +6106,46 @@
           }
         },
         "summary": "Decision Run"
+      }
+    },
+    "/api/v1/deliveries/{delivery_id}/retry": {
+      "post": {
+        "operationId": "retry_api_v1_deliveries__delivery_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry"
       }
     },
     "/api/v1/finops/simulate-preemption": {
@@ -5443,7 +6885,7 @@
     },
     "/api/v1/workspaces/{slug}": {
       "delete": {
-        "description": "Removes a business and every database row of it. Only its team, or the browser that added it, may.\n\nThe model worker keeps its copy of the example rows and rules: it has no way to drop one yet.",
+        "description": "Removes a business and every database row of it, and has the model worker forget its examples.\nOnly its team, or the browser that added it, may.",
         "operationId": "remove_api_v1_workspaces__slug__delete",
         "parameters": [
           {
@@ -5571,6 +7013,107 @@
         "summary": "Toggle Anchor"
       }
     },
+    "/api/v1/workspaces/{slug}/apps": {
+      "get": {
+        "operationId": "list_apps_api_v1_workspaces__slug__apps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppOut"
+                  },
+                  "title": "Response List Apps Api V1 Workspaces  Slug  Apps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Apps"
+      }
+    },
+    "/api/v1/workspaces/{slug}/apps/{app}": {
+      "put": {
+        "operationId": "switch_app_api_v1_workspaces__slug__apps__app__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "title": "App",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch App"
+      }
+    },
     "/api/v1/workspaces/{slug}/arena/run": {
       "post": {
         "description": "Runs the three-way benchmark and streams arena_progress events, then arena_summary (or arena_error).",
@@ -5663,6 +7206,244 @@
         "summary": "Arena Runs"
       }
     },
+    "/api/v1/workspaces/{slug}/automations": {
+      "get": {
+        "description": "In the order they are tried.",
+        "operationId": "list_rules_api_v1_workspaces__slug__automations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationOut"
+                  },
+                  "title": "Response List Rules Api V1 Workspaces  Slug  Automations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Rules"
+      },
+      "post": {
+        "operationId": "add_rule_api_v1_workspaces__slug__automations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Rule"
+      }
+    },
+    "/api/v1/workspaces/{slug}/automations/order": {
+      "put": {
+        "operationId": "order_rules_api_v1_workspaces__slug__automations_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationOut"
+                  },
+                  "title": "Response Order Rules Api V1 Workspaces  Slug  Automations Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Rules"
+      }
+    },
+    "/api/v1/workspaces/{slug}/automations/try": {
+      "post": {
+        "description": "What a rule would have changed. Stores nothing.",
+        "operationId": "try_rule_api_v1_workspaces__slug__automations_try_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationTry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Try Rule"
+      }
+    },
+    "/api/v1/workspaces/{slug}/deliveries": {
+      "get": {
+        "description": "The 100 newest.",
+        "operationId": "list_deliveries_api_v1_workspaces__slug__deliveries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeliveryOut"
+                  },
+                  "title": "Response List Deliveries Api V1 Workspaces  Slug  Deliveries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deliveries"
+      }
+    },
     "/api/v1/workspaces/{slug}/ingest": {
       "post": {
         "description": "Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.\n\nThe slug is the name the new workspace will get; nothing is stored by this call.",
@@ -5701,6 +7482,46 @@
           }
         },
         "summary": "Ingest"
+      }
+    },
+    "/api/v1/workspaces/{slug}/insights": {
+      "get": {
+        "description": "Everything the charts draw, over every stored decision.",
+        "operationId": "figures_api_v1_workspaces__slug__insights_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Figures"
       }
     },
     "/api/v1/workspaces/{slug}/policy": {
@@ -5753,6 +7574,139 @@
         "summary": "Update Policy"
       }
     },
+    "/api/v1/workspaces/{slug}/practice-orders": {
+      "get": {
+        "description": "The 100 last changed.",
+        "operationId": "practice_orders_api_v1_workspaces__slug__practice_orders_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PracticeOrderOut"
+                  },
+                  "title": "Response Practice Orders Api V1 Workspaces  Slug  Practice Orders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Practice Orders"
+      }
+    },
+    "/api/v1/workspaces/{slug}/query/{tool}": {
+      "get": {
+        "description": "One tool of QUERY_TOOLS with its parameters in the query string. Read only.",
+        "operationId": "query_api_v1_workspaces__slug__query__tool__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool",
+            "required": true,
+            "schema": {
+              "title": "Tool",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Query"
+      }
+    },
+    "/api/v1/workspaces/{slug}/restore": {
+      "post": {
+        "description": "Puts a demo business back as it was seeded. Its orders and record stay.",
+        "operationId": "restore_demo_api_v1_workspaces__slug__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Demo"
+      }
+    },
     "/api/v1/workspaces/{slug}/score": {
       "post": {
         "description": "Scores up to 64 rows, ranks rescue actions for the risky ones and stores each result as a decision.",
@@ -5801,6 +7755,56 @@
           }
         },
         "summary": "Score"
+      }
+    },
+    "/api/v1/workspaces/{slug}/stop": {
+      "put": {
+        "description": "While stopped nothing starts and nothing is sent; releasing sends what was held.",
+        "operationId": "stop_switch_api_v1_workspaces__slug__stop_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Switch"
       }
     },
     "/api/v1/workspaces/{slug}/stream": {
@@ -5939,6 +7943,56 @@
         },
         "summary": "What If"
       }
+    },
+    "/api/v1/workspaces/{slug}/why": {
+      "post": {
+        "description": "The chance of trouble if each value alone were the usual one. Stores nothing.",
+        "operationId": "why_api_v1_workspaces__slug__why_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Why"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Why"
+      }
     }
   },
   "x-sse-events": {
@@ -5948,6 +8002,7 @@
     "arena_progress": "ArenaProgress",
     "arena_summary": "ArenaSummary",
     "decision_created": "DecisionOut",
+    "decision_updated": "DecisionOut",
     "finops_telemetry": "Telemetry",
     "spot_failover_recovered": "PreemptionDrill",
     "stream_error": "StreamError",

@@ -30,6 +30,7 @@ from app.services.context_bundle import build_bundle
 RECENT_DECISIONS = 50
 RECENT_ARENA_RUNS = 20
 NO_ACTION = "no_action"
+WAITING = "awaiting_approval"
 EXECUTED = ("auto_executed", "approved")
 
 
@@ -221,6 +222,11 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         .select_from(AnchorRow)
         .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
     )
+    waiting = await session.scalar(
+        select(func.count())
+        .select_from(StreamDecision)
+        .where(StreamDecision.workspace_id == workspace.id, StreamDecision.execution_status == WAITING)
+    )
     return WorkspaceSummary(
         slug=workspace.slug,
         name=workspace.name,
@@ -231,4 +237,5 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         policy_version=policy.version,
         is_yours=is_yours,
         is_stopped=workspace.is_stopped,
+        waiting=waiting,
     )

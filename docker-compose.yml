@@ -72,12 +72,40 @@ services:
       PUBLIC_DEMO_MODE: ${PUBLIC_DEMO_MODE:-true}
       RATE_LIMIT_SCORES_PER_15M: ${RATE_LIMIT_SCORES_PER_15M:-300}
       RATE_LIMIT_FORENSICS_PER_15M: ${RATE_LIMIT_FORENSICS_PER_15M:-30}
+      RATE_LIMIT_AUTH_PER_15M: ${RATE_LIMIT_AUTH_PER_15M:-20}
+      PII_HASH_SECRET: ${PII_HASH_SECRET:-rowzero-local-dev}
+      AUTO_START_CEILING_USD: ${AUTO_START_CEILING_USD:-500}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      HEARTBEAT_S: ${HEARTBEAT_S:-60}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      GPU_TIMEOUT_S: ${GPU_TIMEOUT_S:-3}
+      WORKER_HOURLY_USD: ${WORKER_HOURLY_USD:-0}
+      API_HOURLY_USD: ${API_HOURLY_USD:-0}
+      LLM_INPUT_USD_PER_MTOK: ${LLM_INPUT_USD_PER_MTOK:-0}
+      LLM_OUTPUT_USD_PER_MTOK: ${LLM_OUTPUT_USD_PER_MTOK:-0}
       ALLOW_EXTERNAL_DB_URI: ${ALLOW_EXTERNAL_DB_URI:-false}
       DATASETS_DIR: /workspace/datasets
+      NEBIUS_PROJECT_ID: ${NEBIUS_PROJECT_ID:-}
+      NEBIUS_REGION: ${NEBIUS_REGION:-}
+      NEBIUS_INSTALLATION: ${NEBIUS_INSTALLATION:-}
+      NEBIUS_SERVICE_ACCOUNT_ID: ${NEBIUS_SERVICE_ACCOUNT_ID:-}
+      NEBIUS_PUBLIC_KEY_ID: ${NEBIUS_PUBLIC_KEY_ID:-}
+      NEBIUS_IAM_TOKEN: ${NEBIUS_IAM_TOKEN:-}
+      NEBIUS_BUCKET_ID: ${NEBIUS_BUCKET_ID:-}
+      NEBIUS_BUCKET_NAME: ${NEBIUS_BUCKET_NAME:-}
+      NEBIUS_S3_KEY_ID: ${NEBIUS_S3_KEY_ID:-}
+      NEBIUS_S3_SECRET: ${NEBIUS_S3_SECRET:-}
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      # Inside the container the key is always at this place; the volume below puts it there.
+      NEBIUS_PRIVATE_KEY_PATH: ${NEBIUS_PRIVATE_KEY_PATH:+/run/secrets/nebius.pem}
+      GPU_SPEND_LIMIT_USD: ${GPU_SPEND_LIMIT_USD:-0}
+      TOKEN_SPEND_LIMIT_USD_PER_DAY: ${TOKEN_SPEND_LIMIT_USD_PER_DAY:-2}
     ports:
       - "8000:8000"
     volumes:
       - ./datasets:/workspace/datasets:ro
+      - ./services/trainer:/services/trainer:ro
+      - ${NEBIUS_PRIVATE_KEY_PATH:-/dev/null}:/run/secrets/nebius.pem:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,7 +119,7 @@ services:
       context: ./apps/web
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+        API_PROXY_TARGET: http://api:8000
     ports:
       - "3000:3000"
     depends_on:

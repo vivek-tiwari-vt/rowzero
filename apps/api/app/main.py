@@ -16,7 +16,16 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
 from app.models.entities import Workspace
-from app.routes import accounts, apps, automations, decisions, record, system, workspaces
+from app.routes import (
+    accounts,
+    apps,
+    automations,
+    decisions,
+    insights,
+    record,
+    system,
+    workspaces,
+)
 from app.routes.deps import RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
@@ -126,7 +135,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.add_middleware(RecordRequests, prefix=API)
-    for router in (
+    routers = (
         system.router,
         accounts.router,
         record.router,
@@ -134,7 +143,9 @@ def create_app(
         decisions.router,
         automations.router,
         apps.router,
-    ):
+        insights.router,
+    )
+    for router in routers:
         app.include_router(router, prefix=API)
     for folder in ("evidence", "connect_samples"):
         app.mount(

@@ -9,6 +9,23 @@ import { MiniTrendsSample } from "@/components/charts/samples/MiniTrendsSample";
 import { RangeBarSample } from "@/components/charts/samples/RangeBarSample";
 import { RingSample } from "@/components/charts/samples/RingSample";
 import { StackedAreasSample } from "@/components/charts/samples/StackedAreasSample";
+import { SquaresSample } from "@/components/charts/samples/SquaresSample";
+import { WaterfallSample } from "@/components/charts/samples/WaterfallSample";
+import { SlopeSample } from "@/components/charts/samples/SlopeSample";
+import { StripSample } from "@/components/charts/samples/StripSample";
+import { FlowSample } from "@/components/charts/samples/FlowSample";
+import { TreemapSample } from "@/components/charts/samples/TreemapSample";
+import { BubblesSample } from "@/components/charts/samples/BubblesSample";
+import { LimitDotsSample } from "@/components/charts/samples/LimitDotsSample";
+import { HonestyLineSample } from "@/components/charts/samples/HonestyLineSample";
+import { StepTimelineSample } from "@/components/charts/samples/StepTimelineSample";
+import { UptimeBarsSample } from "@/components/charts/samples/UptimeBarsSample";
+import { EventStripSample } from "@/components/charts/samples/EventStripSample";
+import { DotMapSample } from "@/components/charts/samples/DotMapSample";
+import { ShapePairSample } from "@/components/charts/samples/ShapePairSample";
+import { ScoreLadderSample } from "@/components/charts/samples/ScoreLadderSample";
+import { HardCases } from "@/components/charts/samples/HardCases";
+import { FlowGraphSample } from "@/components/charts/samples/FlowGraphSample";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
 
@@ -38,6 +55,23 @@ export default function KitPage() {
         <MiniTrendsSample />
         <RangeBarSample />
         <RingSample />
+        <SquaresSample />
+        <WaterfallSample />
+        <SlopeSample />
+        <StripSample />
+        <FlowSample />
+        <TreemapSample />
+        <BubblesSample />
+        <LimitDotsSample />
+        <HonestyLineSample />
+        <StepTimelineSample />
+        <UptimeBarsSample />
+        <EventStripSample />
+        <DotMapSample />
+        <ShapePairSample />
+        <ScoreLadderSample />
+        <FlowGraphSample />
+        <HardCases />
       </div>
     </div>
   );

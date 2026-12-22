@@ -37,7 +37,7 @@ from app.services.connectors import SENDERS, Refused
 from app.services.deliveries import Sender
 from app.services.scoring import Evaluation
 from app.services.tracing import recorder
-from app.services.workspaces import NotFound, get_decision
+from app.services.workspaces import RECENT_DECISIONS, NotFound, get_decision
 from conftest import Api
 
 V1 = "/api/v1"
@@ -227,6 +227,22 @@ def waiting_in(decisions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 async def lines(api: Api, kind: str) -> list[dict[str, Any]]:
     return (await api.client.get(f"{V1}/activity", params={"kind": kind, "limit": 100})).json()["items"]
+
+
+async def test_the_waiting_total_counts_orders_the_screen_has_not_loaded(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    async def total() -> int:
+        return next(
+            w["waiting"] for w in (await api.client.get(f"{V1}/workspaces")).json() if w["slug"] == DEMO
+        )
+
+    before = await total()
+    waiting = [d for _ in range(6) for d in waiting_in(await scored(api, templates))]
+    assert len(waiting) > RECENT_DECISIONS
+    assert await total() == before + len(waiting)
+    await api.client.post(f"{V1}/decisions/{waiting[0]['id']}/approve", json={})
+    assert await total() == before + len(waiting) - 1
 
 
 async def test_two_answers_at_once_act_once(api: Api, templates: list[SeedTemplate]) -> None:
@@ -803,6 +819,9 @@ async def test_rows_removed_by_someone_else_are_not_an_error(api: Api, templates
         api.client.delete(path), api.client.patch(path, json={"is_enabled": False})
     )
     assert replies[0].status_code == 204 and replies[1].status_code in (200, 404)
+    async with api.app.state.sessions() as session:
+        with pytest.raises(NotFound):
+            await automations.rule_out(session, workspace, uuid.UUID(made["id"]))
 
 
 async def test_an_approval_and_its_deliveries_are_stored_together(

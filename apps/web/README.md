@@ -22,4 +22,4 @@ Next.js 15 (App Router), React 19, strict TypeScript, Tailwind 3.4 on CSS-variab
 Edit only your folder (`components/<screen>/`) and its `app/<route>/page.tsx` stays a one-line import. Read data with `useWorkspace()` and `useStream()`, call the API through your own hook that wraps a `lib/api/client` function in `useAction`, build UI from `components/ui`. The theme is replaced, not extended: only the classes in `tailwind.config.ts` exist, anything else is silently not generated.
 
 ## Commands
-`npm run dev | build | start | typecheck | lint | test | gen:api` (`gen:api` rebuilds `schema.d.ts` from `src/lib/api/openapi.json`, which the API test writes). `NEXT_PUBLIC_API_BASE_URL` defaults to `http://localhost:8000/api/v1`.
+`npm run dev | build | start | typecheck | lint | test | gen:api` (`gen:api` rebuilds `schema.d.ts` from `src/lib/api/openapi.json`, which the API test writes). The browser calls `/api/v1` on the web server, which passes it on to `API_PROXY_TARGET` (default `http://localhost:8000`, read when building).

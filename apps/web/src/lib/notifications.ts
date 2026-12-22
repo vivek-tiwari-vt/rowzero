@@ -327,6 +327,9 @@ export function streamNotices(track: StreamTrack, signal: StreamSignal): { track
           return { track, drafts: [fromLift(event.data)] };
         case "spot_failover_recovered":
           return { track, drafts: [fromDrill(event.data)] };
+        // The new frame reads the record itself (state/feed.tsx).
+        case "activity_added":
+          return { track, drafts: [] };
         case "stream_error":
           return { track, drafts: [fromStreamError(event.data.message)] };
         case "finops_telemetry":

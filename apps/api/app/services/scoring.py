@@ -8,9 +8,10 @@ from app.models.entities import Policy, StreamDecision, Workspace
 from app.schemas.api import RescueAction, RowScore, Telemetry
 from app.schemas.automations import DecidedBy
 from app.schemas.gpu import MAX_ROWS, GPUBatchScoreResponse, GPUContextBundle, GPURowScore
-from app.schemas.profile import ControllableLever
+from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.counterfactual import candidates, priced, rank
 from app.services.gpu_client import GpuClient
+from app.services.profiler import redact_row
 from app.services.tracing import recorder
 
 
@@ -58,6 +59,13 @@ def value_at_risk(row: dict[str, Any], workspace: Workspace) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         return 0.0
     return max(float(value), 0.0)
+
+
+def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
+    """The row without its outcome columns and with PII replaced, as it is stored and scored."""
+    outcomes = {policy.target_column, policy.regression_column}
+    features = {name: value for name, value in row.items() if name not in outcomes}
+    return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
 
 
 def levers_of(workspace: Workspace) -> list[ControllableLever]:

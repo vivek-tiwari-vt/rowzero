@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { classIdentity, classToken, divInk, divStep, divToken, rampInk, rampStep, rampToken, toneToken, cssVar, type DivStep, type RampStep } from "./palette.ts";
 
@@ -69,4 +70,73 @@ test("token keys and ink", () => {
   assert.equal(cssVar("heat-3"), "var(--heat-3)");
   assert.equal(toneToken("neutral"), "text-muted");
   assert.equal(toneToken("critical"), "status-critical");
+});
+
+// Contrast of the pairs docs/03 2 states, computed from the values in globals.css.
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+function tokens(selector: string): Record<string, string> {
+  const start = css.indexOf(`\n${selector} {`);
+  const block = css.slice(start, css.indexOf("\n}", start));
+  return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+}
+
+/** Linear sRGB of an opaque `oklch(l c h)`. */
+function linear(value: string): number[] {
+  const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
+  assert.ok(match, `not an opaque oklch colour: ${value}`);
+  const [L, C, H] = match.slice(1).map(Number) as [number, number, number];
+  const a = C * Math.cos((H * Math.PI) / 180);
+  const b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clip = (x: number) => Math.min(1, Math.max(0, x));
+  return [
+    clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}
+
+const weigh = ([r, g, b]: number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+const luminance = (value: string) => weigh(linear(value));
+
+/** Luminance of an `oklch(l c h / alpha)` tint laid over an opaque ground, mixed as a browser does, in gamma space. */
+function tinted(tint: string, ground: string): number {
+  const [, colour, alpha] = /^(oklch\(.+) \/ ([\d.]+)\)$/.exec(tint)!;
+  const gamma = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+  const back = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  const under = linear(ground);
+  return weigh(linear(`${colour})`).map((x, i) => back(gamma(x) * Number(alpha) + gamma(under[i]!) * (1 - Number(alpha)))));
+}
+
+test("the small words on a selected row read in both themes", () => {
+  const dark = tokens(":root");
+  for (const theme of [dark, { ...dark, ...tokens(".light") }]) {
+    const [hi, lo] = [luminance(theme["text-secondary"]!), tinted(theme["accent-soft"]!, theme["bg-elevated"]!)].sort((x, y) => y - x) as [number, number];
+    assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${(hi + 0.05) / (lo + 0.05)}`);
+  }
+});
+
+test("every pair of the docs/03 token table holds its stated contrast, in both themes", () => {
+  const dark = tokens(":root");
+  const light = { ...dark, ...tokens(".light") };
+  for (const [theme, of] of [["light", light], ["dark", dark]] as const) {
+    const pairs: [string, string, number][] = [
+      ["action-contrast", "action", 8.6],
+      ["rail-text", "rail", 8.2],
+      ["rail-quiet", "rail", 8.2],
+      ["rail-text", "rail-raised", 8.2],
+      ["accent-text", "bg-panel", 8.1],
+      ["accent-text", "bg-canvas", 8.1],
+    ];
+    if (theme === "light") pairs.push(["action-edge", "bg-panel", 3.7]);
+    for (const [ink, ground, least] of pairs) {
+      const [hi, lo] = [luminance(of[ink]!), luminance(of[ground]!)].sort((x, y) => y - x) as [number, number];
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      // The table states one decimal.
+      assert.ok(Math.round(ratio * 10) / 10 >= least, `${theme}: ${ink} on ${ground} is ${ratio.toFixed(2)}, under ${least}`);
+    }
+  }
 });

@@ -79,6 +79,8 @@ class WorkspaceSummary(Contract):
     policy_version: int
     is_yours: bool
     is_stopped: bool
+    # Every stored fix that waits for a person, however old.
+    waiting: int
 
 
 class AnchorOut(Contract):

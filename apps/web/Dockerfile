@@ -7,8 +7,9 @@ RUN npm install
 
 COPY . .
 
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+# Where this server passes /api/v1 on to. Read when building, because the rewrites are written into the build.
+ARG API_PROXY_TARGET=http://api:8000
+ENV API_PROXY_TARGET=$API_PROXY_TARGET
 RUN npm run build
 
 EXPOSE 3000

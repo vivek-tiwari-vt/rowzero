@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import AnchorRow, Policy, Workspace
+from app.models.entities import AnchorRow, Policy
 from app.routes.deps import (
     DataAdder,
     Keeper,
@@ -56,6 +56,7 @@ from app.services.scoring import (
     evaluate,
     judged,
     levers_of,
+    masked,
     row_score,
     sweep,
     value_at_risk,
@@ -82,6 +83,8 @@ from app.services.workspaces import (
     workspace_kpis,
 )
 
+# A proxy that compresses would hold small events back until the stream ends.
+LIVE = {"Cache-Control": "no-cache, no-transform"}
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
 # How long a stream may go on after its viewer lost the right to see it.
@@ -97,13 +100,6 @@ POLICY_FIELDS = (
 
 def pii_key(request: Request) -> bytes:
     return request.app.state.settings.pii_hash_secret.encode()
-
-
-def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
-    """The row without its outcome columns and with PII replaced, as it is stored and scored."""
-    outcomes = {policy.target_column, policy.regression_column}
-    features = {name: value for name, value in row.items() if name not in outcomes}
-    return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
 
 
 @router.get("")
@@ -462,7 +458,7 @@ async def stream(slug: str, request: Request, who: Who) -> EventSourceResponse:
         finally:
             streams.unsubscribe(slug, queue)
 
-    return EventSourceResponse(events())
+    return EventSourceResponse(events(), headers=LIVE)
 
 
 @router.post("/{slug}/arena/run")
@@ -515,7 +511,7 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
         finally:
             task.cancel()
 
-    return EventSourceResponse(events())
+    return EventSourceResponse(events(), headers=LIVE)
 
 
 @router.get("/{slug}/arena/runs")

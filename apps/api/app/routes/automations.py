@@ -39,7 +39,7 @@ async def add_rule(slug: str, body: AutomationCreate, request: Request, who: Rul
         workspace = await get_workspace(session, slug, who)
         rule = await automations.add_rule(session, who, workspace, body)
         await session.commit()
-        return next(out for out in await automations.rules_out(session, workspace) if out.id == rule.id)
+        return await automations.rule_out(session, workspace, rule.id)
 
 
 @router.put("/workspaces/{slug}/automations/order")
@@ -70,7 +70,7 @@ async def change_rule(
         rule, workspace = await get_owned(session, AutomationRule, automation_id, who)
         await automations.change_rule(session, who, rule, workspace, body)
         await session.commit()
-        return next(out for out in await automations.rules_out(session, workspace) if out.id == rule.id)
+        return await automations.rule_out(session, workspace, rule.id)
 
 
 @router.delete("/automations/{automation_id}", status_code=204)

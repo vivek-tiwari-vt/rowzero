@@ -90,8 +90,8 @@ PRIVATE = (
     "delivery_id",
     "app",
 )
-# Not private: an invite's token is the permission to read it.
-OPEN = ("token",)
+# Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
+OPEN = ("token", "tool")
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
 NO_LOOKUP = {("POST", f"{V1}/workspaces/{{slug}}/ingest")}
 
@@ -132,6 +132,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "PUT /workspaces/{slug}/policy": {"risk_threshold": 0.5},
         "POST /workspaces/{slug}/score": {"rows": [row]},
         "POST /workspaces/{slug}/what-if": {"row": row},
+        "POST /workspaces/{slug}/why": {"row": row},
         "POST /workspaces/{slug}/stream/control": {"action": "reset"},
         "POST /workspaces/{slug}/arena/run": {},
         "POST /decisions/{decision_id}/approve": {},
@@ -157,7 +158,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         body = bodies.get(f"{method} {path.removeprefix(V1)}")
         for client in (browser(api), other_admin):
             async with asyncio.timeout(5):
-                reply = await client.request(method, path.format(**values), json=body)
+                reply = await client.request(method, path.format(**values, tool="totals"), json=body)
             assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)
     assert f"{V1}/workspaces/{{slug}}/stream" in walked and f"{V1}/team/members/{{member_id}}" in walked
