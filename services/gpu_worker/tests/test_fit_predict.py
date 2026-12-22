@@ -1,7 +1,10 @@
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import bundle_payload, feature_kinds, load_template, rows_of
+from contracts import FitPredictRequest
 from server import create_app
 
 SLUG = "fintech_checkout"
@@ -51,6 +54,16 @@ def test_numbers_alone(client):
     body = client.post("/fit-predict", json=request_for("regression", amounts, rows, kinds)).json()
     assert body["classes"] is None and len(body["quantiles"]) == 5
     assert all(low <= middle <= high for low, middle, high in body["quantiles"])
+
+
+def test_checks_do_not_wait_for_the_lock_that_answers_live_orders(worker):
+    rows, labels, kinds = examples()
+    request = FitPredictRequest.model_validate(request_for("classification", labels, rows, kinds))
+    asked = threading.Thread(target=worker.fit_predict, args=(request,), daemon=True)
+    with worker.lock:
+        asked.start()
+        asked.join(timeout=30)
+        assert not asked.is_alive()
 
 
 def test_nothing_is_kept_and_the_live_context_answers_as_before(client, worker):

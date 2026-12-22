@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import Policy, StreamDecision, Workspace, WorkspaceRow
+from app.models.entities import AnchorRow, Policy, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.gpu import MIN_ANCHORS, GPUContextBundle
 from app.schemas.profile import SchemaProfile
 from app.schemas.workshop import Job, Origin
@@ -98,9 +98,22 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
     kinds = feature_kinds(workspace, policy)
     profile = SchemaProfile.model_validate(workspace.schema_profile)
 
-    def row(payload: dict[str, Any], label: str | None, origin: Origin, source_id: Any) -> Row:
-        amount = number(payload.get(policy.regression_column)) if policy.regression_column else None
-        return Row({name: payload.get(name) for name in kinds}, label, amount, origin, str(source_id))
+    def row(payload: dict[str, Any], label: str | None, amount: Any, origin: Origin, source_id: Any) -> Row:
+        values = {name: payload.get(name) for name in kinds}
+        return Row(values, label, number(amount), origin, str(source_id))
+
+    def outcome(past: WorkspaceRow) -> Row:
+        return row(
+            past.masked_payload,
+            past.ground_truth_label,
+            past.ground_truth_amount,
+            "known_outcome",
+            past.id,
+        )
+
+    def example(anchor: AnchorRow, origin: Origin) -> Row:
+        amount = anchor.row_payload.get(policy.regression_column) if policy.regression_column else None
+        return row(anchor.row_payload, anchor.assigned_label, amount, origin, anchor.id)
 
     # Anchors seeded together share a time, so their values decide: the same data gives the same rows in order.
     anchors = sorted(
@@ -110,32 +123,33 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
     # Corrections first, so that of two copies the one a person last judged stays.
     corrected = [a for a in reversed(anchors) if a.source in CORRECTIONS]
     seeded = [a for a in anchors if a.source not in CORRECTIONS]
-    rows = [row(a.row_payload, a.assigned_label, "correction", a.id) for a in corrected]
-    rows += [row(a.row_payload, a.assigned_label, "example", a.id) for a in seeded]
+    rows = [example(a, "correction") for a in corrected]
+    rows += [example(a, "example") for a in seeded]
 
     holdout = [r for r in await rows_of(session, workspace, "holdout") if r.ground_truth_label]
     checking = [r for r in await rows_of(session, workspace, "validation") if r.ground_truth_label]
     replayed = {r.external_row_id: r for r in await rows_of(session, workspace, "stream")}
-    decisions = await session.scalars(
-        select(StreamDecision)
+    decisions = await session.execute(
+        select(StreamDecision.external_row_id, StreamDecision.ground_truth_label)
         .where(StreamDecision.workspace_id == workspace.id)
         .order_by(StreamDecision.created_at.desc(), StreamDecision.id)
     )
     known: dict[str, Row] = {}
     judged: set[str] = set()
-    for decision in decisions:
+    for external_id, answered_label in decisions:
         # A decision a person answered is already among the corrections.
-        if decision.ground_truth_label is not None:
-            judged.add(decision.external_row_id)
-        past = replayed.get(decision.external_row_id)
+        if answered_label is not None:
+            judged.add(external_id)
+        past = replayed.get(external_id)
         if past is not None and past.ground_truth_label:
-            known.setdefault(
-                past.external_row_id,
-                row(past.masked_payload, past.ground_truth_label, "known_outcome", past.id),
-            )
-    rows += [outcome for external_id, outcome in known.items() if external_id not in judged]
+            known.setdefault(external_id, outcome(past))
+    outcomes = [past for external_id, past in known.items() if external_id not in judged]
     if holdout:
-        rows += [row(r.masked_payload, r.ground_truth_label, "known_outcome", r.id) for r in checking]
+        outcomes += [outcome(r) for r in checking]
+    # A replay after a reset has no decision left to say a person judged it, so the values decide: the
+    # table's old answer must not argue with the correction.
+    said_by_a_person = {key(r.values, kinds) for r in rows[: len(corrected)]}
+    rows += [past for past in outcomes if key(past.values, kinds) not in said_by_a_person]
     return Pool(
         workspace=workspace,
         policy=policy,
@@ -166,7 +180,7 @@ def prepare(pool: Pool, job: Job, target: str) -> Task:
             raise Rejected("This business has no amount column of that name.")
         numeric = True
         answers = [r.amount for r in pool.rows]
-        exam_answers = [number(r.masked_payload.get(target)) for r in pool.exam]
+        exam_answers = [number(r.ground_truth_amount) for r in pool.exam]
     else:
         if target != policy.target_column:
             raise Rejected(f"The problem column of this business is {policy.target_column!r}.")
@@ -178,8 +192,6 @@ def prepare(pool: Pool, job: Job, target: str) -> Task:
         classes: list[str] = []
     elif job == "column":
         classes = sorted({a for a in answers if a is not None})
-        if len(classes) > MAX_NAMES:
-            raise Rejected(f"{target!r} has {len(classes)} values; at most {MAX_NAMES} can be learned.")
     else:
         classes = list(policy.class_definitions)
     return Task(job, target, pool, kinds, numeric, classes, pool.rows, answers, exam_answers)

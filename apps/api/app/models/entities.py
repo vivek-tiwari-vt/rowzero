@@ -177,6 +177,8 @@ class WorkspaceRow(Row):
     external_row_id: Mapped[str]
     masked_payload: Mapped[dict[str, Any]]
     ground_truth_label: Mapped[str | None]
+    ground_truth_amount: Mapped[float | None]
+    """The policy's amount column, kept out of the payload like the label, so no model is shown it."""
     is_zero_day: Mapped[bool] = mapped_column(default=False)
     evidence_image: Mapped[str | None]
 

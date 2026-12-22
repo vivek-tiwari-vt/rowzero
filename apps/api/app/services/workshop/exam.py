@@ -10,12 +10,12 @@ from sklearn.metrics import f1_score
 from app.schemas.workshop import Exam, Verdict
 from app.services.arena_runner import LaneRun, confusion_matrix, lane_metrics
 from app.services.gpu_client import GpuClient
+from app.services.own_ai.scoring import macro_by_draw
 from app.services.scoring import Meter, score_features
 from app.services.workshop.pool import Pool, Task
 
 RESAMPLES = 2000
 BETTER = 0.8
-WORSE = 0.2
 FINDS = 0.3
 
 
@@ -94,30 +94,24 @@ def resampled_scores(truth: list[Any], said: list[Any], picks: np.ndarray, numer
     """One score per row of `picks` (higher is better): macro-F1, or minus the average miss."""
     if numeric:
         return -np.abs(np.array(said, dtype=float) - np.array(truth, dtype=float))[picks].mean(axis=1)
-    names = sorted(set(truth) | set(said))
-    real = np.array([names.index(t) for t in truth])
-    guess = np.array([names.index(s) for s in said])
-    k = len(names)
-    cells = (real * k + guess)[picks] + np.arange(len(picks))[:, None] * k * k
-    counts = np.bincount(cells.ravel(), minlength=len(picks) * k * k).reshape(len(picks), k, k)
-    hits = np.diagonal(counts, axis1=1, axis2=2)
-    totals = counts.sum(axis=1) + counts.sum(axis=2)
-    f1 = 2 * hits / np.maximum(totals, 1)
-    return f1[:, [names.index(t) for t in sorted(set(truth))]].mean(axis=1)
+    return macro_by_draw(dict(enumerate(truth)), dict(enumerate(said)), picks)
 
 
 def verdict(truth: list[Any], new: list[Any], live: list[Any], numeric: bool) -> Verdict:
-    """The new model against the live one on the same rows, over 2,000 paired resamples. A tie counts half."""
+    """The new model against the live one on the same rows, over 2,000 paired resamples.
+
+    `chance_better` is the share of resamples with a strictly higher score. A tie counts for neither."""
     picks = np.random.default_rng(0).integers(len(truth), size=(RESAMPLES, len(truth)))
     ours, theirs = (resampled_scores(truth, said, picks, numeric) for said in (new, live))
-    chance = float(np.mean(ours > theirs + 1e-12) + 0.5 * np.mean(np.abs(ours - theirs) <= 1e-12))
+    chance = float(np.mean(ours > theirs + 1e-9))
+    chance_worse = float(np.mean(theirs > ours + 1e-9))
     lost = []
     if not numeric:
         for name, count in Counter(truth).items():
             found = [sum(s == t == name for s, t in zip(said, truth, strict=True)) for said in (new, live)]
             if found[1] / count >= FINDS and found[0] == 0:
                 lost.append(name)
-    outcome = "better" if chance >= BETTER else "worse" if chance <= WORSE else "same"
+    outcome = "better" if chance >= BETTER else "worse" if chance_worse >= BETTER else "same"
     return Verdict(outcome=outcome, chance_better=chance, lost_problems=sorted(lost))
 
 
@@ -126,10 +120,14 @@ def finish_alone(judged: Verdict | None) -> bool:
     return judged is not None and judged.outcome == "better" and not judged.lost_problems
 
 
-async def built_in_answers(gpu: GpuClient, pool: Pool) -> list[str] | None:
-    """What the built-in live NVIDIA model says on the exam rows of the problem job."""
+async def built_in_answers(gpu: GpuClient, pool: Pool, numeric: bool) -> list[Any] | None:
+    """What the built-in live NVIDIA model says on the exam rows: the problem, or the middle amount."""
     if pool.bundle is None or not pool.exam:
         return None
     rows = [row.masked_payload for row in pool.exam]
     scores = await score_features(gpu, pool.bundle, rows, Meter(), persist=False)
-    return [score.predicted_class for score in scores]
+    if not numeric:
+        return [score.predicted_class for score in scores]
+    if any(score.quantiles is None for score in scores):
+        return None
+    return [score.quantiles["p50"] for score in scores]

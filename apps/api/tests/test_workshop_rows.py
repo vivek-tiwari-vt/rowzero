@@ -168,9 +168,9 @@ async def test_collect_takes_outcomes_once_the_stream_has_shown_them(api: Api) -
         )
     assert len((await pool_of(api, slug)).rows) == 74
 
-    response = await api.client.post(
-        f"/api/v1/decisions/{first.id}/feedback", json={"corrected_label": truth}
-    )
+    # A person who disagrees with the table: the table's answer for this order must not come back.
+    said = next(name for name in before.policy.class_definitions if name != truth)
+    response = await api.client.post(f"/api/v1/decisions/{first.id}/feedback", json={"corrected_label": said})
     assert response.status_code == 200, response.text
     after = await pool_of(api, slug)
     assert len(after.rows) == 74
@@ -178,3 +178,36 @@ async def test_collect_takes_outcomes_once_the_stream_has_shown_them(api: Api) -
     assert not {r.source_id for r in after.rows} & {str(r.id) for r in after.exam}
     assert {"account_tier", "cart_total_usd"} <= set(learnable_columns(after))
     assert "analyst_context_note" not in learnable_columns(after)
+
+    reset = await api.client.post(f"/api/v1/workspaces/{slug}/stream/control", json={"action": "reset"})
+    assert reset.status_code == 200, reset.text
+    assert (await api.app.state.streams.step(slug)).external_row_id == first.external_row_id
+    replayed = await pool_of(api, slug)
+    [correction] = [r for r in replayed.rows if r.origin == "correction"]
+    same = [
+        r for r in replayed.rows if key(r.values, replayed.kinds) == key(correction.values, replayed.kinds)
+    ]
+    assert [(r.origin, r.label) for r in same] == [("correction", said)]
+
+
+def test_the_report_tells_identical_rows_from_clearly_different_ones() -> None:
+    real = [{"amount": i, "colour": "ab"[i % 2]} for i in range(30)]
+    same = made_up.report(KINDS, real, real, 50.0, 60.0, True)
+    assert (same.rows, same.exact_copies, same.used) == (30, 30, True)
+    assert same.pair_match == 1 and [c.match for c in same.columns] == [1, 1] and same.told_apart <= 0.6
+    assert (same.score_without, same.score_with) == (50.0, 60.0)
+
+    other = [{"amount": 1000 + i, "colour": "c"} for i in range(30)]
+    far = made_up.report(KINDS, real, other, 60.0, 50.0, False)
+    assert (far.rows, far.exact_copies, far.used) == (30, 0, False)
+    assert far.pair_match == 0 and [c.match for c in far.columns] == [0, 0] and far.told_apart > 0.95
+
+
+def test_room_for_made_up_rows_is_shared_evenly_between_the_problems() -> None:
+    answers = ["fine", "bad"] * 190
+    values = [{"amount": i, "colour": "a"} for i in range(380)]
+    most = made_up.most_per_problem(answers, numeric=False)
+    _, theirs = made_up.make(KINDS, values, answers, False, never, most)
+    assert (theirs.count("fine"), theirs.count("bad")) == (10, 10)
+    assert made_up.most_per_problem(["fine", "bad"] * 200, numeric=False) == 0
+    assert made_up.make(KINDS, values, answers, False, never, 0) == ([], [])

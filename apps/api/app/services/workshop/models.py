@@ -152,7 +152,6 @@ class Nvidia:
         self.gpu, self.task = gpu, task
         self.rows = [{name: row.get(name) for name in task.kinds} for row in rows[:MAX_LEARN_ROWS]]
         self.learned = answers[:MAX_LEARN_ROWS]
-        self.engine_used = ""
 
     async def answers(self, rows: list[dict[str, Any]]) -> np.ndarray:
         classes = self.task.classes
@@ -174,7 +173,6 @@ class Nvidia:
                 class_descriptions=pool.policy.class_definitions if self.task.job == "problem" else {},
             )
             reply, _ = await self.gpu.fit_predict(request)
-            self.engine_used = reply.engine_used
             if classes:
                 columns = [classes.index(name) for name in reply.classes]
                 out[np.ix_(range(start, start + len(ask)), columns)] = reply.chances

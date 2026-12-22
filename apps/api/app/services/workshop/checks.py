@@ -34,7 +34,7 @@ from app.services.workshop.models import (
     Trained,
     timed_answers,
 )
-from app.services.workshop.pool import MAX_LEARN_ROWS, Pool, Row, Task, prepare
+from app.services.workshop.pool import MAX_NAMES, Pool, Row, Task, prepare
 from app.services.workspaces import Rejected
 
 MIN_ROWS = 12
@@ -110,10 +110,10 @@ def pick(families: list[FamilyResult]) -> FamilyResult:
     return min(close, key=lambda f: ORDER.index(f.family))
 
 
-def enlarged(task: Task, rows: list[dict], answers: list[Any]) -> tuple[list, list]:
-    """Real rows first, then made-up ones, within what the NVIDIA model reads."""
-    more, their_answers = made_up.make(task.kinds, rows, answers, task.numeric, exam_copy(task))
-    return (rows + more)[:MAX_LEARN_ROWS], (answers + their_answers)[:MAX_LEARN_ROWS]
+def enlarged(task: Task, rows: list[dict], answers: list[Any], most: int) -> tuple[list, list]:
+    """Real rows, then up to `most` made-up ones per problem, made from these rows only."""
+    more, their_answers = made_up.make(task.kinds, rows, answers, task.numeric, exam_copy(task), most)
+    return rows + more, answers + their_answers
 
 
 async def build(family: Family, task: Task, gpu: GpuClient, rows: list[dict], answers: list[Any]) -> Model:
@@ -123,20 +123,19 @@ async def build(family: Family, task: Task, gpu: GpuClient, rows: list[dict], an
 
 
 async def fit_model(task: Task, rows: list[Row], answers: list[Any], recipe: dict, gpu: GpuClient) -> Model:
-    """The model a recipe names, fitted from its rows: the same rows and recipe give the same model."""
+    """The model a recipe names, fitted from its rows: the same rows and recipe give the same model.
+
+    `task` takes the recipe's classes, so its answers are read in the order the model was trained with."""
+    task.classes = recipe["classes"]
     real = [row.values for row in rows]
-
-    async def member(family: Family, with_made_up: bool) -> Model:
-        learn, learned = (real, answers)
-        if with_made_up:
-            learn, learned = await asyncio.to_thread(enlarged, task, real, answers)
-        return await build(family, task, gpu, learn, learned)
-
-    if recipe["family"] == "blend":
-        return Blend([await member(family, made) for family, made in recipe["members"]])
     if task.job == "new_kind":
         return await asyncio.to_thread(Trained, recipe["family"], task.trained_kinds, real, None, [])
-    return await member(recipe["family"], recipe["made_up"])
+    if recipe["made_up"]:
+        most = made_up.most_per_problem(answers, task.numeric)
+        real, answers = await asyncio.to_thread(enlarged, task, real, answers, most)
+    if recipe["family"] == "blend":
+        return Blend([await build(family, task, gpu, real, answers) for family in recipe["members"]])
+    return await build(recipe["family"], task, gpu, real, answers)
 
 
 async def checked(
@@ -145,7 +144,7 @@ async def checked(
     answers: list[Any],
     gpu: GpuClient,
     progress: Progress | None,
-) -> tuple[list[FamilyResult], dict[Family, list[tuple[str, bool]]], dict[Family, list[float]]]:
+) -> tuple[list[FamilyResult], list[Family], dict[Family, list[float]]]:
     """Every family's repeated checks, the blend's members, and (for numbers) each family's misses."""
     if task.numeric:
         splitter = RepeatedKFold(n_splits=FOLDS, n_repeats=ROUNDS, random_state=SEED)
@@ -158,7 +157,9 @@ async def checked(
         folds = list(splitter.split(rows, answers))
         families = list(NAME_FAMILIES)
     plan = [(family, len(folds)) for family in families] + [("nvidia_tabular", first_round)]
-    total = sum(count for _, count in plan) * 2
+    # Decided once from all the rows, so every fold and the final fit make the same number per problem.
+    most = made_up.most_per_problem(answers, task.numeric)
+    total = sum(count for _, count in plan) * (2 if most else 1)
     done = 0
     out: dict[tuple[Family, bool], list[np.ndarray]] = {}
     scores: dict[tuple[Family, bool], list[float]] = {}
@@ -181,10 +182,9 @@ async def checked(
         learn = [rows[i] for i in train]
         learned = [answers[i] for i in train]
         ask = [rows[i] for i in test]
-        batches = {
-            False: (learn, learned),
-            True: await asyncio.to_thread(enlarged, task, learn, learned),
-        }
+        batches = {False: (learn, learned)}
+        if most:
+            batches[True] = await asyncio.to_thread(enlarged, task, learn, learned, most)
         for family, count in plan:
             if fold >= count:
                 continue
@@ -195,19 +195,20 @@ async def checked(
                 if progress:
                     progress(done, total, family, task.job)
 
-    results = [
-        FamilyResult(family, summed(scores[family, False]), summed(scores[family, True]))
-        for family, _ in plan
-    ]
+    def result(family: Family) -> FamilyResult:
+        with_made_up = summed(scores[family, True]) if most else None
+        return FamilyResult(family, summed(scores[family, False]), with_made_up)
+
+    results = [result(family) for family, _ in plan]
     used = {r.family: r.uses_made_up for r in results}
-    members: dict[Family, list[tuple[str, bool]]] = {}
+    members: list[Family] = []
     if not task.numeric:
         leaders = sorted(results, key=lambda r: (-r.check.value, ORDER.index(r.family)))[:BLEND_OF]
-        chosen = [(r.family, used[r.family]) for r in leaders]
-        members["blend"] = chosen
-        for fold in range(min(len(out[variant]) for variant in chosen)):
-            judge(("blend", False), fold, np.mean([out[variant][fold] for variant in chosen], axis=0))
-        results.append(FamilyResult("blend", summed(scores["blend", False]), None))
+        members = [r.family for r in leaders]
+        for made in (False, True) if most else (False,):
+            for fold in range(min(len(out[family, made]) for family in members)):
+                judge(("blend", made), fold, np.mean([out[family, made][fold] for family in members], axis=0))
+        results.append(result("blend"))
     chosen_misses = {f: values for (f, made), values in misses.items() if made == used[f]}
     return results, members, chosen_misses
 
@@ -256,11 +257,13 @@ async def train_job(
 ) -> JobResult:
     """Clean, check every family, pick, fit the winner and have it sit the exam.
 
-    `live` is the live model's answer for every row of `pool.exam`; for the problem job it defaults to the
-    built-in NVIDIA model's. `progress(done, total, family, job)` is called on the event loop.
+    `live` is the live model's answer for every row of `pool.exam`; for the problem and amount jobs it
+    defaults to the built-in NVIDIA model's. `progress(done, total, family, job)` is called on the event loop.
     Raises `Rejected` when the rows are too few.
     """
     task = prepare(pool, job, target)
+    if job == "column" and len(task.classes) > MAX_NAMES:
+        raise Rejected(f"{target!r} has {len(task.classes)} values; at most {MAX_NAMES} can be learned.")
     kept, answers, findings = await asyncio.to_thread(clean, task)
     if len(kept) < MIN_ROWS:
         raise Rejected(f"Training needs at least {MIN_ROWS} usable rows; {len(kept)} are left after checks.")
@@ -269,18 +272,17 @@ async def train_job(
     rows = [row.values for row in kept]
     problems = [row.label or "" for row in kept]
 
-    members: dict[Family, list[tuple[str, bool]]] = {}
+    members: list[Family] = []
     misses: dict[Family, list[float]] = {}
     if job == "new_kind":
         families, usual = await check_new_kind(task, rows, answers, progress)
     else:
         families, members, misses = await checked(task, rows, answers, gpu, progress)
     winner = pick(families)
-    recipe: dict[str, Any] = {"family": winner.family, "made_up": winner.uses_made_up, "seed": SEED}
+    uses_made_up = winner.uses_made_up
+    recipe: dict[str, Any] = {"family": winner.family, "made_up": uses_made_up, "classes": task.classes}
     if winner.family == "blend":
-        recipe["members"] = [list(member) for member in members["blend"]]
-        recipe["made_up"] = any(made for _, made in members["blend"])
-    uses_made_up = recipe["made_up"]
+        recipe["members"] = members
     if job == "new_kind":
         # The line above which an order is odder than 95% of known ones.
         recipe["line"] = float(np.percentile(usual[winner.family], 95))
@@ -289,28 +291,32 @@ async def train_job(
     model = await fit_model(task, kept, answers, recipe, gpu)
 
     report = None
-    more: list[dict] = []
-    more_answers: list[Any] = []
-    if job != "new_kind":
+    added: list[dict] = []
+    added_answers: list[Any] = []
+    most = 0 if job == "new_kind" else made_up.most_per_problem(answers, task.numeric)
+    if most:
         more, more_answers = await asyncio.to_thread(
-            made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task)
+            made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task), most
         )
-        # A blend was not checked with and without, so its batch is judged by its leading member.
-        judged_by = winner
-        if winner.family == "blend":
-            judged_by = next(f for f in families if f.family == members["blend"][0][0])
         if more:
             report = await asyncio.to_thread(
                 made_up.report,
                 task.trained_kinds,
                 rows,
                 more,
-                judged_by.without_made_up.value,
-                judged_by.with_made_up.value,
+                winner.without_made_up.value,
+                winner.with_made_up.value,
                 uses_made_up,
             )
-    added = more if uses_made_up else []
-    added_problems = ([""] * len(added)) if task.numeric else more_answers[: len(added)]
+        if uses_made_up:
+            added, added_answers = more, more_answers
+    # A made-up row has an answer but no problem of its own, so a job over names is drawn by its answers.
+    if job == "column" and not task.numeric:
+        problems, added_problems = [str(a) for a in answers], [str(a) for a in added_answers]
+    elif task.numeric:
+        added_problems = [""] * len(added)
+    else:
+        added_problems = added_answers
     points = await asyncio.to_thread(
         made_up.flat_map,
         task.trained_kinds,
@@ -330,8 +336,8 @@ async def train_job(
     if job != "new_kind" and sat:
         exam = sit(task, output[sat], ms, answers)
         said = [everything[i] for i in sat]
-        if live is None and job == "problem":
-            live = await built_in_answers(gpu, pool)
+        if live is None and job in ("problem", "amount"):
+            live = await built_in_answers(gpu, pool, task.numeric)
         if live is not None:
             judged = verdict(truth, said, [live[i] for i in sat], task.numeric)
     return JobResult(
@@ -346,7 +352,7 @@ async def train_job(
         family=winner.family,
         uses_made_up=uses_made_up,
         check=winner.check,
-        training_rows=min(len(kept) + len(added), MAX_LEARN_ROWS),
+        training_rows=len(kept) + len(added),
         recipe=recipe,
         model=model,
         exam=exam,

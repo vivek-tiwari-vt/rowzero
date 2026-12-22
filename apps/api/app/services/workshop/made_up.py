@@ -16,7 +16,7 @@ from threadpoolctl import threadpool_limits
 
 from app.schemas.workshop import ColumnMatch, MadeUpReport, MapPoint, Origin, ShapeBin
 from app.services.workshop.models import SEED, THREADS, preprocess, table
-from app.services.workshop.pool import key, number, plain
+from app.services.workshop.pool import MAX_LEARN_ROWS, key, number, plain
 
 PER_PROBLEM = 20
 MOST_FOR_NUMBERS = 100
@@ -32,17 +32,18 @@ def make(
     answers: list[Any],
     numeric: bool,
     copied: Callable[[dict[str, Any], Any], bool],
-    seed: int = SEED,
+    most: int = MOST_FOR_NUMBERS,
 ) -> tuple[list[dict[str, Any]], list[Any]]:
-    """New rows from `rows`, per problem (all together for a number answer), leaving out those `copied` names."""
-    rng = np.random.default_rng(seed)
+    """New rows from `rows`, per problem (all together for a number answer), at most `most` for each,
+    leaving out those `copied` names."""
+    rng = np.random.default_rng(SEED)
     groups: dict[Any, list[int]] = {}
     for i, answer in enumerate(answers):
         groups.setdefault(None if numeric else answer, []).append(i)
     made_rows, made_answers = [], []
     for answer, members in groups.items():
-        count = min(len(members), MOST_FOR_NUMBERS) if numeric else PER_PROBLEM
-        if len(members) < 2:
+        count = min(most, min(len(members), MOST_FOR_NUMBERS) if numeric else PER_PROBLEM)
+        if len(members) < 2 or count < 1:
             continue
         columns = {
             name: [number(rows[i].get(name)) for i in members]
@@ -60,6 +61,11 @@ def make(
             made_rows.append(row)
             made_answers.append(said)
     return made_rows, made_answers
+
+
+def most_per_problem(answers: list[Any], numeric: bool) -> int:
+    """How many made-up rows each problem may have beside all the real ones, within what a model reads."""
+    return max(0, MAX_LEARN_ROWS - len(answers)) // (1 if numeric else len(set(answers)))
 
 
 def copula(columns: list[list[float | None]], count: int, rng: np.random.Generator) -> list[list[Any]]:

@@ -3,6 +3,7 @@
 import json
 import random
 
+import httpx
 import numpy as np
 import pytest
 from hypothesis import given, settings
@@ -10,7 +11,7 @@ from hypothesis import strategies as st
 from sklearn.metrics import f1_score
 
 from app.schemas.gpu import FitPredictRequest
-from app.services.gpu_client import GpuClient, WorkerRejected
+from app.services.gpu_client import GpuClient, Tier, WorkerRejected
 from app.services.workshop.checks import FamilyResult, fit_model, pick, summed, train_job
 from app.services.workshop.exam import (
     answered,
@@ -22,8 +23,21 @@ from app.services.workshop.exam import (
 from app.services.workshop.models import Trained
 from app.services.workshop.pool import prepare
 from app.services.workspaces import Rejected
+from server import create_app as create_worker_app
 from tests.conftest import Api
-from tests.test_workshop_rows import make_pool, pool_of, separable
+from tests.test_workshop_rows import KINDS, make_pool, pool_of, separable
+from worker import Worker
+
+
+def crossed(count: int, seed: int = 0) -> list[tuple[dict, str]]:
+    """Bad when a large amount is red or a small one is blue: no single column tells."""
+    rng = random.Random(seed)
+    rows = []
+    for i in range(count):
+        large, blue = i % 2, i // 2 % 2
+        values = {"amount": 1000 * large + rng.randint(0, 40) + i / 1000, "colour": "blue" if blue else "red"}
+        rows.append((values, "bad" if large != blue else "fine"))
+    return rows
 
 
 async def refitted(task, result, gpu):
@@ -50,6 +64,9 @@ async def test_the_picked_model_beats_always_guessing_the_commonest_problem(api:
     assert [done for done, _ in seen] == list(range(1, seen[-1][1] + 1))
     assert {f.family for f in result.families} >= {"nvidia_tabular", "blend", "logistic"}
     assert result.map and len(result.map) <= 300
+    blend = next(f for f in result.families if f.family == "blend")
+    assert blend.with_made_up is not None
+    assert result.made_up.used == (result.made_up.score_with > result.made_up.score_without)
 
     task = prepare(pool, "problem", pool.policy.target_column)
     again = await refitted(task, result, api.app.state.gpu)
@@ -57,13 +74,68 @@ async def test_the_picked_model_beats_always_guessing_the_commonest_problem(api:
 
 
 async def test_the_pick_never_looks_at_the_exam_answers(gpu: GpuClient) -> None:
-    exam = separable(20, seed=1)
-    honest = await train_job(make_pool(separable(40), exam), "problem", "problem", gpu)
-    flipped = [(values, "fine" if label == "bad" else "bad") for values, label in exam]
-    other = await train_job(make_pool(separable(40), flipped), "problem", "problem", gpu)
-    assert other.recipe == honest.recipe and other.check == honest.check
-    assert [f.check for f in other.families] == [f.check for f in honest.families]
-    assert other.exam.score < honest.exam.score
+    """Trees can learn this pattern and a straight line cannot. The exam is then rewritten so that only
+    the straight line would pass it: a pick that looked would change."""
+    learn, exam = crossed(48), crossed(20, seed=1)
+    asked = [values for values, _ in exam]
+    honest = await train_job(make_pool(learn, exam), "problem", "problem", gpu)
+    # The very straight line the run fitted, so it would score 100 on the rewritten exam.
+    task = prepare(make_pool(learn, exam), "problem", "problem")
+    [line] = [f for f in honest.families if f.family == "logistic"]
+    recipe = honest.recipe | {"family": "logistic", "made_up": line.uses_made_up}
+    model = await fit_model(task, honest.rows, honest.answers, recipe, gpu)
+    lines_answers = answered(task, await model.answers(asked))
+    planted = await train_job(
+        make_pool(learn, list(zip(asked, lines_answers, strict=True))), "problem", "problem", gpu
+    )
+    assert honest.family != "logistic" and planted.exam.score < 100
+    assert planted.recipe == honest.recipe
+    assert [f.check for f in planted.families] == [f.check for f in honest.families]
+
+
+class Seen(httpx.AsyncBaseTransport):
+    """The real worker, with what it was asked to learn from noted; `fails` makes /fit-predict time out."""
+
+    def __init__(self, worker: Worker, fails: bool = False) -> None:
+        self.inner = httpx.ASGITransport(app=create_worker_app(worker))
+        self.fails = fails
+        self.requests: list[dict] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/fit-predict":
+            if self.fails:
+                raise httpx.ReadTimeout("slow", request=request)
+            self.requests.append(json.loads(request.content))
+        return await self.inner.handle_async_request(request)
+
+
+def seen_tier(name: str, transport: Seen) -> Tier:
+    return Tier(name, httpx.AsyncClient(transport=transport, base_url=f"http://{name}"))
+
+
+async def test_no_fold_learns_from_a_row_made_from_the_rows_it_is_tested_on(worker: Worker) -> None:
+    seen = Seen(worker)
+    gpu = GpuClient([seen_tier("primary", seen)], score_timeout_s=3.0)
+    # A name of its own marks each row; a made-up row carries the name of the row it was made from.
+    rows = [({**values, "tag": f"row{i}"}, label) for i, (values, label) in enumerate(separable(30))]
+    await train_job(make_pool(rows, rows[:0], KINDS | {"tag": "categorical"}), "problem", "problem", gpu)
+    assert max(len(r["rows"]) for r in seen.requests) > len(rows)
+    for request in seen.requests:
+        assert not {r["tag"] for r in request["rows"]} & {r["tag"] for r in request["ask"]}
+
+
+async def test_a_workshop_check_that_fails_does_not_move_live_orders(worker: Worker) -> None:
+    tiers = [seen_tier("primary", Seen(worker, fails=True)), seen_tier("second", Seen(worker))]
+    gpu = GpuClient(tiers, score_timeout_s=3.0)
+    request = FitPredictRequest(
+        task="classification",
+        column_kinds={"a": "numeric"},
+        rows=[{"a": 1}, {"a": 2}],
+        answers=["x", "y"],
+        ask=[{"a": 1}],
+    )
+    _, answered_by = await gpu.fit_predict(request)
+    assert answered_by == "second" and tiers[0].down_until == 0
 
 
 async def test_numbers_only_and_names_only_tables_work(gpu: GpuClient) -> None:
@@ -79,12 +151,50 @@ async def test_numbers_only_and_names_only_tables_work(gpu: GpuClient) -> None:
         assert result.check.value > 60 and result.exam is None
 
 
-async def test_a_number_column_is_learned_without_reading_itself(gpu: GpuClient) -> None:
+async def test_a_number_column_is_learned_without_reading_itself(worker: Worker) -> None:
+    seen = Seen(worker)
+    gpu = GpuClient([seen_tier("primary", seen)], score_timeout_s=3.0)
     pool = make_pool(separable(40), separable(12, seed=2))
     result = await train_job(pool, "column", "amount", gpu)
     assert result.exam.average_miss is not None and result.verdict is None
     low, high = result.recipe["miss"]
     assert low <= high and result.check.value > 80
+    assert "amount" not in prepare(pool, "column", "amount").kinds
+    for request in seen.requests:
+        assert "amount" not in request["column_kinds"]
+        assert not any("amount" in row for row in request["rows"] + request["ask"])
+
+
+async def test_a_column_model_is_fitted_again_after_the_values_have_changed(gpu: GpuClient) -> None:
+    def rows(colours: list[str], count: int) -> list[tuple[dict, str]]:
+        return [
+            ({"amount": 100 * (i % len(colours)) + i, "colour": colours[i % len(colours)]}, "fine")
+            for i in range(count)
+        ]
+
+    first = make_pool(rows(["azure", "blue", "red"], 42), rows(["azure", "blue", "red"], 9))
+    result = await train_job(first, "column", "colour", gpu)
+    assert {point.problem for point in result.map} <= {"azure", "blue", "red"}
+
+    exam = rows(["azure", "blue", "red"], 9)
+    later = make_pool(rows([f"new{i}" for i in range(12)], 36), exam)
+    for family in (result.family, "random_forest", "nvidia_tabular"):
+        recipe = json.loads(json.dumps(result.recipe)) | {"family": family}
+        task = prepare(later, "column", "colour")
+        model = await fit_model(task, result.rows, result.answers, recipe, gpu)
+        said = answered(task, await model.answers([values for values, _ in exam]))
+        assert set(said) <= {"azure", "blue", "red"}
+        if family == result.family:
+            assert fingerprint(said) == result.fingerprint
+    with pytest.raises(Rejected, match="at most 10"):
+        await train_job(later, "column", "colour", gpu)
+
+
+async def test_the_amount_is_learned_and_examined_on_a_seeded_business(api: Api) -> None:
+    pool = await pool_of(api, "supply_chain_tariff")
+    result = await train_job(pool, "amount", pool.policy.regression_column, api.app.state.gpu)
+    assert result.exam.rows == 150 and result.verdict is not None
+    assert {row.origin for row in result.rows} == {"example", "known_outcome"}
 
 
 async def test_a_new_kind_detector_is_checked_by_hiding_problems(gpu: GpuClient) -> None:
@@ -127,7 +237,7 @@ def test_the_resampled_score_is_scikit_learns_macro_f1(pairs) -> None:
     truth, said = [t for t, _ in pairs], [s for _, s in pairs]
     [ours] = resampled_scores(truth, said, np.arange(len(pairs))[None, :], numeric=False)
     theirs = f1_score(truth, said, labels=sorted(set(truth)), average="macro", zero_division=0)
-    assert ours == pytest.approx(theirs)
+    assert ours == pytest.approx(100 * theirs)
 
 
 def test_the_verdict_and_when_a_run_may_finish_alone() -> None:
@@ -136,7 +246,7 @@ def test_the_verdict_and_when_a_run_may_finish_alone() -> None:
     better = verdict(truth, truth, wrong, numeric=False)
     assert better.outcome == "better" and better.lost_problems == [] and finish_alone(better)
     same = verdict(truth, truth, truth, numeric=False)
-    assert same.outcome == "same" and same.chance_better == 0.5 and not finish_alone(same)
+    assert same.outcome == "same" and same.chance_better == 0 and not finish_alone(same)
     worse = verdict(truth, wrong, truth, numeric=False)
     assert worse.outcome == "worse" and worse.lost_problems == ["b"]
     assert not finish_alone(better.model_copy(update={"lost_problems": ["b"]}))
@@ -150,3 +260,28 @@ async def test_a_request_the_worker_refuses_is_a_rejection(gpu: GpuClient) -> No
     )
     with pytest.raises(WorkerRejected):
         await gpu.fit_predict(request)
+
+
+def test_one_row_of_difference_is_not_enough_to_call_a_model_better_or_worse() -> None:
+    truth = ["a", "b", "c", "d"] * 38
+    almost = ["b", *truth[1:]]
+    assert verdict(truth, truth, almost, numeric=False).outcome == "same"
+    assert verdict(truth, almost, truth, numeric=False).outcome == "same"
+    amounts = [float(i) for i in range(150)]
+    off = [amounts[0] + 0.1, *amounts[1:]]
+    assert verdict(amounts, amounts, off, numeric=True).outcome == "same"
+    assert verdict(amounts, off, amounts, numeric=True).outcome == "same"
+
+
+async def test_near_the_row_limit_one_batch_of_made_up_rows_is_trained_on_and_reported(
+    worker: Worker,
+) -> None:
+    seen = Seen(worker)
+    gpu = GpuClient([seen_tier("primary", seen)], score_timeout_s=3.0)
+    result = await train_job(make_pool(separable(390)), "problem", "problem", gpu)
+    assert result.made_up.rows == 10
+    added = 10 if result.uses_made_up else 0
+    assert result.training_rows == len(result.rows) + added == 390 + added
+    assert sum(point.origin == "made_up" for point in result.map) <= added
+    # Every fold made the same five per problem, on top of its own 312 rows.
+    assert {len(r["rows"]) for r in seen.requests} == {312, 322}

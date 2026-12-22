@@ -43,7 +43,8 @@ def _f1_by_class(
     return labels, scores, held
 
 
-def _macro(truth: Mapping[str, str], predicted: Mapping[str, str | None], draws: np.ndarray) -> np.ndarray:
+def macro_by_draw(truth: Mapping, predicted: Mapping, draws: np.ndarray) -> np.ndarray:
+    """Macro-F1 x 100 of each draw (a row of row numbers), over the true classes that draw holds."""
     _, scores, held = _f1_by_class(truth, predicted, draws)
     return 100 * (scores * held).sum(0) / held.sum(0)
 
@@ -64,12 +65,12 @@ def _outcome(differences: np.ndarray) -> Outcome:
 
 def macro_f1(truth: Mapping[str, str], predicted: Mapping[str, str | None]) -> float:
     """Macro-F1 x 100. `truth` is row id to answer; a missing or None prediction is wrong."""
-    return float(_macro(truth, predicted, _whole(truth))[0])
+    return float(macro_by_draw(truth, predicted, _whole(truth))[0])
 
 
 def score_range(truth: Mapping[str, str], predicted: Mapping[str, str | None]) -> tuple[float, float]:
     """95% range of the macro-F1, from resamples of the exam rows."""
-    return _interval(_macro(truth, predicted, _draws(len(truth))))
+    return _interval(macro_by_draw(truth, predicted, _draws(len(truth))))
 
 
 def verdict(
@@ -77,7 +78,7 @@ def verdict(
 ) -> Outcome:
     """Paired: both are scored on the same resampled rows. "same" means too close to tell."""
     draws = _draws(len(truth))
-    return _outcome(_macro(truth, after, draws) - _macro(truth, before, draws))
+    return _outcome(macro_by_draw(truth, after, draws) - macro_by_draw(truth, before, draws))
 
 
 def off_list_share(

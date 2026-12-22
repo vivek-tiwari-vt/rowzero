@@ -87,7 +87,7 @@ class GpuClient:
         self.score_timeout_s = score_timeout_s
         self.clock = clock
 
-    async def _first_answering(self, call: Callable[[Tier], Any]) -> tuple[Any, str]:
+    async def _first_answering(self, call: Callable[[Tier], Any], cool_down: bool = True) -> tuple[Any, str]:
         now = self.clock()
         usable = [tier for tier in self.tiers if tier.down_until <= now] or self.tiers
         failures = []
@@ -95,7 +95,8 @@ class GpuClient:
             try:
                 return await call(tier), tier.name
             except (httpx.TransportError, httpx.HTTPStatusError) as error:
-                tier.down_until = self.clock() + COOLDOWN_S
+                if cool_down:
+                    tier.down_until = self.clock() + COOLDOWN_S
                 failures.append(f"{tier.name} ({tier.http.base_url}): {type(error).__name__}")
         raise WorkerUnavailable(
             "No GPU worker answered: " + "; ".join(failures) + ". Start one with `make worker`."
@@ -149,7 +150,9 @@ class GpuClient:
         return await self._first_answering(lambda tier: self._score_on(tier, bundle, rows, persist))
 
     async def fit_predict(self, request: FitPredictRequest) -> tuple[FitPredictResponse, str]:
-        """Learn from the request's rows and answer its questions; the worker keeps nothing."""
+        """Learn from the request's rows and answer its questions; the worker keeps nothing.
+
+        A failure here never takes a tier out of use: a workshop check must not move live orders."""
 
         async def ask(tier: Tier) -> FitPredictResponse:
             response = await tier.http.post(
@@ -162,7 +165,7 @@ class GpuClient:
             recorder.add_step("model_compute", "model", answered.ms, engine=answered.engine_used)
             return answered
 
-        return await self._first_answering(ask)
+        return await self._first_answering(ask, cool_down=False)
 
     async def health(self) -> dict[str, Any]:
         async def ask(tier: Tier) -> dict[str, Any]:

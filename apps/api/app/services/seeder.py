@@ -84,6 +84,7 @@ async def add_template(
                     external_row_id=str(row[template.id_column]),
                     masked_payload=redact_row(features, profile, pii_key),
                     ground_truth_label=row[template.target_column],
+                    ground_truth_amount=row.get(template.regression_column),
                     is_zero_day=split in zero_day_start and position >= zero_day_start[split],
                     evidence_image=evidence.get((split, str(row[template.id_column]))),
                 )

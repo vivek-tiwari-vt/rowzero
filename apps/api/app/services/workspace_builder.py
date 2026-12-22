@@ -169,6 +169,7 @@ async def create_workspace(
                     ground_truth_label=labels[position]
                     if labels[position] in config.class_descriptions
                     else None,
+                    ground_truth_amount=rows[position].get(config.regression_column),
                 )
             )
     record(session, "business_added", viewer, workspace)
