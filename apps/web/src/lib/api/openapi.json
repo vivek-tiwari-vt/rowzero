@@ -848,6 +848,7 @@
               "format": "uuid",
               "type": "string"
             },
+            "maxItems": 1000,
             "title": "Ids",
             "type": "array"
           }
@@ -1476,6 +1477,7 @@
           "value": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -1529,6 +1531,7 @@
         "additionalProperties": false,
         "properties": {
           "column": {
+            "maxLength": 200,
             "title": "Column",
             "type": "string"
           },
@@ -1536,6 +1539,7 @@
             "items": {
               "$ref": "#/components/schemas/LeverOption"
             },
+            "maxItems": 8,
             "minItems": 2,
             "title": "Options",
             "type": "array"
@@ -2635,6 +2639,7 @@
         "additionalProperties": false,
         "properties": {
           "corrected_label": {
+            "maxLength": 200,
             "title": "Corrected Label",
             "type": "string"
           },
@@ -3191,6 +3196,7 @@
           },
           "only_answers": {
             "items": {
+              "maxLength": 200,
               "type": "string"
             },
             "maxItems": 20,
@@ -3258,6 +3264,7 @@
             "title": "Model Id"
           },
           "target": {
+            "maxLength": 200,
             "title": "Target",
             "type": "string"
           }
@@ -4261,6 +4268,7 @@
         "properties": {
           "constraint_expr": {
             "default": "True",
+            "maxLength": 200,
             "title": "Constraint Expr",
             "type": "string"
           },
@@ -4278,6 +4286,7 @@
           "value": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -5085,6 +5094,7 @@
         "properties": {
           "answers": {
             "items": {
+              "maxLength": 200,
               "type": "string"
             },
             "maxItems": 20,
@@ -5940,6 +5950,7 @@
                 "items": {
                   "$ref": "#/components/schemas/ControllableLever"
                 },
+                "maxItems": 8,
                 "type": "array"
               },
               {
@@ -5967,6 +5978,7 @@
           "natural_language_rules": {
             "anyOf": [
               {
+                "maxLength": 4000,
                 "minLength": 1,
                 "type": "string"
               },
@@ -6182,6 +6194,10 @@
         "properties": {
           "row": {
             "additionalProperties": true,
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 200
+            },
             "title": "Row",
             "type": "object"
           }
@@ -6310,6 +6326,7 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 "maxItems": 40,
@@ -6959,6 +6976,10 @@
           "rows": {
             "items": {
               "additionalProperties": true,
+              "maxProperties": 200,
+              "propertyNames": {
+                "maxLength": 200
+              },
               "type": "object"
             },
             "maxItems": 64,
@@ -7419,6 +7440,16 @@
         "additionalProperties": false,
         "description": "`limit_usd` is the owner's ceiling for all rented GPUs together; 0 means renting is off.",
         "properties": {
+          "arena_per_day_usd": {
+            "default": 0,
+            "title": "Arena Per Day Usd",
+            "type": "number"
+          },
+          "arena_today_usd": {
+            "default": 0,
+            "title": "Arena Today Usd",
+            "type": "number"
+          },
           "has_run_on_nebius": {
             "title": "Has Run On Nebius",
             "type": "boolean"
@@ -7429,6 +7460,16 @@
           },
           "limit_usd": {
             "title": "Limit Usd",
+            "type": "number"
+          },
+          "llm_per_day_usd": {
+            "default": 0,
+            "title": "Llm Per Day Usd",
+            "type": "number"
+          },
+          "llm_today_usd": {
+            "default": 0,
+            "title": "Llm Today Usd",
             "type": "number"
           },
           "past": {
@@ -8423,6 +8464,7 @@
             "additionalProperties": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -8433,11 +8475,19 @@
                 }
               ]
             },
+            "maxProperties": 8,
+            "propertyNames": {
+              "maxLength": 200
+            },
             "title": "Overrides",
             "type": "object"
           },
           "row": {
             "additionalProperties": true,
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 200
+            },
             "title": "Row",
             "type": "object"
           }
@@ -8543,6 +8593,10 @@
         "properties": {
           "row": {
             "additionalProperties": true,
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 200
+            },
             "title": "Row",
             "type": "object"
           }
@@ -12459,7 +12513,7 @@
     },
     "/api/v1/workspaces/{slug}/arena/runs": {
       "get": {
-        "description": "The 20 most recent finished Arena runs of the workspace, newest first.",
+        "description": "The newest finished Arena runs of the workspace at each number of examples, at most 5 of each, newest first.",
         "operationId": "arena_runs_api_v1_workspaces__slug__arena_runs_get",
         "parameters": [
           {
@@ -12765,6 +12819,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
