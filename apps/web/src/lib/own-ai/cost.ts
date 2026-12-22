@@ -1,0 +1,64 @@
+/** The cost step in words. Money is always shown with cents. */
+import type { Estimate, GpuChoice, OwnModelOut, TrainChoices } from "../api/types.ts";
+import { usd } from "../format.ts";
+import { centsDown } from "../layout/spend.ts";
+
+export const money = (value: number): string => usd(value, 2);
+
+/** Money already used, rounded down like the bar beside it, so "used" never reads as the limit before it is. */
+export const spentMoney = (value: number): string => money(centsDown(value));
+
+/** Word counting writes no examples, so a number chosen for another way must not stay behind and be paid for. */
+export function withWays(choices: TrainChoices, ways: TrainChoices["ways"]): TrainChoices {
+  const isFree = ways.every((way) => way === "simple");
+  return { ...choices, ways, gpu: null, written_examples: isFree ? 0 : choices.written_examples };
+}
+
+/** "Estimated $0.40 to $1.25, it cost $0.61", once both are known. */
+export function estimatedAndSpent(model: Pick<OwnModelOut, "estimated_low_usd" | "estimated_high_usd" | "spent_usd">): string | null {
+  const { estimated_low_usd: low, estimated_high_usd: high, spent_usd: spent } = model;
+  return low === null || high === null || spent === null ? null : `Estimated ${money(low)} to ${money(high)}, it cost ${money(spent)}`;
+}
+
+/** `trains` is whether a model of your own is one of the chosen ways. */
+export function costSentence(estimate: Estimate | null, trains: boolean): string {
+  if (!estimate) return "The cost is not known yet";
+  if (trains && !estimate.chosen) return "No graphics card here holds this model, so the cost of training it is not known";
+  const { low_usd: low, high_usd: high, limit_usd: limit } = estimate;
+  if (high === 0 && limit === 0) return "It costs $0.00: it runs here, with no rented machine";
+  const range = low === high ? `About ${money(high)}` : `Between ${money(low)} and ${money(high)}`;
+  return `${range}, and never more than ${money(limit)} by your approval`;
+}
+
+export interface TrainButton {
+  label: string;
+  /** The ways to choose first, instead of starting: a press that shows no amount never starts anything. */
+  switchTo?: string[];
+  /** Why it cannot be pressed; null when it can. */
+  why: string | null;
+}
+
+/** The button carries the amount. When the machine cannot be rented, the other chosen ways still run. */
+export function trainButton(estimate: Estimate | null, ways: readonly string[], cannot: string | null): TrainButton {
+  if (!estimate) return { label: "Train it", why: "Waiting for the cost." };
+  const label = estimate.limit_usd === 0 ? "Train it, for $0.00" : `Train it, up to ${money(estimate.limit_usd)}`;
+  if (!ways.includes("trained") || estimate.can_rent) return { label, why: null };
+  const why = cannot ?? "This model fits no graphics card here.";
+  if (ways.length === 1) return { label, why };
+  return { label: "Leave out the model of your own", why: null, switchTo: ways.filter((way) => way !== "trained") };
+}
+
+/** How another graphics card compares with the chosen one. */
+export function compareGpu(other: GpuChoice, chosen: GpuChoice): string {
+  const dearer = other.high_usd - chosen.high_usd;
+  const slower = Math.round(other.high_minutes - chosen.high_minutes);
+  const price = Math.abs(dearer) < 0.005 ? "Same cost" : `${money(Math.abs(dearer))} ${dearer > 0 ? "more" : "less"}`;
+  return `${price}, ${slower === 0 ? "about as fast" : `about ${Math.abs(slower)} min ${slower > 0 ? "slower" : "faster"}`}`;
+}
+
+/** Said beside every cost until a job has run at Nebius. */
+export const costCaveat = (hasRun: boolean | null, estimate: Pick<Estimate, "high_usd" | "speed_basis"> | null): string | null => {
+  if (!estimate || estimate.high_usd === 0) return null;
+  if (hasRun !== true) return "Worked out from the price list, not yet run on Nebius.";
+  return estimate.speed_basis === "worked_out" ? "Worked out, not yet measured on this graphics card." : null;
+};

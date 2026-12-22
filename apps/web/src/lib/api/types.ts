@@ -123,3 +123,33 @@ export interface WorkspaceCreateConfig {
   controllable_levers?: Lever[];
   rows?: Record<string, unknown>[];
 }
+
+// Train your own AI
+export type OwnAiSummary = Schemas["OwnAiSummary"];
+export type OwnAiOut = Schemas["OwnAiOut"];
+export type OwnAiCreate = Schemas["OwnAiCreate"];
+export type OwnModelOut = Schemas["OwnModelOut"];
+export type OwnExam = Schemas["OwnExam"];
+export type Example = Schemas["Example"];
+export type ExamplePage = Schemas["ExamplePage"];
+export type ExampleChange = Schemas["ExampleChange"];
+export type Gather = Schemas["Gather"];
+export type HubModel = Schemas["HubModel"];
+export type HubDataset = Schemas["HubDataset"];
+export type TrainChoices = Schemas["TrainChoices"];
+export type Estimate = Schemas["Estimate"];
+export type GpuChoice = Schemas["GpuChoice"];
+export type RefereeReport = Schemas["RefereeReport"];
+export type CheckResult = Schemas["CheckResult"];
+export type ClaimVerdict = Schemas["ClaimVerdict"];
+export type OwnLiveOut = Schemas["OwnLiveOut"];
+export type OwnAiCard = Schemas["OwnAiCard"];
+export type AskOut = Schemas["AskOut"];
+export type Thumbs = Schemas["Thumbs"];
+export type Spending = Schemas["Spending"];
+export type HubAccountOut = Schemas["HubAccountOut"];
+export type Credit = Schemas["Credit"];
+
+// What the web search found
+export type NewsFind = Schemas["FindOut"];
+export type Lookup = Schemas["LookupOut"];

@@ -2,8 +2,7 @@
 
 import type { StepBar } from "@/lib/charts";
 import { cn } from "@/lib/cn";
-import { formatAs } from "@/lib/format";
-import { timeline } from "@/lib/layout/timeline";
+import { stepTime, timeline } from "@/lib/layout/timeline";
 import { drawAt } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { Mark } from "./Mark";
@@ -18,7 +17,7 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
       {(_, tips) => (
         <div className="-mx-1 flex flex-col">
           {bars.map(({ step, left, width }, index) => {
-            const time = formatAs("ms", step.durationMs);
+            const time = stepTime(step.durationMs, totalMs);
             const color = step.failed ? "status-critical" : step.color;
             return (
               <Mark
@@ -27,7 +26,7 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
                 count={bars.length}
                 content={{
                   label: step.label,
-                  rows: [{ label: "Took", value: time, color }, { label: "Started at", value: formatAs("ms", step.startMs) }, ...(step.failed ? [{ value: `Failed: ${step.failed}`, isNote: true }] : []), ...(step.note ? [{ value: step.note, isNote: true }] : [])],
+                  rows: [{ label: "Took", value: time, color }, { label: "Started at", value: stepTime(step.startMs, totalMs) }, ...(step.failed ? [{ value: `Failed: ${step.failed}`, isNote: true }] : []), ...(step.note ? [{ value: step.note, isNote: true }] : [])],
                 }}
                 tips={tips}
                 onPick={onPick && (() => onPick(step.id))}
@@ -48,7 +47,7 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
           })}
           {slowest ? (
             <p className="px-1 pt-2 text-dense text-secondary">
-              The slowest step was {slowest.label}: {formatAs("ms", slowest.durationMs)} of {formatAs("ms", totalMs)}.
+              The slowest step was {slowest.label}: {stepTime(slowest.durationMs, totalMs)} of {stepTime(totalMs, totalMs)}.
             </p>
           ) : null}
         </div>

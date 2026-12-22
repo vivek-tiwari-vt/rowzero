@@ -7,6 +7,8 @@ import { stepTime } from "../layout/timeline.ts";
 import { columnName, problemOf, type IndustryWords } from "../labels/index.ts";
 import { capital } from "../labels/text.ts";
 import { modelName, within } from "../models/words.ts";
+import { money as cents } from "../own-ai/cost.ts";
+import { OWN_READERS, ownQuestion } from "../own-ai/steps.ts";
 import { stepName, type StepName } from "./run.ts";
 
 export type StepChart =
@@ -65,6 +67,7 @@ export const KEPT_WORDS: Record<string, string> = {
 const VERDICT: Record<string, string> = { better: "better", same: "about the same", worse: "worse", nothing_live: "nothing to compare with", no_exam: "no exam" };
 
 const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => Reading>> = {
+  ...OWN_READERS,
   collect_rows: (f, words) => {
     const parts = (
       [
@@ -224,7 +227,8 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
     if (took === null) return { lines: [] };
     // A step column keeps milliseconds up to 10 s; a sentence says seconds from one.
     const said = took >= 1000 && took < 10_000 ? `${formatAs("decimal", Math.round(took / 100) / 10)}\u00a0s` : stepTime(took, took);
-    return { lines: [`The whole run took ${said} of work.`] };
+    const spent = num(f.spent_usd);
+    return { lines: [`The whole run took ${said} of work.`, ...(spent === null ? [] : [`It cost ${cents(spent)}.`])] };
   },
 };
 
@@ -250,6 +254,8 @@ export interface Question {
   title: string;
   lines: string[];
   yes: string;
+  /** The new spending limit a yes names, when the question is about money. */
+  limit?: number;
 }
 
 /** Everything needed to answer a run that needs a person, from the whole run. */
@@ -258,6 +264,7 @@ export function questionOf(run: WorkflowRun, words: IndustryWords): Question | n
   if (run.status !== "needs_you" || !step) return null;
   const facts = (name: StepName) => (run.steps.find((s) => s.name === name)?.facts ?? {}) as Facts;
   const asked = (step.facts ?? {}) as Facts;
+  if (run.kind === "train_own_ai") return ownQuestion(step.name, asked, run);
   if (step.name === "start_fixes") {
     const plan = facts("plan_fixes");
     const chosen = Array.isArray(plan.chosen) ? plan.chosen.length : 0;
