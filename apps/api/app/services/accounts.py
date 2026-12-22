@@ -93,7 +93,15 @@ async def password_matches(password: str, stored: str | None) -> bool:
 
 def device_name(user_agent: str) -> str:
     """A short name such as "Chrome on Mac". Order matters: Edge also says Chrome, iPhones also say Mac."""
-    browsers = {"Edg": "Edge", "OPR": "Opera", "Firefox": "Firefox", "Chrome": "Chrome", "Safari": "Safari"}
+    browsers = {
+        "Edg": "Edge",
+        "OPR": "Opera",
+        "Firefox": "Firefox",
+        "FxiOS": "Firefox",
+        "Chrome": "Chrome",
+        "CriOS": "Chrome",
+        "Safari": "Safari",
+    }
     systems = {
         "iPhone": "iPhone",
         "iPad": "iPad",
@@ -177,7 +185,6 @@ async def claim(session: AsyncSession, team: Team, guest_hash: str | None) -> No
 async def add_user(
     session: AsyncSession, team: Team, email: str, password: str, name: str, role: Role
 ) -> User:
-    email = email.strip().lower()
     hashed = await hash_password(password)
     if await session.scalar(select(User.id).where(User.email == email)):
         raise Conflict(TAKEN)
@@ -241,7 +248,10 @@ async def join(
     session: AsyncSession, body: JoinTeam, viewer: Viewer, device: str, now: datetime, replaces: str | None
 ) -> tuple[str, Viewer]:
     invite = await open_invite(session, body.token, now)
-    team = await session.get(Team, invite.team_id)
+    # Locked so that the last member cannot take the team away while this one joins it.
+    team = await session.get(Team, invite.team_id, with_for_update=True)
+    if team is None:
+        raise NotFound(NO_INVITE)
     user = await add_user(session, team, body.email, body.password, body.name, invite.role)
     used = await session.execute(
         update(Invite).where(Invite.id == invite.id, Invite.used_at.is_(None)).values(used_at=now)
@@ -309,6 +319,8 @@ async def switch(
     if not viewer.team.is_demo:
         raise Forbidden("Only a demo team lets you become another of its members.")
     user = await member_of(session, member_id, viewer)
+    if user.password_hash is not None:
+        raise Forbidden("This member has a password. Only they can sign in as themselves.")
     record(session, "signed_in", Viewer("member", user, viewer.team))
     return await start_session(session, user, viewer.team, device, now, replaces)
 
@@ -444,6 +456,8 @@ async def rename_team(session: AsyncSession, name: str, viewer: Viewer) -> None:
 
 async def create_invite(session: AsyncSession, role: Role, viewer: Viewer, now: datetime) -> InviteCreated:
     require(viewer, "manage_team")
+    if viewer.team.is_demo:
+        raise Forbidden("A demo team cannot invite people. Create your own team first.")
     token = new_token()
     invite = Invite(
         team_id=viewer.team.id,
@@ -473,9 +487,14 @@ async def member_of(session: AsyncSession, member_id: uuid.UUID, viewer: Viewer)
     return user
 
 
+async def lock_team(session: AsyncSession, team_id: uuid.UUID) -> None:
+    """Holds the team's row until the commit, so joining, leaving and role changes take turns."""
+    await session.execute(select(Team.id).where(Team.id == team_id).with_for_update())
+
+
 async def keep_an_admin(session: AsyncSession, leaving: User) -> None:
-    """Call before an admin is removed or changes role. Holds the team's row so two such calls take turns."""
-    await session.execute(select(Team.id).where(Team.id == leaving.team_id).with_for_update())
+    """Call before an admin is removed or changes role."""
+    await lock_team(session, leaving.team_id)
     admins = await session.scalar(
         select(func.count()).select_from(User).where(User.team_id == leaving.team_id, User.role == "admin")
     )
@@ -512,12 +531,12 @@ Forget = Callable[[str], Awaitable[None]]
 async def delete_account(session: AsyncSession, password: str, viewer: Viewer, forget: Forget) -> None:
     """Removes the viewer. The last member takes the team and its businesses; `forget` stops their replays."""
     user = await own_user(session, password, viewer)
+    await lock_team(session, user.team_id)
     others = await session.scalar(
         select(func.count()).select_from(User).where(User.team_id == user.team_id, User.id != user.id)
     )
     if others:
         await keep_an_admin(session, user)
-    if others:
         await delete_user(session, user)
     else:
         await delete_team(session, viewer.team, viewer, forget)
@@ -544,15 +563,17 @@ async def delete_team(
     return [workspace.slug for workspace in owned]
 
 
-async def remove_expired_demo_teams(session: AsyncSession, now: datetime) -> list[str]:
-    """Deletes demo teams older than a day with all they own, commits, and returns the removed slugs.
+async def remove_expired_demo_teams(
+    session: AsyncSession, now: datetime, forget: Forget | None = None
+) -> list[str]:
+    """Deletes demo teams older than a day with all they own and returns the removed slugs.
 
-    The caller should pass each slug to `StreamManager.forget`.
+    Commits team by team. Pass `StreamManager.forget` so that replays stop before their rows go.
     """
     cutoff = now - timedelta(hours=DEMO_TEAM_HOURS)
     slugs: list[str] = []
     for team in list(await session.scalars(select(Team).where(Team.is_demo))):
         if utc(team.created_at) < cutoff:
-            slugs += await delete_team(session, team, Viewer("system", team=team))
-    await session.commit()
+            slugs += await delete_team(session, team, Viewer("system", team=team), forget)
+            await session.commit()
     return slugs

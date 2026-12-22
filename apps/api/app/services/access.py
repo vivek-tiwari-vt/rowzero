@@ -1,4 +1,5 @@
-"""Who is asking, and what they may see. The loaders in workspaces.py are the only callers of `can_see`."""
+"""Who is asking, and what they may see. `can_see` is called by the loaders in workspaces.py and
+by the taken-slug check in workspace_builder.py, and nowhere else."""
 
 from dataclasses import dataclass
 from typing import Literal

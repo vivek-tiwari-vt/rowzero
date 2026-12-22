@@ -6,12 +6,14 @@ from collections.abc import Iterator
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.routing import APIRoute
 from hypothesis import given
 from hypothesis import strategies as st
 from sqlalchemy import func, select
 
 from app.models.entities import Activity, Base, Team, User, Workspace
+from app.routes import workspaces as workspace_routes
 from app.schemas.seed import SeedTemplate
 from app.services.access import Viewer, can_see
 from conftest import Api
@@ -112,6 +114,9 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "POST /decisions/{decision_id}/feedback": {"corrected_label": "x", "rationale": "y"},
         "PATCH /team/members/{member_id}": {"role": "viewer"},
     }
+    # An admin passes every role check, so for them too only the owner check stands in the way.
+    other_admin = browser(api)
+    await sign_up(other_admin, "other@shop.test")
     walked = set()
     for method, path in every_route(api.app.routes):
         names = re.findall(r"{(\w+)}", path)
@@ -120,9 +125,10 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         if not set(names) & set(PRIVATE) or (method, path) in NO_LOOKUP:
             continue
         body = bodies.get(f"{method} {path.removeprefix(V1)}")
-        async with asyncio.timeout(5):
-            reply = await browser(api).request(method, path.format(**values), json=body)
-        assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
+        for client in (browser(api), other_admin):
+            async with asyncio.timeout(5):
+                reply = await client.request(method, path.format(**values), json=body)
+            assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)
     assert f"{V1}/workspaces/{{slug}}/stream" in walked and f"{V1}/team/members/{{member_id}}" in walked
     assert (await owner.get(f"{V1}/workspaces/{slug}")).status_code == 200
@@ -166,6 +172,8 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
     decision = next(d for d in decisions if d["execution_status"] == "awaiting_approval")["id"]
     viewer = await member(api, admin, "viewer")
     approver = await member(api, admin, "approver")
+    invite = (await admin.post(f"{V1}/team/invites", json={"role": "viewer"})).json()["id"]
+    myself = (await viewer.get(f"{V1}/me")).json()["user"]["id"]
     changes = {
         "approver": [
             ("POST", f"{V1}/decisions/{decision}/approve", {}),
@@ -185,6 +193,8 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
             ("DELETE", path, None),
             ("POST", f"{V1}/team/invites", {"role": "viewer"}),
             ("PATCH", f"{V1}/team", {"name": "Mine now"}),
+            ("PATCH", f"{V1}/team/members/{myself}", {"role": "admin"}),
+            ("DELETE", f"{V1}/team/invites/{invite}", None),
         ],
     }
     for role, routes in changes.items():
@@ -237,6 +247,80 @@ async def test_removing_a_business_leaves_no_row_of_it(api: Api, templates: list
                 assert await session.scalar(left) == 0, table.name
         line = await session.scalar(select(Activity).where(Activity.kind == "business_removed"))
         assert line.workspace_id is None and line.details == {}
+
+    # What a request that overlapped the removal leaves behind.
+    leftover = api.app.state.streams.stream(slug)
+    leftover.position, leftover.restored = 5, True
+    assert (await owner.post(f"{V1}/workspaces", json=config)).status_code == 201
+    assert (await owner.get(path)).json()["stream"]["position"] == 0
+
+
+async def test_only_adding_a_business_gives_a_guest_cookie(api: Api, templates: list[SeedTemplate]) -> None:
+    client = browser(api)
+    control = f"{V1}/workspaces/{FINTECH}/stream/control"
+    assert (await client.post(control, json={"action": "pause"})).status_code == 200
+    assert "rz_guest" not in client.cookies
+    slug = await add_business(client, templates, "corner_shop")
+    token = client.cookies["rz_guest"]
+    assert (await client.post(control, json={"action": "pause"})).status_code == 200
+    assert client.cookies["rz_guest"] == token
+    assert (await client.get(f"{V1}/workspaces/{slug}")).status_code == 200
+
+
+async def open_stream(api: Api, path: str, cookie: str, seen: list[bytes]) -> None:
+    """Reads an event stream straight from the app, which httpx cannot do. Returns when the server ends it."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"api"), (b"cookie", cookie.encode())],
+        "client": ("127.0.0.1", 1),
+        "server": ("api", 80),
+    }
+    asked = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal asked
+        if not asked:
+            asked = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await asyncio.Event().wait()  # this browser never hangs up
+        raise AssertionError
+
+    async def send(message: dict[str, Any]) -> None:
+        if message.get("body"):
+            seen.append(message["body"])
+
+    await api.app(scope, receive, send)
+
+
+async def test_an_open_stream_ends_when_its_member_is_removed(
+    api: Api, templates: list[SeedTemplate], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(workspace_routes, "STREAM_RECHECK_S", 0.05)
+    admin = browser(api)
+    await sign_up(admin, "admin@shop.test")
+    slug = await add_business(admin, templates, "corner_shop")
+    viewer = await member(api, admin, "viewer")
+    gone = (await viewer.get(f"{V1}/me")).json()["user"]["id"]
+    seen: list[bytes] = []
+    cookie = f"rz_session={viewer.cookies['rz_session']}"
+    watching = asyncio.create_task(open_stream(api, f"{V1}/workspaces/{slug}/stream", cookie, seen))
+    await asyncio.sleep(0.15)
+    assert seen and not watching.done()
+
+    assert (await admin.delete(f"{V1}/team/members/{gone}")).status_code == 200
+    await asyncio.wait_for(watching, 2)
+    before = len(seen)
+    row = fintech(templates).stream[0]
+    await admin.post(f"{V1}/workspaces/{slug}/score", json={"rows": [row]})
+    assert len(seen) == before
 
 
 async def test_only_our_own_pages_may_change_things(api: Api) -> None:

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import UUID
 
@@ -10,12 +11,14 @@ from sse_starlette import EventSourceResponse
 from app.models.entities import AnchorRow, Policy, Workspace
 from app.routes.deps import (
     DataAdder,
+    Keeper,
     RuleChanger,
     Who,
     limit_forensics,
     limit_scores,
     table,
     uploaded,
+    viewer,
 )
 from app.schemas.api import (
     AnchorUpdate,
@@ -78,6 +81,8 @@ from app.services.workspaces import (
 
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
+# How long a stream may go on after its viewer lost the right to see it.
+STREAM_RECHECK_S = 3.0
 POLICY_FIELDS = (
     "natural_language_rules",
     "execution_mode",
@@ -109,7 +114,7 @@ async def list_workspaces(request: Request, who: Who) -> list[WorkspaceSummary]:
 
 
 @router.post("", status_code=201)
-async def create(request: Request, who: DataAdder) -> WorkspaceCreated:
+async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     """Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`)."""
     if request.headers.get("content-type", "").startswith("application/json"):
         config = WorkspaceCreate.model_validate_json(await request.body())
@@ -126,7 +131,9 @@ async def create(request: Request, who: DataAdder) -> WorkspaceCreated:
             session, config, frame, pii_key(request), state.settings.allow_external_db_uri, who
         )
         await session.commit()
-        return created
+    # A removed business may have had this slug; its replay position must not carry over.
+    await state.streams.forget(created.workspace.slug)
+    return created
 
 
 @router.get("/{slug}")
@@ -153,7 +160,10 @@ async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
 
 @router.delete("/{slug}", status_code=204)
 async def remove(slug: str, request: Request, who: DataAdder) -> None:
-    """Removes a business and everything stored about it. Only its team, or the browser that added it, may."""
+    """Removes a business and every database row of it. Only its team, or the browser that added it, may.
+
+    The model worker keeps its copy of the example rows and rules: it has no way to drop one yet.
+    """
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
@@ -380,7 +390,10 @@ async def stream_control(slug: str, body: StreamControl, request: Request, who: 
 
 @router.get("/{slug}/stream")
 async def stream(slug: str, request: Request, who: Who) -> EventSourceResponse:
-    """Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py."""
+    """Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py.
+
+    Ends once the viewer may no longer see the business: removed from the team, signed out, or it is gone.
+    """
     async with request.app.state.sessions() as session:
         await get_workspace(session, slug, who)
     streams = request.app.state.streams
@@ -390,9 +403,23 @@ async def stream(slug: str, request: Request, who: Who) -> EventSourceResponse:
     async def events():
         try:
             yield {"event": "stream_status", "data": opening.model_dump_json()}
+            clock = asyncio.get_running_loop().time
+            checked = clock()
             while True:
-                event, data = await queue.get()
-                yield {"event": event, "data": json.dumps(data)}
+                try:
+                    message = await asyncio.wait_for(queue.get(), STREAM_RECHECK_S)
+                except TimeoutError:
+                    message = None
+                if clock() - checked >= STREAM_RECHECK_S:
+                    async with request.app.state.sessions() as session:
+                        try:
+                            await get_workspace(session, slug, await viewer(request))
+                        except NotFound:
+                            return
+                    checked = clock()
+                if message:
+                    event, data = message
+                    yield {"event": event, "data": json.dumps(data)}
         finally:
             streams.unsubscribe(slug, queue)
 

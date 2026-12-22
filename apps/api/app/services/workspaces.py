@@ -124,6 +124,8 @@ async def visible_workspaces(session: AsyncSession, viewer: Viewer) -> list[Work
 
 async def delete_workspace(session: AsyncSession, workspace: Workspace) -> None:
     """Removes the business and every row that names it, children before what they point to."""
+    # A row saved while the deletes run would break a foreign key on Postgres; this makes writers wait.
+    await session.execute(select(Workspace.id).where(Workspace.id == workspace.id).with_for_update())
     for table in reversed(Base.metadata.sorted_tables):
         if "workspace_id" in table.c:
             await session.execute(delete(table).where(table.c.workspace_id == workspace.id))

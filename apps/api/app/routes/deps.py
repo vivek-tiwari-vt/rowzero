@@ -55,14 +55,10 @@ Who = Annotated[Viewer, Depends(viewer)]
 
 
 def needs(permission: Permission) -> Any:
-    """For a route that changes something. A guest's first change gives their browser its guest cookie."""
+    """For a route that changes something."""
 
-    async def allowed(request: Request, response: Response, who: Who) -> Viewer:
+    async def allowed(who: Who) -> Viewer:
         require(who, permission)
-        if who.kind == "guest" and who.guest_hash is None:
-            token = new_token()
-            set_cookie(request, response, GUEST_COOKIE, token, GUEST_DAYS)
-            return replace(who, guest_hash=digest(token))
         return who
 
     return Depends(allowed)
@@ -71,6 +67,21 @@ def needs(permission: Permission) -> Any:
 Approver = Annotated[Viewer, needs("approve")]
 RuleChanger = Annotated[Viewer, needs("change_rules")]
 DataAdder = Annotated[Viewer, needs("add_data")]
+
+
+async def keeper(request: Request, response: Response, who: DataAdder) -> Viewer:
+    """For a route that stores what a guest added: gives their browser a guest cookie if it has none.
+
+    No other route may set it, or a reply to one request could replace the cookie that owns a business.
+    """
+    if who.kind == "guest" and who.guest_hash is None:
+        token = new_token()
+        set_cookie(request, response, GUEST_COOKIE, token, GUEST_DAYS)
+        return replace(who, guest_hash=digest(token))
+    return who
+
+
+Keeper = Annotated[Viewer, Depends(keeper)]
 
 
 class SameOrigin:
