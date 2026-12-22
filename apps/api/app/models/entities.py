@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -358,6 +359,15 @@ class TrainedModel(Row):
         UniqueConstraint("workspace_id", "job", "target", "number"),
         one_of("job", JOBS),
         one_of("status", MODEL_STATUSES),
+        Index(
+            "uq_trained_models_live",
+            "workspace_id",
+            "job",
+            "target",
+            unique=True,
+            sqlite_where=text("status = 'live'"),
+            postgresql_where=text("status = 'live'"),
+        ),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)

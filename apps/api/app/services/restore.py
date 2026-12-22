@@ -16,6 +16,7 @@ from app.models.entities import (
     StreamDecision,
     TrainedModel,
     Workflow,
+    WorkflowRun,
     Workspace,
 )
 from app.schemas.seed import SeedTemplate
@@ -28,7 +29,7 @@ IDLE = timedelta(minutes=60)
 
 
 async def restore(session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate]) -> bool:
-    """Rules, limit, mode, stop switch, workflows, apps, live models, examples and corrections.
+    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples and corrections.
 
     A fix that Stop was holding is not sent by releasing it here: it fails, and a person can send it again.
     Returns whether anything differed. The caller commits.
@@ -51,6 +52,9 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
         delete(AutomationRule).where(AutomationRule.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
         delete(Workflow).where(Workflow.workspace_id == mine),
+        update(WorkflowRun)
+        .where(WorkflowRun.workspace_id == mine, WorkflowRun.status.in_(("running", "needs_you")))
+        .values(status="stopped"),
         update(TrainedModel)
         .where(TrainedModel.workspace_id == mine, TrainedModel.status == "live")
         .values(status="past"),

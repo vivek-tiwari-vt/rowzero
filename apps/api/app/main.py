@@ -24,6 +24,8 @@ from app.routes import (
     insights,
     record,
     system,
+    workflows,
+    workshop,
     workspaces,
 )
 from app.routes.deps import RateLimited, SameOrigin
@@ -41,6 +43,7 @@ from app.services.restore import restore_idle
 from app.services.seeder import GENERATED, seed_if_empty
 from app.services.stream_manager import StreamManager
 from app.services.tracing import RecordRequests, recorder
+from app.services.workflows import Engine
 from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
@@ -89,6 +92,15 @@ def create_app(
         recorder.start(state.sessions)
         state.health = Health(state.sessions, state.gpu, state.llm)
         state.heartbeat = Heartbeat(state.sessions, state.health, config.heartbeat_s)
+        state.workflows = Engine(
+            state.sessions,
+            state.gpu,
+            state.streams,
+            state.sender,
+            state.health,
+            config.auto_start_ceiling_usd,
+        )
+        await state.workflows.recover()
 
         async def expire_demo_teams(now: datetime) -> None:
             async with state.sessions() as session:
@@ -108,12 +120,14 @@ def create_app(
         state.heartbeat.jobs += [
             expire_demo_teams,
             restore_idle_demos,
+            state.workflows.due,
             state.sender.beat,
             forget_removed_contexts,
         ]
         state.heartbeat.start()
         yield
         await state.heartbeat.stop()
+        await state.workflows.close()
         await state.streams.close()
         await state.sender.close()
         await recorder.stop()
@@ -144,6 +158,8 @@ def create_app(
         automations.router,
         apps.router,
         insights.router,
+        workshop.router,
+        workflows.router,
     )
     for router in routers:
         app.include_router(router, prefix=API)

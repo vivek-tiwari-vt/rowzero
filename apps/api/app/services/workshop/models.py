@@ -29,6 +29,10 @@ from app.services.gpu_client import GpuClient
 from app.services.workshop.pool import MAX_LEARN_ROWS, Task, plain
 
 SEED = 0
+# The worker's names for NVIDIA's model. Any other answer came from its simple stand-in.
+NVIDIA_ENGINES = frozenset({"kumo-tlp+kumo-tabular-large-cuda", "kumo-tabular-small-cpu"})
+# Both read a set of rows over HTTP at every answer; which one a model is called follows who answered.
+READERS: tuple[Family, ...] = ("nvidia_tabular", "stand_in")
 THREADS = 2
 ASK_ROWS = 200
 TREES = 100
@@ -152,6 +156,7 @@ class Nvidia:
         self.gpu, self.task = gpu, task
         self.rows = [{name: row.get(name) for name in task.kinds} for row in rows[:MAX_LEARN_ROWS]]
         self.learned = answers[:MAX_LEARN_ROWS]
+        self.engines: set[str] = set()
 
     async def answers(self, rows: list[dict[str, Any]]) -> np.ndarray:
         classes = self.task.classes
@@ -173,6 +178,7 @@ class Nvidia:
                 class_descriptions=pool.policy.class_definitions if self.task.job == "problem" else {},
             )
             reply, _ = await self.gpu.fit_predict(request)
+            self.engines.add(reply.engine_used)
             if classes:
                 columns = [classes.index(name) for name in reply.classes]
                 out[np.ix_(range(start, start + len(ask)), columns)] = reply.chances
@@ -194,6 +200,19 @@ class Blend:
 
 
 Model = Trained | Nvidia | Blend
+
+
+def engines_of(model: Model) -> set[str]:
+    """The worker engines that have answered for this model. Empty for a model that never asked."""
+    members = model.members if isinstance(model, Blend) else [model]
+    return set().union(*(m.engines for m in members if isinstance(m, Nvidia)))
+
+
+def reader_name(engines: set[str]) -> Family | None:
+    """The name a reading model may be reported under; None when the engine changed half way or never answered."""
+    if not engines or (engines & NVIDIA_ENGINES and engines - NVIDIA_ENGINES):
+        return None
+    return "nvidia_tabular" if engines <= NVIDIA_ENGINES else "stand_in"
 
 
 async def timed_answers(model: Model, rows: list[dict[str, Any]]) -> tuple[np.ndarray, float]:

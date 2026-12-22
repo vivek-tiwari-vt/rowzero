@@ -1,0 +1,95 @@
+""" "Check that everything works": the parts, the score on the checking rows, and a recovery drill."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+
+from app.models.entities import WorkflowRun
+from app.schemas.api import PreemptionDrill
+from app.schemas.workflows import WorkflowSettings
+from app.services.access import SYSTEM
+from app.services.active_learning import macro_f1
+from app.services.activity import record
+from app.services.scoring import Meter
+from app.services.workflows.engine import Context, Kind
+from app.services.workshop.live import scorer_for
+from app.services.workspaces import active_policy, rows_of
+
+DROP = 5.0
+
+
+async def check_parts(context: Context) -> dict[str, Any]:
+    readings = await context.engine.health.check(datetime.now(UTC))
+    return {"parts": {reading.part: reading.state for reading in readings}}
+
+
+async def check_score(context: Context) -> dict[str, Any]:
+    """Macro-F1 (0 to 100) of the model at work on the checking rows, against the last round's."""
+    async with context.engine.sessions() as session:
+        workspace = await context.workspace(session)
+        policy = await active_policy(session, workspace)
+        scorer, bundle = await scorer_for(session, workspace, policy, context.engine.gpu)
+        labelled = [r for r in await rows_of(session, workspace, "validation") if r.ground_truth_label]
+        score = await macro_f1(scorer, bundle, labelled, Meter())
+        earlier = await session.scalars(
+            select(WorkflowRun.steps)
+            .where(WorkflowRun.workspace_id == workspace.id, WorkflowRun.kind == "health_round")
+            .order_by(WorkflowRun.created_at.desc())
+        )
+        last = next(
+            (
+                step["facts"]["score"]
+                for steps in earlier
+                for step in steps
+                if step["name"] == "check_score" and step["facts"].get("score") is not None
+            ),
+            None,
+        )
+        score = None if score is None else 100 * score
+        change = None if score is None or last is None else score - last
+        if change is not None and change <= -DROP:
+            record(session, "score_dropped", SYSTEM, workspace, score=score, last_score=last)
+            await session.commit()
+            context.state["then"] = "improve_models"
+    return {"score": score, "last_score": last, "change": change}
+
+
+async def test_recovery(context: Context) -> dict[str, Any]:
+    drill, tier = await context.engine.gpu.simulate_preemption()
+    report = PreemptionDrill(tier=tier, **drill)
+    context.engine.streams.publish(None, "spot_failover_recovered", report)
+    async with context.engine.sessions() as session:
+        record(
+            session,
+            "recovery_drill",
+            context.actor,
+            recovery_ms=report.recovery_ms,
+            zero_loss=report.zero_loss,
+        )
+        await session.commit()
+    return {"recovery_ms": report.recovery_ms, "zero_loss": report.zero_loss}
+
+
+async def report(context: Context) -> dict[str, Any]:
+    score = context.facts("check_score")
+    return {
+        "ms": sum(step.ms or 0 for step in context.steps),
+        "summary": {
+            "score": score["score"],
+            "change": score["change"],
+            "recovery_ms": context.facts("test_recovery")["recovery_ms"],
+        },
+    }
+
+
+KIND = Kind(
+    steps={
+        "check_parts": check_parts,
+        "check_score": check_score,
+        "test_recovery": test_recovery,
+        "report": report,
+    },
+    permission="train_models",
+    defaults=WorkflowSettings(every_hours=6),
+)

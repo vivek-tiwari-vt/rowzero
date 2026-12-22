@@ -8,7 +8,8 @@ from app.schemas.insights import QUERY_TOOLS, Insights, QueryResult, Why, WhyReq
 from app.services import insights, query_tools
 from app.services.scoring import masked
 from app.services.tracing import recorder
-from app.services.workspaces import NotFound, active_policy, get_workspace, live_bundle
+from app.services.workshop.live import scorer_for
+from app.services.workspaces import NotFound, active_policy, get_workspace
 
 router = APIRouter(prefix="/workspaces")
 
@@ -28,9 +29,9 @@ async def why(slug: str, body: WhyRequest, request: Request, who: Who) -> Why:
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
-        bundle = await live_bundle(session, workspace, policy)
+        scorer, bundle = await scorer_for(session, workspace, policy, state.gpu)
         usual = await insights.usual_in(session, workspace, policy)
-    return await insights.why(state.gpu, bundle, masked(body.row, workspace, policy, pii_key(request)), usual)
+    return await insights.why(scorer, bundle, masked(body.row, workspace, policy, pii_key(request)), usual)
 
 
 @router.get("/{slug}/query/{tool}")

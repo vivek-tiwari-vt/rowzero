@@ -7,11 +7,11 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.api import ConfusionMatrix
-from app.schemas.profile import Contract, LeverValue
+from app.schemas.profile import Contract, Job, LeverValue
 
-Job = Literal["problem", "amount", "new_kind", "column"]
 Family = Literal[
     "nvidia_tabular",
+    "stand_in",
     "logistic",
     "random_forest",
     "extra_trees",

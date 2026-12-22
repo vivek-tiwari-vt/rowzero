@@ -7,6 +7,10 @@ PiiKind = Literal["email", "phone", "ssn", "card"]
 LeverValue = str | int | float
 
 
+# Here, below every schema that names it, so that none has to import the workshop's.
+Job = Literal["problem", "amount", "new_kind", "column"]
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

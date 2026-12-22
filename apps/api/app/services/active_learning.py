@@ -6,7 +6,8 @@ from app.schemas.api import FeedbackResponse
 from app.schemas.gpu import GPUContextBundle
 from app.services.gpu_client import GpuClient
 from app.services.scoring import Meter, score_features
-from app.services.workspaces import Conflict, Rejected, active_policy, enabled_anchors, live_bundle, rows_of
+from app.services.workshop.live import LiveScorer, scorer_for
+from app.services.workspaces import Conflict, Rejected, active_policy, enabled_anchors, rows_of
 
 
 async def macro_f1(
@@ -29,7 +30,9 @@ async def record_feedback(
     corrected_label: str,
     rationale: str | None,
 ) -> FeedbackResponse:
-    """Promotes the decision's row to an anchor, refreshes the worker and measures the validation slice both ways."""
+    """Stores the correction as an example and measures the model at work on the checking rows both ways.
+
+    The NVIDIA model reads it from the next order on; a trained model waits for the next run."""
     policy = await active_policy(session, workspace)
     if corrected_label not in policy.class_definitions:
         raise Rejected(
@@ -39,7 +42,8 @@ async def record_feedback(
         raise Conflict(f"This decision already has feedback ({decision.ground_truth_label!r}).")
     validation = [row for row in await rows_of(session, workspace, "validation") if row.ground_truth_label]
     meter = Meter()
-    before = await macro_f1(gpu, await live_bundle(session, workspace, policy), validation, meter)
+    scorer, bundle = await scorer_for(session, workspace, policy, gpu)
+    before = await macro_f1(scorer, bundle, validation, meter)
 
     source = "confirm" if corrected_label == decision.predicted_class else "override"
     session.add(
@@ -53,14 +57,19 @@ async def record_feedback(
     )
     decision.ground_truth_label = corrected_label
     await session.flush()
-    bundle = await live_bundle(session, workspace, policy)
-    synced, _ = await gpu.sync(bundle)
-    after = await macro_f1(gpu, bundle, validation, meter)
+    scorer, bundle = await scorer_for(session, workspace, policy, gpu)
+    trained = scorer.trained.get("problem") if isinstance(scorer, LiveScorer) else None
+    # A fully trained business is corrected even while the worker is down.
+    synced = None
+    if not isinstance(scorer, LiveScorer) or scorer.needs_worker:
+        synced, _ = await gpu.sync(bundle)
+    after = before if trained else await macro_f1(scorer, bundle, validation, meter)
     return FeedbackResponse(
+        applies="next_run" if trained else "now",
         anchor_count=len(await enabled_anchors(session, workspace)),
         anchor_source=source,
         f1_before=before,
         f1_after=after,
         validation_rows=len(validation),
-        engine_used=synced.engine_used,
+        engine_used=trained.label if trained else synced.engine_used,
     )

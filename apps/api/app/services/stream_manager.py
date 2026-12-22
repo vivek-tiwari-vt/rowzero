@@ -16,12 +16,12 @@ from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.scoring import Meter, evaluate
 from app.services.tracing import recorder
+from app.services.workshop.live import scorer_for
 from app.services.workspaces import (
     NotFound,
     active_policy,
     decision_out,
     get_workspace,
-    live_bundle,
     workspace_kpis,
 )
 
@@ -152,9 +152,9 @@ class StreamManager:
                     step.set(at_import=True)
                 with recorder.step("load_rules", part="database"):
                     policy = await active_policy(session, workspace)
-                    bundle = await live_bundle(session, workspace, policy)
+                    scorer, bundle = await scorer_for(session, workspace, policy, self.gpu)
                 meter = Meter()
-                [evaluation] = await evaluate(self.gpu, workspace, policy, bundle, [features], meter)
+                [evaluation] = await evaluate(scorer, workspace, policy, bundle, [features], meter)
                 [decision], waiting = await save_orders(
                     session,
                     SYSTEM,

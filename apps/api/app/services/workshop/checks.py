@@ -3,7 +3,7 @@
 import asyncio
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -26,12 +26,15 @@ from app.services.workshop.exam import (
 from app.services.workshop.models import (
     NAME_FAMILIES,
     NUMBER_FAMILIES,
+    READERS,
     SEED,
     UNUSUAL_FAMILIES,
     Blend,
     Model,
     Nvidia,
     Trained,
+    engines_of,
+    reader_name,
     timed_answers,
 )
 from app.services.workshop.pool import MAX_NAMES, Pool, Row, Task, prepare
@@ -44,6 +47,7 @@ SIMPLER_WITHIN = 1.0
 BLEND_OF = 3
 ORDER: tuple[Family, ...] = (
     "nvidia_tabular",
+    "stand_in",
     "logistic",
     "ridge",
     "random_forest",
@@ -63,6 +67,7 @@ class FamilyResult:
     family: Family
     without_made_up: Score
     with_made_up: Score | None
+    engines: set[str] = field(default_factory=set)
 
     @property
     def uses_made_up(self) -> bool:
@@ -117,7 +122,7 @@ def enlarged(task: Task, rows: list[dict], answers: list[Any], most: int) -> tup
 
 
 async def build(family: Family, task: Task, gpu: GpuClient, rows: list[dict], answers: list[Any]) -> Model:
-    if family == "nvidia_tabular":
+    if family in READERS:
         return Nvidia(gpu, task, rows, answers)
     return await asyncio.to_thread(Trained, family, task.trained_kinds, rows, answers, task.classes)
 
@@ -131,7 +136,7 @@ async def fit_model(task: Task, rows: list[Row], answers: list[Any], recipe: dic
     if task.job == "new_kind":
         return await asyncio.to_thread(Trained, recipe["family"], task.trained_kinds, real, None, [])
     if recipe["made_up"]:
-        most = made_up.most_per_problem(answers, task.numeric)
+        most = recipe.get("most", made_up.most_per_problem(answers, task.numeric))
         real, answers = await asyncio.to_thread(enlarged, task, real, answers, most)
     if recipe["family"] == "blend":
         return Blend([await build(family, task, gpu, real, answers) for family in recipe["members"]])
@@ -144,8 +149,12 @@ async def checked(
     answers: list[Any],
     gpu: GpuClient,
     progress: Progress | None,
+    most: int,
 ) -> tuple[list[FamilyResult], list[Family], dict[Family, list[float]]]:
-    """Every family's repeated checks, the blend's members, and (for numbers) each family's misses."""
+    """Every family's repeated checks, the blend's members, and (for numbers) each family's misses.
+
+    The model read over HTTP is named after the engine that answered all its checks, and left out when
+    that engine changed."""
     if task.numeric:
         splitter = RepeatedKFold(n_splits=FOLDS, n_repeats=ROUNDS, random_state=SEED)
         folds = list(splitter.split(rows))
@@ -157,10 +166,9 @@ async def checked(
         folds = list(splitter.split(rows, answers))
         families = list(NAME_FAMILIES)
     plan = [(family, len(folds)) for family in families] + [("nvidia_tabular", first_round)]
-    # Decided once from all the rows, so every fold and the final fit make the same number per problem.
-    most = made_up.most_per_problem(answers, task.numeric)
     total = sum(count for _, count in plan) * (2 if most else 1)
     done = 0
+    engines: set[str] = set()
     out: dict[tuple[Family, bool], list[np.ndarray]] = {}
     scores: dict[tuple[Family, bool], list[float]] = {}
     misses: dict[tuple[Family, bool], list[float]] = {}
@@ -191,6 +199,7 @@ async def checked(
             for with_made_up, batch in batches.items():
                 model = await build(family, task, gpu, *batch)
                 judge((family, with_made_up), fold, await model.answers(ask))
+                engines |= engines_of(model)
                 done += 1
                 if progress:
                     progress(done, total, family, task.job)
@@ -199,7 +208,8 @@ async def checked(
         with_made_up = summed(scores[family, True]) if most else None
         return FamilyResult(family, summed(scores[family, False]), with_made_up)
 
-    results = [result(family) for family, _ in plan]
+    name = reader_name(engines)
+    results = [result(family) for family, _ in plan if family != "nvidia_tabular" or name]
     used = {r.family: r.uses_made_up for r in results}
     members: list[Family] = []
     if not task.numeric:
@@ -209,8 +219,16 @@ async def checked(
             for fold in range(min(len(out[family, made]) for family in members)):
                 judge(("blend", made), fold, np.mean([out[family, made][fold] for family in members], axis=0))
         results.append(result("blend"))
-    chosen_misses = {f: values for (f, made), values in misses.items() if made == used[f]}
-    return results, members, chosen_misses
+    chosen_misses = {f: values for (f, made), values in misses.items() if f in used and made == used[f]}
+
+    def named(family: Family) -> Family:
+        return name if family == "nvidia_tabular" and name else family
+
+    for found in results:
+        if found.family == "nvidia_tabular" or (found.family == "blend" and "nvidia_tabular" in members):
+            found.engines = set(engines)
+        found.family = named(found.family)
+    return results, [named(m) for m in members], {named(f): v for f, v in chosen_misses.items()}
 
 
 async def check_new_kind(
@@ -254,11 +272,13 @@ async def train_job(
     gpu: GpuClient,
     live: list[Any] | None = None,
     progress: Progress | None = None,
+    per_problem: int | None = None,
 ) -> JobResult:
     """Clean, check every family, pick, fit the winner and have it sit the exam.
 
     `live` is the live model's answer for every row of `pool.exam`; for the problem and amount jobs it
     defaults to the built-in NVIDIA model's. `progress(done, total, family, job)` is called on the event loop.
+    `per_problem` caps the made-up rows of each problem; 0 makes none.
     Raises `Rejected` when the rows are too few.
     """
     task = prepare(pool, job, target)
@@ -274,26 +294,41 @@ async def train_job(
 
     members: list[Family] = []
     misses: dict[Family, list[float]] = {}
+    # Decided once from all the rows, so every fold and the final fit make the same number per problem.
+    most = 0 if job == "new_kind" else made_up.most_per_problem(answers, task.numeric)
+    if per_problem is not None:
+        most = min(most, per_problem)
     if job == "new_kind":
         families, usual = await check_new_kind(task, rows, answers, progress)
     else:
-        families, members, misses = await checked(task, rows, answers, gpu, progress)
-    winner = pick(families)
-    uses_made_up = winner.uses_made_up
-    recipe: dict[str, Any] = {"family": winner.family, "made_up": uses_made_up, "classes": task.classes}
-    if winner.family == "blend":
-        recipe["members"] = members
-    if job == "new_kind":
-        # The line above which an order is odder than 95% of known ones.
-        recipe["line"] = float(np.percentile(usual[winner.family], 95))
-    if task.numeric:
-        recipe["miss"] = np.percentile(misses[winner.family], [10, 90]).tolist()
-    model = await fit_model(task, kept, answers, recipe, gpu)
+        families, members, misses = await checked(task, rows, answers, gpu, progress, most)
+    while True:
+        winner = pick(families)
+        uses_made_up = winner.uses_made_up
+        recipe: dict[str, Any] = {"family": winner.family, "made_up": uses_made_up, "classes": task.classes}
+        recipe["most"] = most
+        if winner.family == "blend":
+            recipe["members"] = members
+        if job == "new_kind":
+            # The line above which an order is odder than 95% of known ones.
+            recipe["line"] = float(np.percentile(usual[winner.family], 95))
+        if task.numeric:
+            recipe["miss"] = np.percentile(misses[winner.family], [10, 90]).tolist()
+        model = await fit_model(task, kept, answers, recipe, gpu)
+        # Every exam row is answered, for the fingerprint; only those with an answer for this job are marked.
+        output, ms = None, 0.0
+        if pool.exam:
+            output, ms = await timed_answers(model, [row.masked_payload for row in pool.exam])
+        used = engines_of(model)
+        if not used or all(reader_name(used | f.engines) for f in families if f.family == winner.family):
+            break
+        # The engine changed between the contest and the exam: that model counts as not run.
+        readers = [f for f in families if f.family in READERS]
+        families = [f for f in families if f.family not in READERS and not (f.family == "blend" and readers)]
 
     report = None
     added: list[dict] = []
     added_answers: list[Any] = []
-    most = 0 if job == "new_kind" else made_up.most_per_problem(answers, task.numeric)
     if most:
         more, more_answers = await asyncio.to_thread(
             made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task), most
@@ -326,10 +361,8 @@ async def train_job(
     )
 
     exam, said, judged = None, [], None
-    # Every exam row is answered, for the fingerprint; only those with an answer for this job are marked.
     everything: list[Any] = []
-    if pool.exam:
-        output, ms = await timed_answers(model, [row.masked_payload for row in pool.exam])
+    if output is not None:
         everything = output.tolist() if job == "new_kind" else answered(task, output)
     sat, truth = sitting(task)
     # No exam for "new_kind": no row says it is of a kind nobody has seen.

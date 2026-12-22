@@ -6,9 +6,8 @@ from uuid import UUID
 
 from pydantic import Field
 
-from app.schemas.profile import Contract
+from app.schemas.profile import Contract, Job
 from app.schemas.record import Actor
-from app.schemas.workshop import Job
 
 WorkflowKind = Literal["improve_models", "clear_queue", "health_round", "train_own_ai"]
 WorkflowStepName = Literal[

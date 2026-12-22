@@ -63,6 +63,7 @@ from app.services.scoring import (
 )
 from app.services.tracing import recorder
 from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
+from app.services.workshop.live import scorer_for
 from app.services.workspace_builder import check_known_values, check_levers, create_workspace, records
 from app.services.workspaces import (
     Conflict,
@@ -315,7 +316,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
         with recorder.run("check_order", part="api", workspace_id=workspace.id) as run:
             with recorder.step("load_rules", part="database"):
                 policy = await active_policy(session, workspace)
-                bundle = await live_bundle(session, workspace, policy)
+                scorer, bundle = await scorer_for(session, workspace, policy, state.gpu)
             with recorder.step("hide_details", part="api") as step:
                 profile = SchemaProfile.model_validate(workspace.schema_profile)
                 rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
@@ -323,7 +324,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
             meter = Meter()
-            evaluations = await evaluate(state.gpu, workspace, policy, bundle, rows, meter)
+            evaluations = await evaluate(scorer, workspace, policy, bundle, rows, meter)
             decisions, waiting = await save_orders(
                 session,
                 who,
@@ -394,14 +395,14 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request, who: Who) ->
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
-        bundle = await live_bundle(session, workspace, policy)
+        scorer, bundle = await scorer_for(session, workspace, policy, state.gpu)
     row = masked(body.row, workspace, policy, pii_key(request))
     levers = levers_of(workspace)
     manual, blocked = override_action(row, levers, body.overrides)
     options = candidates(row, levers)
     meter = Meter()
     baseline, priced = await sweep(
-        state.gpu, bundle, row, options + ([manual] if manual else []), value_at_risk(row, workspace), meter
+        scorer, bundle, row, options + ([manual] if manual else []), value_at_risk(row, workspace), meter
     )
     ranked = rank(priced[: len(options)])
     return WhatIfResponse(

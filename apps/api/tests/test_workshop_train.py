@@ -62,7 +62,7 @@ async def test_the_picked_model_beats_always_guessing_the_commonest_problem(api:
     assert result.exam.rows == len(pool.exam) == len(result.exam_answers)
     assert result.exam.caught_usd > 0 and result.verdict is not None
     assert [done for done, _ in seen] == list(range(1, seen[-1][1] + 1))
-    assert {f.family for f in result.families} >= {"nvidia_tabular", "blend", "logistic"}
+    assert {f.family for f in result.families} >= {"stand_in", "blend", "logistic"}
     assert result.map and len(result.map) <= 300
     blend = next(f for f in result.families if f.family == "blend")
     assert blend.with_made_up is not None

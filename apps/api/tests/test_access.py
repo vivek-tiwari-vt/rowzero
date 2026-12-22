@@ -79,6 +79,9 @@ def every_route(routes: list, prefix: str = "") -> Iterator[tuple[str, str]]:
 
 # Path parameters that name something private: the walk fills each with another visitor's value.
 PRIVATE = (
+    "run_id",
+    "model_id",
+    "version_id",
     "slug",
     "anchor_id",
     "decision_id",
@@ -91,7 +94,7 @@ PRIVATE = (
     "app",
 )
 # Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
-OPEN = ("token", "tool")
+OPEN = ("token", "tool", "kind")
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
 NO_LOOKUP = {("POST", f"{V1}/workspaces/{{slug}}/ingest")}
 
@@ -110,7 +113,13 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     waiting = next(d for d in some.json()["decisions"] if d["execution_status"] == "awaiting_approval")
     assert (await owner.post(f"{V1}/decisions/{waiting['id']}/approve", json={})).status_code == 200
     sent = (await owner.get(f"{V1}/workspaces/{slug}/deliveries")).json()
+    run = await owner.post(f"{V1}/workspaces/{slug}/workflows/improve_models/run", json={"job": "problem"})
+    await asyncio.gather(*api.app.state.workflows.tasks.values())
+    boards = (await owner.get(f"{V1}/workspaces/{slug}/models")).json()["boards"]
     values = {
+        "run_id": run.json()["id"],
+        "model_id": boards[0]["models"][0]["id"],
+        "version_id": (await owner.get(f"{V1}/workspaces/{slug}/data")).json()["versions"][0]["id"],
         "automation_id": added.json()["id"],
         "delivery_id": sent[0]["id"],
         "app": "practice_orders",
@@ -144,6 +153,12 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "PATCH /automations/{automation_id}": {"is_enabled": False},
         "PUT /workspaces/{slug}/stop": {"is_stopped": True},
         "PUT /workspaces/{slug}/apps/{app}": {"is_on": False},
+        "POST /workspaces/{slug}/models/live": {"job": "problem", "target": "x", "model_id": None},
+        "POST /models/{model_id}/predict": {"row": row},
+        "POST /workspaces/{slug}/fix-plan": {"budget_usd": 1},
+        "PUT /workspaces/{slug}/workflows/{kind}": {"is_on": False, "settings": {}},
+        "POST /workspaces/{slug}/workflows/{kind}/run": {},
+        "POST /workflow-runs/{run_id}/answer": {"go": False},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)
@@ -158,7 +173,9 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         body = bodies.get(f"{method} {path.removeprefix(V1)}")
         for client in (browser(api), other_admin):
             async with asyncio.timeout(5):
-                reply = await client.request(method, path.format(**values, tool="totals"), json=body)
+                reply = await client.request(
+                    method, path.format(**values, tool="totals", kind="clear_queue"), json=body
+                )
             assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)
     assert f"{V1}/workspaces/{{slug}}/stream" in walked and f"{V1}/team/members/{{member_id}}" in walked

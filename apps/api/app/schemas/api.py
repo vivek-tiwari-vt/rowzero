@@ -9,6 +9,7 @@ from pydantic import Field
 from app.schemas.automations import DecidedBy
 from app.schemas.profile import Contract, ControllableLever, LeverValue, SchemaProfile
 from app.schemas.record import ActivityOut
+from app.schemas.workflows import WorkflowRunOut
 
 MAX_SCORE_ROWS = 64
 ExecutionMode = Literal["shadow", "copilot", "autonomous"]
@@ -450,6 +451,7 @@ STREAM_EVENTS: dict[str, type[Contract]] = {
     "spot_failover_recovered": PreemptionDrill,
     "stream_error": StreamError,
     "activity_added": ActivityOut,
+    "workflow_step": WorkflowRunOut,
 }
 ARENA_EVENTS: dict[str, type[Contract]] = {
     "arena_progress": ArenaProgress,
