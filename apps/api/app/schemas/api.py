@@ -441,6 +441,7 @@ class PreemptionDrill(Contract):
 STREAM_EVENTS: dict[str, type[Contract]] = {
     "stream_status": StreamState,
     "decision_created": DecisionOut,
+    "decision_updated": DecisionOut,
     "finops_telemetry": Telemetry,
     "workspace_kpis": WorkspaceKpis,
     "active_learning_lift": ActiveLearningLift,

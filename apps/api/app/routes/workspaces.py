@@ -6,6 +6,7 @@ import pandas as pd
 from fastapi import APIRouter, Request
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse
 
 from app.models.entities import AnchorRow, Policy, Workspace
@@ -45,6 +46,7 @@ from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.access import Forbidden, is_owner, is_public
 from app.services.activity import record
 from app.services.arena_runner import run_arena
+from app.services.automations import save_orders
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
 from app.services.profiler import profile_frame, redact_row
@@ -55,9 +57,9 @@ from app.services.scoring import (
     levers_of,
     row_score,
     sweep,
-    to_decision,
     value_at_risk,
 )
+from app.services.tracing import recorder
 from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
 from app.services.workspace_builder import check_levers, create_workspace, records
 from app.services.workspaces import (
@@ -160,10 +162,8 @@ async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
 
 @router.delete("/{slug}", status_code=204)
 async def remove(slug: str, request: Request, who: DataAdder) -> None:
-    """Removes a business and every database row of it. Only its team, or the browser that added it, may.
-
-    The model worker keeps its copy of the example rows and rules: it has no way to drop one yet.
-    """
+    """Removes a business and every database row of it, and has the model worker forget its examples.
+    Only its team, or the browser that added it, may."""
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
@@ -173,6 +173,7 @@ async def remove(slug: str, request: Request, who: DataAdder) -> None:
         await delete_workspace(session, workspace)
         record(session, "business_removed", who)
         await session.commit()
+    await state.gpu.drop(slug)
 
 
 @router.patch("/{slug}/anchors/{anchor_id}")
@@ -203,6 +204,14 @@ async def toggle_anchor(
             ) from error
         except WorkerRejected as error:
             raise Conflict(str(error)) from error
+        record(
+            session,
+            "example_switched",
+            who,
+            workspace,
+            is_enabled=anchor.is_enabled,
+            label=anchor.assigned_label,
+        )
         await session.commit()
         return AnchorUpdated(
             anchor=anchor_out(anchor),
@@ -267,6 +276,17 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
             session.add(policy)
         await session.flush()
         synced, tier = await state.gpu.sync(await live_bundle(session, workspace, policy))
+        limit_changed = {"execution_mode", "auto_approve_max_cost_usd"} & set(changes)
+        record(
+            session,
+            "limit_changed" if limit_changed else "rules_changed",
+            who,
+            workspace,
+            version=policy.version,
+            mode=policy.execution_mode,
+            limit_usd=float(policy.auto_approve_max_cost_usd),
+            changed=sorted(body.model_dump(exclude_none=True)),
+        )
         await session.commit()
         return PolicyUpdated(
             policy=policy_out(policy),
@@ -292,20 +312,34 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
-        policy = await active_policy(session, workspace)
-        profile = SchemaProfile.model_validate(workspace.schema_profile)
-        id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
-        rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
-        meter = Meter()
-        evaluations = await evaluate(
-            state.gpu, workspace, policy, await live_bundle(session, workspace, policy), rows, meter
-        )
-        decisions = [
-            to_decision(evaluation, workspace, policy, str(evaluation.row.get(id_column) or f"api-{number}"))
-            for number, evaluation in enumerate(evaluations, start=1)
-        ]
-        session.add_all(decisions)
-        await session.commit()
+        # One run for the request: its rows are scored in one batch, so they share their steps.
+        with recorder.run("check_order", part="api", workspace_id=workspace.id) as run:
+            with recorder.step("load_rules", part="database"):
+                policy = await active_policy(session, workspace)
+                bundle = await live_bundle(session, workspace, policy)
+            with recorder.step("hide_details", part="api") as step:
+                profile = SchemaProfile.model_validate(workspace.schema_profile)
+                rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
+                step.set(rows=len(rows))
+            id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
+            meter = Meter()
+            evaluations = await evaluate(state.gpu, workspace, policy, bundle, rows, meter)
+            decisions, waiting = await save_orders(
+                session,
+                who,
+                workspace,
+                policy,
+                [
+                    (evaluation, str(evaluation.row.get(id_column) or f"api-{number}"), None)
+                    for number, evaluation in enumerate(evaluations, start=1)
+                ],
+                state.settings.auto_start_ceiling_usd,
+            )
+            if len(decisions) == 1:
+                run.decision_id = decisions[0].id
+            if waiting:
+                with recorder.step("send_to_app", part="apps"):
+                    await state.sender.send(waiting)
         for decision in decisions:
             await session.refresh(decision)
         created = [decision_out(decision, workspace) for decision in decisions]
@@ -385,7 +419,13 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request, who: Who) ->
 async def stream_control(slug: str, body: StreamControl, request: Request, who: RuleChanger) -> StreamState:
     async with request.app.state.sessions() as session:
         await get_workspace(session, slug, who)
-    return await request.app.state.streams.control(slug, body.action, body.speed_ms)
+    state = await request.app.state.streams.control(slug, body.action, body.speed_ms)
+    kind = {"pause": "replay_paused", "reset": "replay_reset"}.get(body.action, "replay_started")
+    async with request.app.state.sessions() as session:
+        workspace = await get_workspace(session, slug, who)
+        record(session, kind, who, workspace, burst=body.action == "inject_anomaly_burst")
+        await session.commit()
+    return state
 
 
 @router.get("/{slug}/stream")
@@ -434,17 +474,46 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
     async with state.sessions() as session:
         await get_workspace(session, slug, who)
 
-    async def events():
+    async def benchmark(said: asyncio.Queue) -> None:
         async with state.sessions() as session:
             workspace = await get_workspace(session, slug, who)
             policy = await active_policy(session, workspace)
-            try:
-                async for event, payload in run_arena(
-                    session, state.gpu, state.llm, state.settings, workspace, policy, body
-                ):
-                    yield {"event": event, "data": payload.model_dump_json()}
-            except (Rejected, WorkerUnavailable, WorkerRejected) as error:
-                yield {"event": "arena_error", "data": ArenaError(message=str(error)).model_dump_json()}
+            with recorder.run("benchmark", part="model", workspace_id=workspace.id) as run:
+                try:
+                    async for event, payload in run_arena(
+                        session, state.gpu, state.llm, state.settings, workspace, policy, body
+                    ):
+                        if event == "arena_summary":
+                            record(
+                                session,
+                                "benchmark_run",
+                                who,
+                                workspace,
+                                trace_id=run.trace_id,
+                                rows=payload.test_row_count,
+                                examples=payload.anchor_count,
+                            )
+                            await session.commit()
+                        said.put_nowait({"event": event, "data": payload.model_dump_json()})
+                except IntegrityError:
+                    gone = ArenaError(message="This business was removed while it was being benchmarked.")
+                    said.put_nowait({"event": "arena_error", "data": gone.model_dump_json()})
+                except (Rejected, WorkerUnavailable, WorkerRejected) as error:
+                    failed = ArenaError(message=str(error)).model_dump_json()
+                    said.put_nowait({"event": "arena_error", "data": failed})
+
+    async def events():
+        # The benchmark has its own task: its run must open and close in one context, also when the
+        # browser leaves and this generator is closed from another.
+        said: asyncio.Queue = asyncio.Queue()
+        task = asyncio.create_task(benchmark(said))
+        task.add_done_callback(lambda _: said.put_nowait(None))
+        try:
+            while event := await said.get():
+                yield event
+            await task
+        finally:
+            task.cancel()
 
     return EventSourceResponse(events())
 

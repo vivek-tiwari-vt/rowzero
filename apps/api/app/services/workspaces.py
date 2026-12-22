@@ -52,13 +52,16 @@ async def get_workspace(session: AsyncSession, slug: str, viewer: Viewer) -> Wor
 
 
 async def active_policy(session: AsyncSession, workspace: Workspace) -> Policy:
-    return (
+    policy = (
         await session.scalars(
             select(Policy)
             .where(Policy.workspace_id == workspace.id, Policy.is_active)
             .order_by(Policy.version.desc())
         )
     ).first()
+    if policy is None:  # only when the business was removed after it was loaded
+        raise NotFound(f"The business {workspace.slug!r} was removed.")
+    return policy
 
 
 async def enabled_anchors(session: AsyncSession, workspace: Workspace) -> list[AnchorRow]:

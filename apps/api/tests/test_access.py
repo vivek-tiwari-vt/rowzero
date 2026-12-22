@@ -78,7 +78,18 @@ def every_route(routes: list, prefix: str = "") -> Iterator[tuple[str, str]]:
 
 
 # Path parameters that name something private: the walk fills each with another visitor's value.
-PRIVATE = ("slug", "anchor_id", "decision_id", "session_id", "member_id", "invite_id", "trace_id")
+PRIVATE = (
+    "slug",
+    "anchor_id",
+    "decision_id",
+    "session_id",
+    "member_id",
+    "invite_id",
+    "trace_id",
+    "automation_id",
+    "delivery_id",
+    "app",
+)
 # Not private: an invite's token is the permission to read it.
 OPEN = ("token",)
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
@@ -93,7 +104,16 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     row = fintech(templates).stream[0]
     scored = await owner.post(f"{V1}/workspaces/{slug}/score", json={"rows": [row]})
     invite = await owner.post(f"{V1}/team/invites", json={"role": "viewer"})
+    rule = {"conditions": [{"field": "at_stake_usd", "op": "over", "value": 0}], "outcome": "ask_person"}
+    added = await owner.post(f"{V1}/workspaces/{slug}/automations", json=rule)
+    some = await owner.post(f"{V1}/workspaces/{slug}/score", json={"rows": fintech(templates).stream[:40]})
+    waiting = next(d for d in some.json()["decisions"] if d["execution_status"] == "awaiting_approval")
+    assert (await owner.post(f"{V1}/decisions/{waiting['id']}/approve", json={})).status_code == 200
+    sent = (await owner.get(f"{V1}/workspaces/{slug}/deliveries")).json()
     values = {
+        "automation_id": added.json()["id"],
+        "delivery_id": sent[0]["id"],
+        "app": "practice_orders",
         "slug": slug,
         "anchor_id": detail["anchors"][0]["id"],
         "decision_id": scored.json()["decisions"][0]["id"],
@@ -117,6 +137,12 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "POST /decisions/{decision_id}/approve": {},
         "POST /decisions/{decision_id}/feedback": {"corrected_label": "x", "rationale": "y"},
         "PATCH /team/members/{member_id}": {"role": "viewer"},
+        "POST /workspaces/{slug}/automations": rule,
+        "POST /workspaces/{slug}/automations/try": rule,
+        "PUT /workspaces/{slug}/automations/order": {"ids": []},
+        "PATCH /automations/{automation_id}": {"is_enabled": False},
+        "PUT /workspaces/{slug}/stop": {"is_stopped": True},
+        "PUT /workspaces/{slug}/apps/{app}": {"is_on": False},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)

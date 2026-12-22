@@ -96,6 +96,21 @@ class Worker:
             unobserved_classes=context.unobserved_classes,
         )
 
+    def held(self) -> list[str]:
+        with self.lock:
+            return sorted(self.contexts)
+
+    def drop(self, workspace_id: str) -> None:
+        """Forgets a workspace's examples and rules, also from the store and from its arena runs.
+        Gone or never there is the same."""
+        with self.lock:
+            self.store.delete(workspace_id)
+            mine = (workspace_id, f"arena:{workspace_id}:")
+            for name in [name for name in self.contexts if name == mine[0] or name.startswith(mine[1])]:
+                if self.contexts.pop(name).key == self.fitted_key:
+                    self.fitted_key = None
+                self.unpersisted.discard(name)
+
     def restore(self) -> int:
         """Reload every bundle from the checkpoint store. Engines are fitted again on first use."""
         with self.lock:

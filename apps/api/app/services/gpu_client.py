@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -112,15 +112,17 @@ class GpuClient:
         for attempt in (1, 2):
             known = tier.synced.get(bundle.workspace_id)
             if known is None or known[0] != bundle_hash(bundle):
-                await self._sync_on(tier, bundle, persist)
+                synced_key = (await self._sync_on(tier, bundle, persist)).context_key
+            else:
+                synced_key = known[1]
             body = {
                 "workspace_id": bundle.workspace_id,
                 "rows": rows,
-                "context_key": tier.synced[bundle.workspace_id][1],
+                "context_key": synced_key,
             }
             response = await tier.http.post("/score", json=body, timeout=self.score_timeout_s)
             if response.status_code in STALE and attempt == 1:
-                del tier.synced[bundle.workspace_id]
+                tier.synced.pop(bundle.workspace_id, None)
                 continue
             scored = GPUBatchScoreResponse.model_validate(checked(response).json())
             recorder.add_step("model_compute", "model", scored.gpu_inference_ms, engine=scored.engine_used)
@@ -178,6 +180,30 @@ class GpuClient:
             return checked(await tier.http.post("/preemption/simulate", timeout=SYNC_TIMEOUT_S)).json()
 
         return await self._first_answering(drill)
+
+    async def drop(self, slug: str) -> None:
+        """Has every tier forget a removed business. A tier that does not answer is caught by `prune`."""
+        for tier in self.tiers:
+            for name in [n for n in tier.synced if n == slug or n.startswith(f"arena:{slug}:")]:
+                del tier.synced[name]
+            try:
+                checked(await tier.http.delete(f"/context/{slug}", timeout=HEALTH_TIMEOUT_S))
+            except (httpx.HTTPError, WorkerRejected) as error:
+                logger.warning("The %s worker kept a removed business: %s", tier.name, type(error).__name__)
+
+    async def prune(self, slugs: Callable[[], Awaitable[set[str]]]) -> None:
+        """Has every answering tier forget what it holds for a business that is not among `slugs`."""
+        for tier in self.tiers:
+            try:
+                held = checked(await tier.http.get("/context", timeout=HEALTH_TIMEOUT_S)).json()
+            except (httpx.HTTPError, WorkerRejected, ValueError) as error:
+                logger.warning("The %s worker could not be asked: %s", tier.name, type(error).__name__)
+                continue
+            # Read after the list, so a business added meanwhile is not taken for a removed one.
+            alive = await slugs()
+            named = {name.split(":")[1] if name.startswith("arena:") else name for name in held}
+            for slug in named - alive:
+                await self.drop(slug)
 
     async def aclose(self) -> None:
         for tier in self.tiers:

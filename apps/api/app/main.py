@@ -10,20 +10,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
-from app.routes import accounts, decisions, record, system, workspaces
+from app.models.entities import Workspace
+from app.routes import accounts, apps, automations, decisions, record, system, workspaces
 from app.routes.deps import RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
 from app.services.counterfactual import ConstraintError
+from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.health import Health
 from app.services.heartbeat import Heartbeat
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.rate_limiter import SlidingWindowLimiter
+from app.services.restore import restore_idle
 from app.services.seeder import GENERATED, seed_if_empty
 from app.services.stream_manager import StreamManager
 from app.services.tracing import RecordRequests, recorder
@@ -69,7 +73,8 @@ def create_app(
         )
         await state.llm.connect()
         state.llm.prices = (config.llm_input_usd_per_mtok, config.llm_output_usd_per_mtok)
-        state.streams = StreamManager(state.sessions, state.gpu)
+        state.sender = Sender(state.sessions)
+        state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
         activity.announce_on(state.sessions, state.streams)
         recorder.start(state.sessions)
         state.health = Health(state.sessions, state.gpu, state.llm)
@@ -77,13 +82,30 @@ def create_app(
 
         async def expire_demo_teams(now: datetime) -> None:
             async with state.sessions() as session:
-                await remove_expired_demo_teams(session, now, state.streams.forget)
+                for slug in await remove_expired_demo_teams(session, now, state.streams.forget):
+                    await state.gpu.drop(slug)
 
-        state.heartbeat.jobs.append(expire_demo_teams)
+        async def restore_idle_demos(now: datetime) -> None:
+            await restore_idle(state.sessions, config.datasets_dir, now)
+
+        async def business_slugs() -> set[str]:
+            async with state.sessions() as session:
+                return set(await session.scalars(select(Workspace.slug)))
+
+        async def forget_removed_contexts(_: datetime) -> None:
+            await state.gpu.prune(business_slugs)
+
+        state.heartbeat.jobs += [
+            expire_demo_teams,
+            restore_idle_demos,
+            state.sender.beat,
+            forget_removed_contexts,
+        ]
         state.heartbeat.start()
         yield
         await state.heartbeat.stop()
         await state.streams.close()
+        await state.sender.close()
         await recorder.stop()
         await state.llm.aclose()
         await state.gpu.aclose()
@@ -103,7 +125,15 @@ def create_app(
         allow_headers=["*"],
     )
     app.add_middleware(RecordRequests, prefix=API)
-    for router in (system.router, accounts.router, record.router, workspaces.router, decisions.router):
+    for router in (
+        system.router,
+        accounts.router,
+        record.router,
+        workspaces.router,
+        decisions.router,
+        automations.router,
+        apps.router,
+    ):
         app.include_router(router, prefix=API)
     for folder in ("evidence", "connect_samples"):
         app.mount(

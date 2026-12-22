@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     rate_limit_forensics_per_15m: int = 30
     rate_limit_auth_per_15m: int = 20
     allow_external_db_uri: bool = False
+    auto_start_ceiling_usd: float = 500.0
+    nebius_project_id: str = ""
     trusted_proxy_hops: int = 0
     heartbeat_s: float = 60.0
     cors_origins: str = "http://localhost:3000"

@@ -605,6 +605,7 @@ async def test_the_stream_scores_rows_in_order_and_broadcasts_them(
     start = fintech.zero_day.stream_start
     assert burst == {"running": False, "position": start + 5, "total": 200, "speed_ms": 50}
     events = [queue.get_nowait() for _ in range(queue.qsize())]
+    events = [(event, data) for event, data in events if event != "activity_added"]
     burst_rows = [data["external_row_id"] for event, data in events if event == "decision_created"]
     assert burst_rows == [row[fintech.id_column] for row in fintech.stream[start : start + 5]]
     assert events[-1] == ("stream_status", burst)

@@ -1,14 +1,17 @@
 import math
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.models.entities import Policy, StreamDecision, Workspace
 from app.schemas.api import RescueAction, RowScore, Telemetry
+from app.schemas.automations import DecidedBy
 from app.schemas.gpu import MAX_ROWS, GPUBatchScoreResponse, GPUContextBundle, GPURowScore
 from app.schemas.profile import ControllableLever
 from app.services.counterfactual import candidates, priced, rank
 from app.services.gpu_client import GpuClient
+from app.services.tracing import recorder
 
 
 @dataclass
@@ -123,32 +126,24 @@ async def evaluate(
     """Scores every row; a risky one also gets its lever changes scored and ranked by Delta-EV (spec 3.1)."""
     levers = levers_of(workspace)
     evaluations = []
-    scores = await score_features(gpu, bundle, rows, meter)
+    with recorder.step("ask_model", part="model") as step:
+        scores = await score_features(gpu, bundle, rows, meter)
+        step.set(rows=len(rows))
     shared_ms = meter.gpu_inference_ms / len(rows)
-    for row, score in zip(rows, scores, strict=True):
-        evaluation = judged(row, score, workspace, policy)
-        before_sweep = meter.gpu_inference_ms
-        options = candidates(row, levers) if evaluation.is_risky and evaluation.value_at_risk > 0 else []
-        if options:
-            _, evaluation.priced_candidates = await sweep(
-                gpu, bundle, row, options, evaluation.value_at_risk, meter
-            )
-            evaluation.actions = rank(evaluation.priced_candidates)
-        evaluation.gpu_ms = shared_ms + meter.gpu_inference_ms - before_sweep
-        evaluation.engine_used = meter.last.engine_used
-        evaluations.append(evaluation)
+    with recorder.step("price_fixes", part="model"):
+        for row, score in zip(rows, scores, strict=True):
+            evaluation = judged(row, score, workspace, policy)
+            before_sweep = meter.gpu_inference_ms
+            options = candidates(row, levers) if evaluation.is_risky and evaluation.value_at_risk > 0 else []
+            if options:
+                _, evaluation.priced_candidates = await sweep(
+                    gpu, bundle, row, options, evaluation.value_at_risk, meter
+                )
+                evaluation.actions = rank(evaluation.priced_candidates)
+            evaluation.gpu_ms = shared_ms + meter.gpu_inference_ms - before_sweep
+            evaluation.engine_used = meter.last.engine_used
+            evaluations.append(evaluation)
     return evaluations
-
-
-def execution_status(evaluation: Evaluation, policy: Policy) -> str:
-    if not evaluation.is_risky:
-        return "no_action"
-    if not evaluation.actions:
-        return "no_viable_action"
-    if policy.execution_mode == "shadow":
-        return "shadow_logged"
-    within_limit = evaluation.actions[0].total_cost_usd <= float(policy.auto_approve_max_cost_usd)
-    return "auto_executed" if policy.execution_mode == "autonomous" and within_limit else "awaiting_approval"
 
 
 _last_decided_at = datetime.min.replace(tzinfo=UTC)
@@ -165,11 +160,16 @@ def to_decision(
     workspace: Workspace,
     policy: Policy,
     external_row_id: str,
-    evidence_image: str | None = None,
+    evidence_image: str | None,
+    verdict: tuple[str, DecidedBy | None],
 ) -> StreamDecision:
-    status = execution_status(evaluation, policy)
+    """`verdict` is what `automations.decide` answered for this order."""
+    status, decided_by = verdict
     actions = [action.model_dump() for action in evaluation.actions]
     return StreamDecision(
+        id=uuid.uuid4(),
+        decided_by=decided_by.model_dump(mode="json") if decided_by else None,
+        acted_at=datetime.now(UTC) if status == "auto_executed" else None,
         workspace_id=workspace.id,
         policy_id=policy.id,
         created_at=next_decided_at(),

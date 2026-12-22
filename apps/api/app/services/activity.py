@@ -33,7 +33,7 @@ CSV_LINES = 10_000
 # Lines read between two turns of the event loop.
 CSV_CHUNK = 500
 # The only lines without a business or a team that visitors may read; also sent to every open stream.
-FOR_EVERYONE = ("part_down", "part_up")
+FOR_EVERYONE = ("part_down", "part_up", "recovery_drill")
 logger = logging.getLogger(__name__)
 
 
