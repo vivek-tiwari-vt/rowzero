@@ -72,6 +72,10 @@ class PasswordChange(Contract):
     new_password: str = Field(min_length=10, max_length=200)
 
 
+class AccountDelete(Contract):
+    password: str = Field(max_length=200)
+
+
 class SessionOut(Contract):
     id: UUID
     device: str

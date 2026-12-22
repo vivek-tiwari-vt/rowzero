@@ -3,6 +3,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,8 +12,10 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
-from app.routes import decisions, system, workspaces
-from app.routes.deps import RateLimited
+from app.routes import accounts, decisions, system, workspaces
+from app.routes.deps import RateLimited, SameOrigin
+from app.services.access import Forbidden
+from app.services.accounts import SignInFailed
 from app.services.counterfactual import ConstraintError
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
@@ -22,6 +26,8 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 STATUS = {
+    SignInFailed: 401,
+    Forbidden: 403,
     NotFound: 404,
     Conflict: 409,
     Rejected: 422,
@@ -67,13 +73,16 @@ def create_app(
     app.state.settings = config
     app.state.score_limiter = SlidingWindowLimiter(config.rate_limit_scores_per_15m)
     app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
+    app.state.auth_limiter = SlidingWindowLimiter(config.rate_limit_auth_per_15m)
+    origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
+    app.add_middleware(SameOrigin, allowed=origins)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[origin.strip() for origin in config.cors_origins.split(",") if origin.strip()],
+        allow_origins=origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for router in (system.router, workspaces.router, decisions.router):
+    for router in (system.router, accounts.router, workspaces.router, decisions.router):
         app.include_router(router, prefix=API)
     for folder in ("evidence", "connect_samples"):
         app.mount(
@@ -89,6 +98,12 @@ def create_app(
 
     for error_type, status in STATUS.items():
         app.add_exception_handler(error_type, as_status(status))
+
+    @app.exception_handler(RequestValidationError)
+    async def unreadable(_: Request, error: RequestValidationError) -> JSONResponse:
+        """FastAPI's own answer without `input`, which would send a password back."""
+        problems = [{k: v for k, v in problem.items() if k != "input"} for problem in error.errors()]
+        return JSONResponse({"detail": jsonable_encoder(problems)}, status_code=422)
 
     @app.exception_handler(ValidationError)
     async def invalid(_: Request, error: ValidationError) -> JSONResponse:

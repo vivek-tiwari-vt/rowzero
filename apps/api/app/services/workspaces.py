@@ -1,7 +1,18 @@
-from sqlalchemy import func, select
+import uuid
+
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import AnchorRow, ArenaRun, Policy, StreamDecision, Workspace, WorkspaceRow
+from app.models.entities import (
+    AnchorRow,
+    ArenaRun,
+    Base,
+    Policy,
+    Row,
+    StreamDecision,
+    Workspace,
+    WorkspaceRow,
+)
 from app.schemas.api import (
     AnchorOut,
     ArenaRunRecord,
@@ -12,6 +23,7 @@ from app.schemas.api import (
     WorkspaceSummary,
 )
 from app.schemas.gpu import GPUContextBundle
+from app.services.access import Viewer, can_see
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
@@ -32,9 +44,9 @@ class Rejected(ValueError):
     pass
 
 
-async def get_workspace(session: AsyncSession, slug: str) -> Workspace:
+async def get_workspace(session: AsyncSession, slug: str, viewer: Viewer) -> Workspace:
     workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
-    if workspace is None:
+    if workspace is None or not can_see(workspace, viewer):
         raise NotFound(f"No workspace has the slug {slug!r}. GET /api/v1/workspaces lists them.")
     return workspace
 
@@ -83,17 +95,39 @@ async def rows_of(session: AsyncSession, workspace: Workspace, split: str) -> li
     )
 
 
-async def get_decision(session: AsyncSession, decision_id) -> tuple[StreamDecision, Workspace]:
+async def get_owned[T: Row](
+    session: AsyncSession, table: type[T], row_id: uuid.UUID, viewer: Viewer
+) -> tuple[T, Workspace]:
+    """A row of any table with a `workspace_id`, and its business. Not found when the viewer may not see it."""
     found = (
         await session.execute(
-            select(StreamDecision, Workspace)
-            .join(Workspace, Workspace.id == StreamDecision.workspace_id)
-            .where(StreamDecision.id == decision_id)
+            select(table, Workspace)
+            .join(Workspace, Workspace.id == table.workspace_id)
+            .where(table.id == row_id)
         )
     ).first()
-    if found is None:
-        raise NotFound(f"No decision has the id {decision_id}.")
+    if found is None or not can_see(found[1], viewer):
+        raise NotFound(f"Nothing has the id {row_id}.")
     return found[0], found[1]
+
+
+async def get_decision(
+    session: AsyncSession, decision_id: uuid.UUID, viewer: Viewer
+) -> tuple[StreamDecision, Workspace]:
+    return await get_owned(session, StreamDecision, decision_id, viewer)
+
+
+async def visible_workspaces(session: AsyncSession, viewer: Viewer) -> list[Workspace]:
+    every = await session.scalars(select(Workspace).order_by(Workspace.created_at, Workspace.slug))
+    return [workspace for workspace in every if can_see(workspace, viewer)]
+
+
+async def delete_workspace(session: AsyncSession, workspace: Workspace) -> None:
+    """Removes the business and every row that names it, children before what they point to."""
+    for table in reversed(Base.metadata.sorted_tables):
+        if "workspace_id" in table.c:
+            await session.execute(delete(table).where(table.c.workspace_id == workspace.id))
+    await session.execute(delete(Workspace).where(Workspace.id == workspace.id))
 
 
 async def recent_decisions(session: AsyncSession, workspace: Workspace) -> list[StreamDecision]:

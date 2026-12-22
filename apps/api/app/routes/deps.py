@@ -1,14 +1,102 @@
-from typing import Any
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import pandas as pd
-from fastapi import Request
-from starlette.datastructures import UploadFile
+from fastapi import Depends, Request, Response
+from starlette.datastructures import Headers, UploadFile
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.schemas.accounts import Permission
+from app.services.access import Viewer, require
+from app.services.accounts import GUEST_DAYS, digest, identify, new_token
 from app.services.profiler import read_table
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.workspaces import Rejected
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+SESSION_COOKIE = "rz_session"
+GUEST_COOKIE = "rz_guest"
+
+
+def is_https(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    return (forwarded or request.url.scheme) == "https"
+
+
+def set_cookie(request: Request, response: Response, name: str, value: str, days: int) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=days * 24 * 3600,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=is_https(request),
+    )
+
+
+async def viewer(request: Request) -> Viewer:
+    """Who is asking. Never refuses: without a live session the caller is a guest."""
+    async with request.app.state.sessions() as session:
+        found = await identify(
+            session,
+            request.cookies.get(SESSION_COOKIE),
+            request.cookies.get(GUEST_COOKIE),
+            datetime.now(UTC),
+        )
+        await session.commit()
+    return found
+
+
+Who = Annotated[Viewer, Depends(viewer)]
+
+
+def needs(permission: Permission) -> Any:
+    """For a route that changes something. A guest's first change gives their browser its guest cookie."""
+
+    async def allowed(request: Request, response: Response, who: Who) -> Viewer:
+        require(who, permission)
+        if who.kind == "guest" and who.guest_hash is None:
+            token = new_token()
+            set_cookie(request, response, GUEST_COOKIE, token, GUEST_DAYS)
+            return replace(who, guest_hash=digest(token))
+        return who
+
+    return Depends(allowed)
+
+
+Approver = Annotated[Viewer, needs("approve")]
+RuleChanger = Annotated[Viewer, needs("change_rules")]
+DataAdder = Annotated[Viewer, needs("add_data")]
+
+
+class SameOrigin:
+    """Refuses a state-changing request that a browser sends from another site.
+
+    Lax cookies plus this check are the cross-site defence. A request with no Origin is not a browser's.
+    """
+
+    def __init__(self, app: ASGIApp, allowed: list[str]) -> None:
+        self.app = app
+        self.allowed = allowed
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            headers = Headers(scope=scope)
+            origin = headers.get("origin")
+            host = (headers.get("x-forwarded-host") or headers.get("host", "")).split(",")[0].strip()
+            if (
+                origin is not None
+                and origin not in self.allowed
+                and urlsplit(origin).netloc.lower() != host.lower()
+            ):
+                refusal = JSONResponse({"detail": "This request came from another site."}, status_code=403)
+                await refusal(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 class RateLimited(Exception):
@@ -36,6 +124,10 @@ def take(request: Request, limiter: SlidingWindowLimiter, units: int = 1) -> Non
 
 def limit_scores(request: Request, units: int = 1) -> None:
     take(request, request.app.state.score_limiter, units)
+
+
+def limit_auth(request: Request) -> None:
+    take(request, request.app.state.auth_limiter)
 
 
 def limit_forensics(request: Request) -> None:
