@@ -1,8 +1,8 @@
 "use client";
 
-import { BarRows } from "@/components/charts/BarRows";
-import { Bullet } from "@/components/charts/Bullet";
-import { RangeBar } from "@/components/charts/RangeBar";
+import { BarRows } from "@/components/charts/old/BarRows";
+import { Bullet } from "@/components/charts/old/Bullet";
+import { RangeBar } from "@/components/charts/old/RangeBar";
 import { Note } from "@/components/ui/Note";
 import { Odometer } from "@/components/ui/Odometer";
 import { Tile } from "@/components/ui/Tile";

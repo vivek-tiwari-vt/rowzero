@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
-import { StackedBar } from "@/components/charts/StackedBar";
+import { StackedBar } from "@/components/charts/old/StackedBar";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { ErrorNote } from "@/components/ui/ErrorNote";

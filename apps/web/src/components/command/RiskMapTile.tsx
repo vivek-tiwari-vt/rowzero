@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { HeatLegend } from "@/components/charts/HeatLegend";
-import { Heatmap } from "@/components/charts/Heatmap";
+import { HeatLegend } from "@/components/charts/old/HeatLegend";
+import { Heatmap } from "@/components/charts/old/Heatmap";
 import { Tile } from "@/components/ui/Tile";
 import type { Decision } from "@/lib/api/types";
 import { riskMap, type ReferenceLine } from "@/lib/chartData";

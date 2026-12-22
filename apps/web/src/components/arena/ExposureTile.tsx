@@ -1,4 +1,4 @@
-import { StackedBar } from "@/components/charts/StackedBar";
+import { StackedBar } from "@/components/charts/old/StackedBar";
 import { Tile } from "@/components/ui/Tile";
 import { LANES, type ArenaResult } from "@/lib/arena";
 import { exposureSegments } from "@/lib/chartData";

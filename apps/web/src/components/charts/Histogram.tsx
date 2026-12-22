@@ -1,107 +1,84 @@
 "use client";
 
-import { motion } from "motion/react";
-import { useElementWidth } from "@/hooks/useElementWidth";
-import { labelSides, type HistogramBin } from "@/lib/chartData";
-import { cssVar } from "@/lib/palette";
-import { A11yTable } from "./A11yTable";
-import { ChartShell } from "./ChartShell";
-import { ChartTooltip } from "./ChartTooltip";
-import { useDrawIn } from "./useDrawIn";
-import { useHoverTip } from "./useHoverTip";
+import type { ChartBase, Reference } from "@/lib/charts";
+import { formatAs, formatTicks } from "@/lib/format";
+import { fitLabels, linear, niceScale } from "@/lib/scale";
+import { Mark } from "./Mark";
+import { Plot } from "./Plot";
 
-const GAP = 2;
-const LINE_ROW = 16;
-/** Width of one character of a micro figure, and the padding either side of a line label. */
-const CHAR = 6.6;
-const LABEL_PAD = 8;
+const TOP = 20;
+const BOTTOM = 24;
+const CHAR = 7;
 
-export interface HistogramLine {
-  value: number;
-  label: string;
-  token: string;
+interface Props extends ChartBase {
+  /** A `label` names the whole range, "80 to 90". Labels are unique when `onPick` is given. */
+  bins: readonly { label: string; value: number }[];
+  /** A line across the bins: its `value` counts bins from the left edge, so 2.5 is the middle of the third. */
+  marker?: Reference;
+  /** `onPick` receives the label of the bin. */
+  onPick?: (id: string) => void;
 }
 
-interface Props {
-  bins: readonly HistogramBin[];
-  /** Lines at their true value on the bins' own scale, for example P50 and P95. */
-  lines?: readonly HistogramLine[];
-  format: (value: number) => string;
-  label: string;
-  /** Names the figure counted, for the tooltip. */
-  unit: string;
-  token?: string;
-  height?: number;
-  live?: boolean;
-  empty?: string | null;
-}
-
-/** Equal-width bins as bars flat at the baseline and rounded at the top, labelled reference lines, the two ends of the scale under it. */
-export function Histogram({ bins, lines = [], format, label, unit, token = "cool-5", height = 96, live = false, empty }: Props) {
-  const animate = useDrawIn(live);
-  const { ref, state, bind } = useHoverTip();
-  const measured = useElementWidth();
-  const peak = Math.max(1, ...bins.map((bin) => bin.count));
-  const lo = bins[0]?.lo ?? 0;
-  const hi = bins[bins.length - 1]?.hi ?? 0;
-  const width = bins.length > 0 ? (hi - lo) / bins.length : 0;
-  const position = (value: number) => (width > 0 ? (value - lo) / width : bins.length / 2);
-  const left = (value: number) => {
-    const at = position(value);
-    return `calc((100% - ${(bins.length - 1) * GAP}px) * ${at / bins.length} + ${Math.min(bins.length - 1, Math.floor(at)) * GAP}px)`;
-  };
-  const headroom = lines.length * LINE_ROW;
-  const plot = measured.width;
-  const sides = labelSides(
-    lines.map((line) => (plot * position(line.value)) / Math.max(1, bins.length)),
-    lines.map((line) => CHAR * line.label.length + LABEL_PAD),
-    plot,
-  );
+/** How often each range happened. */
+export function Histogram({ bins, marker, format, height = 200, onPick }: Props) {
+  const scale = niceScale(bins.map((bin) => bin.value), { zero: true, whole: format === "count" || format === "score" });
+  const texts = formatTicks(format, scale.ticks);
+  const y = linear(scale.domain, [height - BOTTOM, TOP]);
+  const left = 8 + CHAR * Math.max(...texts.map((text) => text.length));
 
   return (
-    <ChartShell
-      label={label}
-      empty={empty}
-      height={height + headroom}
-      table={<A11yTable caption={label} head={["Range", unit]} rows={bins.map((bin) => [`${format(bin.lo)} to ${format(bin.hi)}`, bin.count])} />}
-    >
-      <div ref={ref} className="relative" style={{ paddingTop: headroom }}>
-        <div ref={measured.ref} className="absolute inset-x-0 top-0" aria-hidden />
-        <div className="flex items-end" style={{ height, gap: GAP }}>
-          {bins.map((bin, index) => (
-            <div key={index} className="flex h-full min-w-0 flex-1 items-end" {...bind({ title: `${format(bin.lo)} to ${format(bin.hi)}`, rows: [{ label: unit, value: String(bin.count), token }] }, index)}>
-              {bin.count === 0 ? null : animate ? (
-                <motion.span
-                  className="w-full rounded-t-sm"
-                  style={{ background: cssVar(token), originY: 1 }}
-                  initial={{ height: 0 }}
-                  animate={{ height: `${(bin.count / peak) * 100}%` }}
-                  transition={{ duration: 0.3, ease: "easeOut" }}
-                />
-              ) : (
-                <span className="w-full rounded-t-sm" style={{ background: cssVar(token), height: `${(bin.count / peak) * 100}%` }} />
-              )}
+    <Plot height={height}>
+      {(width, tips) => {
+        if (!width || !bins.length) return null;
+        const step = (width - left) / bins.length;
+        const bar = Math.min(24, Math.max(1, step - (step < 4 ? 0 : 2)));
+        const widths = bins.map((bin) => bin.label.length * CHAR);
+        const at = marker ? left + Math.min(bins.length, Math.max(0, marker.value)) * step : 0;
+        const flip = at > width / 2;
+        return (
+          <div className="relative text-micro text-muted" style={{ height }}>
+            {scale.ticks.map((tick, index) => (
+              <div key={tick} aria-hidden className="absolute inset-x-0" style={{ top: y(tick) }}>
+                <span className="absolute -translate-y-1/2 text-right" style={{ width: left - 8 }}>
+                  {texts[index]}
+                </span>
+                <span className="absolute right-0 border-t border-dotted border-strong" style={{ left }} />
+              </div>
+            ))}
+            <div className="draw-y absolute inset-0">
+              {bins.map((bin, index) => (
+                <Mark
+                  key={index}
+                  index={index}
+                  count={bins.length}
+                  content={{ label: bin.label, rows: [{ value: formatAs(format, bin.value), color: "series-1" }] }}
+                  tips={tips}
+                  onPick={onPick && (() => onPick(bin.label))}
+                  className="absolute rounded-sm hover:bg-subtle"
+                  style={{ left: left + index * step, width: step, top: TOP, bottom: BOTTOM }}
+                >
+                  <span
+                    className="move absolute bottom-0 rounded-t-sm bg-series-1"
+                    style={{ left: (step - bar) / 2, width: bar, height: Math.max(0, y(0) - y(Math.max(0, bin.value))) }}
+                  />
+                </Mark>
+              ))}
             </div>
-          ))}
-        </div>
-        {lines.map((line, index) => (
-          <div
-            key={line.label}
-            aria-hidden
-            className="pointer-events-none absolute border-l border-dashed"
-            style={{ left: left(line.value), top: index * LINE_ROW, height: headroom + height - index * LINE_ROW, borderColor: cssVar(line.token) }}
-          >
-            <span className="num absolute whitespace-nowrap px-1 text-micro text-secondary" style={{ top: 0, [sides[index] === "right" ? "left" : "right"]: 0 }}>
-              {line.label}
-            </span>
+            {fitLabels(bins.map((_, index) => left + (index + 0.5) * step), widths, 0, width).map(({ index, at: center }) => (
+              <span key={index} aria-hidden className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap" style={{ left: center }}>
+                {bins[index].label}
+              </span>
+            ))}
+            {marker ? (
+              <div className="pointer-events-none absolute border-l border-dashed border-muted" style={{ left: at, top: 0, bottom: BOTTOM }}>
+                <span className="absolute top-0 whitespace-nowrap bg-panel px-1 text-secondary" style={flip ? { right: 0 } : { left: 0 }}>
+                  {marker.label}
+                </span>
+              </div>
+            ) : null}
           </div>
-        ))}
-        <div className="num mt-1 flex justify-between text-micro text-muted">
-          <span>{format(lo)}</span>
-          <span>{format(hi)}</span>
-        </div>
-        <ChartTooltip state={state} />
-      </div>
-    </ChartShell>
+        );
+      }}
+    </Plot>
   );
 }

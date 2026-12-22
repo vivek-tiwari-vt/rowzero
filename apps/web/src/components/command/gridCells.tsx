@@ -1,4 +1,4 @@
-import { HeatCell } from "@/components/charts/HeatCell";
+import { HeatCell } from "@/components/charts/old/HeatCell";
 import { Num } from "@/components/ui/Num";
 import type { Decision, Lever, SchemaProfile } from "@/lib/api/types";
 import { describeChanges } from "@/lib/decision";

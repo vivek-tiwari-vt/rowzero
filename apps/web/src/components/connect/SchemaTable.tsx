@@ -1,5 +1,5 @@
 import { AlignLeft, Clock, EyeOff, Hash, KeyRound, Tags, type LucideIcon } from "lucide-react";
-import { BarRows } from "@/components/charts/BarRows";
+import { BarRows } from "@/components/charts/old/BarRows";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { DataCell, DataRow, DataTable, type DataColumn } from "@/components/ui/DataTable";

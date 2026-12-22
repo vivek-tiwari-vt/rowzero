@@ -1,6 +1,6 @@
 "use client";
 
-import { Histogram } from "@/components/charts/Histogram";
+import { Histogram } from "@/components/charts/old/Histogram";
 import { Tile } from "@/components/ui/Tile";
 import { latencyHistogram } from "@/lib/chartData";
 import { integer, ms } from "@/lib/format";

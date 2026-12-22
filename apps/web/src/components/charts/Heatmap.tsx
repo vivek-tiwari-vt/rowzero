@@ -1,229 +1,112 @@
 "use client";
 
+import { useState } from "react";
+import type { ChartBase, HeatRow } from "@/lib/charts";
 import { cn } from "@/lib/cn";
-import { spreadLabels } from "@/lib/arena";
-import type { HeatGrid, HeatMark, ReferenceLine } from "@/lib/chartData";
-import { useElementWidth } from "@/hooks/useElementWidth";
-import { cssVar } from "@/lib/palette";
-import { A11yTable } from "./A11yTable";
-import { Appear } from "./Appear";
-import { ChartShell } from "./ChartShell";
-import { ChartTooltip } from "./ChartTooltip";
-import { useDrawIn } from "./useDrawIn";
-import { useHoverTip } from "./useHoverTip";
+import { formatAs } from "@/lib/format";
+import { cssVar, rampInk, rampStep, rampToken, type Ramp } from "@/lib/palette";
+import { clampCenter, fitLabels } from "@/lib/scale";
+import { Mark } from "./Mark";
+import { Plot } from "./Plot";
 
-const GAP = 2;
-/** The widest a row label column grows to. */
-const MAX_LABEL = 144;
-const DOT = 8;
-/** Two reference-line labels are kept at least this many rows apart. */
-const LINE_LABEL_GAP = 0.75;
+const STEPS = [1, 2, 3, 4, 5, 6, 7] as const;
+const CHAR = 7;
 
-interface Props<R> {
-  /** Null draws the empty frame alone, `frameRows` rows tall. */
-  grid: HeatGrid<R> | null;
-  frameRows?: number;
-  /** What the chart shows, for screen readers. */
-  label: string;
-  /** Row height in px. */
-  cellHeight?: number;
-  /** The rows share the height of the parent instead of `cellHeight` each. */
-  fill?: boolean;
-  /** Stream-fed charts never animate their marks. */
-  live?: boolean;
-  /** Horizontal lines at their true value; `at` is in row units from the top. Their labels sit in a gutter at the right, outside the cells. */
-  referenceLines?: readonly ReferenceLine[];
-  /** Makes every cell a button. */
-  onSelect?: (mark: HeatMark<R>) => void;
-  /** False leaves the figures out of the cells; the tooltip still carries them. */
-  showText?: boolean;
-  /** No gap and no rounding between cells, for a ribbon of narrow columns. */
-  tight?: boolean;
-  /** `dots` draws one dot per row in place of its label, named by a tooltip. */
-  rowLabels?: "names" | "dots";
-  /** Token keys of a dot before each row label, or the dot of each row in `dots` mode. */
-  rowDots?: readonly string[];
-  /** Overrides the width of the row label column, in px. */
-  labelWidth?: number;
-  /** Names the rows, beside the row labels or above them. */
-  rowCaption?: string;
-  rowCaptionAt?: "side" | "top";
-  /** Names the columns, under the column labels. */
-  colCaption?: string;
-  /** Column labels wider than their column show on every second column, the first and last kept, instead of being truncated. */
-  thin?: boolean;
-  /** The captions are names quoted from the data: set them in mono. */
-  mono?: boolean;
-  /** One muted sentence in place of the grid. */
-  empty?: string | null;
-  className?: string;
+interface Props extends ChartBase {
+  columns: readonly string[];
+  rows: readonly HeatRow[];
+  ramp: Ramp;
+  showValues?: boolean;
+  /** `onPick` receives `row id:column name`, so column names are unique when it is given. */
+  onPick?: (id: string) => void;
 }
 
-const textWidth = (labels: readonly string[]) => Math.ceil(6.2 * Math.max(0, ...labels.map((text) => text.length))) + 4;
-
-/** Rows by columns of stepped cells with a 2 px gap and radius sm: the risk map, class ribbon, priced lever grid and confusion matrices. */
-export function Heatmap<R>({
-  grid,
-  frameRows = 3,
-  label,
-  cellHeight = 28,
-  fill = false,
-  live = false,
-  referenceLines = [],
-  onSelect,
-  showText = true,
-  tight = false,
-  rowLabels = "names",
-  rowDots,
-  labelWidth,
-  rowCaption,
-  rowCaptionAt = "side",
-  colCaption,
-  thin = false,
-  mono = false,
-  empty,
-  className,
-}: Props<R>) {
-  const animate = useDrawIn(live);
-  const { ref, state, bind } = useHoverTip();
-  const plot = useElementWidth();
-  if (!grid) return <ChartShell label={label} empty={empty ?? ""} height={frameRows * (cellHeight + GAP)} fill={fill} className={className} table={null}>{null}</ChartShell>;
-  const hasRowLabels = grid.rowLabels.some((text) => text !== "");
-  const hasColLabels = grid.colLabels.some((text) => text !== "");
-  const stagger = Math.min(0.02, 0.18 / Math.max(1, grid.cols));
-  const gap = tight ? 0 : GAP;
-  const dots = rowLabels === "dots";
-  const labelPx = dots ? DOT : (labelWidth ?? Math.min(MAX_LABEL, textWidth(grid.rowLabels)));
-  const captionAbove = rowCaption !== undefined && rowCaptionAt === "top";
-  const captionBeside = rowCaption !== undefined && rowCaptionAt === "side";
-  const gutter = referenceLines.length > 0 ? Math.min(MAX_LABEL, textWidth(referenceLines.map((line) => line.label))) : 0;
-  let next = 1;
-  const captionCol = captionBeside ? next++ : 0;
-  const labelCol = hasRowLabels ? next++ : 0;
-  const plotCol = next++;
-  const gutterCol = gutter > 0 ? next++ : 0;
-  const columns = [captionBeside ? "auto" : null, hasRowLabels ? `${labelPx}px` : null, "minmax(0, 1fr)", gutter > 0 ? `${gutter}px` : null].filter((track) => track !== null);
-  const plotRow = captionAbove ? 2 : 1;
-  const along = (pos: number) => `calc((100% - ${(grid.rows - 1) * gap}px) * ${pos / grid.rows} + ${Math.min(grid.rows - 1, Math.floor(pos)) * gap}px)`;
-  const lineLabels = spreadLabels(
-    referenceLines.map((line) => line.at),
-    LINE_LABEL_GAP,
-    LINE_LABEL_GAP / 2,
-    grid.rows - LINE_LABEL_GAP / 2,
-  );
-  const colWidth = plot.width > 0 ? (plot.width - (grid.cols - 1) * gap) / grid.cols : Infinity;
-  const thinned = thin && colWidth < textWidth(grid.colLabels);
-  const last = grid.cols - 1;
-  const showCol = (col: number) => !thinned || col === 0 || col === last || (col % 2 === 0 && col !== last - 1);
-  const captionClass = cn("text-micro text-muted", mono && "font-mono");
-
-  const cells = grid.cells.map((mark) => {
-    const key = `${mark.row}-${mark.col}`;
-    const handlers = bind(mark.tip, key);
-    const name = `${mark.tip.title}: ${mark.tip.rows.map((row) => `${row.label} ${row.value}`).join(", ")}`;
-    const shared = {
-      className: cn("flex h-full w-full items-center justify-center text-micro num", tight ? "rounded-none" : "rounded-sm", mark.ring && "ring-2 ring-inset ring-primary"),
-      style: { background: cssVar(mark.token), color: cssVar(mark.ink) },
-      ...handlers,
-    };
-    return (
-      <Appear key={key} animate={animate} delay={mark.col * stagger} className="min-h-0 min-w-0">
-        {onSelect ? (
-          <button type="button" aria-label={name} onClick={() => onSelect(mark)} {...shared}>
-            {showText ? mark.text : null}
-          </button>
-        ) : (
-          <div {...shared}>{showText ? mark.text : null}</div>
-        )}
-      </Appear>
-    );
-  });
+/** Rows by columns in seven steps of one ramp. An unmeasured cell is an empty outline, never the lowest colour. */
+export function Heatmap({ columns, rows, ramp, showValues = true, format, height, onPick }: Props) {
+  const [over, setOver] = useState<{ row: number; column: number } | null>(null);
+  const values = rows.flatMap((row) => row.cells.flatMap((cell) => (cell.value === null ? [] : [cell.value])));
+  const domain = values.length ? ([values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))] as const) : ([0, 0] as const);
+  const figureWidth = CHAR * Math.max(1, ...values.map((value) => formatAs(format, value).length)) + 4;
 
   return (
-    <ChartShell
-      label={label}
-      empty={empty}
-      height={grid.rows * (cellHeight + gap)}
-      fill={fill}
-      interactive={onSelect !== undefined}
-      className={className}
-      table={
-        <A11yTable
-          caption={label}
-          head={["Cell", "Figures"]}
-          rows={grid.cells.map((mark) => [mark.tip.title, mark.tip.rows.map((row) => `${row.label} ${row.value}`).join(", ")])}
-        />
-      }
-    >
-      <div
-        ref={ref}
-        className={cn("relative grid gap-x-1", fill && "h-full")}
-        style={{ gridTemplateColumns: columns.join(" "), gridTemplateRows: `${captionAbove ? "auto " : ""}${fill ? "minmax(0, 1fr)" : "auto"} auto auto` }}
-      >
-        {captionAbove ? (
-          <p className={cn("truncate pb-1", captionClass)} style={{ gridRow: 1, gridColumn: `${(labelCol || plotCol)} / span ${labelCol ? 2 : 1}` }}>
-            {rowCaption}
-          </p>
-        ) : null}
-        {captionBeside ? (
-          <p className={cn("flex items-center justify-center", captionClass)} style={{ gridRow: plotRow, gridColumn: captionCol, writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
-            {rowCaption}
-          </p>
-        ) : null}
-        {hasRowLabels ? (
-          <div
-            className="num grid text-micro text-muted"
-            style={{ gridRow: plotRow, gridColumn: labelCol, gap, gridTemplateRows: `repeat(${grid.rows}, ${fill ? "minmax(0, 1fr)" : `${cellHeight}px`})` }}
-            aria-hidden
-          >
-            {grid.rowLabels.map((text, row) => {
-              const dot = rowDots?.[row];
-              return dots ? (
-                <span key={row} title={text} className="flex items-center">
-                  {dot ? <span className="size-2 shrink-0 rounded-full" style={{ background: cssVar(dot) }} /> : null}
-                </span>
+    <Plot>
+      {(width, tips) => {
+        const named = 16 + CHAR * Math.max(0, ...rows.map((row) => row.label.length));
+        const labelWidth = Math.min(Math.ceil(width * 0.35), named);
+        const room = (width - labelWidth) / Math.max(1, columns.length);
+        const gap = width && room < 8 ? 0 : 2;
+        const cellWidth = room - gap;
+        const wide = width ? room >= 40 : columns.length <= 8;
+        // Square where there is room, between 20 and 32 px; a given height is shared by the rows.
+        const size = height ? { height: Math.round(Math.min(56, Math.max(20, height / Math.max(1, rows.length)))) } : { aspectRatio: "1", minHeight: 20, maxHeight: 32 };
+        const template = { gridTemplateColumns: `min(35%, ${named}px) repeat(${columns.length}, minmax(0, 1fr))`, columnGap: gap };
+        const centers = columns.map((_, index) => labelWidth + (index + 0.5) * room);
+        const widths = columns.map((name) => name.length * CHAR);
+        const printed = new Map(fitLabels(centers, widths, 0, width, 4).map(({ index, at }) => [index, at]));
+        return (
+          <div className="flex flex-col gap-3" onPointerLeave={() => setOver(null)}>
+            <div className="draw-x flex flex-col" style={{ rowGap: 2 }}>
+              {rows.map((row, r) => (
+                    <div key={row.id} className="grid items-center" style={template}>
+                      <span className={cn("line-clamp-2 break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
+                      {columns.map((column, c) => {
+                        const cell = row.cells[c] ?? { value: null };
+                        const step = rampStep(cell.value, domain);
+                        const figure = formatAs(format, cell.value);
+                        const dim = over !== null && over.row !== r && over.column !== c;
+                        return (
+                          <div key={c} onPointerEnter={() => setOver({ row: r, column: c })} onFocus={() => setOver({ row: r, column: c })} onBlur={() => setOver(null)}>
+                            <Mark
+                              index={r * columns.length + c}
+                              count={rows.length * columns.length}
+                              columns={columns.length}
+                              content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note }] : [])] }}
+                              tips={tips}
+                              onPick={onPick && (() => onPick(`${row.id}:${column}`))}
+                              className={cn("press flex w-full items-center justify-center overflow-hidden whitespace-nowrap text-micro", gap ? "rounded-sm" : "rounded-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
+                              style={{ ...size, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)) }}
+                            >
+                              {showValues && cell.value !== null && cellWidth >= figureWidth ? figure : null}
+                            </Mark>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+              {/* Names wrap under wide columns; narrow ones are hours or days, where every few is enough. */}
+              {wide ? (
+                <div aria-hidden className="grid items-start text-center text-micro text-muted" style={template}>
+                  <span />
+                  {columns.map((column, c) => (
+                    <span key={c} className={cn("line-clamp-2 break-words", over?.column === c && "font-medium text-primary")}>
+                      {column}
+                    </span>
+                  ))}
+                </div>
               ) : (
-                <span key={row} title={text} className="flex min-w-0 items-center justify-end gap-1">
-                  {dot ? <span className="size-2 shrink-0 rounded-full" style={{ background: cssVar(dot) }} /> : null}
-                  <span className="min-w-0 truncate">{text}</span>
-                </span>
-              );
-            })}
-          </div>
-        ) : null}
-        <div ref={plot.ref} className="relative min-h-0" style={{ gridRow: plotRow, gridColumn: plotCol }}>
-          <div className="grid h-full" style={{ gap, gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${grid.rows}, ${fill ? "minmax(0, 1fr)" : `${cellHeight}px`})` }}>
-            {cells}
-          </div>
-          {referenceLines.map((line) => (
-            <div key={line.label} aria-hidden className="pointer-events-none absolute left-0 border-t border-dashed" style={{ top: along(line.at), right: -4, borderColor: cssVar(line.token) }} />
-          ))}
-        </div>
-        {gutter > 0 ? (
-          <div aria-hidden className="relative" style={{ gridRow: plotRow, gridColumn: gutterCol }}>
-            {referenceLines.map((line, index) => (
-              <span key={line.label} className="num absolute left-0 whitespace-nowrap text-micro" style={{ top: along(lineLabels[index]), transform: "translateY(-50%)", color: cssVar(line.token) }}>
-                {line.label}
+                <div aria-hidden className="relative h-4 text-micro text-muted">
+                  {columns.map((column, c) =>
+                    width && (printed.has(c) || over?.column === c) ? (
+                      <span key={c} className={cn("absolute top-0 -translate-x-1/2 whitespace-nowrap", over?.column === c && "z-10 bg-panel px-1 font-medium text-primary")} style={{ left: printed.get(c) ?? clampCenter(centers[c], widths[c], 0, width) }}>
+                        {column}
+                      </span>
+                    ) : null,
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-micro text-muted" style={{ paddingLeft: `min(35%, ${named}px)` }}>
+              <span>{values.length ? formatAs(format, domain[0]) : "Low"}</span>
+              <span aria-hidden className="flex gap-0.5">
+                {STEPS.map((step) => (
+                  <span key={step} className="h-2 w-4 rounded-sm" style={{ background: cssVar(rampToken(ramp, step)) }} />
+                ))}
               </span>
-            ))}
+              <span>{values.length ? formatAs(format, domain[1]) : "High"}</span>
+            </div>
           </div>
-        ) : null}
-        {hasColLabels ? (
-          <div className="num mt-1 grid text-micro text-muted" style={{ gridRow: plotRow + 1, gridColumn: plotCol, gap, gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }} aria-hidden>
-            {grid.colLabels.map((text, col) => (
-              <span key={col} title={text} className={thinned ? "flex justify-center whitespace-nowrap" : "truncate px-1 text-center"}>
-                {showCol(col) ? text : null}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {colCaption ? (
-          <p className={cn("truncate text-center", captionClass)} style={{ gridRow: plotRow + 2, gridColumn: plotCol }}>
-            {colCaption}
-          </p>
-        ) : null}
-        <ChartTooltip state={state} />
-      </div>
-    </ChartShell>
+        );
+      }}
+    </Plot>
   );
 }
