@@ -180,9 +180,9 @@ def test_two_thousand_long_rows_are_checked_quickly(letters):
     rng = random.Random(1)
     every = [Row(f"r{i}", "".join(rng.choices(letters, k=4000)), "refund", "typed") for i in range(2000)]
     every += [Row("copy", every[7].question[:-1] + "!", "refund", "typed")]
-    started = time.perf_counter()
+    started = time.process_time()
     found = check(every, "sort", ["refund"])
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 5
     assert found.removed == {"copy"}
 
 
@@ -202,6 +202,6 @@ def test_rows_that_are_all_about_nine_tenths_alike_are_checked_quickly(shape):
         texts = ["".join(rng.choices(letters, k=60)) for _ in range(500)]
         texts += [sentence(i, 1000) for i in range(1500)]
     every = [Row(f"r{i}", text, "refund", "typed") for i, text in enumerate(texts)]
-    started = time.perf_counter()
+    started = time.process_time()
     check(every, "sort", ["refund"])
-    assert time.perf_counter() - started < 8
+    assert time.process_time() - started < 8

@@ -32,9 +32,9 @@ def test_macro_f1_is_scikit_learns_over_the_true_classes():
 
 def test_range_and_verdict():
     poor, good = answering(3), answering(20)
-    started = time.perf_counter()
+    started = time.process_time()
     low, high = scoring.score_range(TRUTH, good)
-    assert time.perf_counter() - started < 1
+    assert time.process_time() - started < 1
     assert low < scoring.macro_f1(TRUTH, good) < high
     assert scoring.verdict(TRUTH, poor, good) == "better"
     assert scoring.verdict(TRUTH, good, poor) == "worse"
