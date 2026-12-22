@@ -185,7 +185,8 @@ def test_a_long_program_is_checked_quickly(forward: bool) -> None:
     assert len(program_text.split("\n")) > 600
     started = time.perf_counter()
     assert check_program(program_text) is None
-    assert time.perf_counter() - started < 1
+    # About 0.2 s; following every chain again for every line took over ten.
+    assert time.perf_counter() - started < 3
 
 
 @given(st.lists(st.sampled_from(["<think>", "</think>", "<", "<thi", "/", "a", "\n", ">"])), st.data())
@@ -468,18 +469,13 @@ async def test_a_reply_that_fails_midway_keeps_what_passed(writing: Api, writer:
     assert await run_errors(writing) == ["NotWritten: Token Factory stopped answering"]
 
 
-async def test_an_unexpected_error_is_said_before_the_stream_breaks(
-    writing: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def broken(*_: Any, **__: Any) -> None:
-        raise KeyError("secret")
-
-    # Stands for any fault of ours that nothing expects.
-    monkeypatch.setattr(writing.app.state.llm, "stream", broken)
+async def test_an_unexpected_error_is_said_before_the_stream_breaks(writing: Api) -> None:
+    # No reply is scripted, so the model call fails in a way nothing expects.
     transport = httpx.ASGITransport(app=writing.app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
         sent = (await client.post(f"{DEMO}/screens/write", json={"question": "What costs most?"})).content
-    assert b"screen_error" in sent and b"secret" not in sent
+    assert b"screen_error" in sent and b"list index" not in sent
+    assert await run_errors(writing) == ["IndexError: list index out of range"]
 
 
 async def test_a_visitor_who_leaves_stops_the_model(writing: Api, writer: Writer) -> None:
@@ -566,10 +562,11 @@ async def test_a_program_is_checked_before_it_is_kept(api: Api) -> None:
 
 async def test_no_more_than_thirty_are_kept_by_one_owner_in_one_business(api: Api) -> None:
     async with browser(api) as mine, browser(api) as other:
-        for _ in range(MAX_KEPT - 1):
-            assert (await mine.post(f"{DEMO}/screens", json=SCREEN)).status_code == 201
-        together = await asyncio.gather(*(mine.post(f"{DEMO}/screens", json=SCREEN) for _ in range(10)))
-        assert sorted(reply.status_code for reply in together) == [201] + [409] * 9
+        assert (await mine.post(f"{DEMO}/screens", json=SCREEN)).status_code == 201
+        # Many at once: ten were too few for a count without a lock to let one through.
+        together = await asyncio.gather(*(mine.post(f"{DEMO}/screens", json=SCREEN) for _ in range(45)))
+        left = MAX_KEPT - 1
+        assert sorted(reply.status_code for reply in together) == [201] * left + [409] * (45 - left)
         reply = await mine.post(f"{DEMO}/screens", json=SCREEN)
         assert reply.status_code == 409 and "Delete one" in reply.json()["detail"]
         assert len((await mine.get(f"{DEMO}/screens")).json()) == MAX_KEPT
