@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import UUID
 
@@ -8,7 +9,17 @@ from sqlalchemy import select
 from sse_starlette import EventSourceResponse
 
 from app.models.entities import AnchorRow, Policy, Workspace
-from app.routes.deps import limit_forensics, limit_scores, table, uploaded
+from app.routes.deps import (
+    DataAdder,
+    Keeper,
+    RuleChanger,
+    Who,
+    limit_forensics,
+    limit_scores,
+    table,
+    uploaded,
+    viewer,
+)
 from app.schemas.api import (
     AnchorUpdate,
     AnchorUpdated,
@@ -31,6 +42,8 @@ from app.schemas.api import (
     WorkspaceSummary,
 )
 from app.schemas.profile import ControllableLever, SchemaProfile
+from app.services.access import Forbidden, is_owner, is_public
+from app.services.activity import record
 from app.services.arena_runner import run_arena
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
@@ -55,17 +68,21 @@ from app.services.workspaces import (
     all_anchors,
     anchor_out,
     decision_out,
+    delete_workspace,
     get_workspace,
     live_bundle,
     policy_out,
     recent_arena_runs,
     recent_decisions,
     summary,
+    visible_workspaces,
     workspace_kpis,
 )
 
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
+# How long a stream may go on after its viewer lost the right to see it.
+STREAM_RECHECK_S = 3.0
 POLICY_FIELDS = (
     "natural_language_rules",
     "execution_mode",
@@ -87,14 +104,17 @@ def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
 
 
 @router.get("")
-async def list_workspaces(request: Request) -> list[WorkspaceSummary]:
+async def list_workspaces(request: Request, who: Who) -> list[WorkspaceSummary]:
+    """The public demos and the viewer's own businesses."""
     async with request.app.state.sessions() as session:
-        workspaces = await session.scalars(select(Workspace).order_by(Workspace.created_at, Workspace.slug))
-        return [await summary(session, workspace) for workspace in workspaces]
+        return [
+            await summary(session, workspace, is_owner(workspace, who))
+            for workspace in await visible_workspaces(session, who)
+        ]
 
 
 @router.post("", status_code=201)
-async def create(request: Request) -> WorkspaceCreated:
+async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     """Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`)."""
     if request.headers.get("content-type", "").startswith("application/json"):
         config = WorkspaceCreate.model_validate_json(await request.body())
@@ -108,16 +128,18 @@ async def create(request: Request) -> WorkspaceCreated:
     state = request.app.state
     async with state.sessions() as session:
         created = await create_workspace(
-            session, config, frame, pii_key(request), state.settings.allow_external_db_uri
+            session, config, frame, pii_key(request), state.settings.allow_external_db_uri, who
         )
         await session.commit()
-        return created
+    # A removed business may have had this slug; its replay position must not carry over.
+    await state.streams.forget(created.workspace.slug)
+    return created
 
 
 @router.get("/{slug}")
-async def detail(slug: str, request: Request) -> WorkspaceDetail:
+async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
     async with request.app.state.sessions() as session:
-        workspace = await get_workspace(session, slug)
+        workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         return WorkspaceDetail(
             slug=workspace.slug,
@@ -136,8 +158,27 @@ async def detail(slug: str, request: Request) -> WorkspaceDetail:
         )
 
 
+@router.delete("/{slug}", status_code=204)
+async def remove(slug: str, request: Request, who: DataAdder) -> None:
+    """Removes a business and every database row of it. Only its team, or the browser that added it, may.
+
+    The model worker keeps its copy of the example rows and rules: it has no way to drop one yet.
+    """
+    state = request.app.state
+    async with state.sessions() as session:
+        workspace = await get_workspace(session, slug, who)
+        if is_public(workspace):
+            raise Forbidden("This is a demo business that everyone shares, so it cannot be removed.")
+        await state.streams.forget(slug)
+        await delete_workspace(session, workspace)
+        record(session, "business_removed", who)
+        await session.commit()
+
+
 @router.patch("/{slug}/anchors/{anchor_id}")
-async def toggle_anchor(slug: str, anchor_id: UUID, body: AnchorUpdate, request: Request) -> AnchorUpdated:
+async def toggle_anchor(
+    slug: str, anchor_id: UUID, body: AnchorUpdate, request: Request, who: RuleChanger
+) -> AnchorUpdated:
     """Switches an anchor on or off. The worker gets the new bundle first and the change is stored only if it took.
 
     A bundle the worker cannot use (too few anchors, too few regression values) is a 409 and nothing changes.
@@ -145,7 +186,7 @@ async def toggle_anchor(slug: str, anchor_id: UUID, body: AnchorUpdate, request:
     limit_scores(request)
     state = request.app.state
     async with state.sessions() as session:
-        workspace = await get_workspace(session, slug)
+        workspace = await get_workspace(session, slug, who)
         anchor = await session.scalar(
             select(AnchorRow).where(AnchorRow.id == anchor_id, AnchorRow.workspace_id == workspace.id)
         )
@@ -172,7 +213,7 @@ async def toggle_anchor(slug: str, anchor_id: UUID, body: AnchorUpdate, request:
 
 
 @router.post("/{slug}/ingest")
-async def ingest(slug: str, request: Request) -> IngestResponse:
+async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
     """Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.
 
     The slug is the name the new workspace will get; nothing is stored by this call.
@@ -196,11 +237,11 @@ async def ingest(slug: str, request: Request) -> IngestResponse:
 
 
 @router.put("/{slug}/policy")
-async def update_policy(slug: str, body: PolicyUpdate, request: Request) -> PolicyUpdated:
+async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: RuleChanger) -> PolicyUpdated:
     """Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it."""
     state = request.app.state
     async with state.sessions() as session:
-        workspace = await get_workspace(session, slug)
+        workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         if body.controllable_levers is not None:
             check_levers(
@@ -245,12 +286,12 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request) -> Poli
 
 
 @router.post("/{slug}/score")
-async def score(slug: str, body: ScoreRequest, request: Request) -> ScoreResponse:
+async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder) -> ScoreResponse:
     """Scores up to 64 rows, ranks rescue actions for the risky ones and stores each result as a decision."""
     limit_scores(request, len(body.rows))
     state = request.app.state
     async with state.sessions() as session:
-        workspace = await get_workspace(session, slug)
+        workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         profile = SchemaProfile.model_validate(workspace.schema_profile)
         id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
@@ -311,12 +352,12 @@ def override_action(
 
 
 @router.post("/{slug}/what-if")
-async def what_if(slug: str, body: WhatIfRequest, request: Request) -> WhatIfResponse:
+async def what_if(slug: str, body: WhatIfRequest, request: Request, who: Who) -> WhatIfResponse:
     """Scores one row, every allowed lever change and the operator's own setting in a single batch. Stores nothing."""
     limit_scores(request)
     state = request.app.state
     async with state.sessions() as session:
-        workspace = await get_workspace(session, slug)
+        workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         bundle = await live_bundle(session, workspace, policy)
     row = masked(body.row, workspace, policy, pii_key(request))
@@ -341,15 +382,20 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request) -> WhatIfRes
 
 
 @router.post("/{slug}/stream/control")
-async def stream_control(slug: str, body: StreamControl, request: Request) -> StreamState:
+async def stream_control(slug: str, body: StreamControl, request: Request, who: RuleChanger) -> StreamState:
     async with request.app.state.sessions() as session:
-        await get_workspace(session, slug)
+        await get_workspace(session, slug, who)
     return await request.app.state.streams.control(slug, body.action, body.speed_ms)
 
 
 @router.get("/{slug}/stream")
-async def stream(slug: str, request: Request) -> EventSourceResponse:
-    """Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py."""
+async def stream(slug: str, request: Request, who: Who) -> EventSourceResponse:
+    """Server-sent events: the names and payloads are STREAM_EVENTS in schemas/api.py.
+
+    Ends once the viewer may no longer see the business: removed from the team, signed out, or it is gone.
+    """
+    async with request.app.state.sessions() as session:
+        await get_workspace(session, slug, who)
     streams = request.app.state.streams
     opening = await streams.state(slug)
     queue = streams.subscribe(slug)
@@ -357,9 +403,23 @@ async def stream(slug: str, request: Request) -> EventSourceResponse:
     async def events():
         try:
             yield {"event": "stream_status", "data": opening.model_dump_json()}
+            clock = asyncio.get_running_loop().time
+            checked = clock()
             while True:
-                event, data = await queue.get()
-                yield {"event": event, "data": json.dumps(data)}
+                try:
+                    message = await asyncio.wait_for(queue.get(), STREAM_RECHECK_S)
+                except TimeoutError:
+                    message = None
+                if clock() - checked >= STREAM_RECHECK_S:
+                    async with request.app.state.sessions() as session:
+                        try:
+                            await get_workspace(session, slug, await viewer(request))
+                        except NotFound:
+                            return
+                    checked = clock()
+                if message:
+                    event, data = message
+                    yield {"event": event, "data": json.dumps(data)}
         finally:
             streams.unsubscribe(slug, queue)
 
@@ -367,16 +427,16 @@ async def stream(slug: str, request: Request) -> EventSourceResponse:
 
 
 @router.post("/{slug}/arena/run")
-async def arena(slug: str, body: ArenaRequest, request: Request) -> EventSourceResponse:
+async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> EventSourceResponse:
     """Runs the three-way benchmark and streams arena_progress events, then arena_summary (or arena_error)."""
     limit_forensics(request)
     state = request.app.state
     async with state.sessions() as session:
-        await get_workspace(session, slug)
+        await get_workspace(session, slug, who)
 
     async def events():
         async with state.sessions() as session:
-            workspace = await get_workspace(session, slug)
+            workspace = await get_workspace(session, slug, who)
             policy = await active_policy(session, workspace)
             try:
                 async for event, payload in run_arena(
@@ -390,7 +450,7 @@ async def arena(slug: str, body: ArenaRequest, request: Request) -> EventSourceR
 
 
 @router.get("/{slug}/arena/runs")
-async def arena_runs(slug: str, request: Request) -> list[ArenaRunRecord]:
+async def arena_runs(slug: str, request: Request, who: Who) -> list[ArenaRunRecord]:
     """The 20 most recent finished Arena runs of the workspace, newest first."""
     async with request.app.state.sessions() as session:
-        return await recent_arena_runs(session, await get_workspace(session, slug))
+        return await recent_arena_runs(session, await get_workspace(session, slug, who))

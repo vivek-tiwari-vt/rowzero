@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import AfterValidator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import Span, StreamDecision, Workspace
-from app.routes.deps import viewer
+from app.models.entities import Span, Workspace
+from app.routes.deps import Who
 from app.schemas.record import (
     ActivityKind,
     ActivityPage,
@@ -20,13 +20,12 @@ from app.schemas.record import (
     RunOut,
 )
 from app.services import activity, observability
-from app.services.access import Viewer, can_see
+from app.services.access import Viewer
 from app.services.tracing import recorder
-from app.services.workspaces import NotFound
+from app.services.workspaces import NotFound, get_decision, get_workspace
 
 router = APIRouter()
 
-Who = Annotated[Viewer, Depends(viewer)]
 Kinds = Annotated[list[ActivityKind] | None, Query()]
 
 
@@ -41,12 +40,7 @@ Moment = Annotated[datetime, AfterValidator(in_utc)]
 
 
 async def seen_workspace(session: AsyncSession, slug: str | None, who: Viewer) -> Workspace | None:
-    if slug is None:
-        return None
-    workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
-    if workspace is None or not can_see(workspace, who):
-        raise NotFound(f"No workspace has the slug {slug!r}. GET /api/v1/workspaces lists them.")
-    return workspace
+    return None if slug is None else await get_workspace(session, slug, who)
 
 
 @router.get("/activity")
@@ -112,10 +106,7 @@ async def decision_run(decision_id: UUID, request: Request, who: Who) -> RunOut:
     """The run that checked this order."""
     await recorder.flush()
     async with request.app.state.sessions() as session:
-        decision = await session.get(StreamDecision, decision_id)
-        workspace = decision and await session.get(Workspace, decision.workspace_id)
-        if decision is None or not can_see(workspace, who):
-            raise NotFound(f"No decision has the id {decision_id}.")
+        decision, _ = await get_decision(session, decision_id, who)
         trace_id = decision.trace_id or await session.scalar(
             select(Span.trace_id)
             .where(Span.decision_id == decision_id, Span.name == "check_order")

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     gpu_timeout_s: float = 3.0
     rate_limit_scores_per_15m: int = 300
     rate_limit_forensics_per_15m: int = 30
+    rate_limit_auth_per_15m: int = 20
     allow_external_db_uri: bool = False
     trusted_proxy_hops: int = 0
     heartbeat_s: float = 60.0

@@ -14,7 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from sqlalchemy import select
 
-from app.models.entities import Activity, Span, StreamDecision, Team, User, Workspace
+from app.models.entities import Activity, Policy, Span, StreamDecision, Team, User, Workspace
 from app.routes.deps import viewer
 from app.schemas.api import LlmUsage
 from app.services import activity, logs, observability
@@ -54,9 +54,19 @@ async def member(api: Api, team_name: str, name: str) -> Viewer:
 
 async def a_decision(api: Api, workspace: Workspace) -> StreamDecision:
     async with api.app.state.sessions() as session:
+        policy = Policy(
+            workspace_id=workspace.id,
+            version=1,
+            natural_language_rules="",
+            target_column="outcome",
+            class_definitions={},
+            safe_classes=["safe"],
+        )
+        session.add(policy)
+        await session.flush()
         decision = StreamDecision(
             workspace_id=workspace.id,
-            policy_id=uuid.uuid4(),
+            policy_id=policy.id,
             external_row_id="order-1",
             masked_payload={},
             predicted_class="safe",

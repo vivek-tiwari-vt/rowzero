@@ -32,7 +32,8 @@ NOTIFICATIONS = 50
 CSV_LINES = 10_000
 # Lines read between two turns of the event loop.
 CSV_CHUNK = 500
-EVERY_STREAM = ("part_down", "part_up")
+# The only lines without a business or a team that visitors may read; also sent to every open stream.
+FOR_EVERYONE = ("part_down", "part_up")
 logger = logging.getLogger(__name__)
 
 
@@ -82,7 +83,7 @@ def _announce(session: Session) -> None:
     if streams is None:
         return
     for line, slug in lines:
-        if not inspect(line).persistent or (slug is None and line.kind not in EVERY_STREAM):
+        if not inspect(line).persistent or (slug is None and line.kind not in FOR_EVERYONE):
             continue
         try:
             out = _out(line, slug, Actor(kind=line.actor_kind))
@@ -92,7 +93,7 @@ def _announce(session: Session) -> None:
 
 
 def visible(viewer: Viewer, table: type[Activity] | type[Span]) -> ColumnElement[bool]:
-    """The rows of `table` this viewer may read: businesses they can see, their team's lines, and rows of nobody.
+    """The rows of `table` this viewer may read: businesses they can see, their team's lines, and the health of parts.
 
     The SQL form of `access.can_see`.
     """
@@ -104,9 +105,10 @@ def visible(viewer: Viewer, table: type[Activity] | type[Span]) -> ColumnElement
     if viewer.guest_hash:
         theirs.append(Workspace.owner_guest_hash == viewer.guest_hash)
     businesses = table.workspace_id.in_(select(Workspace.id).where(or_(*theirs)))
-    other = Activity.team_id if table is Activity else Span.decision_id
-    rows = [businesses, and_(table.workspace_id.is_(None), other.is_(None))]
-    if viewer.team and table is Activity:
+    if table is Span:
+        return or_(businesses, and_(Span.workspace_id.is_(None), Span.decision_id.is_(None)))
+    rows = [businesses, Activity.kind.in_(FOR_EVERYONE)]
+    if viewer.team:
         rows.append(Activity.team_id == viewer.team.id)
     return or_(*rows)
 

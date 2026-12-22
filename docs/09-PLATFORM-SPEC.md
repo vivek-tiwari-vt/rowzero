@@ -20,7 +20,7 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 ## 2. Accounts
 
 - `scrypt` from the standard library (n=2^14, r=8, p=1, 16-byte salt), stored as `scrypt$n$r$p$salt$hash`, compared in constant time, computed in a thread. An unknown email takes the same time and gives the same message as a wrong password.
-- Session cookie `rz_session`: 32 random bytes, only the SHA-256 stored; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request came over https; 14 days. Guest cookie `rz_guest`: same form, one year, set on a guest's first change, not on reading.
+- Session cookie `rz_session`: 32 random bytes, only the SHA-256 stored; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request came over https; 14 days. Guest cookie `rz_guest`: same form, one year, set when a guest first stores something of their own (a business, a saved screen; dependency `Keeper`), by no other route, so one reply cannot replace the cookie that owns a business.
 - `Viewer(kind, user, team, guest_hash)` comes from one dependency and never raises.
 - State-changing requests whose `Origin` is foreign are refused (403). Own means: the host in `X-Forwarded-Host` (set by the web server's proxy), else `Host`, or one of `CORS_ORIGINS`. No `Origin` header is allowed (scripts, tests). Lax cookies plus this check are the cross-site defence.
 - Browsers reach the API only through the web server's address (`/api/v1`, a Next rewrite), in development, tests and on the public link, so cookies are first-party. "Over https" is the first value of `X-Forwarded-Proto`, else the request's own scheme.
@@ -35,7 +35,7 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 | `GET /me` | → `Me` |
 | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/join`, `/auth/try-team`, `/auth/switch` | → `Me` |
 | `POST /auth/sign-out` | → `Me` (guest) |
-| `PATCH /me` `ProfileUpdate`, `POST /me/password` `PasswordChange`, `DELETE /me` | → `Me` |
+| `PATCH /me` `ProfileUpdate`, `POST /me/password` `PasswordChange`, `DELETE /me` `AccountDelete` (the password) | → `Me` |
 | `GET /me/sessions`, `DELETE /me/sessions/{id}`, `DELETE /me/sessions` (all others) | → list of `SessionOut` |
 | `GET /team`, `PATCH /team`, `POST /team/invites`, `DELETE /team/invites/{id}` | → `TeamOut` / `InviteCreated` |
 | `PATCH /team/members/{id}` `RoleChange`, `DELETE /team/members/{id}` | → `TeamOut` |
