@@ -1,14 +1,13 @@
 "use client";
 
 import { useId } from "react";
-import { CHART_HEIGHT, type ChartBase, type Datum } from "@/lib/charts";
+import { CHART_HEIGHT, RING, type ChartBase, type Datum } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { cssVar } from "@/lib/palette";
 import { ringArcs } from "@/lib/paths";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const THICK = 10;
 const COLORS = ["series-1", "series-2", "series-3"] as const;
 
 interface Props extends ChartBase {
@@ -20,12 +19,12 @@ interface Props extends ChartBase {
 
 export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT.low, onPick }: Props) {
   const shown = parts.slice(0, 3);
-  const size = Math.min(height, 280);
-  const radius = (size - THICK) / 2;
+  const size = Math.min(height, RING.max);
+  const radius = (size - RING.thick) / 2;
   const circumference = 2 * Math.PI * radius;
   const color = (index: number) => shown[index].color ?? COLORS[index];
   const id = useId();
-  const arcs = ringArcs(shown.map((part) => part.value), circumference, THICK, 2);
+  const arcs = ringArcs(shown.map((part) => part.value), circumference, RING.thick, 2);
   const circle = { cx: size / 2, cy: size / 2, r: radius, fill: "none" };
 
   return (
@@ -34,14 +33,14 @@ export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT
         <div className="flex flex-wrap items-center gap-6">
           <div className="relative shrink-0" style={{ width: size, height: size }}>
             <svg width={size} height={size} aria-hidden className="draw-x -rotate-90">
-              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth={THICK} />
+              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth={RING.thick} />
               {arcs.map((arc) => (
                 <circle
                   key={shown[arc.index].id}
                   {...circle}
                   className="move"
                   stroke={cssVar(color(arc.index))}
-                  strokeWidth={THICK}
+                  strokeWidth={RING.thick}
                   strokeLinecap="round"
                   strokeDasharray={`${arc.length} ${circumference}`}
                   strokeDashoffset={-arc.start}
@@ -57,7 +56,7 @@ export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT
                     {...circle}
                     stroke="transparent"
                     strokeLinecap="round"
-                    strokeWidth={THICK * 2}
+                    strokeWidth={RING.thick * 2}
                     strokeDasharray={`${arc.length} ${circumference}`}
                     strokeDashoffset={-arc.start}
                     pointerEvents="stroke"

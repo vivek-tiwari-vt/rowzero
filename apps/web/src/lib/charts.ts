@@ -17,11 +17,24 @@ export type Format = "usd" | "usd_change" | "count" | "percent" | "ms" | "score"
 /** The heights a chart is drawn at, so two beside each other match (docs/03 11.2). */
 export const CHART_HEIGHT = { low: 160, mid: 220, high: 300 } as const;
 
+/** A ring's stroke and widest size, shared with its waiting outline. */
+export const RING = { thick: 10, max: 280 } as const;
+
 /** About the width of one character at the two small type sizes, to make room before anything is drawn. */
 export const CHAR = { micro: 7, dense: 7.5 } as const;
 
 /** A colour mixed into the card, for large areas and for the bars a title does not talk about. */
 export const tintOf = (color: ColorKey, percent: number) => `color-mix(in oklab, var(--${color}) ${percent}%, var(--bg-panel))`;
+
+/** A plain area is strongest far from zero and almost clear on the zero line. */
+export const AREA_TOP = 0.28;
+export const AREA_FOOT = 0.04;
+
+/** Three gradient stops from `top` to `bottom`. The same distance from `zero` always has the same strength, gain or loss. */
+export function fillStops(top: number, zero: number, bottom: number): { offset: number; opacity: number }[] {
+  const far = Math.max(zero - top, bottom - zero);
+  return [top, zero, bottom].map((at) => ({ offset: (at - top) / (bottom - top), opacity: AREA_FOOT + ((AREA_TOP - AREA_FOOT) * Math.abs(at - zero)) / far }));
+}
 
 /** The solid edge of a tinted area: nudged towards the ink, so every hue stands 3:1 off the card. */
 export const EDGE_MIX = 85;

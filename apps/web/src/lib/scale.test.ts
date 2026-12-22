@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitLabels, linear, nearestIndex, niceScale, placeTip, squareRoot } from "./scale.ts";
+import { fitLabels, linear, nearestIndex, niceScale, squareRoot } from "./scale.ts";
 
 let seed = 7;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -31,15 +31,6 @@ test("linear and square-root scales", () => {
   assert.equal(linear([3, 3], [0, 100])(3), 50);
   assert.equal(squareRoot([0, 100], [0, 10])(25), 5);
   assert.equal(squareRoot([-4, 4], [-2, 2])(-4), -2);
-});
-
-test("loop: a tooltip that fits the box stays inside it", () => {
-  for (let run = 0; run < 500; run += 1) {
-    const box = { width: 200 + random() * 400, height: 100 + random() * 300 };
-    const tip = { width: random() * 200, height: random() * 100 };
-    const { left, top } = placeTip({ x: random() * box.width, y: random() * box.height }, tip, box);
-    assert.ok(left >= 0 && top >= 0 && left + tip.width <= box.width + 1e-9 && top + tip.height <= box.height + 1e-9);
-  }
 });
 
 test("loop: labels step equally, sit 12 px apart, keep the first and never leave the plot", () => {

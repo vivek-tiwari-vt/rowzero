@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandAround, bandPath, layerEdge, linePath, ringArcs, runs, segments, slopes, stack, stackSlopes, type Point, stepPath } from "./paths.ts";
+import { bandAround, bandPath, layerEdge, linePath, ringArcs, runs, segments, slopes, stack, stackSlopes, type Point, stepPath, thickRoof } from "./paths.ts";
 
 let seed = 11;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -141,4 +141,17 @@ test("loop: a line that is inside its band at every point stays inside between t
 
 test("a step outline is one closed shape over every column", () => {
   assert.equal(stepPath([5, 2], 10, 3, 20), "M10 20V5H13V2H16V20");
+});
+
+test("a gliding stacked edge covers no more of a layer worth nothing than its resting edge", () => {
+  const thickness = [3, 2, 0, 0, 0, 0, 0, 0, 1, 2];
+  const floor = thickness.map((_, i) => ({ x: i * 50, y: 100 }));
+  const roof = thickness.map((worth, i) => ({ x: i * 50, y: 100 - worth * 10 }));
+  const kept = thickRoof(roof, floor);
+  assert.deepEqual(kept.map((point) => point !== null), [true, true, true, false, false, false, false, true, true, true]);
+  // The stretches a glide draws are the ones at rest, so nothing flashes over the layer below.
+  const starts = (path: string) => path.split("M").length - 1;
+  assert.equal(starts(linePath(kept)), 2);
+  assert.ok(kept.every((point, i) => point === null || point === roof[i]));
+  assert.ok(thickRoof(floor, floor).every((point) => point === null));
 });
