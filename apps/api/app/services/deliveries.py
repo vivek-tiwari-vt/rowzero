@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.models.entities import ConnectedApp, Delivery, OutsideCall, StreamDecision, Workspace
 from app.schemas.apps import DeliveryOut, Message
@@ -255,24 +256,30 @@ class Sender:
             delivery = await session.get(Delivery, delivery_id, populate_existing=True)
             if delivery is None:  # removed while it was being sent
                 return None
-            delivery.status, delivery.last_error, delivery.updated_at = status, error, now
-            if status == "sent":
-                delivery.external_url = url
-            # Unchanged since the claim, it would be left out and the column would write the clock's time.
-            flag_modified(delivery, "updated_at")
-            if status != "waiting":
-                workspace = await session.get(Workspace, delivery.workspace_id)
-                decision = await session.get(StreamDecision, delivery.decision_id)
-                record(
-                    session,
-                    {"sent": "delivery_sent", "not_sent": "delivery_not_sent"}.get(status, "delivery_failed"),
-                    SYSTEM,
-                    workspace,
-                    decision,
-                    app=app,
-                    status=status,
-                )
-            await session.commit()
+            try:
+                delivery.status, delivery.last_error, delivery.updated_at = status, error, now
+                if status == "sent":
+                    delivery.external_url = url
+                # Unchanged since the claim, it would be left out and the column would write the clock's time.
+                flag_modified(delivery, "updated_at")
+                if status != "waiting":
+                    workspace = await session.get(Workspace, delivery.workspace_id)
+                    decision = await session.get(StreamDecision, delivery.decision_id)
+                    record(
+                        session,
+                        {"sent": "delivery_sent", "not_sent": "delivery_not_sent"}.get(
+                            status, "delivery_failed"
+                        ),
+                        SYSTEM,
+                        workspace,
+                        decision,
+                        app=app,
+                        status=status,
+                    )
+                await session.commit()
+            except StaleDataError:  # removed between the read above and this write
+                await session.rollback()
+                return None
             return WAITS_S[attempts - 1] if status == "waiting" else None
 
     async def _send_outside(

@@ -4,13 +4,13 @@ import asyncio
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import StreamDecision, Workspace
+from app.models.entities import StreamDecision, WorkflowRun, Workspace
 from app.services.access import SYSTEM
 from app.services.automations import answer
-from app.services.workflows.engine import Context, Kind, NeedsYou
+from app.services.workflows.engine import Context, Kind, NeedsYou, Stopped
 from app.services.workshop import fix_plan
 from app.services.workspaces import Conflict, NotFound, decision_out, workspace_kpis
 
@@ -101,6 +101,16 @@ async def start_fixes(context: Context) -> dict[str, Any]:
             continue
         context.check_stopped()
         async with engine.sessions() as session:
+            # The run's row first, as `Engine.save` writes it: a stop being committed is waited for, and then
+            # seen before the order is touched.
+            claimed = await session.execute(
+                update(WorkflowRun)
+                .where(WorkflowRun.id == context.run_id, WorkflowRun.status == "running")
+                .values(status="running")
+                .execution_options(synchronize_session=False)
+            )
+            if not claimed.rowcount:
+                raise Stopped
             workspace = await context.workspace(session)
             if workspace.is_stopped:
                 raise ask()

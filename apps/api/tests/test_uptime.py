@@ -599,23 +599,21 @@ async def test_no_connection_waits_while_an_own_ai_sits_its_exam(
     settings: Settings, gpu: GpuClient, token_factory: ScriptedTokenFactory
 ) -> None:
     """The exam's questions go out side by side, each in a task of its own, which the guard of `conftest`
-    does not see: the connections are counted here."""
-    seen: list[int] = []
+    does not see: here the run's own task is looked at."""
+    holds: list[bool] = []
 
     def answer(body: dict) -> dict:
-        seen.append(held())
+        holds.append(any(task in TAKEN.values() for task in api.app.state.workflows.tasks.values()))
         return {"content": TOPICS[0]}
 
     token_factory.replies = [answer] * 500
     async with running(settings, gpu, token_factory.llm()) as api:
-        # The ready-made AIs are being fetched in the background; their connections are not the exam's.
-        await asyncio.gather(*api.app.state.own.tasks)
         client = browser(api)
         own = await make(client)
         run = (await train(client, own, ways=["instructions"], rounds=1))["id"]
         found = await until(client, run, "done", "failed", "needs_you")
         assert steps(found)["sit_exam"]["status"] == "done", found
-        assert seen and set(seen) == {0}, seen
+        assert holds and not any(holds), holds
 
 
 async def test_a_token_from_hugging_face_is_asked_about_with_no_connection_held(

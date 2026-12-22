@@ -132,7 +132,7 @@ Both have been tested against stand-ins only, never with a real key. [`docs/10`]
 - The unusual-row score does not catch the new-rule orders.
 - The model that runs now does not read the rules in words. A parser turns the parts it understands into yes/no columns. Reading the words needs the GPU model.
 - Each business has 200 sample orders to replay. When they run out, the same ones come again under new numbers.
-- Anyone on a public link can change a demo business. After an hour with no change it goes back to how it was set up: its rules, settings, apps, examples and models are put back, the orders added since then go, and the orders that waited for a yes wait again.
+- Anyone on a public link can change a demo business. After an hour with no change, its rules, settings, apps, examples and models are put back, and the orders that waited for a yes wait again. Orders that visitors added stay for about a day, or until somebody presses “Clear and start again”.
 - Rate limits and live replays live in one API process. Tables are created at start and there are no migrations.
 - A picture you add is sent to the model as it is: personal details in it cannot be hidden first.
 - The browser tests are written, but no complete passing run is recorded yet.

@@ -102,7 +102,8 @@ async def stop_switch(slug: str, body: StopSwitch, request: Request, who: RuleCh
 
 @router.post("/workspaces/{slug}/restore")
 async def restore_demo(slug: str, request: Request, who: RuleChanger) -> WorkspaceSummary:
-    """Puts a demo business back as it was seeded. Its orders and record stay."""
+    """Puts a demo business back as it was seeded. The orders the seed left waiting wait again, and what
+    answering them made goes, record lines included. Orders that are none of its own rows go. The others stay."""
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)

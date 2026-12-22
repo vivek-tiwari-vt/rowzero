@@ -1591,7 +1591,8 @@ export interface paths {
         put?: never;
         /**
          * Restore Demo
-         * @description Puts a demo business back as it was seeded. Its orders and record stay.
+         * @description Puts a demo business back as it was seeded. The orders the seed left waiting wait again, and what
+         *     answering them made goes, record lines included. Orders that are none of its own rows go. The others stay.
          */
         post: operations["restore_demo_api_v1_workspaces__slug__restore_post"];
         delete?: never;

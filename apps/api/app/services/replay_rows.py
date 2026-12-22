@@ -4,7 +4,10 @@ The first `originals` positions are the template's own rows; all later ones were
 """
 
 import re
+import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +25,7 @@ from app.models.entities import (
 )
 from app.services.access import is_public
 from app.services.activity import seeded_until
+from app.services.connectors import practice_orders
 
 # Replay rows a demo keeps before its oldest orders from before the week go.
 MAX_ROWS = 2000
@@ -133,10 +137,18 @@ async def back_to_seed(
     return gone
 
 
-async def remove_history(session: AsyncSession, workspace: Workspace, which: ColumnElement[bool]) -> None:
-    """Removes the record lines, steps and practice orders of these orders, before `remove_orders` takes the
-    orders themselves. Only for going back to the seed: a trimmed order keeps its history, which says who
-    approved it. Today's model calls stay: the daily limits are counted from them."""
+async def remove_history(
+    session: AsyncSession,
+    workspace: Workspace,
+    which: ColumnElement[bool],
+    keep: Collection[uuid.UUID] | None = None,
+) -> None:
+    """Removes the record lines, steps and practice orders of these orders. Only for going back to the seed: a
+    trimmed order keeps its history, which says who approved it. Today's model calls stay: the daily limits
+    are counted from them.
+
+    With `keep`, the orders stay: so do these record lines, the steps of their runs and of each order's own
+    first check. Without it, `remove_orders` takes the orders next."""
     mine = StreamDecision.workspace_id == workspace.id
     found = (
         await session.execute(
@@ -146,27 +158,54 @@ async def remove_history(session: AsyncSession, workspace: Workspace, which: Col
         )
     ).all()
     ids, names = [row.id for row in found], [row.external_row_id for row in found]
-    lines = await session.scalars(select(Activity.trace_id).where(Activity.decision_id.in_(ids)))
-    traces = {trace for trace in [*(row.trace_id for row in found), *lines] if trace}
+    lines = (
+        await session.execute(select(Activity.id, Activity.trace_id).where(Activity.decision_id.in_(ids)))
+    ).all()
+    traces = {
+        trace for trace in [*(row.trace_id for row in found), *(line.trace_id for line in lines)] if trace
+    }
+    stay = []
+    if keep is not None:
+        kept = set(keep)
+        stay = [row.trace_id for row in found] + [line.trace_id for line in lines if line.id in kept]
     # A workflow run that answered many orders belongs to none of them.
     runs = select(WorkflowRun.trace_id).where(WorkflowRun.workspace_id == workspace.id)
     midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     await session.execute(
         delete(Span).where(
             or_(Span.decision_id.in_(ids), Span.trace_id.in_(traces) & Span.trace_id.not_in(runs)),
+            Span.trace_id.not_in([trace for trace in stay if trace]),
             ~((Span.name == "ai_call") & (Span.started_at >= midnight)),
         )
     )
-    await session.execute(delete(Activity).where(Activity.decision_id.in_(ids)))
-    # An order of the same name that stays keeps its practice order.
-    stays = select(StreamDecision.external_row_id).where(mine, StreamDecision.id.not_in(ids))
     await session.execute(
-        delete(PracticeOrder).where(
-            PracticeOrder.workspace_id == workspace.id,
-            PracticeOrder.external_row_id.in_(names),
-            PracticeOrder.external_row_id.not_in(stays),
-        )
+        delete(Activity).where(Activity.decision_id.in_(ids), Activity.id.not_in(keep or ()))
     )
+    # A practice order is shared by the orders of one name. It keeps what was sent for those that stay.
+    sent = await session.execute(
+        select(Delivery.payload)
+        .join(StreamDecision, StreamDecision.id == Delivery.decision_id)
+        .where(
+            mine,
+            StreamDecision.id.not_in(ids),
+            StreamDecision.external_row_id.in_(names),
+            Delivery.app == practice_orders.APP,
+            Delivery.status == "sent",
+        )
+        .order_by(Delivery.updated_at, Delivery.id)
+    )
+    changes: dict[str, dict[str, Any]] = {}
+    for payload in sent.scalars():
+        changes[payload["order"]] = changes.get(payload["order"], {}) | payload["changes"]
+    for practice in await session.scalars(
+        select(PracticeOrder).where(
+            PracticeOrder.workspace_id == workspace.id, PracticeOrder.external_row_id.in_(names)
+        )
+    ):
+        if practice.external_row_id in changes:
+            practice.changes = changes[practice.external_row_id]
+        else:
+            await session.delete(practice)
 
 
 async def remove_orders(

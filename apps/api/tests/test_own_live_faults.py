@@ -445,8 +445,8 @@ async def test_a_judge_that_does_not_answer_holds_the_paid_model_until_asked_aga
 async def test_the_exam_does_not_choose_the_way(world: World, app: Api) -> None:
     client = await admin_who_may_rent(app)
     rng = random.Random(1)
-    # A third of the answers are wrong, which counting words cannot learn.
-    rows = [r | {"answer": rng.choice(TOPICS)} if rng.random() < 0.3 else r for r in ROWS]
+    # Most answers are given at random, which counting words cannot learn, whichever rows end up in the tune set.
+    rows = [r | {"answer": rng.choice(TOPICS)} if rng.random() < 0.7 else r for r in ROWS]
     truth = {r["question"]: r["answer"] for r in rows}
     own = await make(client, rows=rows)
     run, job = await job_at_work(world, client, own, "simple", "trained")

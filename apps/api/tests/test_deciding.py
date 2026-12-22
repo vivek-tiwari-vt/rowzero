@@ -1,6 +1,7 @@
 """Deciding and doing: the order of authority, approvals, deliveries, the stop switch and restore."""
 
 import asyncio
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -12,9 +13,12 @@ from hypothesis import strategies as st
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from test_access import add_business, browser, business
+from test_endless import move
+from test_workflows import finished
 
 from app.models.entities import (
     Activity,
+    AnchorRow,
     AutomationRule,
     DataVersion,
     Delivery,
@@ -24,6 +28,7 @@ from app.models.entities import (
     StreamDecision,
     TrainedModel,
     Workflow,
+    WorkflowRun,
     Workspace,
     WorkspaceRow,
 )
@@ -32,6 +37,7 @@ from app.schemas.automations import Condition
 from app.schemas.gpu import GPURowScore
 from app.schemas.seed import SeedTemplate
 from app.services import automations
+from app.services import restore as restoring
 from app.services.access import GUEST
 from app.services.activity import record
 from app.services.automations import MAX_RULES
@@ -40,6 +46,8 @@ from app.services.deliveries import Sender
 from app.services.restore import seeded_state
 from app.services.scoring import Evaluation
 from app.services.tracing import recorder
+from app.services.workflows import clear_queue
+from app.services.workflows.engine import Stopped
 from app.services.workspaces import RECENT_DECISIONS, NotFound, get_decision
 from conftest import Api
 
@@ -553,6 +561,274 @@ async def test_after_restore_a_demo_equals_its_seed(api: Api, templates: list[Se
     assert (await api.client.post(f"{V1}/workspaces/{DEMO}/restore")).status_code == 200
     assert await as_seeded(api) == seed
     assert (await api.client.get(f"{V1}/workspaces/{DEMO}")).json()["recent_decisions"]
+
+
+async def store_seed(api: Api, without: tuple[str, ...] = ()) -> None:
+    """What `make demo-seed` stores once it has checked its orders."""
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == DEMO))
+        newest = await session.scalar(
+            select(StreamDecision.id)
+            .where(StreamDecision.workspace_id == workspace.id)
+            .order_by(StreamDecision.created_at.desc())
+            .limit(1)
+        )
+        state = await seeded_state(session, workspace) | {"last_order": str(newest)}
+        for name in without:
+            del state[name]
+        session.add(DemoSeed(workspace_id=workspace.id, state=state))
+        await session.commit()
+
+
+async def answer_order(api: Api, order: dict[str, Any], answer: str) -> dict[str, Any]:
+    body = {"action_index": 0} if answer == "approve" else None
+    reply = await api.client.post(f"{V1}/decisions/{order['id']}/{answer}", json=body)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+async def restore_the_demo(api: Api) -> None:
+    await recorder.flush()
+    assert (await api.client.post(f"{V1}/workspaces/{DEMO}/restore")).status_code == 200
+
+
+async def shown(api: Api) -> dict[str, Any]:
+    """What Needs your OK, Home and the order system show, and what is stored under each order."""
+    base = f"{V1}/workspaces/{DEMO}"
+    await recorder.flush()
+    async with api.app.state.sessions() as session:
+        stored = {
+            "lines": await session.scalars(select(Activity.id).where(Activity.decision_id.is_not(None))),
+            "deliveries": await session.scalars(select(Delivery.id)),
+            "first_checks": await session.scalars(
+                select(Span.id).where(Span.trace_id.in_(select(StreamDecision.trace_id)))
+            ),
+        }
+        stored = {name: set(found) for name, found in stored.items()}
+
+    async def read(path: str) -> Any:
+        reply = await api.client.get(base + path)
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+
+    return stored | {
+        "orders": await read("/decisions?limit=100"),
+        "home": await read("/insights"),
+        "kpis": (await read(""))["kpis"],
+        "practice": await read("/practice-orders"),
+    }
+
+
+async def test_orders_that_waited_at_the_seed_wait_again(api: Api, templates: list[SeedTemplate]) -> None:
+    approved, declined, corrected = waiting_in(await scored(api, templates))[:3]
+    await store_seed(api)
+    before = await shown(api)
+    assert before["first_checks"] and not before["deliveries"] and not before["practice"]
+
+    await answer_order(api, approved, "approve")
+    await answer_order(api, declined, "decline")
+    reply = await api.client.post(
+        f"{V1}/decisions/{corrected['id']}/feedback",
+        json={"corrected_label": source(templates).safe_classes[0]},
+    )
+    assert reply.status_code == 200, reply.text
+    answered = await shown(api)
+    assert answered["deliveries"] and answered["practice"]
+    async with api.app.state.sessions() as session:
+        traces = set(
+            await session.scalars(select(Activity.trace_id).where(Activity.id.not_in(before["lines"])))
+        ) - {None, approved["trace_id"]}
+        made = select(Span.id).where(Span.trace_id.in_(traces), Span.name != "ai_call")
+        assert (await session.scalars(made)).first()
+
+    await restore_the_demo(api)
+    assert await shown(api) == before
+    for order in (approved, declined, corrected):
+        now = (await api.client.get(f"{V1}/decisions/{order['id']}")).json()
+        assert now["execution_status"] == "awaiting_approval"
+    async with api.app.state.sessions() as session:
+        assert not (await session.scalars(made)).first()
+
+    restored = len(await lines(api, "rules_changed"))
+    await restore_the_demo(api)
+    assert len(await lines(api, "rules_changed")) == restored
+    assert (await answer_order(api, approved, "approve"))["execution_status"] == "approved"
+    assert (await shown(api))["practice"]
+
+
+async def test_an_order_answered_before_the_seed_stays_answered(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    earlier, later = waiting_in(await scored(api, templates))[:2]
+    await answer_order(api, earlier, "approve")
+    await store_seed(api)
+    before = await shown(api)
+    await answer_order(api, later, "approve")
+    await restore_the_demo(api)
+    assert await shown(api) == before
+    reply = await api.client.get(f"{V1}/decisions/{earlier['id']}")
+    assert reply.json()["execution_status"] == "approved"
+    assert before["deliveries"] and before["practice"]
+
+
+async def test_a_seed_stored_without_waiting_orders_leaves_answers_alone(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    order = waiting_in(await scored(api, templates))[0]
+    await store_seed(api, without=("waiting",))
+    await answer_order(api, order, "approve")
+    before = await shown(api)
+    await restore_the_demo(api)
+    assert await shown(api) == before
+
+
+async def test_waiting_orders_wait_again_after_the_week_has_moved(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    order = waiting_in(await scored(api, templates))[0]
+    await store_seed(api)
+    await answer_order(api, order, "approve")
+    assert await move(api, days=9) == DEMO
+    await restore_the_demo(api)
+    now = (await api.client.get(f"{V1}/decisions/{order['id']}")).json()
+    assert (now["execution_status"], now["executed_action"], now["acted_at"]) == (
+        "awaiting_approval",
+        None,
+        None,
+    )
+    assert not await lines(api, "fix_approved")
+
+
+async def test_putting_back_takes_from_a_practice_order_only_what_was_undone(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    """A second order of the same name shares the practice order."""
+    order = next(d for d in waiting_in(await scored(api, templates)) if d["alternative_actions"])
+    await store_seed(api)
+    shop = source(templates)
+    row = next(r for r in shop.stream if str(r[shop.id_column]) == order["external_row_id"])
+    reply = await api.client.post(f"{V1}/workspaces/{DEMO}/score", json={"rows": [row]})
+    [again] = reply.json()["decisions"]
+
+    async def practice() -> list[dict[str, Any]]:
+        found = (await api.client.get(f"{V1}/workspaces/{DEMO}/practice-orders")).json()
+        return [kept["changes"] for kept in found]
+
+    await answer_order(api, order, "approve")
+    await restore_the_demo(api)
+    assert await practice() == []
+
+    path = f"{V1}/decisions/{order['id']}/approve"
+    assert (await api.client.post(path, json={"action_index": 1})).status_code == 200
+    kept = (await answer_order(api, again, "approve"))["executed_action"]["changes"]
+    assert await practice() != [kept]
+    await restore_the_demo(api)
+    assert await practice() == [kept]
+
+
+async def test_a_run_stopped_by_putting_back_approves_nothing_more(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    await scored(api, templates)
+    await store_seed(api)
+    reply = await api.client.post(f"{V1}/workspaces/{DEMO}/workflows/clear_queue/run", json={})
+    run = await finished(api, reply.json()["id"])
+    engine = api.app.state.workflows
+    async with engine.sessions() as session:
+        context = await engine.context(session, await session.get(WorkflowRun, uuid.UUID(run["id"])), GUEST)
+    context.step = next(step for step in context.steps if step.name == "start_fixes")
+    context.state["approved"] = "start_fixes"
+    await restore_the_demo(api)
+    # The task looked before the restore committed: its own flag does not say stopped.
+    with pytest.raises(Stopped):
+        await clear_queue.start_fixes(context)
+    assert not await lines(api, "fix_approved")
+
+
+at_once = pytest.mark.skipif(
+    "TEST_DATABASE_URL" not in os.environ, reason="SQLite lets one writer in at a time"
+)
+
+
+@at_once
+# Before the examples and labels are put back, and after. An approval given at the first is whole either way.
+@pytest.mark.parametrize(
+    ("answer", "moment"),
+    [("feedback", "remove_history"), ("feedback", "seeded_until"), ("approve", "seeded_until")],
+)
+async def test_an_answer_given_while_putting_back_is_kept_whole(
+    api: Api, templates: list[SeedTemplate], monkeypatch: pytest.MonkeyPatch, moment: str, answer: str
+) -> None:
+    earlier, order = waiting_in(await scored(api, templates))[:2]
+    await store_seed(api)
+    await answer_order(api, earlier, "approve")
+    label = source(templates).safe_classes[0]
+    body = {"action_index": 0} if answer == "approve" else {"corrected_label": label}
+    original = getattr(restoring, moment)
+    sent: list[asyncio.Task[httpx.Response]] = []
+
+    async def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        if not sent:
+            path = f"{V1}/decisions/{order['id']}/{answer}"
+            sent.append(asyncio.create_task(api.client.post(path, json=body)))
+            await asyncio.sleep(0.15)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(restoring, moment, meanwhile)
+    await restore_the_demo(api)
+    reply = await sent[0]
+    assert reply.status_code == 200, reply.text
+
+    async with api.app.state.sessions() as session:
+        row = await session.get(StreamDecision, uuid.UUID(order["id"]))
+        kinds = set(await session.scalars(select(Activity.kind).where(Activity.decision_id == row.id)))
+        sends = list(await session.scalars(select(Delivery.status).where(Delivery.decision_id == row.id)))
+        examples = list(await session.scalars(select(AnchorRow.id).where(AnchorRow.source != "seed")))
+    practice = (await api.client.get(f"{V1}/workspaces/{DEMO}/practice-orders")).json()
+    if answer == "approve":
+        assert (row.execution_status, sends, len(practice)) == ("approved", ["sent"], 1)
+        assert {"fix_approved", "delivery_sent"} <= kinds
+    else:
+        assert (row.ground_truth_label, len(examples)) == (label, 1)
+        assert "correction_learned" in kinds
+
+
+@at_once
+async def test_a_send_under_way_while_putting_back_leaves_nothing(
+    api: Api, templates: list[SeedTemplate], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = waiting_in(await scored(api, templates))[0]
+    await store_seed(api)
+    written, deleted = asyncio.Event(), asyncio.Event()
+    practice_orders, history = SENDERS["practice_orders"], restoring.remove_history
+
+    class Slow:
+        DEFAULT_ON = True
+        message = staticmethod(practice_orders.message)
+
+        async def send(self, session: Any, delivery: Delivery) -> None:
+            await practice_orders.send(session, delivery)
+            written.set()
+            await deleted.wait()
+
+    async def after_the_delete(*args: Any, **kwargs: Any) -> None:
+        deleted.set()
+        await asyncio.sleep(0.15)
+        await history(*args, **kwargs)
+
+    monkeypatch.setitem(SENDERS, "practice_orders", Slow())
+    monkeypatch.setattr(restoring, "remove_history", after_the_delete)
+    approving = asyncio.create_task(
+        api.client.post(f"{V1}/decisions/{order['id']}/approve", json={"action_index": 0})
+    )
+    await asyncio.wait_for(written.wait(), 10)
+    await restore_the_demo(api)
+    reply = await asyncio.wait_for(approving, 10)
+    assert reply.status_code == 200, reply.text
+    after = await shown(api)
+    assert not after["deliveries"] and not after["practice"]
+    now = (await api.client.get(f"{V1}/decisions/{order['id']}")).json()
+    assert now["execution_status"] == "awaiting_approval"
 
 
 async def test_a_demo_left_alone_for_an_hour_is_put_back(api: Api, templates: list[SeedTemplate]) -> None:
