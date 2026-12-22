@@ -10,14 +10,18 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
-from app.routes import decisions, system, workspaces
+from app.routes import decisions, record, system, workspaces
 from app.routes.deps import RateLimited
+from app.services import activity, logs
 from app.services.counterfactual import ConstraintError
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
+from app.services.health import Health
+from app.services.heartbeat import Heartbeat
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.seeder import GENERATED, seed_if_empty
 from app.services.stream_manager import StreamManager
+from app.services.tracing import RecordRequests, recorder
 from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
@@ -40,6 +44,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        logs.setup()
         engine = make_engine(config.database_url)
         await init_db(engine)
         state = app.state
@@ -56,9 +61,17 @@ def create_app(
             config.nebius_reasoning_model_id,
         )
         await state.llm.connect()
+        state.llm.prices = (config.llm_input_usd_per_mtok, config.llm_output_usd_per_mtok)
         state.streams = StreamManager(state.sessions, state.gpu)
+        activity.announce_on(state.sessions, state.streams)
+        recorder.start(state.sessions)
+        state.health = Health(state.sessions, state.gpu, state.llm)
+        state.heartbeat = Heartbeat(state.sessions, state.health, config.heartbeat_s)
+        state.heartbeat.start()
         yield
+        await state.heartbeat.stop()
         await state.streams.close()
+        await recorder.stop()
         await state.llm.aclose()
         await state.gpu.aclose()
         await engine.dispose()
@@ -73,6 +86,8 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RecordRequests, prefix=API)
+    app.include_router(record.router, prefix=API)
     for router in (system.router, workspaces.router, decisions.router):
         app.include_router(router, prefix=API)
     for folder in ("evidence", "connect_samples"):

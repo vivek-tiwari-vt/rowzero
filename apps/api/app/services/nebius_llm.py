@@ -11,6 +11,7 @@ import httpx
 from openai import AsyncOpenAI, BadRequestError, OpenAIError
 
 from app.schemas.api import LlmUsage, TokenFactoryHealth
+from app.services.tracing import recorder
 
 FAST_PRIORITY = ("nemotron-3-5-lightning", "nemotron*nano", "nemotron*flash", "nemotron*super")
 REASONING_PRIORITY = (
@@ -29,7 +30,12 @@ Role = Literal["fast", "reasoning"]
 
 
 class LlmUnavailable(RuntimeError):
-    pass
+    """`for_record` is kept in place of the message, which may repeat the prompt."""
+
+    def __init__(self, message: str, for_record: str | None = None) -> None:
+        super().__init__(message)
+        if for_record:
+            self.for_record = for_record
 
 
 class LlmReplyInvalid(ValueError):
@@ -123,6 +129,8 @@ class NebiusLLM:
         self.overrides = {"fast": fast_override, "reasoning": reasoning_override}
         self.models: dict[str, str | None] = {"fast": None, "reasoning": None}
         self.connected = False
+        self.prices = (0.0, 0.0)
+        """Dollars per million input and output tokens; 0 and 0 means not set."""
         self.client = (
             AsyncOpenAI(
                 api_key=api_key,
@@ -199,22 +207,32 @@ class NebiusLLM:
                 "type": "json_schema",
                 "json_schema": {"name": name, "schema": schema, "strict": True},
             }
-        try:
+        with recorder.step("ai_call", part="ai") as step:
+            step.set(model=request["model"], role=role)
             try:
-                completion = await self.client.chat.completions.create(**request)
-            except BadRequestError:
-                if not json_schema:
-                    raise
-                request["response_format"] = {"type": "json_object"}
-                completion = await self.client.chat.completions.create(**request)
-        except OpenAIError as error:
-            raise LlmUnavailable(
-                f"The Token Factory call failed ({type(error).__name__}): {error}"
-            ) from error
-        usage.calls += 1
-        if completion.usage:
-            usage.prompt_tokens += completion.usage.prompt_tokens or 0
-            usage.completion_tokens += completion.usage.completion_tokens or 0
+                try:
+                    completion = await self.client.chat.completions.create(**request)
+                except BadRequestError:
+                    if not json_schema:
+                        raise
+                    request["response_format"] = {"type": "json_object"}
+                    completion = await self.client.chat.completions.create(**request)
+            except OpenAIError as error:
+                status = getattr(error, "status_code", "no status")
+                raise LlmUnavailable(
+                    f"The Token Factory call failed ({type(error).__name__}): {error}",
+                    for_record=f"{type(error).__name__} ({status})",
+                ) from error
+            usage.calls += 1
+            step.set(finish_reason=completion.choices[0].finish_reason)
+            if completion.usage:
+                sent = completion.usage.prompt_tokens or 0
+                answered = completion.usage.completion_tokens or 0
+                usage.prompt_tokens += sent
+                usage.completion_tokens += answered
+                step.set(prompt_tokens=sent, completion_tokens=answered)
+                if any(self.prices):
+                    step.set(cost_usd=(sent * self.prices[0] + answered * self.prices[1]) / 1_000_000)
         message = completion.choices[0].message
         return Reply(
             text=reply_text(message.content),

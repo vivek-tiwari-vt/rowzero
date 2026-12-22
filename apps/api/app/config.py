@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     rate_limit_forensics_per_15m: int = 30
     allow_external_db_uri: bool = False
     trusted_proxy_hops: int = 0
+    heartbeat_s: float = 60.0
     cors_origins: str = "http://localhost:3000"
     worker_hourly_usd: float = 0.0
     api_hourly_usd: float = 0.0

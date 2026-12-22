@@ -4,6 +4,7 @@ import pandas as pd
 from fastapi import Request
 from starlette.datastructures import UploadFile
 
+from app.services.access import GUEST, Viewer
 from app.services.profiler import read_table
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.workspaces import Rejected
@@ -15,6 +16,10 @@ class RateLimited(Exception):
     def __init__(self, limit: int, wait_s: float) -> None:
         self.limit = limit
         self.wait_s = wait_s
+
+
+def viewer(request: Request) -> Viewer:
+    return GUEST
 
 
 def client_ip(request: Request) -> str:

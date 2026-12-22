@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from app.schemas.gpu import MAX_ROWS, ContextSyncResponse, GPUBatchScoreResponse, GPUContextBundle
+from app.services.tracing import current_trace_id, recorder
 
 SYNC_TIMEOUT_S = 60.0
 HEALTH_TIMEOUT_S = 1.0
@@ -19,7 +20,11 @@ class WorkerUnavailable(RuntimeError):
 
 
 class WorkerRejected(RuntimeError):
-    pass
+    """`for_record` is kept in place of the message, which may repeat the rows that were sent."""
+
+    def __init__(self, message: str, for_record: str) -> None:
+        super().__init__(message)
+        self.for_record = for_record
 
 
 @dataclass
@@ -28,6 +33,12 @@ class Tier:
     http: httpx.AsyncClient
     synced: dict[str, tuple[str, str]] = field(default_factory=dict)
     down_until: float = 0.0
+
+
+async def add_trace_id(request: httpx.Request) -> None:
+    trace_id = current_trace_id()
+    if trace_id:
+        request.headers["X-Trace-Id"] = trace_id
 
 
 def bundle_hash(bundle: GPUContextBundle) -> str:
@@ -39,7 +50,10 @@ def checked(response: httpx.Response) -> httpx.Response:
     if response.status_code >= 500:
         response.raise_for_status()
     if response.status_code >= 400:
-        raise WorkerRejected(f"GPU worker refused the request ({response.status_code}): {response.text}")
+        raise WorkerRejected(
+            f"GPU worker refused the request ({response.status_code}): {response.text}",
+            for_record=f"status {response.status_code}",
+        )
     return response
 
 
@@ -57,6 +71,8 @@ class GpuClient:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.tiers = tiers
+        for tier in tiers:
+            tier.http.event_hooks["request"].append(add_trace_id)
         self.score_timeout_s = score_timeout_s
         self.clock = clock
 
@@ -84,6 +100,7 @@ class GpuClient:
         )
         synced = ContextSyncResponse.model_validate(checked(response).json())
         tier.synced[bundle.workspace_id] = (bundle_hash(bundle), synced.context_key)
+        recorder.add_step("model_compute", "model", synced.fit_ms, engine=synced.engine_used)
         return synced
 
     async def _score_on(
@@ -102,7 +119,9 @@ class GpuClient:
             if response.status_code in STALE and attempt == 1:
                 del tier.synced[bundle.workspace_id]
                 continue
-            return GPUBatchScoreResponse.model_validate(checked(response).json())
+            scored = GPUBatchScoreResponse.model_validate(checked(response).json())
+            recorder.add_step("model_compute", "model", scored.gpu_inference_ms, engine=scored.engine_used)
+            return scored
         raise AssertionError("unreachable")
 
     async def sync(self, bundle: GPUContextBundle, persist: bool = True) -> tuple[ContextSyncResponse, str]:
