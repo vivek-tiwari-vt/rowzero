@@ -255,6 +255,8 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
     run = (await admin.post(f"{path}/workflows/clear_queue/run", json={})).json()["id"]
     await asyncio.gather(*api.app.state.workflows.tasks.values())
     live = {"job": "problem", "target": "x", "model_id": None}
+    screen = {"title": "Mine", "question": "", "source": "built", "program": "root = Screen([])"}
+    kept = (await admin.post(f"{path}/screens", json=screen)).json()["id"]
     changes = {
         "approver": [
             ("POST", f"{V1}/decisions/{decision}/approve", {}),
@@ -283,6 +285,8 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
             ("PATCH", f"{V1}/team", {"name": "Mine now"}),
             ("PATCH", f"{V1}/team/members/{myself}", {"role": "admin"}),
             ("DELETE", f"{V1}/team/invites/{invite}", None),
+            ("POST", f"{path}/screens", screen),
+            ("DELETE", f"{V1}/screens/{kept}", None),
         ],
     }
     for role, routes in changes.items():

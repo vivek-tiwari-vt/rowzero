@@ -357,7 +357,7 @@ class Checker:
         self.check(data, local, refs, needs)
         if node.value == "Each":
             name, template = rest
-            if name.kind not in ("string", "ref") or not NAME.fullmatch(name.value):
+            if name.kind not in ("string", "ref") or not NAME.fullmatch(name.value) or "$" in name.value:
                 raise Refused("@Each names its item in lowercase.")
             self.check(template, local | {name.value}, refs, needs)
             return

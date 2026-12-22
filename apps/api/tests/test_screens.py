@@ -98,6 +98,8 @@ def test_a_program_of_allowed_parts_passes() -> None:
         'x = Note("a") // 47',
         'x = Note("```")',
         "x = Iframe()",
+        '$v = "abc"\nx = @Each(q.rows, "$v", Figure($v.length))\n' + QUERY,
+        '$v = "abc"\nx = @Each(q.rows, $v, Figure($v.length))\n' + QUERY,
         "x = Count(q)",
         'x = Note("a") y = Note("b")',
         'x = Note("a")\nx = Figure(q)',
@@ -155,6 +157,13 @@ def test_one_digit_in_any_text_or_argument_never_passes(
     assert check_program(built(spoiled, figure))
     argument = data.draw(st.sampled_from(["7", "-7", "[7]", "{v: 7}", "@Round(7, 1)", digit]))
     assert check_program(built(lines, argument))
+    spoilt = json.dumps(text[:at] + digit + text[at:], ensure_ascii=False)
+    for elsewhere in (
+        f"$v = {spoilt}",
+        f'v = Choice($v, ["a", {spoilt}])',
+        f'v = @Each(q.rows, "r", Note({spoilt}))',
+    ):
+        assert check_program(f"{built(lines, figure)}\n{elsewhere}")
 
 
 def test_the_tools_are_those_of_the_api() -> None:
