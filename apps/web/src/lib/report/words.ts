@@ -2,7 +2,7 @@
 
 import type { ApiError } from "../api/errors.ts";
 import type { Decision, ForensicBrief } from "../api/types.ts";
-import { utcStamp } from "../format.ts";
+import { usd, utcStamp } from "../format.ts";
 import { columnName, outcomeText, valueText, type IndustryWords } from "../labels/index.ts";
 import { capital, format, spaced } from "../labels/text.ts";
 
@@ -65,7 +65,9 @@ export function cellWords(words: IndustryWords, column: string, cell: unknown): 
   }
   if (column === "p_safe" && typeof cell === "number") return format(cell, "share", undefined);
   // A total or an average of a column is in that column's unit; a count is not.
-  return valueText(words, /^(?:sum|avg|min|max|median)\((\w+)\)$/i.exec(column)?.[1] ?? column, cell);
+  const said = valueText(words, /^(?:sum|avg|min|max|median)\((\w+)\)$/i.exec(column)?.[1] ?? column, cell);
+  // Proof of a number shows it to the cent; the rest of the app rounds.
+  return typeof cell === "number" && !Number.isInteger(cell) && said.includes("$") ? usd(cell, 2) : said;
 }
 
 export function rejectedReason(reason: string): string {

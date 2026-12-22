@@ -11,8 +11,7 @@ const decimalsOf = (text: string) => (FIGURE.exec(text)?.[2]?.length ?? 1) - 1;
 
 /** docs/03 11.2.3: the figures of a column show the same number of decimals. */
 function evened(texts: string[]): string[] {
-  // Money keeps its own cents: large amounts are already rounded, and ".00" would claim they are not.
-  const most = texts.some((text) => text.includes("$")) ? 0 : Math.max(0, ...texts.map(decimalsOf));
+  const most = Math.max(0, ...texts.map(decimalsOf));
   return texts.map((text) =>
     most === 0 ? text : text.replace(FIGURE, (_, whole: string, fraction = ".") => whole + fraction.padEnd(most + 1, "0")),
   );

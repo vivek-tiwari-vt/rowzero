@@ -54,7 +54,7 @@ test("a cell reads as the rest of the app does", () => {
   assert.equal(said("count(cart_total_usd)", 7), "7");
   assert.equal(said("n", -5.2), "\u22125.2");
   assert.equal(said("n", 0.000012), "0.000012");
-  assert.equal(said("value_at_risk_usd", 1284.5), "$1,285");
+  assert.equal(said("value_at_risk_usd", 1284.5), "$1,284.50");
   assert.equal(said("p_safe", 0.0912), "9.12%");
   assert.equal(said("execution_status", "awaiting_approval"), "Needs you");
   assert.equal(said("execution_status", "brand_new"), "Brand new");
