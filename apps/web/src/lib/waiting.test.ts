@@ -33,3 +33,10 @@ test("a new or answered order asks how many wait again", () => {
   assert.ok(staleWaiting({ type: "event", event: { event: "decision_updated", data: {} as Decision } }));
   assert.ok(!staleWaiting(added("order_checked", "c")));
 });
+
+test("every new line moves `latest`, also one that does not ring", () => {
+  const kinds: ActivityKind[] = ["order_checked", "fix_approved", "delivery_sent", "app_switched", "replay_paused", "fix_declined", "stop_pressed"];
+  for (const kind of kinds) {
+    assert.equal(streamReducer(initialStreamState, added(kind, kind)).latest, kind);
+  }
+});

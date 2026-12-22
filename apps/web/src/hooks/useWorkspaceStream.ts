@@ -14,7 +14,14 @@ const DEFAULT_SPEED_MS = 900;
  */
 export function useLater() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      // Left set, every later `keep` call would think one is still pending.
+      timer.current = undefined;
+    },
+    [],
+  );
   return useCallback((ms: number, run: () => void, keep = false) => {
     if (keep && timer.current !== undefined) return;
     clearTimeout(timer.current);
