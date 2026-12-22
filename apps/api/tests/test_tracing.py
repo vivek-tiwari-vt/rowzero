@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 
 import pytest
@@ -319,13 +320,17 @@ async def test_finding_a_requests_business_is_not_counted_in_its_time(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     found = recorder.business_of
+    asked_at = []
 
     async def slow(path_params: dict) -> uuid.UUID | None:
-        await asyncio.sleep(0.19)
+        asked_at.append(time.perf_counter())
+        await asyncio.sleep(0.05)
         return await found(path_params)
 
     monkeypatch.setattr(recorder, "business_of", slow)
+    began = time.perf_counter()
     assert (await api.client.get("/api/v1/workspaces/fintech_checkout/automations")).status_code == 200
     await recorder.flush()
     [request] = [span for span in await stored(api) if span.name == "api_request"]
-    assert request.workspace_id and request.duration_ms < 180
+    # Compared with when the search began, not with a number of milliseconds: a busy machine is slow.
+    assert request.workspace_id and request.duration_ms <= (asked_at[0] - began) * 1000

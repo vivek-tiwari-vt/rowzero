@@ -395,6 +395,7 @@ async def test_the_model_is_told_names_and_never_a_row(
         "finish_reason": "stop",
         "prompt_tokens": 100,
         "completion_tokens": 20,
+        "cost_usd": pytest.approx(100 * 0.06 / 1e6 + 20 * 0.24 / 1e6),
     }
     assert await run_errors(writing) == [None]
 
