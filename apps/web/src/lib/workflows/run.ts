@@ -152,7 +152,7 @@ export function resultOf(run: WorkflowRun): string {
     const { started, cost_usd, worth_usd } = facts("start_fixes");
     if (typeof started !== "number") return "Done";
     if (!started) return "Started no fix";
-    return `Started ${started} ${started === 1 ? "fix" : "fixes"} for ${formatAs("usd", Number(cost_usd) || 0)}, worth ${formatAs("usd", Number(worth_usd) || 0)}`;
+    return `Started ${started} ${started === 1 ? "fix" : "fixes"} for ${formatAs("usd", Number(cost_usd) || 0)}, expected to keep ${formatAs("usd", Number(worth_usd) || 0)} safe`;
   }
   if (run.kind === "improve_models") {
     const { live } = facts("go_live");

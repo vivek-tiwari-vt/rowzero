@@ -37,7 +37,7 @@ export function ValueControl({ column, context, own, value, seen, onChange }: Pr
           {usual?.low != null && usual.high != null ? (
             <span aria-hidden title="Usual range" className="absolute h-2 rounded-sm bg-accent-soft" style={{ left: place(usual.low), width: `calc(${place(usual.high)} - ${place(usual.low)})`, minWidth: 4 }} />
           ) : null}
-          <input type="range" min={range.min} max={range.max} step={range.step} value={Number(value)} aria-valuetext={valueText(words, column.name, value)} onChange={(event) => onChange(Number(event.target.value))} className="relative w-full accent-accent" />
+          <input type="range" min={range.min} max={range.max} step={range.step} value={Number(value)} aria-valuetext={valueText(words, column.name, value)} onChange={(event) => onChange(Number(event.target.value))} className="relative w-full accent-accent-text" />
         </span>
       </label>
     );

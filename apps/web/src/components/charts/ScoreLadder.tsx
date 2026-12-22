@@ -14,15 +14,17 @@ interface Props {
   domain: readonly [number, number];
   line?: Reference;
   format?: Format;
+  /** The note of each row under its name, where there is room, not only in the tooltip. */
+  notes?: boolean;
   onPick?: (id: string) => void;
 }
 
 /** One row per model, best first: the span it could score, the score, and which one is live or picked. */
-export function ScoreLadder({ rows, domain, line, format = "score", onPick }: Props) {
+export function ScoreLadder({ rows, domain, line, format = "score", notes, onPick }: Props) {
   const scale = linear(domain, [0, 100]);
   const x = (value: number) => Math.min(100, Math.max(0, scale(value)));
   const ranked = [...rows].sort((a, b) => b.value - a.value);
-  const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...rows.map((row) => row.label.length)));
+  const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...rows.map((row) => Math.max(row.label.length, notes ? (row.note?.length ?? 0) : 0))));
 
   const order = ranked.map((row) => row.id).join();
 
@@ -51,6 +53,7 @@ export function ScoreLadder({ rows, domain, line, format = "score", onPick }: Pr
                 >
                   <span className="flex shrink-0 flex-col justify-center break-words" style={{ width: `min(36%, ${labelWidth}px)`, minWidth: 64 }}>
                     <span className="line-clamp-2 text-secondary">{row.label}</span>
+                    {notes && row.note ? <span className="hidden truncate text-micro text-muted md:block">{row.note}</span> : null}
                     {words ? <span className="text-micro font-medium text-accent-text">{words}</span> : null}
                   </span>
                   <span className="relative min-w-0 flex-1">

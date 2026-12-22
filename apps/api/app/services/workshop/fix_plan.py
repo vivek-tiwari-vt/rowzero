@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import count
 from uuid import UUID
 
 import numpy as np
@@ -82,14 +83,20 @@ def best(options: list[tuple[int, Fix]], budget: int) -> list[tuple[int, Fix]]:
     return chosen if spent <= budget and worth(chosen) >= worth(arrival) else arrival
 
 
+def round_budgets(top: int) -> list[int]:
+    """At most CURVE_POINTS budgets in cents, a 1, 2 or 5 apart, the last at or over `top`."""
+    sizes = (base * 10**power for power in count() for base in (1, 2, 5))
+    step = next(size for size in sizes if size * CURVE_POINTS >= top)
+    return list(range(step, top + step, step)) or [0]
+
+
 def plan(waiting: Sequence[Waiting], budget_usd: float) -> FixPlan:
     """The fixes worth the most within the budget, one per order, and what other budgets would buy."""
     budget = max(cents(budget_usd), 0)
     chosen = best(usable(waiting, budget), budget)
     every = sum(max((cents(f.cost_usd) for f in item.fixes), default=0) for item in waiting)
     curve = []
-    for point in np.linspace(0, max(budget, every), CURVE_POINTS + 1)[1:]:
-        at = int(point)
+    for at in round_budgets(max(budget, every)):
         bought = best(usable(waiting, at), at)
         curve.append(BudgetPoint(budget_usd=at / 100, worth_usd=worth(bought) / 100, fixes=len(bought)))
     return FixPlan(
