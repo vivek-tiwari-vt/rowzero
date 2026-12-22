@@ -136,12 +136,15 @@ async def delete_me(body: AccountDelete, request: Request, response: Response, w
     limit_auth(request)
     state = request.app.state
     async with state.sessions() as session:
+        files: list[str] = []
 
         async def halt(team_id: UUID, own_ai_ids: list[UUID]) -> None:
             await store.stop_machines(state.own, who, team_id=team_id, own_ai_ids=own_ai_ids)
+            files.extend(await store.files_of(session, own_ai_ids))
 
         removed = await accounts.delete_account(session, body.password, who, state.streams.forget, halt)
         await session.commit()
+    await store.forget_files(state.own, files)
     for slug in removed:
         await state.gpu.drop(slug)
     return farewell(response)

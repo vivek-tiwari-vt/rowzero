@@ -31,6 +31,19 @@ REPLAYED = 20
 # How many looks a starting endpoint gets before it is given up and stopped.
 TRIES = 120
 ASLEEP = "This AI is asleep. Only its owner can wake it, which takes a few minutes."
+# How many fitted `simple` models stay in memory; a stored model never changes.
+LOADED = 4
+# The sentence for each `CannotRent` word.
+CANNOT = {
+    "not_connected": "No Nebius project is connected.",
+    "no_limit_set": "The owner has not set a GPU spending limit.",
+    "sign_in": "Sign in to rent a GPU.",
+    "team_not_allowed": "The owner has not allowed this team to rent GPUs.",
+    "not_allowed": "Your role may not spend money.",
+    "over_limit": "The approved cost does not fit in what is left of the GPU spending limit.",
+    "already_running": "Another training job is running.",
+}
+STILL_UP = "An endpoint of this AI is still running. Stop it, or try again in a minute."
 
 
 def disk_gb(file_bytes: int) -> int:
@@ -113,12 +126,37 @@ async def start_endpoint(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: 
             usd_per_hour=usd,
             limit_usd=(usd * Decimal(LONGEST_UP.total_seconds() / 3600)).quantize(Decimal("0.01")),
         )
-    except Exception:
+    except Exception as error:
         for secret_id in held.values():
             await store.revoke_secret(own_ai, secret_id)
+        if isinstance(error, Rejected):
+            words = CANNOT | {"already_running": STILL_UP}
+            raise Rejected(words.get(str(error), str(error))) from error
         raise
     if rental.state == "failed":
         raise Rejected(f"Nebius did not start the endpoint ({rental.error}).")
+
+
+async def stop_endpoints(own_ai: Own, who: Viewer, own_id: uuid.UUID) -> None:
+    """Asks for the endpoint of this AI to stop. The heartbeat finishes what Nebius has not confirmed yet."""
+    await own_ai.rentals.stop_all(datetime.now(UTC), who, own_ai_ids=[own_id], kind="endpoint")
+
+
+async def stop_other_endpoint(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID) -> None:
+    """An AI has one endpoint: asks for the one that serves another of its models to stop."""
+    async with own_ai.sessions() as session:
+        other = await session.scalar(
+            select(Rental.id)
+            .where(
+                Rental.own_ai_id == own_id,
+                Rental.kind == "endpoint",
+                Rental.stopped_at.is_(None),
+                Rental.own_model_id != model_id,
+            )
+            .limit(1)
+        )
+    if other:
+        await stop_endpoints(own_ai, who, own_id)
 
 
 async def ask_endpoint(own_ai: Own, model: OwnModel, address: str, question: str) -> str:
@@ -175,7 +213,7 @@ async def verify_endpoint(
             enough = needed(own.kind, len(rows))
             found = {"replayed": len(rows), "agreed": agreed}
             if agreed < enough:
-                await store.stop_machines(own_ai, who, own_ai_ids=[own_id], kind="endpoint")
+                await stop_endpoints(own_ai, who, own_id)
                 raise Rejected(
                     f"The endpoint answered {agreed} of {len(rows)} questions as in training; {enough} are "
                     "needed, so it stays closed."
@@ -189,7 +227,7 @@ async def verify_endpoint(
                 await session.commit()
             return found
         await asyncio.sleep(own_ai.poll_s)
-    await store.stop_machines(own_ai, who, own_ai_ids=[own_id], kind="endpoint")
+    await stop_endpoints(own_ai, who, own_id)
     raise Rejected("The endpoint did not become ready in time, so it was stopped.")
 
 
@@ -205,7 +243,7 @@ async def _verify_in_background(own_ai: Own, who: Viewer, own_id: uuid.UUID, mod
 
 
 async def go_live(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID) -> str:
-    """One click. Returns the new access key; only its hash is stored.
+    """One click. Returns the new access key; only its hash is stored. A refusal leaves the old key working.
 
     A trained model that has not been checked at its endpoint yet opens once it has been, in the background.
     """
@@ -224,28 +262,24 @@ async def go_live(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UU
             raise Rejected("The referee blocked this model: its score does not agree with its answers.")
         if reason := await why_not_open(session, own, model):
             raise Rejected(reason)
-        key = secrets.token_urlsafe(32)
-        own.access_key_hash = hashlib.sha256(key.encode()).hexdigest()
-        other = await session.scalar(
-            select(Rental.own_model_id).where(
-                Rental.own_ai_id == own.id, Rental.kind == "endpoint", Rental.stopped_at.is_(None)
-            )
-        )
-        await session.commit()
-    if other and other != model_id:
-        await store.stop_machines(own_ai, who, own_ai_ids=[own_id], kind="endpoint")
     if model.way == "trained":
+        await stop_other_endpoint(own_ai, who, own_id, model_id)
         await start_endpoint(own_ai, who, own_id, model_id)
-        if not model.results.get("replayed"):
-            task = asyncio.create_task(_verify_in_background(own_ai, who, own_id, model_id))
-            own_ai.tasks.add(task)
-            task.add_done_callback(own_ai.tasks.discard)
-            return key
+    key = secrets.token_urlsafe(32)
+    waits = model.way == "trained" and not model.results.get("replayed")
     async with own_ai.sessions() as session:
         own = await session.get(OwnAi, own_id)
-        model = await session.get(OwnModel, model_id)
-        await make_live(session, who, own, model, await session.get(Workspace, own.workspace_id))
+        own.access_key_hash = hashlib.sha256(key.encode()).hexdigest()
+        if not waits:
+            model = await session.get(OwnModel, model_id)
+            await make_live(session, who, own, model, await session.get(Workspace, own.workspace_id))
         await session.commit()
+    if waits:
+        task = asyncio.create_task(_verify_in_background(own_ai, who, own_id, model_id))
+        own_ai.tasks.add(task)
+        task.add_done_callback(own_ai.tasks.discard)
+    elif model.way != "trained":
+        await stop_other_endpoint(own_ai, who, own_id, model_id)
     return key
 
 
@@ -271,7 +305,11 @@ async def sleep(own_ai: Own, who: Viewer, own_id: uuid.UUID) -> None:
 
 async def _open(session: AsyncSession, slug: str) -> tuple[OwnAi, OwnModel]:
     own = await session.scalar(select(OwnAi).where(OwnAi.slug == slug, OwnAi.is_open))
-    live = store.live_of(await store.models_of(session, own)) if own else None
+    live = None
+    if own:
+        live = await session.scalar(
+            select(OwnModel).where(OwnModel.own_ai_id == own.id, OwnModel.status == "live")
+        )
     if live is None:
         raise NotFound(f"No open AI has the address {slug!r}.")
     return own, live
@@ -298,6 +336,17 @@ async def card(own_ai: Own, slug: str) -> OwnAiCard:
         )
 
 
+async def _simple(own_ai: Own, model: OwnModel) -> ways.Simple:
+    """Reading a stored model takes long enough to stall the server, so the last few are kept."""
+    found = own_ai.loaded.pop(model.id, None)
+    if found is None:
+        found = await asyncio.to_thread(ways.load, model.recipe["model"])
+    own_ai.loaded[model.id] = found
+    while len(own_ai.loaded) > LOADED:
+        del own_ai.loaded[next(iter(own_ai.loaded))]
+    return found
+
+
 def check_key(own: OwnAi, key: str) -> None:
     if not hmac.compare_digest(hashlib.sha256(key.encode()).hexdigest(), own.access_key_hash or ""):
         raise Forbidden("That access key is not this AI's.")
@@ -313,7 +362,7 @@ async def ask(own_ai: Own, slug: str, body: Ask, key: str | None) -> AskOut:
         rental = await store.endpoint_of(session, live.id) if live.way == "trained" else None
     chances, clear = None, True
     if live.way == "simple":
-        model = ways.load(live.recipe["model"])
+        model = await _simple(own_ai, live)
         answer, chances, clear = await asyncio.to_thread(model.answer, body.question)
     else:
         if live.way == "instructions":
@@ -338,13 +387,17 @@ async def ask(own_ai: Own, slug: str, body: Ask, key: str | None) -> AskOut:
 
 
 async def thumbs(own_ai: Own, who: Viewer, slug: str, body: Thumbs) -> None:
-    """A thumbs down keeps the question as a flagged example for the next training."""
+    """A thumbs down keeps the question as a flagged example for the next training.
+
+    A ready-made AI's examples are shown to everyone, so for it the thumb is only counted."""
     async with own_ai.sessions() as session:
         own, _ = await _open(session, slug)
+        kept = not body.is_good and not store.is_ready_made(own)
         if body.is_good:
             own.thumbs_up = OwnAi.thumbs_up + 1
         else:
             own.thumbs_down = OwnAi.thumbs_down + 1
+        if kept:
             held = await session.scalar(
                 select(func.count()).select_from(OwnExample).where(OwnExample.own_ai_id == own.id)
             )
@@ -364,6 +417,6 @@ async def thumbs(own_ai: Own, who: Viewer, slug: str, body: Thumbs) -> None:
                     )
                 )
         workspace = await session.get(Workspace, own.workspace_id)
-        if not body.is_good:
+        if kept:
             store.note(session, "examples_added", who, own, workspace, source="correction", rows=1)
         await session.commit()

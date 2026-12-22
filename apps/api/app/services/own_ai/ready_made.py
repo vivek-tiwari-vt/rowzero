@@ -1,16 +1,20 @@
 """The two ready-made projects of the demo seed (spec 9.3): real text from Hugging Face, left out without it."""
 
+import asyncio
 import logging
 
 from sqlalchemy import select
 
 from app.models.entities import OwnAi, Workspace
 from app.services.access import SYSTEM
-from app.services.own_ai import live, store, ways
+from app.services.nebius_llm import LlmUnavailable
+from app.services.own_ai import live, second_ai, store, ways
+from app.services.own_ai.instructions import improve, max_tokens
 from app.services.own_ai.store import Own
 from app.services.workspaces import NotFound, Rejected
 
 logger = logging.getLogger(__name__)
+ROUNDS = 3
 
 PROJECTS = (
     {
@@ -58,8 +62,11 @@ async def seed(own_ai: Own) -> None:
 async def _bring(own_ai: Own, project: dict) -> None:
     async with own_ai.sessions() as session:
         workspace = await session.scalar(select(Workspace).where(Workspace.slug == project["business"]))
-        there = await session.scalar(select(OwnAi.id).where(OwnAi.slug == project["slug"]))
+        there = await session.scalar(select(OwnAi).where(OwnAi.slug == project["slug"]))
         if there:
+            # Seeded without a key, or the calls failed: it is tried again.
+            if there.kind == "write" and not await store.models_of(session, there):
+                _open_later(own_ai, there.id)
             return
         if workspace is None:
             logger.warning("The ready-made project %s is left out: no such demo business.", project["slug"])
@@ -81,10 +88,49 @@ async def _bring(own_ai: Own, project: dict) -> None:
         }
         await store.add_examples(own_ai, session, SYSTEM, own, workspace, pairs, "hugging_face", credit)
         await store.apply_check(own_ai, session, own)
-        # shortcut: only the sorting project can be tested and opened without a key or a GPU; the writing one
-        # is seeded with its examples alone.
         if own.kind == "sort":
             await _open_with_simple(own_ai, session, own, workspace)
+        await session.commit()
+    if own.kind == "write":
+        _open_later(own_ai, own.id)
+
+
+def _open_later(own_ai: Own, own_id) -> None:
+    """A writing job needs Token Factory to open; its calls take minutes, so start-up does not wait."""
+    if not own_ai.lm.llm.connected:
+        return
+    task = asyncio.create_task(_open_with_instructions(own_ai, own_id))
+    own_ai.tasks.add(task)
+    task.add_done_callback(own_ai.tasks.discard)
+
+
+async def _open_with_instructions(own_ai: Own, own_id) -> None:
+    async with own_ai.sessions() as session:
+        own = await session.get(OwnAi, own_id)
+        await store.apply_split(own_ai, session, own)
+        parts = await store.parts_of(session, own)
+        await session.commit()
+    # No session is held while the calls are made.
+    try:
+        better = await improve(own_ai.lm, own.kind, own.goal, own.answers, parts.learn, parts.tune, ROUNDS)
+        limit = max_tokens(own.kind)
+        plain = ways.recipe_prompt(own.kind, own.goal, own.answers)
+        before = await own_ai.lm.answers(plain, parts.exam, limit)
+        after = await own_ai.lm.answers(better.prompt, parts.exam, limit)
+        votes, right, total = await second_ai.judge(own_ai.lm, own.goal, parts.exam, after, before)
+    except (Rejected, LlmUnavailable) as error:
+        logger.warning("A ready-made project is left closed: %s", error)
+        return
+    async with own_ai.sessions() as session:
+        own = await session.get(OwnAi, own_id)
+        workspace = await session.get(Workspace, own.workspace_id)
+        model = await store.new_model(session, own, "instructions", {"prompt": better.prompt}, better.shown)
+        second = {"votes": votes, "control_right": right, "control_total": total}
+        model.results = model.results | {"tune": better.tune, "second_ai": second}
+        store.sit(model, own, parts.exam, after, before, votes)
+        report = await store.referee_model(own_ai, own.kind, model)
+        if report.outcome != "blocked":
+            await live.make_live(session, SYSTEM, own, model, workspace)
         await session.commit()
 
 

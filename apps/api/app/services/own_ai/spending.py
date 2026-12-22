@@ -26,7 +26,8 @@ async def spending(own_ai: Own, session: AsyncSession, who: Viewer) -> Spending:
         past=[_out(r) for r in mine if r.stopped_at is not None],
         tokens_today_usd=round(own_ai.lm.budget.spent(), 6),
         tokens_per_day_usd=own_ai.lm.budget.limit_usd,
-        has_run_on_nebius=any(r.remote_id for r in rows) and own_ai.rentals.cloud is not None,
+        has_run_on_nebius=own_ai.rentals.cloud is not None
+        and any(r.kind == "job" and r.state == "done" for r in rows),
     )
 
 

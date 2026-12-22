@@ -316,7 +316,8 @@ async def test_a_job_that_fails_for_capacity_leaves_the_other_ways(world: World,
 @pytest.mark.parametrize("how", ["a no", "the stop switch"])
 async def test_the_machine_is_stopped_before_the_run_says_it_ended(world: World, app: Api, how: str) -> None:
     client = await admin_who_may_rent(app)
-    slug = DEMO
+    # The stop switch of a public demo does not reach an owner's machine; see test_own_live_faults.py.
+    slug = await add_business(client, load_templates(DATASETS_DIR), "corner_shop") if how != "a no" else DEMO
     own = await make(client, slug)
     run = (await train(client, own, ways=["trained"], base=BASE))["id"]
     job = (await machines(world))[0]

@@ -55,6 +55,7 @@ class Kind:
     """One workflow. `steps` holds a function for every name in `STEPS[kind]`.
 
     A step in `resumable` is run again after a restart if it had stored facts with `Context.save`.
+    A step in `repeatable` works from what is stored, so after a restart it is simply run again.
     Without `general` the general run address refuses the kind.
     """
 
@@ -62,6 +63,7 @@ class Kind:
     permission: Permission
     defaults: WorkflowSettings = field(default_factory=WorkflowSettings)
     resumable: frozenset[WorkflowStepName] = frozenset()
+    repeatable: frozenset[WorkflowStepName] = frozenset()
     general: bool = True
 
 
@@ -484,7 +486,8 @@ class Engine:
                 row = await session.get(WorkflowRun, run_id)
                 workspace = await session.get(Workspace, row.workspace_id)
                 end_run(row, "failed", NOT_SAVED)
-                record(session, "workflow_failed", actor, workspace, trace_id=row.trace_id, workflow=row.kind)
+                shown = workspace if row.own_ai_id is None else None
+                record(session, "workflow_failed", actor, shown, trace_id=row.trace_id, workflow=row.kind)
                 await session.commit()
                 self.share(row, workspace.slug)
             return True
@@ -613,7 +616,8 @@ class Engine:
     def stop(self, session: AsyncSession, actor: Viewer, workspace: Workspace, row: WorkflowRun) -> None:
         """Ends a claimed run as stopped. The caller commits, then calls `stopped`."""
         end_run(row, "stopped")
-        record(session, "workflow_finished", actor, workspace, workflow=row.kind, stopped=True)
+        shown = workspace if row.own_ai_id is None else None
+        record(session, "workflow_finished", actor, shown, workflow=row.kind, stopped=True)
 
     def stopped(self, row: WorkflowRun, slug: str) -> None:
         """Tells the task at work, if any, and whoever watches."""
@@ -649,8 +653,11 @@ class Engine:
             for row in rows:
                 steps = [WorkflowStep.model_validate(step) for step in row.steps]
                 kind = REGISTRY.get(row.kind)
-                at = next((step for step in steps if step.status == "running"), None)
-                if kind and at and at.name in kind.resumable and at.facts:
+                # Between two steps none is running; the next one is where the run was.
+                at = next((step for step in steps if step.status == "running"), None) or next(
+                    (step for step in steps if step.status == "waiting"), None
+                )
+                if kind and at and (at.name in kind.repeatable or (at.name in kind.resumable and at.facts)):
                     again.append(row.id)
                     continue
                 end_run(row, "failed", RESTARTED)

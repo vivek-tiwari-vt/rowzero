@@ -189,10 +189,12 @@ async def remove(slug: str, request: Request, who: DataAdder) -> None:
         own_ai_ids = list(await session.scalars(select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)))
         # Before the first write: stopping uses sessions of its own.
         await store.stop_machines(state.own, who, own_ai_ids=own_ai_ids)
+        files = await store.files_of(session, own_ai_ids)
         await state.streams.forget(slug)
         await delete_workspace(session, workspace)
         record(session, "business_removed", who)
         await session.commit()
+    await store.forget_files(state.own, files)
     await state.gpu.drop(slug)
 
 

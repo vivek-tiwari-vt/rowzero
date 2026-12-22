@@ -90,6 +90,7 @@ class Own:
     # The checks, the fits and the referee take seconds and up to a gigabyte: one at a time.
     heavy: asyncio.Lock = field(default_factory=asyncio.Lock)
     tasks: set[asyncio.Task] = field(default_factory=set)
+    loaded: dict[uuid.UUID, ways.Simple] = field(default_factory=dict)
     _hubs: dict[str | None, HubClient] = field(default_factory=dict)
 
     @property
@@ -422,6 +423,11 @@ async def gather(
         "may_use": body.may_use,
     }
     await add_examples(own_ai, session, who, own, workspace, pairs, "hugging_face", credit)
+    if body.may_use:
+        # The check keeps the older of two copies, so the confirmation has to reach the stored rows.
+        for row in await examples_of(session, own):
+            if row.credit and row.credit["address"] == credit["address"]:
+                row.credit = row.credit | {"may_use": True}
 
 
 async def _from_orders(session: AsyncSession, workspace: Workspace, limit: int) -> list[tuple[str, str]]:
@@ -485,7 +491,17 @@ async def example_of(
     if row is None:
         raise NotFound(f"Nothing has the id {example_id}.")
     own, workspace = await get_owned(session, OwnAi, row.own_ai_id, who, change=True)
+    # A run reads the rows that have a part again at its end; the exam must still match its seal then.
+    if row.part and await is_training(session, own.id):
+        raise Conflict("A training of this AI is not finished, and it uses this example.")
     return row, own, workspace
+
+
+async def is_training(session: AsyncSession, own_id: uuid.UUID) -> bool:
+    query = select(WorkflowRun.id).where(
+        WorkflowRun.own_ai_id == own_id, WorkflowRun.status.in_(("running", "needs_you"))
+    )
+    return await session.scalar(query.limit(1)) is not None
 
 
 def change_example(row: OwnExample, body: ExampleChange, key: bytes) -> None:
@@ -737,23 +753,33 @@ async def stop_machines(
     team_id: uuid.UUID | None = None,
     own_ai_ids: list[uuid.UUID] | None = None,
     kind: str | None = None,
+    model_ids: list[uuid.UUID] | None = None,
 ) -> None:
     """Raises `Conflict` while Nebius has not confirmed that every machine stopped."""
     left = await own_ai.rentals.stop_all(
-        datetime.now(UTC), who, team_id=team_id, own_ai_ids=own_ai_ids, kind=kind
+        datetime.now(UTC), who, team_id=team_id, own_ai_ids=own_ai_ids, kind=kind, model_ids=model_ids
     )
     if left:
         raise Conflict(NOT_CONFIRMED)
 
 
 async def halt_run(own_ai: Own, engine, who: Viewer, row: WorkflowRun) -> None:
-    """Stops the machines of a run a person said no to, before the run is ended."""
+    """Stops the machines rented for the models of a run a person said no to, before the run is ended.
+    The endpoint of the model that is open to users is left alone."""
+    if row.status not in ("running", "needs_you"):
+        return  # nothing to say no to; the engine refuses the answer
     context = engine.working.get(row.id)
+    state = context.state if context else row.settings["state"]
+    ran = {*state.get("models", {}).values(), state.get("rented")} - {None}
+    async with own_ai.sessions() as session:
+        own = await session.get(OwnAi, row.own_ai_id)
+        live = live_of(await models_of(session, own)) if own.is_open else None
+    model_ids = [uuid.UUID(i) for i in ran if not live or i != str(live.id)]
     if context:
         # The step at work must not take the stop for a failure of its own.
         context.memory["halting"] = True
     try:
-        await stop_machines(own_ai, who, own_ai_ids=[row.own_ai_id])
+        await stop_machines(own_ai, who, own_ai_ids=[row.own_ai_id], model_ids=model_ids)
     finally:
         if context:
             context.memory.pop("halting", None)
@@ -778,11 +804,19 @@ async def remove(own_ai: Own, engine, who: Viewer, own_id: uuid.UUID) -> None:
     await stop_machines(own_ai, who, own_ai_ids=[own_id])
     async with own_ai.sessions() as session:
         own, workspace = await get_owned(session, OwnAi, own_id, who, change=True)
-        trained = [m.weights_path for m in await models_of(session, own) if m.weights_path]
+        trained = await files_of(session, [own_id])
         note(session, "own_ai_removed", who, own, workspace)
         await remove_own_ais(session, [own_id])
         await session.commit()
     await forget_files(own_ai, trained)
+
+
+async def files_of(session: AsyncSession, own_ai_ids: list[uuid.UUID]) -> list[str]:
+    """The bucket folders of these AIs' training runs. Read them before the rows go."""
+    query = select(OwnModel.weights_path).where(
+        OwnModel.own_ai_id.in_(own_ai_ids), OwnModel.weights_path.is_not(None)
+    )
+    return list(await session.scalars(query))
 
 
 async def forget_files(own_ai: Own, runs: Sequence[str]) -> None:

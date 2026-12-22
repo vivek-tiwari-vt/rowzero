@@ -5,7 +5,9 @@ before the call is made.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from difflib import SequenceMatcher
@@ -26,6 +28,18 @@ from app.services.workspaces import Rejected
 FEATURE = "own_ai"
 SHOWN = 10
 AT_ONCE = 8
+_COSTS: ContextVar[list[float] | None] = ContextVar("own_ai_costs", default=None)
+
+
+@contextmanager
+def counted() -> Iterator[list[float]]:
+    """The dollars of each call made inside, also by the tasks started there."""
+    costs: list[float] = []
+    token = _COSTS.set(costs)
+    try:
+        yield costs
+    finally:
+        _COSTS.reset(token)
 
 
 class Budget:
@@ -80,6 +94,9 @@ class Lm:
         if usage.prompt_tokens or usage.completion_tokens:
             actual = (usage.prompt_tokens * sent + usage.completion_tokens * answered) / 1e6
             self.budget.add(actual - worst)
+            worst = actual
+        if (costs := _COSTS.get()) is not None:
+            costs.append(worst)
         return reply.text
 
     async def answers(self, prompt: str, rows: Sequence[Row], max_tokens: int) -> dict[str, str]:
