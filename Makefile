@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e test-trainer allow-renting smoke-train bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
 
 UV := uv run --python 3.12
 BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
@@ -60,6 +60,18 @@ test-gpu-kumo:
 
 test-scripts:
 	$(BENCH_RUN) pytest ../../scripts/tests -v
+
+# The group `trainer` (torch, transformers, peft) is large and only these tests need it.
+test-trainer:
+	$(UV) --with-requirements services/trainer/requirements.txt pytest services/trainer/tests -v
+
+# Lets one team spend the owner's GPU money: make allow-renting TEAM=<id>
+allow-renting:
+	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/allow_renting.py
+
+# The first real run on Nebius. It costs money: make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 2'
+smoke-train:
+	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/smoke_train.py $(SMOKE_ARGS)
 
 eval-llm:
 	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev python -m evals.run

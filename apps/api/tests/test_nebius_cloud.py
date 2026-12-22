@@ -1,0 +1,176 @@
+"""The translation to the Nebius library's own messages, and the bucket. No request leaves the machine."""
+
+import io
+import json
+from collections.abc import AsyncIterator
+from types import SimpleNamespace
+
+import grpc
+import pytest
+from nebius.api.nebius.ai import v1 as ai
+from nebius.api.nebius.common.v1 import ResourceMetadata
+from pydantic import SecretStr
+
+from app.config import Settings
+from app.services.own_ai.bucket import Bucket, Pair, Question
+from app.services.own_ai.nebius_cloud import (
+    STATES,
+    CloudError,
+    EndpointSpec,
+    JobSpec,
+    NebiusCloud,
+    Refused,
+    serving_args,
+)
+
+ENDPOINT = EndpointSpec(
+    gpu="l40s", run="r1", disk_gb=50, base="org/model", revision="abc", token=SecretStr("sesame"), name="n"
+)
+
+
+def failing(code: grpc.StatusCode) -> Exception:
+    error = RuntimeError("text that may quote a request")
+    error.status = SimpleNamespace(code=code)
+    return error
+
+
+class Service:
+    """Stands in for one of the library's service clients."""
+
+    def __init__(self, answer: object) -> None:
+        self.answer = answer
+        self.calls: list[tuple[object, dict]] = []
+
+    async def _call(self, request: object, **options: object) -> object:
+        self.calls.append((request, options))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    create = get = cancel = delete = list = _call
+
+
+@pytest.fixture
+async def cloud() -> AsyncIterator[NebiusCloud]:
+    made = NebiusCloud(
+        Settings(_env_file=None, nebius_iam_token="t", nebius_project_id="project-1", nebius_bucket_id="b-1")
+    )
+    yield made
+    await made.aclose()
+
+
+def test_every_state_nebius_has_is_translated_and_only_ended_ones_count_as_ended() -> None:
+    names = {state.name for enum in (ai.JobStatus__State, ai.EndpointStatus__State) for state in enum}
+    assert names == set(STATES)
+    ended = {name for name, ours in STATES.items() if ours in ("done", "failed", "stopped")}
+    assert ended == {"COMPLETED", "FAILED", "ERROR", "CANCELLED", "STOPPED"}
+
+
+async def test_a_job_is_asked_for_once_with_its_folder_and_limits(cloud: NebiusCloud) -> None:
+    cloud._jobs = service = Service(SimpleNamespace(resource_id="job-1"))
+    spec = JobSpec(gpu="l40s", run="r1", disk_gb=50, secrets={"HF_TOKEN": "s-1"}, name="rowzero-job-1")
+    assert await cloud.start_job(spec) == "job-1"
+    [(request, options)] = service.calls
+    assert options == {"retries": 0}
+    assert (request.metadata.parent_id, request.metadata.name) == ("project-1", "rowzero-job-1")
+    asked = request.spec
+    assert (asked.platform, asked.preset, asked.restart_attempts) == ("gpu-l40s-a", "1gpu-8vcpu-32gb", 0)
+    assert asked.timeout.total_seconds() == 3600
+    assert asked.args == "/run_data/in/train.py /run_data"
+    assert (asked.volumes[0].source, asked.volumes[0].source_path) == ("b-1", "runs/r1")
+    assert asked.environment_variables[0].mysterybox_secret.secret_id == "s-1"
+
+
+async def test_an_endpoint_serves_the_adapter_behind_its_token(cloud: NebiusCloud) -> None:
+    cloud._endpoints = service = Service(SimpleNamespace(resource_id="e-1"))
+    assert await cloud.start_endpoint(ENDPOINT) == "e-1"
+    [(request, _)] = service.calls
+    assert request.spec.auth_token == "sesame" and [p.container_port for p in request.spec.ports] == [8000]
+    assert request.spec.args == serving_args(ENDPOINT)
+    assert "--lora-modules own=/own/adapter" in request.spec.args
+    assert "sesame" not in repr(ENDPOINT)
+
+
+async def test_a_refusal_is_told_apart_from_a_lost_answer(cloud: NebiusCloud) -> None:
+    cloud._jobs = Service(failing(grpc.StatusCode.RESOURCE_EXHAUSTED))
+    with pytest.raises(Refused) as refused:
+        await cloud.start_job(JobSpec(gpu="l40s", run="r", disk_gb=1))
+    assert refused.value.code == "NotEnoughResources"
+    cloud._jobs = Service(failing(grpc.StatusCode.DEADLINE_EXCEEDED))
+    with pytest.raises(CloudError) as lost:
+        await cloud.start_job(JobSpec(gpu="l40s", run="r", disk_gb=1))
+    assert not isinstance(lost.value, Refused) and "quote" not in str(lost.value)
+
+
+async def test_only_not_found_means_a_machine_is_gone(cloud: NebiusCloud) -> None:
+    cloud._jobs = Service(failing(grpc.StatusCode.NOT_FOUND))
+    assert (await cloud.job_state("j")).state == "stopped"
+    await cloud.stop_job("j")
+    cloud._jobs = Service(failing(grpc.StatusCode.PERMISSION_DENIED))
+    with pytest.raises(CloudError):
+        await cloud.job_state("j")
+    with pytest.raises(CloudError):
+        await cloud.stop_job("j")
+
+
+async def test_a_job_resource_is_read_into_our_few_words(cloud: NebiusCloud) -> None:
+    job = ai.Job(
+        metadata=ResourceMetadata(id="j-1", name="rowzero-job-1"),
+        status=ai.JobStatus(
+            state=ai.JobStatus__State.ERROR, state_details=ai.JobStateDetails(code="StartFailed")
+        ),
+    )
+    cloud._jobs = Service(job)
+    remote = await cloud.job_state("j-1")
+    assert (remote.state, remote.code, remote.remote_id) == ("failed", "StartFailed", "j-1")
+
+
+class FakeS3:
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+
+    def put_object(self, Bucket: str, Key: str, Body: bytes) -> None:
+        self.files[Key] = Body
+
+    def get_object(self, Bucket: str, Key: str) -> dict:
+        return {"Body": io.BytesIO(self.files[Key])}
+
+    def delete_object(self, Bucket: str, Key: str) -> None:
+        del self.files[Key]
+
+    def get_paginator(self, _: str) -> SimpleNamespace:
+        def paginate(Bucket: str, Prefix: str) -> list[dict]:
+            return [{"Contents": [{"Key": key} for key in self.files if key.startswith(Prefix)]}]
+
+        return SimpleNamespace(paginate=paginate)
+
+
+async def test_no_answer_of_an_asked_question_reaches_the_bucket() -> None:
+    s3 = FakeS3()
+    bucket = Bucket(s3, "b")
+    asked = [Pair("t1", "tune q", "tuneanswer"), Pair("e1", "exam q", "examanswer")]
+    await bucket.put_run("r", {"rounds": 1}, [Pair("l1", "q", "a")], asked[:1], asked, b"print()")
+    assert b"answer" not in s3.files["runs/r/in/questions.jsonl"]
+    assert all(b"examanswer" not in body for body in s3.files.values())
+    assert json.loads(s3.files["runs/r/in/tune.jsonl"])["answer"] == "tuneanswer"
+    with pytest.raises(ValueError):
+        await bucket.put_run("r2", {}, [Pair("e1", "exam q", "examanswer")], [], [Question("e1", "q")], b"")
+
+
+async def test_only_new_finished_files_are_read_and_a_run_can_be_removed() -> None:
+    s3 = FakeS3()
+    bucket = Bucket(s3, "b")
+    for name in (
+        "progress/000010.json",
+        "progress/000020.json",
+        "used.json.tmp",
+        "adapter/a.bin",
+        "done.json",
+    ):
+        s3.files[f"runs/r/out/{name}"] = b"{}"
+    s3.files["runs/rr/out/done.json"] = b"{}"
+    new = await bucket.read_new("r", {"progress/000010.json"})
+    assert sorted(new) == ["done.json", "progress/000020.json"]
+    assert await bucket.read_json("r", "out/done.json") == {}
+    await bucket.delete_run("r")
+    assert list(s3.files) == ["runs/rr/out/done.json"]

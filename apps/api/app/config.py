@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[1].parent.parent
@@ -42,8 +42,45 @@ class Settings(BaseSettings):
     api_hourly_usd: float = 0.0
     llm_input_usd_per_mtok: float = 0.0
     llm_output_usd_per_mtok: float = 0.0
+    nebius_project_id: str = ""
+    nebius_region: str = ""
+    nebius_service_account_id: str = ""
+    nebius_public_key_id: str = ""
+    nebius_private_key_path: str = ""
+    nebius_iam_token: SecretStr = SecretStr("")
+    nebius_bucket_id: str = ""
+    nebius_bucket_name: str = ""
+    nebius_s3_key_id: str = ""
+    nebius_s3_secret: SecretStr = SecretStr("")
+    gpu_spend_limit_usd: float = 0.0
+    token_spend_limit_usd_per_day: float = 2.0
+    secrets_key: SecretStr = SecretStr("")
 
     _direct_nebius = field_validator("nebius_base_url")(validate_nebius_base_url)
+
+    @property
+    def nebius_missing(self) -> list[str]:
+        """Names, never values, of the settings still needed before anything can be rented."""
+        needed = (
+            "nebius_project_id",
+            "nebius_region",
+            "nebius_bucket_id",
+            "nebius_bucket_name",
+            "nebius_s3_key_id",
+            "nebius_s3_secret",
+        )
+        missing = [name.upper() for name in needed if not getattr(self, name)]
+        key_pair = (self.nebius_service_account_id, self.nebius_public_key_id, self.nebius_private_key_path)
+        if not self.nebius_iam_token and not all(key_pair):
+            missing.append(
+                "NEBIUS_IAM_TOKEN, or NEBIUS_SERVICE_ACCOUNT_ID with NEBIUS_PUBLIC_KEY_ID and "
+                "NEBIUS_PRIVATE_KEY_PATH"
+            )
+        return missing
+
+    @property
+    def is_nebius_connected(self) -> bool:
+        return not self.nebius_missing
 
 
 @lru_cache

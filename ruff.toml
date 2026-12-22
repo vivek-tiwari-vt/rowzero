@@ -25,3 +25,5 @@ ignore = ["E501"]
 "scripts/*.py" = ["T20", "TID251"]
 "datasets/templates/generate_all.py" = ["T20", "S307"]
 "apps/api/evals/*.py" = ["T20"]
+# Runs inside the training image, where torch is the point.
+"services/trainer/**" = ["TID251"]
