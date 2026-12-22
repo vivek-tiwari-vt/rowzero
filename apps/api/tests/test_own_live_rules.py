@@ -5,10 +5,9 @@ from datetime import UTC, datetime, timedelta
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.services.own_ai.instructions import Budget
+from app.services.budget import Budget
 from app.services.own_ai.live import _agreed, needed
 from app.services.own_ai.prices import PRICES, token_prices
-from app.services.workspaces import Rejected
 
 
 @given(st.sampled_from(["3_5-Lightning", "3.5-lightning", "3-5-LIGHTNING"]), st.text("abc/", max_size=12))
@@ -24,10 +23,7 @@ def test_reserved_spending_never_passes_the_days_limit_and_starts_again_next_day
 ) -> None:
     budget = Budget(limit)
     for cost in costs:
-        try:
-            budget.reserve(cost)
-        except Rejected:
-            pass
+        budget.take(cost)
         assert budget.spent() <= limit
     assert budget.spent(datetime.now(UTC) + timedelta(days=1)) == 0
 

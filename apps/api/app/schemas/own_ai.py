@@ -388,6 +388,11 @@ class Spending(Contract):
     tokens_today_usd: float
     tokens_per_day_usd: float
     has_run_on_nebius: bool
+    # The language model behind the other pages, all of it and the Arena's share of it, since 00:00 UTC.
+    llm_today_usd: float = 0
+    llm_per_day_usd: float = 0
+    arena_today_usd: float = 0
+    arena_per_day_usd: float = 0
 
 
 class HubConnect(Contract):

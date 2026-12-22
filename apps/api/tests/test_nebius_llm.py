@@ -90,7 +90,7 @@ async def test_without_a_key_nothing_is_called_and_features_explain_themselves()
         "fast_model": None,
         "reasoning_model": None,
     }
-    with pytest.raises(LlmUnavailable, match="Set NEBIUS_API_KEY in .env"):
+    with pytest.raises(LlmUnavailable, match="Not connected: this needs Nebius Token Factory"):
         await llm.chat("fast", [{"role": "user", "content": "hi"}], LlmUsage())
 
 
@@ -224,7 +224,7 @@ async def test_a_failing_call_is_reported_as_unavailable() -> None:
         "test-key", TOKEN_FACTORY, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
     )
     await llm.connect()
-    with pytest.raises(LlmUnavailable, match="RateLimitError"):
+    with pytest.raises(LlmUnavailable, match="did not answer"):
         await llm.chat("fast", [{"role": "user", "content": "hi"}], LlmUsage())
 
 

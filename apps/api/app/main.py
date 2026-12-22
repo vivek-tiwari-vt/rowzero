@@ -40,16 +40,17 @@ from app.routes.deps import BodyLimit, RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
+from app.services.budget import Budget
 from app.services.connectors import outside
 from app.services.counterfactual import ConstraintError
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.health import Health
 from app.services.heartbeat import Heartbeat
-from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
+from app.services.nebius_llm import OWN_AI, LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.own_ai import ready_made
 from app.services.own_ai.bucket import Bucket
-from app.services.own_ai.instructions import Budget, Lm
+from app.services.own_ai.instructions import Lm
 from app.services.own_ai.rentals import Cloud
 from app.services.own_ai.rentals import connect as connect_rentals
 from app.services.own_ai.store import Own
@@ -115,6 +116,10 @@ def create_app(
         )
         await state.llm.connect()
         state.llm.prices = (config.llm_input_usd_per_mtok, config.llm_output_usd_per_mtok)
+        state.llm.daily.limit_usd = config.llm_spend_limit_usd_per_day
+        state.llm.arena.limit_usd = config.arena_spend_limit_usd_per_day
+        async with state.sessions() as session:
+            await state.llm.load_spending(session)
         state.sender = Sender(state.sessions)
         state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
         activity.announce_on(state.sessions, state.streams)
@@ -145,7 +150,9 @@ def create_app(
         )
         state.workflows.own = state.own
         async with state.sessions() as session:
-            await state.own.lm.budget.load(session)
+            await state.own.lm.budget.load(
+                session, lambda call: call.get("cost_usd", 0) if call.get("feature") == OWN_AI else 0
+            )
         await rentals.reconcile(datetime.now(UTC))
         if seed_own_ai:
             await ready_made.seed(state.own)

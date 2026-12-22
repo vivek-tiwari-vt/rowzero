@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     nebius_s3_secret: SecretStr = SecretStr("")
     gpu_spend_limit_usd: float = 0.0
     token_spend_limit_usd_per_day: float = 2.0
+    llm_spend_limit_usd_per_day: float = 1.0
+    arena_spend_limit_usd_per_day: float = 0.25
     secrets_key: SecretStr = SecretStr("")
     composio_api_key: SecretStr = SecretStr("")
     order_sheet_id: str = ""

@@ -7,11 +7,15 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from test_api_endpoints import sse_events
 
+from app.config import Settings
 from app.main import create_app
-from app.schemas.api import WorkspaceCreate
+from app.schemas.api import LlmUsage, WorkspaceCreate
 from app.services import profiler
-from conftest import Api
+from app.services.gpu_client import GpuClient
+from app.services.nebius_llm import LlmSpent
+from conftest import Api, ScriptedTokenFactory, running
 
 # Request fields that need no stated maximum, and why.
 UNBOUNDED: dict[str, str] = {
@@ -152,3 +156,56 @@ async def test_a_table_upload_counts_against_the_address(api: Api) -> None:
     send = {"file": ("t.csv", b"a\n1\n")}
     assert (await api.client.post(f"{ROUTES}/x/ingest", files=send)).status_code == 200
     assert (await api.client.post(f"{ROUTES}/x/ingest", files=send)).status_code == 429
+
+
+SPENT = "Today's budget for the language model is used up. It is back at 00:00 UTC."
+ARENA_RUN = {"anchor_count": 8, "test_rows": 20}
+
+
+def a_label(_: dict) -> dict:
+    return {"content": '{"label": "no", "confidence": 0.5}'}
+
+
+async def lane(api: Api) -> dict:
+    events = sse_events((await api.client.post(f"{ROUTES}/fintech_checkout/arena/run", json=ARENA_RUN)).text)
+    summary = next(data for event, data in events if event == "arena_summary")
+    return next(lane for lane in summary["lanes"] if lane["lane"] == "csv_prompt_llm")
+
+
+async def test_the_arena_stops_at_its_share_of_the_days_budget_and_the_rest_goes_on(
+    api_with_llm: Api, token_factory: ScriptedTokenFactory
+) -> None:
+    llm = api_with_llm.app.state.llm
+    llm.arena.limit_usd = 0.002
+    token_factory.replies = [a_label] * 40
+    first = await lane(api_with_llm)
+    assert first["status"] == "completed"
+    spent = llm.arena.spent()
+    assert 0 < spent == llm.daily.spent()
+    llm.arena.limit_usd = spent
+    second = await lane(api_with_llm)
+    assert (second["status"], second["detail"]) == ("skipped", SPENT)
+    # The other pages still have the rest of the day's budget, until it too is used up.
+    token_factory.replies = [{"content": "fine"}]
+    await llm.chat("fast", [{"role": "user", "content": "hello"}], LlmUsage())
+    llm.daily.limit_usd = llm.daily.spent()
+    with pytest.raises(LlmSpent, match="used up"):
+        await llm.chat("fast", [{"role": "user", "content": "hello"}], LlmUsage())
+    # "Train your own AI" has its own limit.
+    token_factory.replies = [{"content": "yes"}]
+    assert await api_with_llm.app.state.own.lm.ask("Answer yes.", "?", 10) == "yes"
+    shown = (await api_with_llm.client.get("/api/v1/spending")).json()
+    assert shown["llm_per_day_usd"] == pytest.approx(shown["llm_today_usd"], abs=1e-6) > 0
+    assert shown["arena_per_day_usd"] == pytest.approx(shown["arena_today_usd"], abs=1e-6) > 0
+
+
+async def test_what_was_spent_today_is_still_counted_after_a_restart(
+    settings: Settings, gpu: GpuClient, token_factory: ScriptedTokenFactory
+) -> None:
+    token_factory.replies = [a_label] * 20
+    async with running(settings, gpu, token_factory.llm()) as api:
+        await lane(api)
+        before = api.app.state.llm.daily.spent(), api.app.state.llm.arena.spent()
+    async with running(settings, gpu, token_factory.llm()) as api:
+        after = api.app.state.llm.daily.spent(), api.app.state.llm.arena.spent()
+    assert after == pytest.approx(before) and before[1] > 0

@@ -9,23 +9,17 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
 from difflib import SequenceMatcher
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.models.entities import Span
 from app.schemas.api import LlmUsage
 from app.schemas.own_ai import OwnAiKind
-from app.services.nebius_llm import NebiusLLM
+from app.services.budget import Budget
+from app.services.nebius_llm import OWN_AI, NebiusLLM
 from app.services.own_ai.examples import Row
-from app.services.own_ai.prices import PRICES, token_prices
 from app.services.own_ai.scoring import macro_f1
 from app.services.own_ai.ways import read_answer, recipe_prompt
 from app.services.workspaces import Rejected
 
-FEATURE = "own_ai"
 SHOWN = 10
 AT_ONCE = 8
 _COSTS: ContextVar[list[float] | None] = ContextVar("own_ai_costs", default=None)
@@ -42,39 +36,6 @@ def counted() -> Iterator[list[float]]:
         _COSTS.reset(token)
 
 
-class Budget:
-    """Today's Token Factory spending of this feature. A call reserves its dearest cost first."""
-
-    def __init__(self, limit_usd: float) -> None:
-        self.limit_usd = limit_usd
-        self._day: date | None = None
-        self._spent = 0.0
-
-    def spent(self, now: datetime | None = None) -> float:
-        today = (now or datetime.now(UTC)).date()
-        if today != self._day:
-            self._day, self._spent = today, 0.0
-        return self._spent
-
-    def add(self, usd: float) -> None:
-        self._spent = self.spent() + usd
-
-    def reserve(self, usd: float) -> None:
-        if self.spent() + usd > self.limit_usd:
-            raise Rejected(
-                f"Today's Token Factory limit of ${self.limit_usd:.2f} is used up. It starts again at 00:00 UTC."
-            )
-        self.add(usd)
-
-    async def load(self, session: AsyncSession) -> None:
-        """What was spent today before a restart, from the recorded calls."""
-        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        calls = await session.scalars(
-            select(Span.attributes).where(Span.name == "ai_call", Span.started_at >= midnight)
-        )
-        self.add(sum(c.get("cost_usd", 0) for c in calls if c.get("feature") == FEATURE))
-
-
 @dataclass
 class Lm:
     """The model client with the day's limit around it."""
@@ -84,13 +45,15 @@ class Lm:
 
     async def ask(self, system: str, user: str, max_tokens: int, role: str = "fast") -> str:
         model = self.llm.model(role)
-        # A model that is not on the list is counted at the dearer listed price.
-        sent, answered = token_prices(model) or (PRICES.super_in.usd, PRICES.super_out.usd)
+        sent, answered = self.llm.price(model)
         worst = ((len(system) + len(user)) / 3 * sent + max_tokens * answered) / 1e6
-        self.budget.reserve(worst)
+        if not self.budget.take(worst):
+            raise Rejected(
+                f"Today's Token Factory limit of ${self.budget.limit_usd:.2f} is used up. It starts again at 00:00 UTC."
+            )
         usage = LlmUsage()
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        reply = await self.llm.chat(role, messages, usage, max_tokens=max_tokens, feature=FEATURE)
+        reply = await self.llm.chat(role, messages, usage, max_tokens=max_tokens, feature=OWN_AI)
         if usage.prompt_tokens or usage.completion_tokens:
             actual = (usage.prompt_tokens * sent + usage.completion_tokens * answered) / 1e6
             self.budget.add(actual - worst)

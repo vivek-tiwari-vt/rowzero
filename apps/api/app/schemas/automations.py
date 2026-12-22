@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.schemas.profile import Contract, LeverValue, SentValue
+from app.schemas.profile import Contract, SentValue
 
 ConditionField = Literal[
     "problem", "at_stake_usd", "fix_cost_usd", "worth_usd", "certainty", "unusual_score", "column"
