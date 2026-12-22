@@ -121,6 +121,14 @@ class DecisionOut(Contract):
     created_at: datetime
 
 
+class DecisionPage(Contract):
+    """Orders newest first. `total` counts all that match; `next` goes back as `after` for the older ones."""
+
+    decisions: list[DecisionOut]
+    total: int
+    next: str | None
+
+
 class StreamState(Contract):
     running: bool
     position: int

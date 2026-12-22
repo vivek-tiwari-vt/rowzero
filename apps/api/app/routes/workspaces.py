@@ -1,10 +1,11 @@
 import asyncio
 import json
 import uuid
+from typing import Annotated
 from uuid import UUID
 
 import pandas as pd
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +29,7 @@ from app.schemas.api import (
     ArenaError,
     ArenaRequest,
     ArenaRunRecord,
+    DecisionPage,
     IngestResponse,
     PolicyUpdate,
     PolicyUpdated,
@@ -72,6 +74,7 @@ from app.services.workspaces import (
     all_anchors,
     anchor_out,
     decision_out,
+    decision_page,
     delete_workspace,
     get_workspace,
     live_bundle,
@@ -155,6 +158,21 @@ async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
             stream=await request.app.state.streams.state(slug),
             kpis=await workspace_kpis(session, workspace),
         )
+
+
+@router.get("/{slug}/decisions")
+async def decisions(
+    slug: str,
+    request: Request,
+    who: Who,
+    waiting: bool = False,
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> DecisionPage:
+    """The business's orders, newest first; with `waiting`, only those a person must decide."""
+    async with request.app.state.sessions() as session:
+        workspace = await get_workspace(session, slug, who)
+        return await decision_page(session, workspace, waiting, after, limit)
 
 
 @router.delete("/{slug}", status_code=204)

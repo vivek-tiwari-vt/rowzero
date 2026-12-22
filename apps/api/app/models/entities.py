@@ -213,6 +213,22 @@ class StreamDecision(Row):
     trace_id: Mapped[str | None] = mapped_column(index=True)
 
 
+# The pages of a business's orders, newest first: all of them, and only those with one status.
+Index(
+    "ix_stream_decisions_newest",
+    StreamDecision.workspace_id,
+    StreamDecision.created_at.desc(),
+    StreamDecision.id,
+)
+Index(
+    "ix_stream_decisions_status_newest",
+    StreamDecision.workspace_id,
+    StreamDecision.execution_status,
+    StreamDecision.created_at.desc(),
+    StreamDecision.id,
+)
+
+
 class ArenaRun(Row):
     __tablename__ = "arena_runs"
 

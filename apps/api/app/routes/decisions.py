@@ -49,6 +49,12 @@ async def answered(request: Request, decision_id: UUID, who: Viewer, action_inde
     return out
 
 
+@router.get("/{decision_id}")
+async def decision(decision_id: UUID, request: Request, who: Who) -> DecisionOut:
+    async with request.app.state.sessions() as session:
+        return decision_out(*await get_decision(session, decision_id, who))
+
+
 @router.post("/{decision_id}/approve")
 async def approve(decision_id: UUID, body: ApproveRequest, request: Request, who: Approver) -> DecisionOut:
     """Marks the recommended action (index 0) or an alternative (1, 2) as executed and sends it to the apps
