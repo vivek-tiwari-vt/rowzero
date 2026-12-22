@@ -63,3 +63,21 @@ def test_the_instructions_list_the_answers():
     prompt = ways.recipe_prompt("sort", "Sort messages", ["refund", "other"], rows(1, 1))
     assert "- refund\n- other" in prompt and "Examples:\nQuestion:" in prompt
     assert "- " not in ways.recipe_prompt("write", "Answer in our tone", [])
+
+
+def test_single_characters_are_words_and_no_words_is_refused():
+    ratings = [Row(f"r{i}", "51"[i % 2], ["good", "bad"][i % 2], "typed") for i in range(12)]
+    model = ways.fit(ratings, [], ["good", "bad"])
+    assert model.answer_many(["5", "1"]) == ["good", "bad"]
+    assert ways.load(model.dump()).chances_many(["5"]) == model.chances_many(["5"])
+    thumbs = [
+        Row(r.id, {"5": "\U0001f44d", "1": "\U0001f44e"}[r.question], r.answer, "typed") for r in ratings
+    ]
+    with pytest.raises(Rejected):
+        ways.fit(thumbs, [], ["good", "bad"])
+
+
+def test_unknown_words_are_not_called_clear():
+    model = ways.fit(rows(90, 1), rows(30, 2), [*TOPICS])
+    assert model.margin > 0
+    assert model.answer("zzzz qqqq")[2] is False

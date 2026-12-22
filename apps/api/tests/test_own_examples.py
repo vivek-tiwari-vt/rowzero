@@ -5,6 +5,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from app.services.own_ai import scoring, ways
 from app.services.own_ai.examples import Row, check, screen_written, scrubbed, seal, split
 from app.services.workspaces import Rejected
 
@@ -46,13 +47,17 @@ def test_every_check():
         "6": ["no_answer"],
         "7": ["answer_not_listed"],
         "8": ["too_long"],
+        "9": ["two_answers"],
+        "10": ["two_answers"],
     }
     assert found.removed == {"2", "3"}
+    assert found.group["3"] == found.group["2"] == "1" and found.group["10"] == "9"
+    assert found.group["6"] == "6" and found.rows[1].answer == "delivery"
 
 
 def test_under_ten_is_refused():
     with pytest.raises(Rejected):
-        split(rows(9), "sort")
+        split(rows(9), "sort", ["refund", "delivery"])
 
 
 @settings(max_examples=30, deadline=None)
@@ -62,14 +67,16 @@ def test_split(count, kinds, shuffle):
     every = rows(count, labels)
     # A near copy of every fifth row, which must land beside the row it copies.
     every += [Row(f"c{r.id}", r.question + ".", r.answer, "typed") for r in every[::5]]
-    parts = split(every, "sort")
+    parts = split(every, "sort", labels)
     mixed = list(every)
     shuffle.shuffle(mixed)
-    assert split(mixed, "sort") == parts
+    assert split(mixed, "sort", labels) == parts
     where = {r.id: name for name in ("learn", "tune", "exam") for r in getattr(parts, name)}
     assert sorted(where) == sorted(r.id for r in every)
     assert all(where[f"c{r.id}"] == where[r.id] for r in every[:count:5])
     assert 1 <= len(parts.exam) <= 240
+    if count >= 100:
+        assert abs(len(parts.tune) / len(every) - 0.1) < 0.03
     if count >= 100:
         for label in labels:
             whole = sum(r.answer == label for r in every) / len(every)
@@ -79,11 +86,12 @@ def test_split(count, kinds, shuffle):
 
 def test_exam_is_capped_and_written_rows_only_learn():
     every = rows(1500)
-    exam = split(every, "sort").exam
+    listed = ["refund", "delivery"]
+    exam = split(every, "sort", listed).exam
     assert len(exam) == 240
     written = rows(30, source="made_up", start=1500)
     copied = Row("w-copy", exam[0].question, exam[0].answer, "made_up")
-    parts = split([*every, *written, copied], "sort")
+    parts = split([*every, *written, copied], "sort", listed)
     assert parts.exam == exam and not any(r.source == "made_up" for r in parts.tune)
     assert {r.id for r in written} <= {r.id for r in parts.learn}
     assert copied not in parts.learn
@@ -117,8 +125,58 @@ def test_personal_details_are_replaced():
     assert "jo@" not in clean.question + clean.answer
 
 
-def test_two_thousand_rows_are_checked_quickly():
-    every = [Row(f"r{i}", sentence(i, 40), "refund", "typed") for i in range(2000)]
+def test_another_spelling_of_an_answer_is_the_listed_one_all_the_way():
+    listed = ["Card arrival", "Why"]
+    every = [
+        Row(f"r{i:03}", sentence(i), ("card  ARRIVAL", "why")[i % 2], "hugging_face") for i in range(100)
+    ]
+    checked = check(every, "sort", listed)
+    assert checked.found == {} and {r.answer for r in checked.rows} == set(listed)
+    parts = split(every, "sort", listed)
+    assert {r.answer for r in parts.learn + parts.tune + parts.exam} == set(listed)
+    model = ways.fit(parts.learn, parts.tune, listed)
+    truth = {r.id: r.answer for r in parts.exam}
+    assert set(model.answer_many([r.question for r in parts.exam])) <= set(listed)
+    assert scoring.macro_f1(truth, truth) == 100
+
+
+def test_an_answer_off_the_list_never_reaches_the_exam():
+    listed = ["refund", "delivery"]
+    parts = split(rows(150, ("refund", "delivery", "weather")), "sort", listed)
+    assert {r.answer for r in parts.learn + parts.tune + parts.exam} == set(listed)
+
+
+def test_the_answered_one_of_two_near_written_answers_is_kept():
+    question = "How do I return a jacket I bought last week"
+    unanswered = Row("1", question, None, "typed")
+    answered = Row("2", question + "?", "Send it back within 30 days.", "typed")
+    assert check([unanswered, answered], "write", []).removed == set()
+    assert check([answered, unanswered], "write", []).removed == {"1"}
+    other = Row("3", question + "!", "Post it to us.", "typed")
+    assert check([answered, other], "write", []).removed == {"3"}
+
+
+# 44 distinct letters give 126 patterns of 3 to 5. Changing the tail changes a known number of them, so
+# the likeness of two such texts is the share they have in common.
+LETTERS = (
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR".lower()[:26]
+    + "\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f0\u00f1"
+)
+
+
+@pytest.mark.parametrize(("tail", "near"), [(3, True), (6, False)])
+def test_near_means_nine_tenths_alike(tail, near):
+    other = LETTERS[:-tail] + "0123456789"[:tail]
+    every = [Row("1", LETTERS, "refund", "typed"), Row("2", other, "refund", "typed")]
+    assert (check(every, "sort", ["refund"]).removed == {"2"}) is near
+
+
+@pytest.mark.parametrize("letters", ["abcdefghijklmnopqrstuvwxyz ", "bdkaeiou "])
+def test_two_thousand_long_rows_are_checked_quickly(letters):
+    rng = random.Random(1)
+    every = [Row(f"r{i}", "".join(rng.choices(letters, k=4000)), "refund", "typed") for i in range(2000)]
+    every += [Row("copy", every[7].question[:-1] + "!", "refund", "typed")]
     started = time.perf_counter()
-    check(every, "sort", ["refund"])
+    found = check(every, "sort", ["refund"])
     assert time.perf_counter() - started < 5
+    assert found.removed == {"copy"}

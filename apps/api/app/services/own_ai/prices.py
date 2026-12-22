@@ -6,8 +6,9 @@ from datetime import date
 from app.schemas.own_ai import GpuName
 
 READ_ON = date(2026, 12, 21)
-NEBIUS = "docs.nebius.com, without tax"
-TOKEN_FACTORY = "Nebius Token Factory price list, as given in docs/09-PLATFORM-SPEC.md 9.5"
+NEBIUS = "https://docs.nebius.com, without tax"
+TOKEN_FACTORY = "https://docs.nebius.com, the Token Factory figures of docs/09-PLATFORM-SPEC.md 9.5"
+DISK = "https://docs.nebius.com/serverless/resources/pricing, network SSD"
 
 
 @dataclass(frozen=True)
@@ -56,8 +57,7 @@ PRICES = Prices(
     lightning_out=Price(0.24, READ_ON, TOKEN_FACTORY),
     super_in=Price(0.30, READ_ON, TOKEN_FACTORY),
     super_out=Price(0.90, READ_ON, TOKEN_FACTORY),
-    # shortcut: the spec gives no disk price; replace with the figure from Nebius's page before launch.
-    disk=Price(0.0001, READ_ON, "assumed, not read from a price page"),
+    disk=Price(0.071 / 730, READ_ON, DISK),  # $0.071 per GiB and month of 730 hours
 )
 
 

@@ -51,7 +51,7 @@ def test_every_price_says_when_and_where_it_was_read():
     prices = [gpu.price for gpu in PRICES.gpus]
     prices += [PRICES.lightning_in, PRICES.lightning_out, PRICES.super_in, PRICES.super_out, PRICES.disk]
     for price in prices:
-        assert price.read_on and price.source.strip()
+        assert price.read_on and price.source.startswith("https://")
 
 
 def test_worked_by_hand():
@@ -66,8 +66,8 @@ def test_worked_by_hand():
     #   exam: 2 * 300 answers of 30 characters = 18,000 characters
     #                  4,000 tokens / 400 = 10 s = $0.0043 -> $0.01
     #                  6,000 tokens / 20 = 300 s = $0.129 -> $0.13
-    #   disk: 100 + 4 * 8.04e9 / 2^30 = 129.95 GiB at $0.0001 a GiB-hour
-    #                  367.5 s -> $0.0013 -> $0.01;  1877 s -> $0.0068 -> $0.01
+    #   disk: 100 + 4 * 8.04e9 / 2^30 = 129.95 GiB at $0.071 a month of 730 hours
+    #                  367.5 s -> $0.0013 -> $0.01;  1877 s -> $0.0066 -> $0.01
     #   total: low 0.14+0.03+0.01+0.01 = 0.19, high 0.56+0.13+0.13+0.01 = 0.83, limit 0.90.
     #   worst: one hour of GPU and disk is $1.561 -> $1.57, more than the limit.
     result = cost(model(4_020_000_000), work(), choose(rounds=3))
@@ -134,9 +134,9 @@ small = st.fixed_dictionaries(
 )
 
 
-def priced(p):
+def priced(p, region=EU):
     choices = choose(*p["ways"], rounds=p["rounds"], written_examples=p["written"])
-    return cost(model(p["weights"]), work(p["examples"], p["chars"], p["kind"]), choices)
+    return cost(model(p["weights"]), work(p["examples"], p["chars"], p["kind"]), choices, region=region)
 
 
 @settings(max_examples=60, deadline=None)
@@ -151,20 +151,69 @@ def test_the_totals_hold_together(p):
     assert prices == sorted(prices)
 
 
-# In eu-north1 every step up in GPU also costs more for the same work. It is not so everywhere: a B200
-# does the same work for less than an H200, so there a larger model can honestly be cheaper.
+REGIONS = ["eu-north1", "eu-north2", "eu-west1", "us-central1", "uk-south2", "eu-south1", "me-west1"]
+
+
 @settings(max_examples=80, deadline=None)
 @given(
     small,
     st.sampled_from(["examples", "rounds", "chars", "weights", "written"]),
     st.floats(1.01, 3),
+    st.sampled_from(REGIONS),
 )
-def test_more_never_costs_less(p, what, factor):
+def test_more_never_costs_less(p, what, factor, region):
     bigger = dict(p, **{what: int(p[what] * factor) + 1})
     bigger["rounds"] = min(bigger["rounds"], 10)
     bigger["written"] = min(bigger["written"], 500)
-    before, after = priced(p), priced(bigger)
+    before, after = priced(p, region), priced(bigger, region)
     if "trained" in p["ways"] and after.chosen is None:
         return  # too large for any GPU: nothing to compare
     assert after.low_usd >= before.low_usd
     assert after.high_usd >= before.high_usd
+
+
+def test_the_default_gpu_is_the_cheapest_for_the_job_not_per_hour():
+    result = cost(model(40_000_000_000), work(2000, 2000), choose(rounds=5), region="us-central1")
+    assert result.chosen.gpu == "b200"
+    assert [other.gpu for other in result.others] == ["h200"]
+    assert result.chosen.usd_per_hour > result.others[0].usd_per_hour
+    assert result.chosen.high_usd < result.others[0].high_usd
+
+
+def test_a_model_over_nine_tenths_of_the_memory_needs_the_next_gpu():
+    assert cost(model(17_700_000_000), work(), choose()).chosen.gpu == "l40s"  # 42.94 GB of 43.2
+    assert cost(model(18_500_000_000), work(), choose()).chosen.gpu != "l40s"  # 44.7 GB
+
+
+def test_who_may_not_rent_cannot():
+    args = (model(10**9), work(), choose())
+    refused = estimate(*args, region=EU, cannot_rent="sign_in")
+    assert (refused.can_rent, refused.cannot_rent) == (False, "sign_in")
+    assert cost(*args).can_rent
+
+
+def test_token_factory_by_hand():
+    # 1,000 examples of 450 characters; 100 tune and 200 exam questions of 450; answers of 30.
+    # Lightning $0.06 in, $0.24 out; Super VL $0.30 in, $0.90 out, per million characters-as-tokens.
+    #   written, one: 450 * (10*0.06 + 0.24 + 0.30 + 0.90) = 450 * 2.04 = 918; 200 of them = 183,600
+    #     / 4.5 = 40,800 -> $0.05;  / 3 = 61,200 -> $0.07
+    #   instructions: 3 rounds * 100 + 2 * 200 = 700 calls of (450 + 10*450) * 0.06 + 30 * 0.24 = 304.2
+    #     = 212,940 / 4.5 = 47,320 -> $0.05;  / 3 = 70,980 -> $0.08
+    #   second AI: 2 * (200 + 10) = 420 calls of (450 + 60) * 0.30 + 20 * 0.90 = 171 = 71,820
+    #     / 4.5 = 15,960 -> $0.02;  / 3 = 23,940 -> $0.03
+    choices = choose("instructions", rounds=3, written_examples=200)
+    result = cost(model(10**9), work(kind="write"), choices)
+    assert {line.part: (line.low_usd, line.high_usd) for line in result.lines} == {
+        "write_examples": (0.05, 0.07),
+        "exam": (0.05, 0.08),
+        "second_ai": (0.02, 0.03),
+    }
+
+
+def test_minutes_and_the_cost_of_staying_open():
+    # The hand-worked job: 367.5 s on the low side and 1,876.9 s on the high side.
+    result = cost(model(4_020_000_000), work(), choose(rounds=3))
+    assert result.chosen.low_minutes == pytest.approx(367.5 / 60, abs=0.02)
+    assert result.chosen.high_minutes == pytest.approx(1876.9 / 60, abs=0.02)
+    # $1.548 and 129.95 GiB of disk an hour is $1.5606; a day is $37.46.
+    assert (result.open_per_hour_usd, result.open_per_day_usd) == (1.57, 37.46)

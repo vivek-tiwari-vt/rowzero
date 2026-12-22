@@ -21,7 +21,11 @@ FEATURES = 20_000
 CLEAR_SHOULD_BE_RIGHT = 0.9
 MARGIN_WITHOUT_TUNE = 0.5
 QUOTES = "\"'`\u201c\u201d\u2018\u2019"
-SHAPES = {"word": {"ngram_range": (1, 2)}, "char": {"analyzer": "char_wb", "ngram_range": (3, 5)}}
+# Single letters and digits count: a rating such as "5" is a whole question.
+SHAPES = {
+    "word": {"ngram_range": (1, 2), "token_pattern": r"(?u)\b\w+\b"},
+    "char": {"analyzer": "char_wb", "ngram_range": (3, 5)},
+}
 
 
 @dataclass(frozen=True)
@@ -128,7 +132,10 @@ def fit(learn: Sequence[Row], tune: Sequence[Row], answers: Sequence[str]) -> Si
     questions = [row.question for row in used]
     vectorizers = {}
     for name, shape in SHAPES.items():
-        vectorizer = TfidfVectorizer(max_features=FEATURES, **shape).fit(questions)
+        try:
+            vectorizer = TfidfVectorizer(max_features=FEATURES, **shape).fit(questions)
+        except ValueError as error:  # an empty vocabulary
+            raise Rejected("The questions hold no words or numbers to learn from.") from error
         terms = sorted(vectorizer.vocabulary_, key=vectorizer.vocabulary_.get)
         vectorizers[name] = _vectorizer(name, terms, vectorizer.idf_.tolist())
     features = hstack([v.transform(questions) for v in vectorizers.values()]).tocsr()

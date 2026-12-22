@@ -21,6 +21,8 @@ ROWS = "https://datasets-server.huggingface.co"
 SECONDS = 10
 KEPT_SECONDS = 600
 MAX_BYTES = 2_000_000
+KEPT_ANSWERS = 100
+KEPT_BYTES = 10_000_000
 PAGE = 100
 SPREAD_PAGES = 20
 EXPAND = ["safetensors", "gated", "private", "cardData", "config", "downloads", "tags", "usedStorage", "sha"]
@@ -37,6 +39,7 @@ SUGGESTED = frozenset(
 )
 OPEN_LICENCES = frozenset("apache-2.0 mit bsd bsd-2-clause bsd-3-clause openmdw-1.1".split())
 COMPRESSED_TAGS = frozenset({"gguf", "gptq", "awq"})
+STRICTNESS: tuple[LicenceUse, ...] = ("open", "read_first", "not_for_business")
 
 
 @dataclass(frozen=True)
@@ -101,15 +104,16 @@ def judge_model(facts: ModelFacts, region: str) -> HubModel:
 
 
 def _licence(item: dict[str, Any]) -> str | None:
+    """The licence of a model or dataset; when it names several, the strictest one."""
     card = item.get("cardData") or {}
-    licence = card.get("license") or next(
-        (tag.removeprefix("license:") for tag in item.get("tags") or [] if tag.startswith("license:")), None
-    )
-    if isinstance(licence, list):  # datasets may name several; the strictest one counts
-        licence = next((one for one in licence if licence_use(one) != "open"), licence[0])
-    if licence in (None, "other"):
-        return card.get("license_name") or licence
-    return licence
+    named = card.get("license") or [
+        tag.removeprefix("license:") for tag in item.get("tags") or [] if tag.startswith("license:")
+    ]
+    if isinstance(named, str):
+        named = [named]
+    other = card.get("license_name")
+    named = [other or one if one == "other" else one for one in named]
+    return max(named, key=lambda one: STRICTNESS.index(licence_use(one)), default=other)
 
 
 def _model_facts(item: dict[str, Any]) -> ModelFacts:
@@ -189,9 +193,13 @@ class HubClient:
         self._http = http
         self._token = token
         self._clock = clock
-        self._kept: dict[str, tuple[float, Any]] = {}
+        self._kept: dict[str, tuple[float, int, Any]] = {}  # asked at, bytes, answer
 
-    async def _fetch(self, url: httpx.URL, token: str | None) -> Any:
+    async def _fetch(self, url: httpx.URL, token: str | None) -> tuple[Any, int]:
+        """The answer and its size in bytes."""
+        if token and not (token.isascii() and token.isprintable()):
+            # httpx would fail with an error that shows the whole header.
+            raise Rejected("A Hugging Face token holds only plain letters, digits and signs.")
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         body = bytearray()
         try:
@@ -214,19 +222,23 @@ class HubClient:
                             body += chunk
                             if len(body) > MAX_BYTES:
                                 raise Rejected("Hugging Face sent more than can be read.")
-                        return json.loads(bytes(body))
+                        return json.loads(bytes(body)), len(body)
             raise Rejected("Hugging Face kept redirecting.")
-        except (httpx.HTTPError, TimeoutError, json.JSONDecodeError):
+        except (httpx.HTTPError, TimeoutError, json.JSONDecodeError, UnicodeError):
             # Dropped on purpose: httpx errors carry the request, and with it the token.
             raise Rejected("Hugging Face did not answer.") from None
 
     async def _get(self, url: str, params: Sequence[tuple[str, Any]] = ()) -> Any:
         address = httpx.URL(url, params=list(params)) if params else httpx.URL(url)
-        now = self._clock()
-        self._kept = {key: kept for key, kept in self._kept.items() if now - kept[0] < KEPT_SECONDS}
-        if str(address) not in self._kept:
-            self._kept[str(address)] = (now, await self._fetch(address, self._token))
-        return self._kept[str(address)][1]
+        key, now = str(address), self._clock()
+        self._kept = {k: kept for k, kept in self._kept.items() if now - kept[0] < KEPT_SECONDS}
+        if key in self._kept:
+            return self._kept[key][2]
+        answer, size = await self._fetch(address, self._token)
+        self._kept[key] = (now, size, answer)
+        while len(self._kept) > KEPT_ANSWERS or sum(kept[1] for kept in self._kept.values()) > KEPT_BYTES:
+            del self._kept[next(iter(self._kept))]  # the oldest
+        return answer
 
     async def search_models(self, text: str) -> list[ModelFacts]:
         params = [("search", text), ("pipeline_tag", "text-generation"), ("sort", "downloads"), ("limit", 20)]
@@ -303,14 +315,18 @@ class HubClient:
                 raise Rejected(f"The dataset has no column {column!r}.")
         where = _where(answer_column, only_answers, classes[answer_column]) if only_answers else None
         runs = min(rows, max(math.ceil(rows / PAGE), SPREAD_PAGES))
-        length = math.ceil(rows / runs)
-        first = await self._page(query, 0, length, where)
+        taken = [i * rows // runs for i in range(runs + 1)]  # how many of `rows` come before run i
+        first = await self._page(query, 0, taken[1], where)
         total = first.get("num_rows_total") or 0
         if total <= rows:
-            offsets = range(length, total, length)
+            wanted = [(offset, PAGE) for offset in range(taken[1], total, PAGE)]
         else:
-            offsets = [i * total // runs for i in range(1, runs)]
-        pages = [first] + [await self._page(query, offset, length, where) for offset in offsets]
+            # Each run starts after the rows already taken and its share of those left out, so runs
+            # never overlap and their lengths add up to `rows`.
+            wanted = [
+                (taken[i] + i * (total - rows) // runs, taken[i + 1] - taken[i]) for i in range(1, runs)
+            ]
+        pages = [first] + [await self._page(query, offset, length, where) for offset, length in wanted]
         pairs = [
             (
                 _cell(item["row"].get(question_column), classes[question_column]),
@@ -319,11 +335,11 @@ class HubClient:
             for page in pages
             for item in page["rows"]
         ]
-        return [pair for pair in pairs if pair[0]][:rows]
+        return [pair for pair in pairs if pair[0]]
 
     async def whoami(self, token: str) -> str:
         """The account name the token belongs to. Never kept."""
-        account = await self._fetch(httpx.URL(f"{HUB}/api/whoami-v2"), token)
+        account, _ = await self._fetch(httpx.URL(f"{HUB}/api/whoami-v2"), token)
         return str(account["name"])
 
 

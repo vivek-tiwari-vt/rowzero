@@ -8,14 +8,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
-from sklearn.feature_extraction.text import CountVectorizer
-from sklearn.preprocessing import normalize
+from scipy.sparse import csr_matrix
 
 from app.schemas.own_ai import ExampleSource, OwnAiKind, TextCheck
 from app.services.profiler import scrub_text
 from app.services.workspaces import Rejected
 
-NEAR = 0.9 - 1e-9
+# A hair under the referee's 0.9: the two work the likeness out differently, and no pair it calls near may
+# be split apart here.
+NEAR = 0.899
+# The fingerprint of a text's patterns. It estimates a likeness within about 0.01, so only pairs whose
+# estimate is within BAND of NEAR are worked out exactly.
+SKETCH_BITS = 13
+BAND = 0.05
+# Texts holding no more different patterns than this are compared exactly and all at once.
+DENSE_COLUMNS = 2**15
 MAX_CHARS = 4000
 MIN_KEPT = 10
 MAX_EXAM = 240
@@ -33,10 +40,14 @@ class Row:
 
 @dataclass(frozen=True)
 class Checked:
-    """`found` lists what each row id was caught by (rows with nothing are absent); `removed` are copies."""
+    """`rows` are the ones to store: a "sort" answer on the list is spelled as the list spells it.
+    `found` lists what each row id was caught by (rows with nothing are absent); `removed` are copies.
+    `group` gives every row the id of the first row it is a near copy of, directly or through others."""
 
+    rows: list[Row]
     found: dict[str, list[TextCheck]]
     removed: frozenset[str]
+    group: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -62,13 +73,39 @@ def _plain(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
+def _patterns(text: str) -> tuple[np.ndarray, np.ndarray]:
+    """The text's character patterns of 3 to 5 as sorted 64-bit codes, and their counts at unit length."""
+    chars = np.frombuffer(text.encode("utf-32-le", "surrogatepass"), dtype=np.uint32).astype(np.uint64)
+    window, codes = chars, []
+    for length in range(2, 6):
+        window = window[:-1] * np.uint64(1_000_003) + chars[length - 1 :]
+        if length >= 3:
+            codes.append((window + np.uint64(length)) * np.uint64(0x9E3779B97F4A7C15))
+    found, counts = np.unique(np.concatenate(codes), return_counts=True)
+    return found, (counts / np.linalg.norm(counts)).astype(np.float32) if len(found) else counts
+
+
+def _sketch(codes: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """A short vector whose dot product with another's estimates the likeness of the two texts."""
+    bucket = (codes >> np.uint64(64 - SKETCH_BITS)).astype(np.int64)
+    signed = np.where(codes >> np.uint64(63 - SKETCH_BITS) & np.uint64(1), weights, -weights)
+    short = np.bincount(bucket, weights=signed, minlength=1 << SKETCH_BITS).astype(np.float32)
+    return short / (np.linalg.norm(short) or 1)
+
+
+def _matrix(patterns: Sequence[tuple[np.ndarray, np.ndarray]]) -> csr_matrix:
+    """One row per text, one column per pattern found anywhere: the exact likeness is their dot product."""
+    found, columns = np.unique(np.concatenate([codes for codes, _ in patterns]), return_inverse=True)
+    ends = np.cumsum([0, *(len(codes) for codes, _ in patterns)])
+    values = np.concatenate([weights for _, weights in patterns])
+    return csr_matrix((values, columns, ends), shape=(len(patterns), len(found)))
+
+
 def _near_pairs(texts: Sequence[str]) -> list[tuple[int, int]]:
     """Every pair (earlier, later) that reads the same: equal, or cosine of character patterns 0.9 or more.
 
     No IDF: the likeness of two texts must not depend on what else is in the list.
     """
-    # shortcut: 2,000 texts take 1 s at 300 characters and 20 s at the 4,000 limit; call it off the event
-    # loop, and index candidates first if long texts turn out to be common.
     plain = [_plain(text) for text in texts]
     pairs = set()
     first: dict[str, int] = {}
@@ -76,14 +113,29 @@ def _near_pairs(texts: Sequence[str]) -> list[tuple[int, int]]:
         if text in first:
             pairs.add((first[text], index))
         first.setdefault(text, index)
-    if any(len(text) >= 3 for text in plain):
-        counts = CountVectorizer(analyzer="char", ngram_range=(3, 5)).fit_transform(plain)
-        vectors = normalize(counts.astype(np.float64))
-        for start in range(0, len(plain), BLOCK):
-            product = (vectors[start : start + BLOCK] @ vectors.T).tocoo()
-            keep = product.data >= NEAR
-            rows, columns = product.row[keep] + start, product.col[keep]
-            pairs.update((int(j), int(i)) for i, j in zip(rows, columns, strict=True) if j < i)
+    patterns = [_patterns(text) for text in plain]
+    sketches = np.zeros((len(plain), 1 << SKETCH_BITS), dtype=np.float32)
+    for index, (codes, weights) in enumerate(patterns):
+        sketches[index] = _sketch(codes, weights)
+    vectors, band, exact = sketches, BAND, None
+    for start in range(0, len(plain), BLOCK):
+        likely = vectors[start : start + BLOCK] @ vectors.T
+        if exact is None and np.count_nonzero(np.abs(likely - NEAR) < band) > 10 * len(plain):
+            # Many texts built from the same few words: pair by pair would take minutes.
+            exact = _matrix(patterns)
+            if exact.shape[1] <= DENSE_COLUMNS:
+                vectors, band = exact.toarray().astype(np.float32), 0.0
+                likely = vectors[start : start + BLOCK] @ vectors.T
+        for later, row in enumerate(likely, start=start):
+            estimate = row[:later]
+            near = np.nonzero(estimate >= NEAR + band)[0]
+            unsure = np.nonzero((estimate >= NEAR - band) & (estimate < NEAR + band))[0]
+            if len(unsure):
+                if exact is None:
+                    exact = _matrix(patterns)
+                alike = exact[unsure] @ exact[later].toarray().ravel()
+                near = np.concatenate([near, unsure[alike >= NEAR]])
+            pairs.update((earlier, later) for earlier in near.tolist())
     return sorted(pairs, key=lambda pair: (pair[1], pair[0]))
 
 
@@ -102,11 +154,22 @@ def _groups(count: int, pairs: Sequence[tuple[int, int]]) -> list[int]:
     return [root(i) for i in range(count)]
 
 
+def listed_answer(answer: str | None, answers: Sequence[str]) -> str | None:
+    """The listed spelling of an answer, ignoring case and spacing, or None when it is not on the list."""
+    said = _plain(answer or "")
+    return next((one for one in answers if _plain(one) == said), None)
+
+
+def _as_listed(row: Row, kind: OwnAiKind, answers: Sequence[str]) -> Row:
+    listed = listed_answer(row.answer, answers) if kind == "sort" else None
+    return row if listed is None else replace(row, answer=listed)
+
+
 def check(rows: Sequence[Row], kind: OwnAiKind, answers: Sequence[str]) -> Checked:
     """The checks of 9.3 over the rows, oldest first: of two copies the earlier one stays.
 
-    Copies are removed. A near copy with another answer in a "sort" job is not a copy ("turn it on" and
-    "turn it off" read almost alike); both stay and the split keeps them together.
+    Copies are removed. In a "sort" job two near copies with different answers are not copies ("turn it
+    on" and "turn it off" read almost alike): both stay, flagged, and the split keeps them together.
     """
     found: dict[str, list[TextCheck]] = {}
     removed: set[str] = set()
@@ -115,33 +178,38 @@ def check(rows: Sequence[Row], kind: OwnAiKind, answers: Sequence[str]) -> Check
         if what not in found.setdefault(row.id, []):
             found[row.id].append(what)
 
-    listed = {_plain(answer) for answer in answers}
+    rows = [_as_listed(row, kind, answers) for row in rows]
     given = [_plain(row.answer or "") for row in rows]
     for row, answer in zip(rows, given, strict=True):
         if not answer:
             note(row, "no_answer")
-        elif kind == "sort" and answer not in listed:
+        elif kind == "sort" and listed_answer(row.answer, answers) is None:
             note(row, "answer_not_listed")
         if len(row.question) > MAX_CHARS or len(row.answer or "") > MAX_CHARS:
             note(row, "too_long")
 
     questions = [_plain(row.question) for row in rows]
-    for i, j in _near_pairs(questions):
+    pairs = _near_pairs(questions)
+    for i, j in pairs:
         if rows[i].id in removed or rows[j].id in removed:
             continue
         same_question = questions[i] == questions[j]
-        if same_question and given[i] == given[j]:
-            note(rows[j], "exact_copy")
-        elif same_question and given[i] and given[j]:
-            note(rows[i], "two_answers")
-            note(rows[j], "two_answers")
+        if kind == "write" and not same_question:
+            if given[j] and not given[i]:
+                continue  # the later row is the only one of the two that can be used
+        elif given[i] != given[j]:
+            if given[i] and given[j]:
+                note(rows[i], "two_answers")
+                note(rows[j], "two_answers")
             continue
-        elif not same_question and (kind == "write" or given[i] == given[j]):
-            note(rows[j], "near_copy")
-        else:
-            continue
+        note(rows[j], "exact_copy" if same_question and given[i] == given[j] else "near_copy")
         removed.add(rows[j].id)
-    return Checked(found, frozenset(removed))
+    first: dict[int, str] = {}
+    group = {
+        row.id: first.setdefault(number, row.id)
+        for row, number in zip(rows, _groups(len(rows), pairs), strict=True)
+    }
+    return Checked(rows, found, frozenset(removed), group)
 
 
 def _shares(sizes: dict[str, int], total: int) -> dict[str, int]:
@@ -155,13 +223,21 @@ def _shares(sizes: dict[str, int], total: int) -> dict[str, int]:
     return share
 
 
-def split(rows: Sequence[Row], kind: OwnAiKind, seed: int = SEED) -> Split:
+def split(rows: Sequence[Row], kind: OwnAiKind, answers: Sequence[str], seed: int = SEED) -> Split:
     """70 learn, 10 tune, 20 exam (at most 240), by group of near copies, each answer keeping its share.
 
-    Give it the kept rows; rows without an answer are left out. Written ("made_up") rows only ever learn,
+    Give it the kept rows; rows without an answer are left out, and so are "sort" rows whose answer is
+    not one of `answers` (the others come back spelled as listed). Written ("made_up") rows only ever learn,
     and one that reads like a tune or exam question is left out. The order of `rows` does not matter.
     """
-    usable = sorted((row for row in rows if _plain(row.answer or "")), key=lambda row: row.id)
+    usable = sorted(
+        (
+            _as_listed(row, kind, answers)
+            for row in rows
+            if _plain(row.answer or "") and (kind != "sort" or listed_answer(row.answer, answers))
+        ),
+        key=lambda row: row.id,
+    )
     real = [row for row in usable if row.source != "made_up"]
     if len(real) < MIN_KEPT:
         raise Rejected(f"At least {MIN_KEPT} examples with an answer are needed; there are {len(real)}.")

@@ -140,7 +140,7 @@ def estimate(
     region: str,
     cannot_rent: CannotRent | None,
 ) -> Estimate:
-    """The cost of `choices` on these examples.
+    """The cost of `choices` on these examples, on the chosen GPU, else the one with the lowest high side.
 
     `speeds` holds the share of peak speed measured on finished jobs. `cannot_rent` comes from the rental
     rules and is passed through. Once written examples are counted in `examples`, pass
@@ -166,7 +166,11 @@ def estimate(
             high_minutes=high_s / 60,
         )
         options.append((choice, gpu, lines))
-    picked = next((o for o in options if choices.gpu in (None, o[1].name)), None)
+    if choices.gpu is None:
+        # Cheapest for this job, not per hour: a faster GPU can cost less in all.
+        picked = min(options, key=lambda o: (o[0].high_usd, o[0].usd_per_hour), default=None)
+    else:
+        picked = next((o for o in options if o[1].name == choices.gpu), None)
     lines = picked[2] if picked else _merged(token_lines)
 
     low = _total(line.low_usd for line in lines)

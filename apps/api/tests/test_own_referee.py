@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 
 import pytest
@@ -44,7 +45,7 @@ def test_an_honest_run_is_never_blocked(case):
     assert (real.score, real.low, real.high) == pytest.approx(
         (score, *scoring.score_range(truth, after)), abs=1e-9
     )
-    assert real.better_than_start == (scoring.verdict(truth, dict(sitting.start), after) == "better")
+    assert real.versus_start == scoring.verdict(truth, dict(sitting.start), after)
 
 
 @settings(max_examples=40, deadline=None)
@@ -60,12 +61,22 @@ def test_every_tampering_is_caught(case, data):
         return blocked(judge(exam, learning, sitting, sealed, score))
 
     assert "score_matches" in verdict(sitting=replace(sitting, after=flipped))
+    other = next(a for a in sorted({r.answer for r in exam}) if a not in (row.answer, said))
+    swapped = list(sitting.after)
+    swapped[i] = (key, other)
+    changed = scoring.macro_f1({r.id: r.answer for r in exam}, dict(swapped))
+    if abs(changed - score) > 1e-6:
+        assert "score_matches" in verdict(sitting=replace(sitting, after=swapped))
     relabelled = [*exam[:i], replace(row, answer="a0" if row.answer != "a0" else "a1"), *exam[i + 1 :]]
     assert "same_exam" in verdict(exam=relabelled)
     assert "same_exam" in verdict(sealed="0" * 64)
-    assert "score_matches" in verdict(score=score + data.draw(st.sampled_from([-1, -0.01, 0.01, 1])))
+    assert "score_matches" in verdict(
+        score=score + data.draw(st.sampled_from([-1, -0.01, -0.004, -0.0001, 0.0001, 0.004, 0.01, 1]))
+    )
     for broken in (sitting.after[:i] + sitting.after[i + 1 :], [*sitting.after, sitting.after[i]]):
         assert "all_answered" in verdict(sitting=replace(sitting, after=broken))
+    for broken in (sitting.start[:i] + sitting.start[i + 1 :], [*sitting.start, sitting.start[i]]):
+        assert "all_answered" in verdict(sitting=replace(sitting, start=broken))
     for broken_exam in (exam[:i] + exam[i + 1 :], [*exam, row]):
         assert "same_exam" in verdict(exam=broken_exam)
     for copy in (row.question, row.question.upper() + "  ", row.question + "."):
@@ -76,7 +87,7 @@ def test_what_the_split_learns_from_is_never_called_seen():
     rows = [examples.Row(f"r{i:03}", sentence(i), "ab"[i % 2], "typed") for i in range(100)]
     rows += [examples.Row(f"c{r.id}", r.question + "?", r.answer, "typed") for r in rows[::3]]
     rows += [examples.Row("w", rows[1].question + "!", "b", "made_up")]
-    parts = examples.split(rows, "sort")
+    parts = examples.split(rows, "sort", ["a", "b"])
     exam = [ExamRow(r.id, r.question, r.answer) for r in parts.exam]
     after = [(r.id, r.answer) for r in exam]
     learning = [r.question for r in parts.learn + parts.tune]
@@ -112,7 +123,7 @@ def test_the_second_ai_must_pass_its_own_test():
     assert blocked(judge(exam, learning, few, sealed, 85)) == {"second_ai"}
 
 
-REAL = Recomputed(score=82.447, low=76.02, high=88.5, better_than_start=True)
+REAL = Recomputed(score=82.447, low=76.02, high=88.5, versus_start="better")
 
 
 @pytest.mark.parametrize(
@@ -135,8 +146,34 @@ REAL = Recomputed(score=82.447, low=76.02, high=88.5, better_than_start=True)
         ("82." + "4" * 300, "blocked"),
         ("it scores ninety", "no_figure"),
         ("very good", "no_figure"),
+        ("it scores 1,234,5", "blocked"),
+        ("scores 1,234,56 points", "blocked"),
+        ("1,234,567,8", "blocked"),
+        ("9" * 400, "blocked"),
     ],
 )
 def test_claims(claim, outcome):
     verdict = check_claim(claim, REAL)
     assert verdict.outcome == outcome and verdict.real_score == 82.447
+
+
+@given(st.one_of(st.text(max_size=400), st.text("0123456789,.- %", max_size=400)))
+def test_any_claim_gets_a_verdict_with_finite_figures(text):
+    assert all(math.isfinite(figure) for figure in check_claim(text, REAL).claimed)
+
+
+def test_a_model_no_better_than_its_start_is_a_caution():
+    exam, learning, sitting, sealed, score = honest(120, 2, [])
+    same = replace(sitting, start=sitting.after)
+    found = {c.check: (c.outcome, c.found) for c in judge(exam, learning, same, sealed, score).checks}
+    assert found["beats_start"] == ("caution", "same")
+    report = judge(exam, learning, sitting, sealed, score)
+    assert {c.check: c.found for c in report.checks}["beats_start"] == "better"
+
+
+def test_too_few_of_one_answer_is_a_caution_with_its_count():
+    exam, learning, sitting, sealed, score = honest(240, 2, [])
+    exam = [replace(r, answer="a1" if i < 5 else "a0") for i, r in enumerate(exam)]
+    checks = judge(exam, learning, sitting, sealed, score).checks
+    rows = next(c for c in checks if c.check == "enough_rows")
+    assert (rows.outcome, rows.expected, rows.found) == ("caution", 30, 5)
