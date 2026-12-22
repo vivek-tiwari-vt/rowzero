@@ -1,25 +1,29 @@
 import json
 import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import zip_longest
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import AnchorRow, Policy, Workspace, WorkspaceRow
+from app.models.entities import AnchorRow, GuestVisit, Policy, Workspace, WorkspaceRow
 from app.schemas.api import WorkspaceCreate, WorkspaceCreated
 from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.access import Viewer, can_see, is_owner
 from app.services.activity import record
 from app.services.counterfactual import constraint_columns
-from app.services.profiler import TableRefused, check_size, off_loop, profile_frame, redact_row
-from app.services.workspaces import Conflict, Rejected, summary
+from app.services.profiler import MAX_ROW_BYTES, check_size, profile_frame, redact_row, row_bytes
+from app.services.workspaces import Conflict, Rejected, check_held, summary
 
 MAX_ANCHORS = 32
 VALIDATION_ROWS = 40
 # For each guest or team.
 MAX_BUSINESSES = 10
+# What the stored rows and the profile of one uploaded business may take.
+MAX_BUSINESS_BYTES = 5_000_000
 STREAM_ROWS_KEPT = 2000
 
 
@@ -66,43 +70,31 @@ def stratified(labels: list[str], limit: int) -> list[int]:
     return in_turn[:limit]
 
 
-async def create_workspace(
-    session: AsyncSession,
-    config: WorkspaceCreate,
-    frame: pd.DataFrame,
-    pii_key: bytes,
-    allow_external_db_uri: bool,
-    viewer: Viewer,
-) -> WorkspaceCreated:
-    """Turns uploaded rows and an operator's settings into a workspace with anchors, a validation slice and a stream."""
+@dataclass
+class Prepared:
+    """A table turned into everything a new business stores, apart from who owns it."""
+
+    profile: SchemaProfile
+    anchors: list[tuple[dict[str, Any], str]]
+    rows: list[dict[str, Any]]
+    """Validation and stream rows, as the fields of a `WorkspaceRow`."""
+    validation_count: int
+    stream_count: int
+    stream_total: int
+
+
+def prepare(
+    config: WorkspaceCreate, frame: pd.DataFrame, pii_key: bytes, allow_external_db_uri: bool
+) -> Prepared:
+    """All the table work of a new business. It needs no database, so it holds no connection while it runs."""
     if config.database_uri is not None:
         raise Rejected(
             "This build has no database connector. Upload a CSV or Parquet file instead."
             if allow_external_db_uri
             else "Connecting to a database is switched off on this server. Upload a CSV or Parquet file instead."
         )
-    owner = (
-        Workspace.owner_team_id == viewer.team.id
-        if viewer.team
-        else Workspace.owner_guest_hash == viewer.guest_hash
-    )
-    if await session.scalar(select(func.count()).select_from(Workspace).where(owner)) >= MAX_BUSINESSES:
-        raise Rejected(
-            f"You have {MAX_BUSINESSES} businesses, which is the most. Remove one before adding another."
-        )
-    slug = config.slug
-    taken_by = await session.scalar(select(Workspace).where(Workspace.slug == slug))
-    if taken_by is not None:
-        if can_see(taken_by, viewer):
-            raise Conflict(f"A workspace with the slug {slug!r} already exists. Choose another slug.")
-        # A 409 would tell the visitor that somebody else's business exists.
-        slug = f"{slug[:33]}_{secrets.token_hex(3)}"
-
-    try:
-        check_size(len(frame), len(frame.columns))
-    except TableRefused as error:
-        raise Rejected(str(error)) from error
-    profile = await off_loop(profile_frame, frame, config.target_column)
+    check_size(len(frame), len(frame.columns))
+    profile = profile_frame(frame, config.target_column)
     kinds = {column.name: column.kind for column in profile.columns}
     for role, name in (("target", config.target_column), ("value-at-risk", config.value_at_risk_column)):
         if name not in kinds:
@@ -121,7 +113,7 @@ async def create_workspace(
     for column in profile.columns:
         column.description = config.column_descriptions.get(column.name, "")
 
-    rows = await off_loop(records, frame)
+    rows = records(frame)
     labels = [
         str(row[config.target_column]) if row[config.target_column] is not None else None for row in rows
     ]
@@ -144,6 +136,64 @@ async def create_workspace(
     taken = set(anchor_positions) | set(validation_positions)
     stream_positions = [position for position in range(len(rows)) if position not in taken]
 
+    id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
+    anchors = []
+    for position in anchor_positions:
+        features = {name: value for name, value in rows[position].items() if name != config.target_column}
+        anchors.append((redact_row(features, profile, pii_key), labels[position]))
+    kept = []
+    for split, positions in (
+        ("validation", validation_positions),
+        ("stream", stream_positions[:STREAM_ROWS_KEPT]),
+    ):
+        for order, position in enumerate(positions):
+            features = {name: value for name, value in rows[position].items() if name not in outcomes}
+            # From the redacted row: an id column may itself hold personal details.
+            own_id = redact_row(rows[position], profile, pii_key)[id_column] if id_column else None
+            kept.append(
+                {
+                    "split": split,
+                    "position": order,
+                    "external_row_id": str(own_id) if id_column else f"row-{position + 1}",
+                    "masked_payload": redact_row(features, profile, pii_key),
+                    "ground_truth_label": labels[position]
+                    if labels[position] in config.class_descriptions
+                    else None,
+                    "ground_truth_amount": rows[position].get(config.regression_column),
+                }
+            )
+    sizes = [row_bytes(payload) for payload, _ in anchors] + [
+        row_bytes(row["masked_payload"]) for row in kept
+    ]
+    if max(sizes) > MAX_ROW_BYTES:
+        raise Rejected(f"An order can hold at most {MAX_ROW_BYTES // 1000} KB.")
+    if sum(sizes) + row_bytes(profile.model_dump()) > MAX_BUSINESS_BYTES:
+        raise Rejected(
+            f"The rows that would be kept hold more than {MAX_BUSINESS_BYTES // 1_000_000} MB. "
+            "Send fewer or shorter columns."
+        )
+    return Prepared(
+        profile,
+        anchors,
+        kept,
+        len(validation_positions),
+        min(len(stream_positions), STREAM_ROWS_KEPT),
+        len(stream_positions),
+    )
+
+
+async def create_workspace(
+    session: AsyncSession, config: WorkspaceCreate, prepared: Prepared, viewer: Viewer
+) -> WorkspaceCreated:
+    """Stores a prepared table as a business of `viewer`, with anchors, a validation slice and a stream."""
+    slug = config.slug
+    taken_by = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+    if taken_by is not None:
+        if can_see(taken_by, viewer):
+            raise Conflict(f"A workspace with the slug {slug!r} already exists. Choose another slug.")
+        # A 409 would tell the visitor that somebody else's business exists.
+        slug = f"{slug[:33]}_{secrets.token_hex(3)}"
+
     workspace = Workspace(
         slug=slug,
         name=config.name,
@@ -151,11 +201,20 @@ async def create_workspace(
         owner_guest_hash=None if viewer.team else viewer.guest_hash,
         industry_template=None,
         value_at_risk_column=config.value_at_risk_column,
-        schema_profile=profile.model_dump(),
+        schema_profile=prepared.profile.model_dump(),
         controllable_levers=[lever.model_dump() for lever in config.controllable_levers],
     )
     session.add(workspace)
     await session.flush()
+    await check_held(
+        session,
+        Workspace,
+        viewer,
+        MAX_BUSINESSES,
+        f"You have {MAX_BUSINESSES} businesses, which is the most. Remove one before adding another.",
+    )
+    if workspace.owner_guest_hash is not None:
+        session.add(GuestVisit(workspace_id=workspace.id, seen_at=datetime.now(UTC)))
     session.add(
         Policy(
             workspace_id=workspace.id,
@@ -167,44 +226,18 @@ async def create_workspace(
             safe_classes=config.safe_classes,
         )
     )
-    id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
-    for position in anchor_positions:
-        features = {name: value for name, value in rows[position].items() if name != config.target_column}
+    for payload, label in prepared.anchors:
         session.add(
-            AnchorRow(
-                workspace_id=workspace.id,
-                row_payload=redact_row(features, profile, pii_key),
-                assigned_label=labels[position],
-                source="upload",
-            )
+            AnchorRow(workspace_id=workspace.id, row_payload=payload, assigned_label=label, source="upload")
         )
-    for split, positions in (
-        ("validation", validation_positions),
-        ("stream", stream_positions[:STREAM_ROWS_KEPT]),
-    ):
-        for order, position in enumerate(positions):
-            features = {name: value for name, value in rows[position].items() if name not in outcomes}
-            # From the redacted row: an id column may itself hold personal details.
-            own_id = redact_row(rows[position], profile, pii_key)[id_column] if id_column else None
-            session.add(
-                WorkspaceRow(
-                    workspace_id=workspace.id,
-                    split=split,
-                    position=order,
-                    external_row_id=str(own_id) if id_column else f"row-{position + 1}",
-                    masked_payload=redact_row(features, profile, pii_key),
-                    ground_truth_label=labels[position]
-                    if labels[position] in config.class_descriptions
-                    else None,
-                    ground_truth_amount=rows[position].get(config.regression_column),
-                )
-            )
+    for row in prepared.rows:
+        session.add(WorkspaceRow(workspace_id=workspace.id, **row))
     record(session, "business_added", viewer, workspace)
     await session.flush()
     return WorkspaceCreated(
         workspace=await summary(session, workspace, is_owner(workspace, viewer)),
-        anchors_created=len(anchor_positions),
-        validation_rows=len(validation_positions),
-        stream_rows=min(len(stream_positions), STREAM_ROWS_KEPT),
-        rows_dropped=max(len(stream_positions) - STREAM_ROWS_KEPT, 0),
+        anchors_created=len(prepared.anchors),
+        validation_rows=prepared.validation_count,
+        stream_rows=prepared.stream_count,
+        rows_dropped=max(prepared.stream_total - STREAM_ROWS_KEPT, 0),
     )

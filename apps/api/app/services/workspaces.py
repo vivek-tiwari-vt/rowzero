@@ -31,7 +31,7 @@ from app.schemas.api import (
     WorkspaceKpis,
     WorkspaceSummary,
 )
-from app.schemas.gpu import GPUContextBundle
+from app.schemas.gpu import MIN_ANCHORS, GPUContextBundle
 from app.services.access import Forbidden, Viewer, can_see, is_owner, is_public
 from app.services.activity import utc
 from app.services.context_bundle import build_bundle
@@ -116,6 +116,17 @@ async def all_anchors(session: AsyncSession, workspace: Workspace) -> list[Ancho
             .order_by(AnchorRow.created_at, AnchorRow.id)
         )
     )
+
+
+def check_enough_examples(policy: Policy, enabled: list[AnchorRow]) -> None:
+    """Raises Conflict, in words for a person, when the model could not learn from these examples."""
+    if len(enabled) < MIN_ANCHORS:
+        raise Conflict(f"The model needs at least {MIN_ANCHORS} examples. Switch another one on first.")
+    column = policy.regression_column
+    if column and sum(isinstance(a.row_payload.get(column), int | float) for a in enabled) < MIN_ANCHORS:
+        raise Conflict(
+            f"The model needs at least {MIN_ANCHORS} examples with an amount. Switch another one on first."
+        )
 
 
 async def live_bundle(session: AsyncSession, workspace: Workspace, policy: Policy) -> GPUContextBundle:
@@ -369,3 +380,24 @@ def ending(answered: str | None, order: str, payload: dict, replayed: dict[str, 
         return answered
     row = replayed.get(order)
     return row.ground_truth_label if row and row.masked_payload == payload else None
+
+
+def owned_by(who: Viewer) -> dict[str, object]:
+    """The owner columns of what `who` adds."""
+    if who.team is not None:
+        return {"owner_team_id": who.team.id}
+    return {"owner_guest_hash": who.guest_hash}
+
+
+async def check_held(
+    session: AsyncSession, model: type[Workspace] | type[OwnAi], who: Viewer, most: int, refusal: str
+) -> None:
+    """Raises Rejected when the owner of `who` holds more than `most` of `model`, counting what this
+    transaction added: flush first. Requests made at the same time are then counted one after another."""
+    owner = owned_by(who)
+    # SQLite lets one transaction write at a time; Postgres needs to be told.
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(str(owner)))))
+    mine = [getattr(model, name) == value for name, value in owner.items()]
+    if await session.scalar(select(func.count()).select_from(model).where(*mine)) > most:
+        raise Rejected(refusal)

@@ -3,26 +3,41 @@ import csv
 import hashlib
 import hmac
 import io
+import json
 import math
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from app.schemas.profile import MAX_COLUMNS, ColumnKind, ColumnProfile, PiiKind, SchemaProfile
+from app.schemas.profile import ColumnKind, ColumnProfile, PiiKind, SchemaProfile
+from app.services.parquet_check import (
+    MAX_ROWS,
+    MAX_TEXT_CHARS,
+    REFUSED,
+    TOO_MUCH_MEMORY,
+    TableRefused,
+    check_size,
+    too_large,
+    too_much_text,
+)
 
-MAX_ROWS = 100_000
-MAX_TEXT_CHARS = 10_000
-# What a table may take in memory once its packing is undone.
-MAX_UNPACKED_BYTES = 200 * 1024 * 1024
-BATCH_ROWS = 100
-# At most this many tables are read or profiled at once in the whole process.
-TABLES_AT_ONCE = ThreadPoolExecutor(2, thread_name_prefix="tables")
+# At most this many tables are read or profiled at once in the whole process, and this many more may wait.
+TABLES_AT_ONCE_COUNT = 2
+TABLES_WAITING = 4
+TABLES_AT_ONCE = ThreadPoolExecutor(TABLES_AT_ONCE_COUNT, thread_name_prefix="tables")
+# What the check of one Parquet file may take, and how long.
+CHECK_MEMORY_BYTES = 600 * 1024 * 1024
+CHECK_TIMEOUT_S = 30.0
+# One order of a business, as it is stored.
+MAX_ROW_BYTES = 20_000
 MAX_LEVER_OPTIONS = 8
 MAX_LISTED_VALUES = 10
 MAX_CATEGORIES = 50
@@ -42,7 +57,11 @@ NAME_HINTS: dict[PiiKind, re.Pattern[str]] = {
     "phone": re.compile(r"phone|mobile|tel", re.IGNORECASE),
     "ssn": re.compile(r"ssn|social", re.IGNORECASE),
 }
-INLINE_PII = re.compile(rf"(?P<email>{EMAIL})|(?P<ssn>\b{SSN}\b)|(?P<card>\b{CARD}\b)|(?P<phone>{PHONE})")
+# An address starts only where no address character precedes it, so a long text is read once, not once
+# from each of its characters.
+INLINE_PII = re.compile(
+    rf"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{{|}}~-])(?P<email>{EMAIL})|(?P<ssn>\b{SSN}\b)|(?P<card>\b{CARD}\b)|(?P<phone>{PHONE})"
+)
 
 
 def luhn_valid(digits: str) -> bool:
@@ -60,28 +79,27 @@ def is_card(value: str) -> bool:
     return digits.isdigit() and 13 <= len(digits) <= 19 and luhn_valid(digits)
 
 
-class TableRefused(ValueError):
-    """A table that is too large or cannot be read. The message is for the person who uploaded it."""
+class TablesBusy(RuntimeError):
+    pass
+
+
+_waiting = 0
 
 
 async def off_loop[T](work: Callable[..., T], *args: Any) -> T:
-    """Runs table work away from the event loop."""
-    return await asyncio.get_running_loop().run_in_executor(TABLES_AT_ONCE, work, *args)
+    """Runs table work away from the event loop. Refused when many tables are already waiting."""
+    global _waiting
+    if _waiting >= TABLES_AT_ONCE_COUNT + TABLES_WAITING:
+        raise TablesBusy("Many tables are being read right now. Try again in a minute.")
+    _waiting += 1
+    try:
+        return await asyncio.get_running_loop().run_in_executor(TABLES_AT_ONCE, work, *args)
+    finally:
+        _waiting -= 1
 
 
-def check_size(rows: int, columns: int) -> None:
-    if rows > MAX_ROWS:
-        raise TableRefused(f"The table has {rows:,} rows or more; the limit is {MAX_ROWS:,}.")
-    if columns > MAX_COLUMNS:
-        raise TableRefused(f"The table has more than {MAX_COLUMNS} columns.")
-
-
-def too_much_text() -> TableRefused:
-    return TableRefused(f"A text in the table is longer than {MAX_TEXT_CHARS:,} characters.")
-
-
-def too_large() -> TableRefused:
-    return TableRefused(f"Unpacked, the table is larger than {MAX_UNPACKED_BYTES // (1024 * 1024)} MB.")
+def row_bytes(row: dict[str, Any]) -> int:
+    return len(json.dumps(row, ensure_ascii=False, default=str).encode("utf-8", "surrogatepass"))
 
 
 def read_csv(data: bytes) -> pd.DataFrame:
@@ -100,61 +118,34 @@ def read_csv(data: bytes) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(data), nrows=MAX_ROWS + 1)
 
 
-def is_text(kind: pa.DataType) -> bool:
-    if pa.types.is_dictionary(kind):
-        kind = kind.value_type
-    return (
-        pa.types.is_string(kind)
-        or pa.types.is_large_string(kind)
-        or pa.types.is_binary(kind)
-        or pa.types.is_large_binary(kind)
-    )
+def check_apart(data: bytes) -> None:
+    """Has `parquet_check` read the whole file first, in a process that may die of it."""
+    try:
+        checked = subprocess.run(
+            [sys.executable, "-m", "app.services.parquet_check", str(CHECK_MEMORY_BYTES)],
+            input=data,
+            capture_output=True,
+            timeout=CHECK_TIMEOUT_S,
+            cwd=Path(__file__).parents[2],
+        )
+    except subprocess.TimeoutExpired as error:
+        raise TableRefused("Reading the table took too long.") from error
+    if checked.returncode == REFUSED:
+        raise TableRefused(checked.stdout.decode().strip())
+    # Below zero: the system ended the process.
+    if checked.returncode == TOO_MUCH_MEMORY or checked.returncode < 0:
+        raise too_large()
+    if checked.returncode:
+        raise ValueError("Not a readable Parquet file.")
 
 
 def read_parquet(data: bytes) -> pd.DataFrame:
-    """A few hundred bytes of Parquet can unpack to gigabytes, so the file's own figures are checked first,
-    then the rows are read in small batches with text kept packed, and only then converted."""
-    described = pq.ParquetFile(io.BytesIO(data))
-    meta, schema = described.metadata, described.schema_arrow
-    check_size(meta.num_rows, len(schema))
-    groups = [meta.row_group(index) for index in range(meta.num_row_groups)]
-    if sum(group.total_byte_size for group in groups) > MAX_UNPACKED_BYTES:
-        raise too_large()
-    if any(pa.types.is_nested(field.type) for field in schema):
-        raise TableRefused("A column of the table holds lists or structures. Give each value its own column.")
-    wide = [field.type.byte_width for field in schema if pa.types.is_fixed_size_binary(field.type)]
-    if sum(wide) * meta.num_rows > MAX_UNPACKED_BYTES:
-        raise too_large()
-    # This packing stores a text as "the start of the one before, plus", which hides its real size.
-    if any(
-        "DELTA_BYTE_ARRAY" in group.column(column).encodings
-        for group in groups
-        for column in range(group.num_columns)
-    ):
-        raise TableRefused("This way of packing a Parquet file is not read. Save it again, or send a CSV.")
-    texts = [field.name for field in schema if is_text(field.type)]
-    batches, rows, unpacked = [], 0, 0
-    reader = pq.ParquetFile(io.BytesIO(data), read_dictionary=texts)
-    for batch in reader.iter_batches(batch_size=BATCH_ROWS):
-        rows += batch.num_rows
-        check_size(rows, batch.num_columns)
-        for column in batch.columns:
-            if not (pa.types.is_dictionary(column.type) and is_text(column.type)):
-                unpacked += column.nbytes
-                continue
-            is_string = column.type.value_type in (pa.string(), pa.large_string())
-            lengths = (pc.utf8_length if is_string else pc.binary_length)(column.dictionary)
-            if (pc.max(lengths).as_py() or 0) > MAX_TEXT_CHARS:
-                raise too_much_text()
-            unpacked += pc.sum(lengths.take(column.indices)).as_py() or 0
-        if unpacked > MAX_UNPACKED_BYTES:
-            raise too_large()
-        batches.append(batch)
-    return to_frame(pa.Table.from_batches(batches, schema=reader.schema_arrow))
+    check_apart(data)
+    return to_frame(pq.ParquetFile(io.BytesIO(data)).read())
 
 
 def to_frame(table: pa.Table) -> pd.DataFrame:
-    """The checked table as pandas holds it, with the packed text columns as plain text again."""
+    """The checked table as pandas holds it, with categories as plain text."""
     for index, field in enumerate(table.schema):
         if pa.types.is_dictionary(field.type):
             plain = field.type.value_type
@@ -309,3 +300,12 @@ def redact_row(row: dict[str, Any], profile: SchemaProfile, key: bytes) -> dict[
         else:
             redacted[name] = value
     return redacted
+
+
+def frame_of(rows: list[dict[str, Any]]) -> pd.DataFrame:
+    """Rows sent as JSON as a table, refused for their size before it is built."""
+    names: set[str] = set()
+    for row in rows:
+        names.update(row)
+        check_size(len(rows), len(names))
+    return pd.DataFrame(rows)

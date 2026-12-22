@@ -1,7 +1,6 @@
 import asyncio
 import json
 import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -21,6 +20,8 @@ from app.routes.deps import (
     limit_forensics,
     limit_scores,
     table,
+    table_work,
+    take,
     uploaded,
     viewer,
 )
@@ -54,14 +55,13 @@ from app.services.arena_runner import run_arena
 from app.services.automations import save_orders
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
-from app.services.idle_businesses import opened, remove_business
-from app.services.profiler import off_loop, profile_frame, redact_row
+from app.services.idle_businesses import remove_business
+from app.services.profiler import frame_of, profile_frame, redact_row
 from app.services.scoring import (
     Meter,
     demo_rows,
     evaluate,
     judged,
-    known_values,
     levers_of,
     masked,
     row_score,
@@ -71,7 +71,13 @@ from app.services.scoring import (
 from app.services.tracing import recorder
 from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
 from app.services.workshop.live import scorer_for
-from app.services.workspace_builder import check_known_values, check_levers, create_workspace, records
+from app.services.workspace_builder import (
+    check_known_values,
+    check_levers,
+    create_workspace,
+    prepare,
+    records,
+)
 from app.services.workspaces import (
     Conflict,
     NotFound,
@@ -79,8 +85,10 @@ from app.services.workspaces import (
     active_policy,
     all_anchors,
     anchor_out,
+    check_enough_examples,
     decision_out,
     decision_page,
+    enabled_anchors,
     get_workspace,
     live_bundle,
     policy_out,
@@ -127,7 +135,7 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
         config = WorkspaceCreate.model_validate_json(await request.body())
         if config.database_uri is None and not config.rows:
             raise Rejected("Send the rows in 'rows', or upload a CSV or Parquet file as a multipart form.")
-        frame = pd.DataFrame(config.rows or [])
+        frame = await table_work(frame_of, config.rows or [])
     else:
         form = await request.form()
         config = WorkspaceCreate.model_validate_json(str(form.get("config", "")))
@@ -137,10 +145,12 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
         else:
             frame = pd.DataFrame()
     state = request.app.state
+    prepared = await table_work(
+        prepare, config, frame, pii_key(request), state.settings.allow_external_db_uri
+    )
+    take(request, state.new_business_limiter)
     async with state.sessions() as session:
-        created = await create_workspace(
-            session, config, frame, pii_key(request), state.settings.allow_external_db_uri, who
-        )
+        created = await create_workspace(session, config, prepared, who)
         await session.commit()
     # A removed business may have had this slug; its replay position must not carry over.
     await state.streams.forget(created.workspace.slug)
@@ -151,8 +161,6 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
 async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
     async with request.app.state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
-        if workspace.owner_guest_hash is not None and is_owner(workspace, who):
-            await opened(request.app.state.sessions, workspace.id, datetime.now(UTC))
         policy = await active_policy(session, workspace)
         return WorkspaceDetail(
             slug=workspace.slug,
@@ -218,8 +226,11 @@ async def toggle_anchor(
         changed = anchor.is_enabled != body.is_enabled
         anchor.is_enabled = body.is_enabled
         await session.flush()
+        policy = await active_policy(session, workspace)
+        if not body.is_enabled:
+            check_enough_examples(policy, await enabled_anchors(session, workspace))
         try:
-            bundle = await live_bundle(session, workspace, await active_policy(session, workspace))
+            bundle = await live_bundle(session, workspace, policy)
             synced, tier = await state.gpu.sync(bundle)
         except ValidationError as error:
             raise Conflict(
@@ -245,6 +256,11 @@ async def toggle_anchor(
         )
 
 
+def described(frame: pd.DataFrame, key: bytes) -> tuple[SchemaProfile, list[dict]]:
+    profile = profile_frame(frame)
+    return profile, [redact_row(row, profile, key) for row in records(frame.head(SAMPLE_ROWS))]
+
+
 @router.post("/{slug}/ingest")
 async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
     """Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.
@@ -261,12 +277,12 @@ async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
         return IngestResponse(kind="image", draft=draft)
     limit_scores(request)
     frame = await table(data, filename)
-    profile = await off_loop(profile_frame, frame)
+    profile, sample_rows = await table_work(described, frame, pii_key(request))
     return IngestResponse(
         kind="table",
         schema_profile=profile,
         lever_candidates=[column.name for column in profile.columns if column.lever_candidate],
-        sample_rows=[redact_row(row, profile, pii_key(request)) for row in records(frame.head(SAMPLE_ROWS))],
+        sample_rows=sample_rows,
     )
 
 
@@ -350,10 +366,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 if is_public(workspace):
                     rows = await demo_rows(session, workspace, body.rows)
                 else:
-                    rows = [
-                        masked(known_values(row, workspace), workspace, policy, pii_key(request))
-                        for row in body.rows
-                    ]
+                    rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
                 step.set(rows=len(rows))
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)

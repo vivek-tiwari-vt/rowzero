@@ -10,7 +10,7 @@ type PiiKind = NonNullable<ColumnProfile["pii_kind"]>;
 // Limits mirror the API: vision.MAX_IMAGE_BYTES, deps.MAX_UPLOAD_BYTES, gpu MIN_ANCHORS,
 // workspace_builder.MAX_ANCHORS, WorkspaceCreate.class_descriptions, profiler.MAX_LEVER_OPTIONS.
 export const IMAGE_LIMIT_MB = 4;
-export const TABLE_LIMIT_MB = 10;
+export const TABLE_LIMIT_MB = 9;
 export const MIN_ANCHORS = 2;
 export const MAX_ANCHORS = 32;
 export const MIN_CLASSES = 2;

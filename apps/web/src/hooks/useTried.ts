@@ -28,7 +28,7 @@ export function useTried(slug: string, row: Record<string, unknown>) {
       const mine = ++sequence.current;
       later(250, () => {
         if (Object.keys(next).length === 0) return setResult(NOTHING);
-        whatIf(slug, { row: { ...row, ...next }, overrides: {} }).then(
+        whatIf(slug, { row: { ...row, ...next } as Parameters<typeof whatIf>[1]["row"], overrides: {} }).then(
           (data) => mine === sequence.current && setResult({ asked: next, data, error: null }),
           (caught: unknown) => mine === sequence.current && setResult({ asked: next, data: null, error: caught instanceof ApiError ? caught : new ApiError(0, String(caught)) }),
         );

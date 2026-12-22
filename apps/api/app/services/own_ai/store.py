@@ -63,8 +63,10 @@ from app.services.workspaces import (
     Conflict,
     NotFound,
     Rejected,
+    check_held,
     get_owned,
     get_workspace,
+    owned_by,
     remove_own_ais,
 )
 
@@ -292,16 +294,13 @@ def new_slug(name: str) -> str:
     return f"{plain[:40] or 'ai'}-{secrets.token_hex(4)}"
 
 
+FULL = f"You have {MAX_OWN_AIS} AIs of your own, which is the most. Remove one first."
+
+
 async def check_room(session: AsyncSession, who: Viewer) -> None:
     mine = [getattr(OwnAi, name) == value for name, value in owned_by(who).items()]
     if await session.scalar(select(func.count()).select_from(OwnAi).where(*mine)) >= MAX_OWN_AIS:
-        raise Rejected(f"You have {MAX_OWN_AIS} AIs of your own, which is the most. Remove one first.")
-
-
-def owned_by(who: Viewer) -> dict[str, object]:
-    if who.team is not None:
-        return {"owner_team_id": who.team.id}
-    return {"owner_guest_hash": who.guest_hash}
+        raise Rejected(FULL)
 
 
 async def _asked_about_goal(own_ai: Own, goal: str) -> str | None:
@@ -339,6 +338,7 @@ async def create(
     )
     session.add(own)
     await session.flush()
+    await check_held(session, OwnAi, who, MAX_OWN_AIS, FULL)
     note(session, "own_ai_added", who, own, workspace)
     return own
 
@@ -357,6 +357,7 @@ async def copy(session: AsyncSession, who: Viewer, original: OwnAi, workspace: W
     )
     session.add(own)
     await session.flush()
+    await check_held(session, OwnAi, who, MAX_OWN_AIS, FULL)
     for row in await examples_of(session, original):
         session.add(
             OwnExample(

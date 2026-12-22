@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -19,11 +20,11 @@ from hypothesis import HealthCheck, given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from test_access import add_business, browser, sign_up
 
 from app.config import Settings
-from app.models.entities import OutsideCall, Span, Workspace
+from app.models.entities import OutsideCall, Span, StreamDecision, Workspace
 from app.schemas.seed import SeedTemplate
 from app.services.connectors import outside
 from app.services.connectors.composio import TOOLS
@@ -484,6 +485,19 @@ async def test_nothing_a_visitor_typed_leaves(
         assert await not_sent(api_apps) == NOT_OURS
     assert not fake.calls
     assert "delivery_not_sent" in (await api_apps.client.get(f"{V1}/activity")).text
+
+    # An order stored before demos scored only their own rows may still hold typed words, or a typed id.
+    for typed in ({"masked_payload": rows[0] | {"note": "typed"}}, {"external_row_id": "typed-1"}):
+        decisions = await waiting(api_apps, templates)
+        async with api_apps.app.state.sessions() as session:
+            await session.execute(
+                update(StreamDecision).where(StreamDecision.id == UUID(decisions[0]["id"])).values(**typed)
+            )
+            await session.commit()
+        await approve(api_apps, decisions[0])
+        await sent(api_apps)
+        assert await not_sent(api_apps) == NOT_OURS
+    assert not fake.calls
 
 
 async def test_a_business_of_a_visitor_or_a_team_sends_nothing(

@@ -11,8 +11,10 @@ Name = Annotated[str, StringConstraints(max_length=MAX_NAME)]
 SentValue = Name | int | float
 MAX_LEVERS = 8
 MAX_COLUMNS = 200
-# One row as a visitor sends it; the size of its values is held by the limit on the request body.
-SentRow = Annotated[dict[Name, Any], Field(max_length=MAX_COLUMNS)]
+# One cell of a table, or of one row a visitor sends.
+MAX_CELL_CHARS = 10_000
+SentCell = Annotated[str, StringConstraints(max_length=MAX_CELL_CHARS)] | bool | int | float | None
+SentRow = Annotated[dict[Name, SentCell], Field(max_length=MAX_COLUMNS)]
 
 
 # Here, below every schema that names it, so that none has to import the workshop's.

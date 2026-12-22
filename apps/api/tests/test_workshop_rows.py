@@ -15,6 +15,7 @@ from app.services.workshop import made_up
 from app.services.workshop.clean import clean, exam_copy
 from app.services.workshop.pool import Pool, Row, collect, key, learnable_columns, prepare
 from app.services.workspace_builder import create_workspace
+from app.services.workspace_builder import prepare as prepare_upload
 from app.services.workspaces import active_policy, get_workspace
 from tests.conftest import PII_KEY, Api
 
@@ -243,7 +244,7 @@ async def test_an_upload_keeps_the_amounts_for_the_workshop_and_out_of_the_rows(
         natural_language_policy="Check late parcels.",
     )
     async with api.app.state.sessions() as session:
-        await create_workspace(session, config, frame, PII_KEY, False, SYSTEM)
+        await create_workspace(session, config, prepare_upload(config, frame, PII_KEY, False), SYSTEM)
         await session.commit()
     pool = await pool_of(api, "parcels")
     task = prepare(pool, "amount", "delay")

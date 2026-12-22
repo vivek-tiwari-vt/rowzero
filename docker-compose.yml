@@ -58,6 +58,8 @@ services:
 
   api:
     restart: unless-stopped
+    # Two tables at once, each checked in a process of up to 700 MB, on top of the API itself.
+    mem_limit: 3g
     build:
       context: ./apps/api
       dockerfile: Dockerfile

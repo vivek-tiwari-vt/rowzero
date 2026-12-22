@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -10,9 +11,11 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.models.entities import Workspace
 from app.schemas.accounts import Permission
 from app.services.access import Viewer, require
 from app.services.accounts import GUEST_DAYS, digest, identify, new_token
+from app.services.idle_businesses import opened
 from app.services.profiler import TableRefused, off_loop, read_table
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.workspaces import Rejected
@@ -20,8 +23,8 @@ from app.services.workspaces import Rejected
 # Next.js passes on no more than this of a body.
 MAX_BODY_BYTES = 10 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
-# A file, with room left for the form around it.
-MAX_UPLOAD_BYTES = MAX_BODY_BYTES - 64 * 1024
+# A file. The page names the same figure; it leaves room under the body limit for the form around it.
+MAX_UPLOAD_BYTES = 9 * 1024 * 1024
 SESSION_COOKIE = "rz_session"
 GUEST_COOKIE = "rz_guest"
 
@@ -101,6 +104,18 @@ class NoNul:
             await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
             return
         await self.app(scope, receive, send)
+
+
+async def note_visit(request: Request) -> None:
+    """Any request a guest makes about a business of their own counts as opening it."""
+    slug, token = request.path_params.get("slug"), request.cookies.get(GUEST_COOKIE)
+    if slug and token:
+        await opened(
+            request.app.state.sessions,
+            datetime.now(UTC),
+            Workspace.slug == slug,
+            Workspace.owner_guest_hash == digest(token),
+        )
 
 
 class SameOrigin:
@@ -219,8 +234,13 @@ async def uploaded(form: Any) -> tuple[bytes, str]:
     return data, file.filename or ""
 
 
-async def table(data: bytes, filename: str) -> pd.DataFrame:
+async def table_work[T](work: Callable[..., T], *args: Any) -> T:
+    """Table work off the event loop, with a refused table answered as a rejected request."""
     try:
-        return await off_loop(read_table, data, filename)
+        return await off_loop(work, *args)
     except TableRefused as error:
         raise Rejected(str(error)) from error
+
+
+async def table(data: bytes, filename: str) -> pd.DataFrame:
+    return await table_work(read_table, data, filename)

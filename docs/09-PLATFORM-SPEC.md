@@ -421,11 +421,16 @@ What a visitor of the public link cannot go past. "Code" means a constant: chang
 | Limit | Default | Set in |
 |---|---|---|
 | Request body: a file upload (multipart); everything else. Over it: 413 | 10 MB; 1 MB | code, `routes/deps.py` (Next.js passes on no more than 10 MB) |
-| Uploaded file; picture | 10 MB less 64 KB; 4 MB | `routes/deps.py`; `services/vision.py`; the page's words: `apps/web/src/lib/connectDraft.ts` |
-| Table: rows; columns; one text; unpacked size | 100,000; 200; 10,000 characters; 200 MB | code, `services/profiler.py` (checked before a file is unpacked) |
-| Tables read or profiled at once | 2 | code, `services/profiler.py` |
+| Uploaded file; picture | 9 MB; 4 MB | `routes/deps.py`; `services/vision.py`; the page's words: `apps/web/src/lib/connectDraft.ts` |
+| Table: rows; columns; one text; unpacked size | 100,000; 200; 10,000 characters; 200 MB | code, `services/parquet_check.py` |
+| Checking one Parquet file, in a process of its own: memory; time | 600 MB on top of the process; 30 s | code, `services/profiler.py` |
+| One cell of a row sent as JSON | a text of 10,000 characters, a number, a yes or no, or empty | code, `schemas/profile.py` |
+| Tables read or profiled at once; waiting beyond that before 503 | 2; 4 | code, `services/profiler.py` |
 | Rules in words; possible fixes; answers to one fix; a name, value or condition | 4,000 characters; 8; 8; 200 characters | code, `schemas/api.py`, `schemas/profile.py`; every request field has a maximum, and a test proves it |
-| One order of one's own; a demo | 20 KB, the business's columns only; only the demo's own orders, by id | code, `services/scoring.py` |
+| One order of one's own, sent or stored from an upload; a demo | 20 KB, the business's columns only; only the demo's own orders, by id | code, `services/profiler.py`, `services/scoring.py` |
+| Rows and column figures stored for one uploaded business | 5 MB | code, `services/workspace_builder.py` |
+| New businesses, per address and day | 30 | code, `main.py` |
+| Memory of the API's container | 3 GB | `docker-compose.yml` |
 | Businesses; own AIs, for each guest or team | 10; 10 | code, `services/workspace_builder.py`, `services/own_ai/store.py` |
 | Orders in one score request; in a table a business is made from | 64; 100,000 | code, `schemas/api.py` |
 | Orders in one "answer them all"; rules of a business; a description | 1,000; 50; 1,000 characters | code, `schemas/automations.py`, `services/automations.py`, `schemas/api.py` |
@@ -433,7 +438,7 @@ What a visitor of the public link cannot go past. "Code" means a constant: chang
 | Saved screens of a business; comparisons listed for each number of examples | 30; 5 | code, `services/screens.py`, `services/workspaces.py` |
 | Questions to an own AI, per address and hour | 60 | code, `main.py` |
 | Stored versions of a business's rules | the newest 50, the first, and each one an order or the demo's seed names | code, `services/workspaces.py` |
-| A guest's own business that nobody opens or changes | removed after 14 days | code, `services/idle_businesses.py` |
+| A guest's own business that nobody opens, changes or asks through its open AIs | removed after 14 days; one from before visits were stored gets 14 days from the first round | code, `services/idle_businesses.py` |
 | Per address and 15 minutes: scores, table uploads and writes; model runs and new businesses; sign-in; written screens | 300; 30; 20; 20 | `RATE_LIMIT_SCORES_PER_15M`, `RATE_LIMIT_FORENSICS_PER_15M`, `RATE_LIMIT_AUTH_PER_15M`; `main.py` |
 | Language model calls a day, not counting "Train your own AI" | $1.00 | `LLM_SPEND_LIMIT_USD_PER_DAY` |
 | Inside it, the Arena's language-model lane a day | $0.25 | `ARENA_SPEND_LIMIT_USD_PER_DAY` |
