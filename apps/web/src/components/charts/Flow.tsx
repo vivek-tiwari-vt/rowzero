@@ -81,7 +81,7 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
                         ))
                       : null}
                     {tips.at?.id === key
-                      ? createPortal(<Tooltip tip={{ label: `${named.get(edge.source)!.label} to ${named.get(edge.target)!.label}`, rows: [{ value: formatAs(format, edge.value) }], x: tips.at.x, y: tips.at.y, isLeaving: tips.at.isLeaving, onGone: tips.gone }} />, tips.at.plot)
+                      ? createPortal(<Tooltip label={`${named.get(edge.source)!.label} to ${named.get(edge.target)!.label}`} rows={[{ value: formatAs(format, edge.value) }]} tips={tips} isLeaving={tips.at.isLeaving} />, tips.at.plot)
                       : null}
                   </g>
                 );

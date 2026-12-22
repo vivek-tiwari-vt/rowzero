@@ -99,6 +99,13 @@
   --card-pad: 24px;    /* inside a card; 16 on a phone */
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-draw: cubic-bezier(0.4, 0, 0.2, 1); /* only the wipes of charts */
+  /* The clock of every chart, repeated from lib/motion.ts */
+  --draw: 500ms;
+  --draw-mark: 300ms;
+  --draw-pop: 200ms;
+  --draw-end: 100ms;
+  --move: 250ms;
   --dur-fast: 120ms;   /* hover, press, colour */
   --dur-base: 200ms;   /* popover, expand, tab content */
   --dur-slow: 280ms;   /* modal, check draw; nothing is slower than 300 ms but the loops */
@@ -440,11 +447,19 @@
     filter: blur(4px);
   }
 
+  /* Before .press and .move, which must win on the nodes they share. */
+  [data-color],
+  [data-ink],
+  .trend-label {
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
   .press {
     transition:
       transform var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
   }
   .press:active:not(:disabled):not([aria-disabled="true"]) {
     transform: scale(0.97);
@@ -470,12 +485,104 @@
     box-shadow: 0 0 0 2px var(--status-critical-bg);
   }
 
-  /* Charts: marks glide from their old place to their new one. */
+  /* Charts: marks glide from their old place to their new one. Paths glide by MorphPath. */
   .move {
-    transition-property: left, top, width, height, x, y, cx, cy, d, stroke-dasharray, stroke-dashoffset;
-    transition-duration: 250ms;
-    transition-timing-function: var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out), left var(--move) var(--ease-out), top var(--move) var(--ease-out),
+      width var(--move) var(--ease-out), height var(--move) var(--ease-out), x var(--move) var(--ease-out), y var(--move) var(--ease-out),
+      cx var(--move) var(--ease-out), cy var(--move) var(--ease-out),
+      stroke-dasharray var(--move) var(--ease-out), stroke-dashoffset var(--move) var(--ease-out);
   }
+}
+
+.glide {
+  transition: transform var(--move) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.cell {
+  transition: background-color var(--move) var(--ease-out), color var(--move) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+/* The chart is being resized (hooks/useSize.ts). Stays after the three it switches off. */
+[data-still] :is(.move, .glide, .cell) {
+  transition: none;
+}
+
+/* One mark is pointed at: the shapes of the others go quiet, never their words. */
+[data-marks]:has([data-on]) [data-ink]:not([data-on], [data-on] *) {
+  opacity: 0.45;
+}
+
+/* The pointer on a time chart: a hairline and a ringed point on each line. */
+.crosshair {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  background: var(--text-muted);
+}
+.trend-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--bg-panel);
+  animation: dot-in var(--dur-fast) var(--ease-out) backwards;
+}
+/* Fades only: `scale` would also shrink the translate motion writes, and the dot would fly in from the corner. */
+@keyframes dot-in {
+  from { opacity: 0; }
+}
+/* A point dot of a series that got longer or shorter waits for its line to arrive (TrendSurface). */
+@media (prefers-reduced-motion: no-preference) {
+  .dot-late { animation: appear var(--dur-fast) var(--ease-out) var(--move) backwards; }
+}
+/* Where there is a pointer the date stands in the pill on the axis; a hand on a touch screen covers it. */
+@media (hover: hover) {
+  .tip-touch-label {
+    display: none;
+  }
+}
+
+/* The live line slides through a window: what is old fades out at its left edge. */
+.live-window {
+  mask-image: linear-gradient(to right, transparent, black 16px);
+}
+/* One pulse from the dot for each point that arrives; between them, and under reduced motion, there is none. */
+.live-pulse {
+  opacity: 0;
+  animation: live-pulse 800ms var(--ease-out);
+}
+@keyframes live-pulse {
+  from { opacity: 0.5; transform: scale(1); }
+  to { opacity: 0; transform: scale(3.5); }
+}
+
+/* The path's blocks: flat faces, quiet or lit (docs/03 5.4). */
+.face-top { fill: color-mix(in oklab, var(--text-muted) 10%, var(--bg-panel)); }
+.face-left { fill: color-mix(in oklab, var(--text-muted) 26%, var(--bg-panel)); }
+.face-right { fill: color-mix(in oklab, var(--text-muted) 40%, var(--bg-panel)); }
+.face-line { fill: none; }
+.face-link { fill: none; stroke: color-mix(in oklab, var(--text-muted) 26%, var(--bg-panel)); }
+/* The outline carries the contrast, so it stays 1 px when the picture shrinks to a phone. */
+:is(.face-top, .face-left, .face-right) { stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+:is(.face-top, .face-left, .face-right, .face-line) {
+  stroke: color-mix(in oklab, var(--text-muted) 85%, var(--bg-panel));
+  transition: fill var(--dur-base) var(--ease-out), stroke var(--dur-base) var(--ease-out);
+}
+.is-on .face-top { fill: color-mix(in oklab, var(--accent-text) 22%, var(--bg-panel)); }
+.is-on .face-left { fill: color-mix(in oklab, var(--accent-text) 55%, var(--bg-panel)); }
+.is-on .face-right { fill: color-mix(in oklab, var(--accent-text) 75%, var(--bg-panel)); }
+.is-on :is(.face-top, .face-left, .face-right, .face-line) { stroke: var(--accent-text); }
+
+/* An order on its way to the next step. It rests half-way, and stays there under reduced motion. */
+.carry { transform: translateX(calc(var(--link) / 2)); }
+@media (prefers-reduced-motion: no-preference) {
+  .carry { animation: carry 2400ms linear infinite; }
+}
+@keyframes carry {
+  from { transform: none; }
+  to { transform: translateX(var(--link)); }
 }
 
 /* The handle between two panels: a hairline that darkens when held, hovered or focused. */
@@ -508,32 +615,40 @@
   }
 }
 
-/* Charts draw once when first seen: `.draw-x` from the left, `.draw-y` from the baseline. */
+/* Charts draw once when first seen, never in the full-size view and never on paper. `--draw-delay` is the chart's
+   place in reading order, `--at` a mark's place in its chart (lib/motion.ts). */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-draw="wait"]:not([data-grown] *) :is(.draw-x, .draw-y, .draw-round, .draw-pop, .draw-end, .grow-x, .grow-y) { opacity: 0; }
+  /* Draws nothing: its end says that the chart is done (hooks/useDrawOnce.ts). */
+  [data-draw="run"]:not([data-grown] *) { animation: drawn calc(var(--draw) + var(--draw-end)) linear var(--draw-delay, 0ms); }
+  [data-draw="run"]:not([data-grown] *) .draw-x { animation: draw-x var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-y { animation: draw-y var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-round { animation: draw-round var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .grow-x { animation: grow-x var(--draw-mark) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .grow-y { animation: grow-y var(--draw-mark) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-pop { animation: pop var(--draw-pop) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-end { animation: appear var(--draw-end) linear calc(var(--draw-delay, 0ms) + var(--draw)) backwards; }
+}
+@keyframes drawn { to { --drawn: 1; } }
+@keyframes draw-round { from { stroke-dasharray: 0 1; } }
+@keyframes grow-x { from { scale: 0 1; } }
+@keyframes grow-y { from { scale: 1 0; } }
+@keyframes pop { from { opacity: 0; scale: 0.86; } }
+
+/* Small dots travel along a line while something is really running. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-draw="wait"] :is(.draw-x, .draw-y) {
-    opacity: 0;
-  }
-  [data-draw="run"] .draw-x {
-    animation: draw-x 500ms var(--ease-out) backwards;
-  }
-  [data-draw="run"] .draw-y {
-    animation: draw-y 500ms var(--ease-out) backwards;
-  }
-  [data-draw="wait"] .draw-pop {
-    opacity: 0;
-  }
-  /* Squares fill one by one; each sets its own animation-delay. */
-  [data-draw="run"] .draw-pop {
-    animation-name: appear;
-    animation-duration: var(--dur-base);
-    animation-timing-function: var(--ease-out);
-    animation-fill-mode: backwards;
-  }
-  /* Small dots travel along a line while something is really running. */
   .travel {
     animation: travel 800ms linear infinite;
   }
 }
+
+/* A chart's outline while its data is on the way: only after 150 ms, and it fades while the chart draws over it. */
+@media (prefers-reduced-motion: no-preference) {
+  .wait-in { animation: appear var(--dur-fast) var(--ease-out) 150ms backwards; }
+  .wait-out { animation: vanish 180ms linear forwards; }
+}
+@keyframes vanish { to { opacity: 0; } }
+
 @keyframes draw-x {
   from { clip-path: inset(-8px 100% -8px -8px); }
   to { clip-path: inset(-8px); }
@@ -582,12 +697,9 @@ dialog[open]:has([data-grown="true"]),
   paint-order: stroke fill;
 }
 
-/* The tooltip fades in once, glides between marks, and waits a moment before it goes. */
+/* The tooltip fades in once and waits a moment before it goes; springs move it (hooks/useTip.ts). */
 [data-tip-in] {
   animation: appear 100ms var(--ease-out) backwards;
-}
-[data-tip-glide] {
-  transition: left 100ms var(--ease-out), top 100ms var(--ease-out);
 }
 .tip-out {
   animation: tip-out 100ms var(--ease-out) 80ms forwards;

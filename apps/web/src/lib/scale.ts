@@ -58,11 +58,3 @@ export function nearestIndex(x: number, left: number, right: number, count: numb
   const step = count > 1 ? (right - left) / (count - 1) : 1;
   return Math.min(count - 1, Math.max(0, Math.round((x - left) / step) || 0));
 }
-
-/** Where a tooltip of `tip` size goes beside the point: right of and below it, flipped or pushed to stay in `box`. */
-export function placeTip(point: { x: number; y: number }, tip: { width: number; height: number }, box: { width: number; height: number }) {
-  const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
-  const left = point.x + 12 + tip.width <= box.width ? point.x + 12 : point.x - 12 - tip.width;
-  const top = point.y + 12 + tip.height <= box.height ? point.y + 12 : point.y - 12 - tip.height;
-  return { left: clamp(left, box.width - tip.width), top: clamp(top, box.height - tip.height) };
-}

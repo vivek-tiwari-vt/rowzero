@@ -56,6 +56,11 @@ export type Insights = Schemas["Insights"];
 export type Why = Schemas["Why"];
 export type Message = Schemas["Message"];
 export type Run = Schemas["RunOut"];
+export type ActivityPage = Schemas["ActivityPage"];
+export type Observability = Schemas["ObservabilityOverview"];
+export type ConnectedApp = Schemas["AppOut"];
+export type Delivery = Schemas["DeliveryOut"];
+export type PracticeOrder = Schemas["PracticeOrderOut"];
 
 /** Event name -> payload, for GET /workspaces/{slug}/stream (openapi `x-sse-events`). */
 export interface StreamEventMap {

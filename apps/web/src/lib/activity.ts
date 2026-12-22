@@ -1,6 +1,7 @@
 /** Lines of the record turned into sentences, and what the bell counts. */
 
 import type { ActivityKind, ActivityLine, NotificationList } from "./api/types.ts";
+import { appInfo } from "./apps/apps.ts";
 import { usd } from "./format.ts";
 
 export type Tone = "warn" | "critical" | "safe" | "muted";
@@ -86,7 +87,7 @@ interface Words {
 const costing = (facts: Facts) => (facts.cost ? `, costing ${facts.cost}` : "");
 
 const KINDS: Record<ActivityKind, Words> = {
-  order_checked: { name: "An order was checked", tone: "muted", page: "/app/orders", say: (f) => `${f.a.charAt(0).toUpperCase()}${f.a.slice(1)} was checked` },
+  order_checked: { name: "An order was checked", tone: "muted", page: "/app/orders", say: (f) => `${f.a.charAt(0).toUpperCase()}${f.a.slice(1)} was checked${f.problem ? `: ${f.problem}` : ""}${f.atStake && f.atStake !== "$0" ? `, ${f.atStake} at stake` : ""}` },
   approval_needed: {
     name: "Something needs your OK",
     tone: "warn",
@@ -151,6 +152,8 @@ const KINDS: Record<ActivityKind, Words> = {
   hub_disconnected: { name: "Hugging Face was disconnected", tone: "muted", page: "/app/own-ai", say: (f) => `${f.who} disconnected Hugging Face` },
 };
 
+/** A newer server may send a kind this build has no words for. */
+export const isKnownKind = (kind: string): boolean => Object.hasOwn(KINDS, kind);
 export const kindName = (kind: ActivityKind): string => KINDS[kind].name;
 /** An error: its toast stays until closed, so no limit on newer lines may push it out. */
 export const isCritical = (kind: ActivityKind): boolean => Object.hasOwn(KINDS, kind) && KINDS[kind].tone === "critical";
@@ -167,7 +170,6 @@ export interface Notice {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 const money = (value: unknown): string | null => (typeof value === "number" && Number.isFinite(value) ? usd(value) : null);
-const plain = (value: string) => value.replaceAll("_", " ");
 
 export function actorName({ actor }: Pick<ActivityLine, "actor">): string {
   if (actor.is_you) return "You";
@@ -189,7 +191,7 @@ export function notice(line: ActivityLine, problemName: (slug: string | null, ke
     cost: money(details.cost_usd),
     role: text(details.role),
     part: (part && PART_NAMES[part]) || "A part",
-    app: app ? plain(app) : "an app",
+    app: app ? appInfo(app).name : "an app",
     a: `${/^[aeiou]/i.test(noun.one) ? "an" : "a"} ${noun.one}`,
     one: noun.one,
     many: noun.many,

@@ -101,3 +101,11 @@ test("with a clock running ahead, a line after opening the bell is still unread"
   await markRead(undefined, async () => ({ seen_at: "2026-12-21T10:00:00Z" }), (at) => (seenAt = at));
   assert.equal(unreadCount(null, [line("approval_needed", "n", "2026-12-21T10:01:00Z")], seenAt), 1);
 });
+
+test("a checked order says what was found, and an app goes by its name", () => {
+  const said = (kind: ActivityLine["kind"], details: ActivityLine["details"]) =>
+    notice({ ...line(kind), details }, () => "Likely to be returned", { one: "order", many: "orders" }).text;
+  assert.equal(said("order_checked", { problem: "x", at_stake_usd: 120 }), "An order was checked: Likely to be returned, $120 at stake");
+  assert.equal(said("order_checked", { at_stake_usd: 0 }), "An order was checked");
+  assert.equal(said("delivery_failed", { app: "todo_list" }), "Could not send to To-do list");
+});

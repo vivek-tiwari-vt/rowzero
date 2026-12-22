@@ -55,6 +55,8 @@ export interface StreamViewState {
   complete: boolean;
   /** Lines of the record that ring the bell and arrived while connected, newest first. */
   activity: ActivityLine[];
+  /** Id of the newest line of any kind: screens that show the record reload on it. */
+  latest: string;
 }
 
 /** What the stream layer tells the notification layer. */
@@ -87,6 +89,7 @@ export const initialStreamState: StreamViewState = {
   fresh: [],
   complete: false,
   activity: [],
+  latest: "",
 };
 
 function upsert(decisions: Decision[], decision: Decision): Decision[] {
@@ -125,9 +128,9 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       return { ...state, error: event.data.message };
     case "activity_added":
       // Only lines that ring are kept: a busy stream of checked orders must not push them out.
-      if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return state;
+      if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return { ...state, latest: event.data.id };
       // shortcut: errors are never dropped, so a long storm of them grows this list; bound it if one does.
-      return { ...state, activity: capLines([event.data, ...state.activity], MAX_ACTIVITY) };
+      return { ...state, latest: event.data.id, activity: capLines([event.data, ...state.activity], MAX_ACTIVITY) };
   }
 }
 

@@ -41,7 +41,8 @@ export function SidePanel({ open, onClose, title, panel, children }: Props) {
                 tabIndex={-1}
                 aria-label={title}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") onClose();
+                  // A chart that used Escape for its tooltip has said so.
+                  if (event.key === "Escape" && !event.defaultPrevented) onClose();
                 }}
                 className="gutter flex h-full flex-col gap-4 overflow-y-auto bg-panel p-card"
               >

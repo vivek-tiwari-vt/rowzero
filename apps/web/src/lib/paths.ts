@@ -87,6 +87,15 @@ export function layerEdge(roof: readonly (Point | null)[], floor: readonly (Poin
     .join("");
 }
 
+/**
+ * The roof with gaps where a stacked layer is worth nothing here and on both sides, so that its gliding edge is not
+ * drawn over the layer below either.
+ */
+// shortcut: two such points in a row between thick ones stay joined while gliding, unlike `layerEdge`; to be exact,
+// useMorph would have to glide segments instead of points.
+export const thickRoof = (roof: readonly (Point | null)[], floor: readonly (Point | null)[]) =>
+  roof.map((point, i) => ([i - 1, i, i + 1].some((j) => hasThickness(roof[j], floor[j])) ? point : null));
+
 export const hasThickness = (roof: Point | null | undefined, floor: Point | null | undefined) => !!roof && !!floor && floor.y - roof.y > 1e-9;
 
 /**

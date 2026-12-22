@@ -27,7 +27,7 @@ export function costLine(fix: { direct_cost_usd: number; total_cost_usd: number 
 
 export const APP_STATE = { ready: "Will be sent", off: "Switched off", needs_key: "Not connected", failing: "Failing" } as const;
 
-const STEP_WORDS: Record<Run["spans"][number]["name"], string> = {
+export const STEP_WORDS: Record<Run["spans"][number]["name"], string> = {
   check_order: "Check the order",
   hide_details: "Hide personal details",
   load_rules: "Load your rules",
