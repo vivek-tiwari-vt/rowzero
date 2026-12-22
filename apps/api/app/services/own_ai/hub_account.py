@@ -41,7 +41,7 @@ async def connect(own_ai: Own, session: AsyncSession, who: Viewer, token: str) -
     _admin(who)
     key = own_ai.settings.secrets_key.get_secret_value()
     if not key:
-        raise Rejected("Accounts cannot be connected on this server yet: tokens could not be stored safely.")
+        raise Rejected("Set SECRETS_KEY first: the token is stored encrypted with it.")
     sealed = seal_token(token, key)
     username = await own_ai.hub().whoami(token)
     account = await _account(session, who)

@@ -358,11 +358,11 @@ def open_token(sealed: str, secrets_key: str) -> str:
     try:
         return _fernet(secrets_key).decrypt(sealed.encode()).decode()
     except InvalidToken:
-        raise Rejected("The stored token cannot be read any more. Connect the account again.") from None
+        raise Rejected("The stored token cannot be read with this SECRETS_KEY.") from None
 
 
 def _fernet(secrets_key: str) -> Fernet:
     try:
         return Fernet(secrets_key)
     except ValueError:
-        raise Rejected("Tokens cannot be stored: the key of this server is not set up correctly.") from None
+        raise Rejected("SECRETS_KEY is not a Fernet key: 32 bytes, url-safe base64.") from None

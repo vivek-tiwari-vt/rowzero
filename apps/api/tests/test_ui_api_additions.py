@@ -152,7 +152,10 @@ async def test_a_worker_that_refuses_the_bundle_leaves_the_anchor_as_it_was(api:
         transport=httpx.MockTransport(refuse), base_url="http://primary"
     )
     refused = await toggle(api, anchor["id"], False)
-    assert refused.status_code == 409 and "too few regression values" in refused.json()["detail"]
+    assert (
+        refused.status_code == 409
+        and refused.json()["detail"] == "The scoring engine could not use this request."
+    )
     assert next(item for item in (await detail(api))["anchors"] if item["id"] == anchor["id"])["is_enabled"]
 
 

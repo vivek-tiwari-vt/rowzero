@@ -427,6 +427,11 @@ What a visitor of the public link cannot go past. "Code" means a constant: chang
 | Rules in words; possible fixes; answers to one fix; a name, value or condition | 4,000 characters; 8; 8; 200 characters | code, `schemas/api.py`, `schemas/profile.py`; every request field has a maximum, and a test proves it |
 | One order of one's own; a demo | 20 KB, the business's columns only; only the demo's own orders, by id | code, `services/scoring.py` |
 | Businesses; own AIs, for each guest or team | 10; 10 | code, `services/workspace_builder.py`, `services/own_ai/store.py` |
+| Orders in one score request; in a table a business is made from | 64; 100,000 | code, `schemas/api.py` |
+| Orders in one "answer them all"; rules of a business; a description | 1,000; 50; 1,000 characters | code, `schemas/automations.py`, `services/automations.py`, `schemas/api.py` |
+| Examples of an own AI, in all; in one request | 2,000; 500 | code, `services/own_ai/store.py`, `schemas/own_ai.py` |
+| Saved screens of a business; comparisons listed for each number of examples | 30; 5 | code, `services/screens.py`, `services/workspaces.py` |
+| Questions to an own AI, per address and hour | 60 | code, `main.py` |
 | Stored versions of a business's rules | the newest 50, the first, and each one an order or the demo's seed names | code, `services/workspaces.py` |
 | A guest's own business that nobody opens or changes | removed after 14 days | code, `services/idle_businesses.py` |
 | Per address and 15 minutes: scores, table uploads and writes; model runs and new businesses; sign-in; written screens | 300; 30; 20; 20 | `RATE_LIMIT_SCORES_PER_15M`, `RATE_LIMIT_FORENSICS_PER_15M`, `RATE_LIMIT_AUTH_PER_15M`; `main.py` |

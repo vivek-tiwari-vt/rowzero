@@ -1,10 +1,13 @@
 """A guest's own business that nobody opens or changes is removed, the same way the delete button removes one."""
 
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import Activity, GuestVisit, OwnAi, Workspace
 from app.services.access import SYSTEM, Viewer
@@ -20,16 +23,19 @@ SEEN_EVERY = timedelta(hours=1)
 EndWork = Callable[[str], Awaitable[None]]
 
 
-async def opened(session: AsyncSession, workspace: Workspace, now: datetime) -> None:
+async def opened(sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, now: datetime) -> None:
     """Notes that a guest's own business was opened."""
-    visit = await session.scalar(select(GuestVisit).where(GuestVisit.workspace_id == workspace.id))
-    if visit is None:
-        session.add(GuestVisit(workspace_id=workspace.id, seen_at=now))
-    elif now - utc(visit.seen_at) >= SEEN_EVERY:
-        visit.seen_at = now
-    else:
-        return
-    await session.commit()
+    async with sessions() as session:
+        visit = await session.scalar(select(GuestVisit).where(GuestVisit.workspace_id == workspace_id))
+        if visit is None:
+            session.add(GuestVisit(workspace_id=workspace_id, seen_at=now))
+        elif now - utc(visit.seen_at) >= SEEN_EVERY:
+            visit.seen_at = now
+        else:
+            return
+        # Two pages opening it at once both add the first visit; either one is enough.
+        with suppress(IntegrityError):
+            await session.commit()
 
 
 async def remove_business(

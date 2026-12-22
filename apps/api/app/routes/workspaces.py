@@ -152,7 +152,7 @@ async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
     async with request.app.state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
         if workspace.owner_guest_hash is not None and is_owner(workspace, who):
-            await opened(session, workspace, datetime.now(UTC))
+            await opened(request.app.state.sessions, workspace.id, datetime.now(UTC))
         policy = await active_policy(session, workspace)
         return WorkspaceDetail(
             slug=workspace.slug,
