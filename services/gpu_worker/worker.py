@@ -107,7 +107,8 @@ class Worker:
         )
 
     def fit_predict(self, request: FitPredictRequest) -> FitPredictResponse:
-        """Learns, answers and keeps nothing, on a second engine under its own lock."""
+        """Learns and answers on a second engine under its own lock, and stores nothing. The engine holds the
+        rows until the next check or until a workspace is dropped."""
         with self.check_lock:
             if self.checker is None:
                 self.checker = self.engine.spare()
@@ -127,6 +128,30 @@ class Worker:
             ms=ms,
             engine_used=self.checker.label,
         )
+
+    def held(self) -> list[str]:
+        with self.lock:
+            return sorted(self.contexts)
+
+    def drop(self, workspace_id: str) -> None:
+        """Forgets a workspace's examples and rules, also from the store and from its arena runs.
+        Gone or never there is the same."""
+        with self.lock:
+            self.store.delete(workspace_id)
+            mine = (workspace_id, f"arena:{workspace_id}:")
+            names = [name for name in self.contexts if name == mine[0] or name.startswith(mine[1])]
+            if names:
+                # The engine may still hold their rows, also from before the last fit.
+                self.fitted_key = None
+                self.engine.forget()
+            # Only now: while a name is listed, the heartbeat asks again.
+            for name in names:
+                del self.contexts[name]
+                self.unpersisted.discard(name)
+        # Outside the live lock: a check in progress may take a while.
+        with self.check_lock:
+            if self.checker is not None:
+                self.checker.forget()
 
     def restore(self) -> int:
         """Reload every bundle from the checkpoint store. Engines are fitted again on first use."""

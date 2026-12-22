@@ -129,6 +129,11 @@ async def test_a_brief_is_built_from_queries_the_model_ran(
     async with api_with_llm.app.state.sessions() as session:
         stored = await session.scalar(select(StreamDecision).where(StreamDecision.id == UUID(flagged["id"])))
     assert stored.forensic_report == brief
+    lines = (await api_with_llm.client.get(f"{V1}/activity", params={"kind": "investigation_run"})).json()
+    [line] = lines["items"]
+    run = (await api_with_llm.client.get(f"{V1}/runs/{line['trace_id']}")).json()
+    assert (run["name"], run["workspace_slug"]) == ("investigate", SLUG)
+    assert "ai_call" in {span["name"] for span in run["spans"]}
 
 
 async def test_invented_figures_are_sent_back_once_and_then_withheld(

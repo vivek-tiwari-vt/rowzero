@@ -22,6 +22,9 @@ class Objects(Protocol):
 
     def keys(self, prefix: str) -> list[str]: ...
 
+    def delete(self, key: str) -> None:
+        """A key that is not there is not an error."""
+
 
 class MemoryObjects:
     """Used when no S3 endpoint is configured. Nothing survives a restart, and `/health` says so."""
@@ -39,6 +42,9 @@ class MemoryObjects:
 
     def keys(self, prefix: str) -> list[str]:
         return sorted(key for key in self.blobs if key.startswith(prefix))
+
+    def delete(self, key: str) -> None:
+        self.blobs.pop(key, None)
 
 
 class S3Objects:
@@ -75,6 +81,9 @@ class S3Objects:
         pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
         return sorted(item["Key"] for page in pages for item in page.get("Contents", []))
 
+    def delete(self, key: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
 
 class CheckpointStore:
     """One JSON object per workspace: the context bundle the worker is serving."""
@@ -86,10 +95,14 @@ class CheckpointStore:
     def label(self) -> str:
         return self.objects.label
 
+    def _key(self, workspace_id: str) -> str:
+        return PREFIX + quote(workspace_id, safe="") + ".json"
+
     def save(self, bundle: GPUContextBundle) -> None:
-        self.objects.put(
-            PREFIX + quote(bundle.workspace_id, safe="") + ".json", bundle.model_dump_json().encode()
-        )
+        self.objects.put(self._key(bundle.workspace_id), bundle.model_dump_json().encode())
+
+    def delete(self, workspace_id: str) -> None:
+        self.objects.delete(self._key(workspace_id))
 
     def load_all(self) -> list[GPUContextBundle]:
         return [

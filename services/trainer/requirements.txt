@@ -1,0 +1,6 @@
+# The group `trainer`: what the tests of train.py need. The training image has its own versions.
+torch
+transformers>=4.56
+peft
+tokenizers
+pytest

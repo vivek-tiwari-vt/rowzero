@@ -24,11 +24,13 @@ from app.schemas.api import (
 )
 from app.schemas.gpu import GPUContextBundle
 from app.services.access import Viewer, can_see
+from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
 RECENT_ARENA_RUNS = 20
 NO_ACTION = "no_action"
+WAITING = "awaiting_approval"
 EXECUTED = ("auto_executed", "approved")
 
 
@@ -52,13 +54,16 @@ async def get_workspace(session: AsyncSession, slug: str, viewer: Viewer) -> Wor
 
 
 async def active_policy(session: AsyncSession, workspace: Workspace) -> Policy:
-    return (
+    policy = (
         await session.scalars(
             select(Policy)
             .where(Policy.workspace_id == workspace.id, Policy.is_active)
             .order_by(Policy.version.desc())
         )
     ).first()
+    if policy is None:  # only when the business was removed after it was loaded
+        raise NotFound(f"The business {workspace.slug!r} was removed.")
+    return policy
 
 
 async def enabled_anchors(session: AsyncSession, workspace: Workspace) -> list[AnchorRow]:
@@ -186,7 +191,10 @@ def anchor_out(anchor: AnchorRow) -> AnchorOut:
 
 def decision_out(decision: StreamDecision, workspace: Workspace) -> DecisionOut:
     fields = {name: getattr(decision, name) for name in DecisionOut.model_fields if name != "workspace_slug"}
-    return DecisionOut.model_validate(fields | {"workspace_slug": workspace.slug})
+    times = {"created_at": utc(decision.created_at)}
+    if decision.acted_at:
+        times["acted_at"] = utc(decision.acted_at)
+    return DecisionOut.model_validate(fields | times | {"workspace_slug": workspace.slug})
 
 
 async def workspace_kpis(session: AsyncSession, workspace: Workspace) -> WorkspaceKpis:
@@ -214,6 +222,11 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         .select_from(AnchorRow)
         .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
     )
+    waiting = await session.scalar(
+        select(func.count())
+        .select_from(StreamDecision)
+        .where(StreamDecision.workspace_id == workspace.id, StreamDecision.execution_status == WAITING)
+    )
     return WorkspaceSummary(
         slug=workspace.slug,
         name=workspace.name,
@@ -224,4 +237,5 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         policy_version=policy.version,
         is_yours=is_yours,
         is_stopped=workspace.is_stopped,
+        waiting=waiting,
     )

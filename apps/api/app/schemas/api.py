@@ -79,6 +79,8 @@ class WorkspaceSummary(Contract):
     policy_version: int
     is_yours: bool
     is_stopped: bool
+    # Every stored fix that waits for a person, however old.
+    waiting: int
 
 
 class AnchorOut(Contract):
@@ -441,6 +443,7 @@ class PreemptionDrill(Contract):
 STREAM_EVENTS: dict[str, type[Contract]] = {
     "stream_status": StreamState,
     "decision_created": DecisionOut,
+    "decision_updated": DecisionOut,
     "finops_telemetry": Telemetry,
     "workspace_kpis": WorkspaceKpis,
     "active_learning_lift": ActiveLearningLift,

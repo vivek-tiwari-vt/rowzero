@@ -93,3 +93,13 @@ def test_a_request_outside_the_limits_is_refused(client, change):
     rows, labels, kinds = examples()
     body = request_for("classification", labels, rows, kinds) | change
     assert client.post("/fit-predict", json=body).status_code == 422
+
+
+def test_dropping_a_workspace_also_clears_the_engine_that_checks(client, worker):
+    rows, labels, kinds = examples()
+    client.post("/fit-predict", json=request_for("classification", labels, rows, kinds))
+    assert vars(worker.checker)
+    worker.drop(SLUG)
+    assert not vars(worker.checker)
+    again = client.post("/fit-predict", json=request_for("classification", labels, rows, kinds))
+    assert again.status_code == 200

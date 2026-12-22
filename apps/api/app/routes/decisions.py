@@ -11,13 +11,18 @@ from app.schemas.api import (
     FeedbackResponse,
     ForensicBrief,
 )
+from app.schemas.apps import Message
+from app.services.access import Viewer
 from app.services.active_learning import record_feedback
+from app.services.activity import record
+from app.services.automations import answer
+from app.services.deliveries import messages, switched
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
 from app.services.forensics_sandbox import ForensicsSandbox
 from app.services.seeder import GENERATED
+from app.services.tracing import recorder
 from app.services.vision import image_mime
 from app.services.workspaces import (
-    Conflict,
     active_policy,
     decision_out,
     enabled_anchors,
@@ -27,34 +32,42 @@ from app.services.workspaces import (
 )
 
 router = APIRouter(prefix="/decisions")
-APPROVABLE = ("awaiting_approval", "shadow_logged")
+
+
+async def answered(request: Request, decision_id: UUID, who: Viewer, action_index: int | None) -> DecisionOut:
+    state = request.app.state
+    async with state.sessions() as session:
+        decision, workspace = await get_decision(session, decision_id, who)
+        waiting = await answer(session, who, decision, workspace, action_index)
+        if waiting:
+            with recorder.step("send_to_app", part="apps"):
+                await state.sender.send(waiting)
+        out = decision_out(decision, workspace)
+        kpis = await workspace_kpis(session, workspace)
+    state.streams.publish(workspace.slug, "decision_updated", out)
+    state.streams.publish(workspace.slug, "workspace_kpis", kpis)
+    return out
 
 
 @router.post("/{decision_id}/approve")
 async def approve(decision_id: UUID, body: ApproveRequest, request: Request, who: Approver) -> DecisionOut:
-    """Marks the recommended action (index 0) or an alternative (1, 2) as executed.
-
-    Nothing is sent to an outside system; the action's delta_ev_usd is the expected recovery that is logged.
+    """Marks the recommended action (index 0) or an alternative (1, 2) as executed and sends it to the apps
+    that are on. The action's delta_ev_usd is the expected recovery that is logged.
     """
+    return await answered(request, decision_id, who, body.action_index)
+
+
+@router.post("/{decision_id}/decline")
+async def decline(decision_id: UUID, request: Request, who: Approver) -> DecisionOut:
+    return await answered(request, decision_id, who, None)
+
+
+@router.get("/{decision_id}/messages")
+async def decision_messages(decision_id: UUID, request: Request, who: Who) -> list[Message]:
+    """The exact text each app would get about this order's fix. Empty when the order has none."""
     async with request.app.state.sessions() as session:
         decision, workspace = await get_decision(session, decision_id, who)
-        if decision.execution_status not in APPROVABLE:
-            raise Conflict(
-                f"This decision is {decision.execution_status!r}; only one that is awaiting approval "
-                "or was logged in shadow mode can be approved."
-            )
-        actions = [decision.recommended_action, *decision.alternative_actions]
-        if body.action_index >= len(actions):
-            raise Conflict(
-                f"This decision has {len(actions)} action(s); there is no action {body.action_index}."
-            )
-        decision.executed_action = actions[body.action_index]
-        decision.execution_status = "approved"
-        await session.commit()
-        approved = decision_out(decision, workspace)
-        kpis = await workspace_kpis(session, workspace)
-    request.app.state.streams.publish(workspace.slug, "workspace_kpis", kpis)
-    return approved
+        return messages(decision, workspace, await switched(session, workspace))
 
 
 @router.post("/{decision_id}/feedback")
@@ -68,6 +81,16 @@ async def feedback(
         decision, workspace = await get_decision(session, decision_id, who)
         lift = await record_feedback(
             session, state.gpu, decision, workspace, body.corrected_label, body.rationale
+        )
+        record(
+            session,
+            "correction_learned",
+            who,
+            workspace,
+            decision,
+            problem=body.corrected_label,
+            f1_before=lift.f1_before,
+            f1_after=lift.f1_after,
         )
         await session.commit()
     state.streams.publish(
@@ -86,29 +109,40 @@ async def forensics(decision_id: UUID, request: Request, who: Who) -> ForensicBr
     async with state.sessions() as session:
         decision, workspace = await get_decision(session, decision_id, who)
         state.llm.model("reasoning")
-        policy = await active_policy(session, workspace)
-        sandbox = ForensicsSandbox(
-            sandbox_tables(
-                await recent_decisions(session, workspace), await enabled_anchors(session, workspace)
+        with recorder.run(
+            "investigate", part="ai", workspace_id=workspace.id, decision_id=decision.id
+        ) as run:
+            policy = await active_policy(session, workspace)
+            sandbox = ForensicsSandbox(
+                sandbox_tables(
+                    await recent_decisions(session, workspace), await enabled_anchors(session, workspace)
+                )
             )
-        )
-        evidence = None
-        if decision.evidence_image:
-            folder = (state.settings.datasets_dir / GENERATED / "evidence").resolve()
-            path = (state.settings.datasets_dir / GENERATED / decision.evidence_image).resolve()
-            if path.is_relative_to(folder) and path.is_file():
-                data = path.read_bytes()
-                evidence = (data, image_mime(data) or "image/png")
-        try:
-            brief = await investigate(
-                state.llm,
-                sandbox,
-                decision_facts(decision, workspace, policy),
-                evidence,
-                decision.evidence_image if evidence else None,
+            evidence = None
+            if decision.evidence_image:
+                folder = (state.settings.datasets_dir / GENERATED / "evidence").resolve()
+                path = (state.settings.datasets_dir / GENERATED / decision.evidence_image).resolve()
+                if path.is_relative_to(folder) and path.is_file():
+                    data = path.read_bytes()
+                    evidence = (data, image_mime(data) or "image/png")
+            try:
+                brief = await investigate(
+                    state.llm,
+                    sandbox,
+                    decision_facts(decision, workspace, policy),
+                    evidence,
+                    decision.evidence_image if evidence else None,
+                )
+            finally:
+                sandbox.close()
+            decision.forensic_report = brief.model_dump(mode="json")
+            record(
+                session,
+                "investigation_run",
+                who,
+                workspace,
+                decision,
+                trace_id=run.trace_id,
             )
-        finally:
-            sandbox.close()
-        decision.forensic_report = brief.model_dump(mode="json")
-        await session.commit()
-        return brief
+            await session.commit()
+            return brief

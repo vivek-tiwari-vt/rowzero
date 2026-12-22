@@ -41,6 +41,17 @@ export type PreemptionDrill = Schemas["PreemptionDrill"];
 export type ActiveLearningLift = Schemas["ActiveLearningLift"];
 export type WorkspaceKpis = Schemas["WorkspaceKpis"];
 export type ExecutionMode = Policy["execution_mode"];
+export type Me = Schemas["Me"];
+export type Role = Schemas["InviteCreate"]["role"];
+export type Permission = Me["can"][number];
+export type Team = Schemas["TeamOut"];
+export type InviteCreated = Schemas["InviteCreated"];
+export type InvitePreview = Schemas["InvitePreview"];
+export type Session = Schemas["SessionOut"];
+export type ActivityLine = Schemas["ActivityOut"];
+export type ActivityKind = ActivityLine["kind"];
+export type NotificationList = Schemas["NotificationList"];
+export type Part = Schemas["PartOut"];
 
 /** Event name -> payload, for GET /workspaces/{slug}/stream (openapi `x-sse-events`). */
 export interface StreamEventMap {
@@ -51,6 +62,7 @@ export interface StreamEventMap {
   active_learning_lift: ActiveLearningLift;
   spot_failover_recovered: PreemptionDrill;
   stream_error: Schemas["StreamError"];
+  activity_added: ActivityLine;
 }
 export type StreamEvent = { [K in keyof StreamEventMap]: { event: K; data: StreamEventMap[K] } }[keyof StreamEventMap];
 

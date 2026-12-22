@@ -78,9 +78,20 @@ def every_route(routes: list, prefix: str = "") -> Iterator[tuple[str, str]]:
 
 
 # Path parameters that name something private: the walk fills each with another visitor's value.
-PRIVATE = ("slug", "anchor_id", "decision_id", "session_id", "member_id", "invite_id", "trace_id")
-# Not private: an invite's token is the permission to read it.
-OPEN = ("token",)
+PRIVATE = (
+    "slug",
+    "anchor_id",
+    "decision_id",
+    "session_id",
+    "member_id",
+    "invite_id",
+    "trace_id",
+    "automation_id",
+    "delivery_id",
+    "app",
+)
+# Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
+OPEN = ("token", "tool")
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
 NO_LOOKUP = {("POST", f"{V1}/workspaces/{{slug}}/ingest")}
 
@@ -93,7 +104,16 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     row = fintech(templates).stream[0]
     scored = await owner.post(f"{V1}/workspaces/{slug}/score", json={"rows": [row]})
     invite = await owner.post(f"{V1}/team/invites", json={"role": "viewer"})
+    rule = {"conditions": [{"field": "at_stake_usd", "op": "over", "value": 0}], "outcome": "ask_person"}
+    added = await owner.post(f"{V1}/workspaces/{slug}/automations", json=rule)
+    some = await owner.post(f"{V1}/workspaces/{slug}/score", json={"rows": fintech(templates).stream[:40]})
+    waiting = next(d for d in some.json()["decisions"] if d["execution_status"] == "awaiting_approval")
+    assert (await owner.post(f"{V1}/decisions/{waiting['id']}/approve", json={})).status_code == 200
+    sent = (await owner.get(f"{V1}/workspaces/{slug}/deliveries")).json()
     values = {
+        "automation_id": added.json()["id"],
+        "delivery_id": sent[0]["id"],
+        "app": "practice_orders",
         "slug": slug,
         "anchor_id": detail["anchors"][0]["id"],
         "decision_id": scored.json()["decisions"][0]["id"],
@@ -112,11 +132,18 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "PUT /workspaces/{slug}/policy": {"risk_threshold": 0.5},
         "POST /workspaces/{slug}/score": {"rows": [row]},
         "POST /workspaces/{slug}/what-if": {"row": row},
+        "POST /workspaces/{slug}/why": {"row": row},
         "POST /workspaces/{slug}/stream/control": {"action": "reset"},
         "POST /workspaces/{slug}/arena/run": {},
         "POST /decisions/{decision_id}/approve": {},
         "POST /decisions/{decision_id}/feedback": {"corrected_label": "x", "rationale": "y"},
         "PATCH /team/members/{member_id}": {"role": "viewer"},
+        "POST /workspaces/{slug}/automations": rule,
+        "POST /workspaces/{slug}/automations/try": rule,
+        "PUT /workspaces/{slug}/automations/order": {"ids": []},
+        "PATCH /automations/{automation_id}": {"is_enabled": False},
+        "PUT /workspaces/{slug}/stop": {"is_stopped": True},
+        "PUT /workspaces/{slug}/apps/{app}": {"is_on": False},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)
@@ -131,7 +158,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         body = bodies.get(f"{method} {path.removeprefix(V1)}")
         for client in (browser(api), other_admin):
             async with asyncio.timeout(5):
-                reply = await client.request(method, path.format(**values), json=body)
+                reply = await client.request(method, path.format(**values, tool="totals"), json=body)
             assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)
     assert f"{V1}/workspaces/{{slug}}/stream" in walked and f"{V1}/team/members/{{member_id}}" in walked

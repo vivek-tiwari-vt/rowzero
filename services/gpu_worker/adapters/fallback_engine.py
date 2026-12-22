@@ -26,6 +26,9 @@ class CalibratedHybridFallbackEngine:
     def spare(self) -> "CalibratedHybridFallbackEngine":
         return CalibratedHybridFallbackEngine()
 
+    def forget(self) -> None:
+        self.__dict__.clear()
+
     def fit(self, context: ScoringContext) -> None:
         self._fit(context.kinds, context.features, context.labels, context.regression)
 

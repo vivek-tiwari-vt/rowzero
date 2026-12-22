@@ -23,6 +23,7 @@ async def test_a_browser_style_client_receives_decisions_as_server_sent_events(a
             async with client.stream("GET", f"{base}/stream") as response:
                 assert response.status_code == 200
                 assert response.headers["content-type"].startswith("text/event-stream")
+                assert "no-transform" in response.headers["cache-control"]
                 lines = response.aiter_lines()
 
                 async def next_event() -> tuple[str, dict]:
@@ -40,7 +41,11 @@ async def test_a_browser_style_client_receives_decisions_as_server_sent_events(a
                 )
                 burst = await client.post(f"{base}/stream/control", json={"action": "inject_anomaly_burst"})
                 assert burst.status_code == 200
-                seen = [await next_event() for _ in range(16)]
+                seen = []
+                while len(seen) < 16:
+                    event = await next_event()
+                    if event[0] != "activity_added":  # the record lines of the same changes
+                        seen.append(event)
                 names = [name for name, _ in seen]
                 assert (
                     names.count("decision_created"),

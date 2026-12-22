@@ -1,4 +1,4 @@
-export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1").replace(/\/$/, "");
+export const API_BASE = "/api/v1";
 
 export const streamUrl = (slug: string) => `${API_BASE}/workspaces/${encodeURIComponent(slug)}/stream`;
 

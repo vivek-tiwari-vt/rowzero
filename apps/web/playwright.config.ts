@@ -43,7 +43,7 @@ const servers: WebServer[] = [
     stderr: "pipe",
     reuseExistingServer: false,
     timeout: 10 * MINUTE,
-    env: { NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_API_BASE_URL: "http://localhost:8000/api/v1" },
+    env: { NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", API_PROXY_TARGET: "http://localhost:8000" },
   },
 ];
 

@@ -28,7 +28,9 @@ async def toggle(api: Api, anchor_id: str, enabled: bool, slug: str = FINTECH):
 
 
 def drained(queue: asyncio.Queue) -> list[tuple[str, dict]]:
-    return [queue.get_nowait() for _ in range(queue.qsize())]
+    """Without the record lines, which every change also publishes."""
+    events = [queue.get_nowait() for _ in range(queue.qsize())]
+    return [(event, data) for event, data in events if event != "activity_added"]
 
 
 async def unobserve_a_class(api: Api) -> str:
@@ -254,7 +256,7 @@ async def test_kpis_follow_scoring_approval_autonomous_mode_and_reset(
     assert after["net_value_saved_usd"] == pytest.approx(pending["recommended_action"]["delta_ev_usd"])
     assert approved["executed_action"] == pending["recommended_action"]
     assert after["rows_scored"] == 40 and after["risky_rows"] == kpis["risky_rows"]
-    assert drained(queue) == [("workspace_kpis", after)]
+    assert drained(queue) == [("decision_updated", approved), ("workspace_kpis", after)]
 
     await api.client.put(
         f"{V1}/workspaces/{FINTECH}/policy",
@@ -293,7 +295,8 @@ def test_every_stream_and_arena_event_has_a_contract() -> None:
 
 def restarted(api: Api) -> StreamManager:
     """What an API restart leaves: a new manager over the same database."""
-    return StreamManager(api.app.state.sessions, api.app.state.gpu)
+    state = api.app.state
+    return StreamManager(state.sessions, state.gpu, state.sender, state.settings.auto_start_ceiling_usd)
 
 
 async def stored_ids(api: Api) -> list[str]:

@@ -6,12 +6,16 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.entities import StreamDecision, WorkspaceRow
+from app.models.entities import Delivery, StreamDecision, WorkspaceRow
 from app.schemas.api import DecisionOut, StreamError, StreamState
 from app.schemas.profile import Contract
-from app.services.access import SYSTEM
+from app.services.access import SYSTEM, Viewer
+from app.services.activity import record
+from app.services.automations import save_orders
+from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
-from app.services.scoring import Meter, evaluate, to_decision
+from app.services.scoring import Meter, evaluate
+from app.services.tracing import recorder
 from app.services.workspaces import (
     NotFound,
     active_policy,
@@ -47,9 +51,17 @@ class StreamManager:
     stored decisions the first time a stream is used after start-up. `restore` needs the stream's lock.
     """
 
-    def __init__(self, sessions: async_sessionmaker[AsyncSession], gpu: GpuClient) -> None:
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        gpu: GpuClient,
+        sender: Sender,
+        ceiling_usd: float,
+    ) -> None:
         self.sessions = sessions
         self.gpu = gpu
+        self.sender = sender
+        self.ceiling_usd = ceiling_usd
         self.streams: dict[str, Stream] = {}
 
     def stream(self, slug: str) -> Stream:
@@ -133,14 +145,29 @@ class StreamManager:
             )
             if row is None:
                 return None
-            policy = await active_policy(session, workspace)
-            bundle = await live_bundle(session, workspace, policy)
-            meter = Meter()
-            [evaluation] = await evaluate(self.gpu, workspace, policy, bundle, [row.masked_payload], meter)
-            decision = to_decision(evaluation, workspace, policy, row.external_row_id, row.evidence_image)
-            session.add(decision)
-            await session.commit()
-            stream.position += 1
+            with recorder.run("check_order", part="api", workspace_id=workspace.id) as check:
+                with recorder.step("hide_details", part="api") as step:
+                    # Replayed orders had their personal details replaced when they were stored.
+                    features = row.masked_payload
+                    step.set(at_import=True)
+                with recorder.step("load_rules", part="database"):
+                    policy = await active_policy(session, workspace)
+                    bundle = await live_bundle(session, workspace, policy)
+                meter = Meter()
+                [evaluation] = await evaluate(self.gpu, workspace, policy, bundle, [features], meter)
+                [decision], waiting = await save_orders(
+                    session,
+                    SYSTEM,
+                    workspace,
+                    policy,
+                    [(evaluation, row.external_row_id, row.evidence_image)],
+                    self.ceiling_usd,
+                )
+                check.decision_id = decision.id
+                stream.position += 1
+                if waiting:
+                    with recorder.step("send_to_app", part="apps"):
+                        await self.sender.send(waiting)
             await session.refresh(decision)
             created = decision_out(decision, workspace)
             kpis = await workspace_kpis(session, workspace)
@@ -175,21 +202,30 @@ class StreamManager:
         await self.stop(slug)
         self.streams.pop(slug, None)
 
-    async def control(self, slug: str, action: str, speed_ms: int) -> StreamState:
+    async def note(self, slug: str, actor: Viewer, kind: str, burst: bool = False) -> None:
+        async with self.sessions() as session:
+            record(session, kind, actor, await get_workspace(session, slug, SYSTEM), burst=burst)
+            await session.commit()
+
+    async def control(self, slug: str, action: str, speed_ms: int, actor: Viewer = SYSTEM) -> StreamState:
+        """Writes the record line for `actor`, but none when the replay was already as asked."""
         stream = self.stream(slug)
         stream.speed_ms = speed_ms
+        kind = None
         if action == "start" and not stream.running:
             stream.task = asyncio.create_task(self.run(slug))
-        elif action == "pause":
+            kind = "replay_started"
+        elif action == "pause" and stream.running:
             await self.stop(slug)
+            kind = "replay_paused"
         elif action == "reset":
             await self.stop(slug)
             async with stream.lock, self.sessions() as session:
                 stream.position, stream.restored = 0, True
                 workspace = await get_workspace(session, slug, SYSTEM)
-                await session.execute(
-                    delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
-                )
+                for table in (Delivery, StreamDecision):
+                    await session.execute(delete(table).where(table.workspace_id == workspace.id))
+                record(session, "replay_reset", actor, workspace, burst=False)
                 await session.commit()
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))
         elif action == "inject_anomaly_burst":
@@ -205,11 +241,17 @@ class StreamManager:
                         )
                     )
                 stream.position = max(stream.position, first_zero_day or 0)
-                for _ in range(BURST_ROWS):
-                    if await self.locked_step(slug) is None:
-                        break
+                scored = 0
+                while scored < BURST_ROWS and await self.locked_step(slug) is not None:
+                    scored += 1
+                if scored:
+                    kind = "replay_started"
         state = await self.state(slug)
         self.publish(slug, "stream_status", state)
+        # Written last: an await between starting the task and `state` lets the task take the stream's lock,
+        # and this request would then wait for its whole step.
+        if kind:
+            await self.note(slug, actor, kind, burst=action == "inject_anomaly_burst")
         return state
 
     async def close(self) -> None:

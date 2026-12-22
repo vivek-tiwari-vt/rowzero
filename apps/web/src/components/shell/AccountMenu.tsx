@@ -1,0 +1,60 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Popover } from "@/components/ui/Popover";
+import { useSignOut } from "@/hooks/useAuth";
+import { ROLE_NAMES } from "@/lib/roles";
+import { useAccount } from "@/state/account";
+import { SeeAs } from "./SeeAs";
+
+const item = "press flex min-h-row items-center rounded-md px-2 text-base text-secondary hover:bg-subtle hover:text-primary max-md:min-h-touch";
+
+/** "Sign in" for a guest; for a member, who they are and where to go. */
+export function AccountMenu() {
+  const { data: me } = useAccount();
+  const [open, setOpen] = useState(false);
+  const signOut = useSignOut();
+  const user = me?.user;
+
+  if (!user) {
+    return (
+      <Link href="/signin" className="press inline-flex h-control shrink-0 items-center whitespace-nowrap rounded-md border border-strong px-3 text-base font-medium text-primary hover:bg-subtle max-md:min-h-touch">
+        Sign in
+      </Link>
+    );
+  }
+  const initials = user.name.split(/\s+/).slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join("");
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      align="right"
+      className="w-menu"
+      trigger={
+        <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={`Account: ${user.name}`} onClick={() => setOpen(!open)} className="press inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-dense font-semibold text-accent-text max-md:size-12">
+          {initials}
+        </button>
+      }
+    >
+      <div className="flex flex-col">
+        <p className="truncate px-2 pt-2 text-base font-medium text-primary">{user.name}</p>
+        <p className="truncate border-b px-2 pb-2 text-dense text-muted">
+          {ROLE_NAMES[user.role]} in {me.team?.name}
+        </p>
+        {me.team?.is_demo ? <SeeAs /> : null}
+        <Link href="/app/account" onClick={() => setOpen(false)} className={item}>
+          Your account
+        </Link>
+        <Link href="/app/team" onClick={() => setOpen(false)} className={item}>
+          Team and roles
+        </Link>
+        <Button variant="ghost" pending={signOut.pending} onClick={() => void signOut.run()} className="justify-start px-2">
+          Sign out
+        </Button>
+        {signOut.error ? <p className="px-2 text-dense text-critical">{signOut.error.detail}</p> : null}
+      </div>
+    </Popover>
+  );
+}

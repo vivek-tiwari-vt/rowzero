@@ -67,6 +67,7 @@ def needs(permission: Permission) -> Any:
 Approver = Annotated[Viewer, needs("approve")]
 RuleChanger = Annotated[Viewer, needs("change_rules")]
 DataAdder = Annotated[Viewer, needs("add_data")]
+Connector = Annotated[Viewer, needs("connect_apps")]
 
 
 async def keeper(request: Request, response: Response, who: DataAdder) -> Viewer:

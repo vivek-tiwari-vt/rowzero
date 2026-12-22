@@ -1,0 +1,60 @@
+"use client";
+
+import { Bell as BellIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { Popover } from "@/components/ui/Popover";
+import { useReturnFocus } from "@/hooks/useReturnFocus";
+import { useFeed } from "@/state/feed";
+import { NoticeList } from "./NoticeList";
+
+/** The bell, its unread count, and the panel that opens from it. */
+export function Bell() {
+  const { unread, latest, markSeen, reload } = useFeed();
+  const [open, setOpen] = useState(false);
+  const panel = useReturnFocus<HTMLDivElement>(open);
+  const toggle = () => {
+    if (!open) {
+      markSeen();
+      // Lines about the account and the team belong to no business, so no stream carries them.
+      void reload();
+    }
+    setOpen(!open);
+  };
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      align="right"
+      rootClassName="static md:relative"
+      className="flex max-h-notify w-notify flex-col max-md:max-w-full p-0"
+      trigger={
+        <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className="max-md:min-h-touch max-md:min-w-touch" onClick={toggle}>
+          <span className="relative inline-flex">
+            <span key={latest} className={latest ? "nudge inline-flex" : "inline-flex"}>
+              <Icon as={BellIcon} />
+            </span>
+            {/* Navy, not amber: unread is news, not something that waits for you. */}
+            {unread > 0 ? (
+              <span aria-hidden className="num absolute -right-2 -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-semibold text-accent-contrast">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            ) : null}
+          </span>
+        </Button>
+      }
+    >
+      <div ref={panel} tabIndex={-1} role="dialog" aria-label="Notifications" className="flex min-h-0 flex-1 flex-col">
+        <header className="flex h-toolbar shrink-0 items-center justify-between gap-2 border-b px-3">
+          <h2 className="text-base font-semibold text-primary">Notifications</h2>
+          <Link href="/app/account" onClick={() => setOpen(false)} className="text-dense text-accent-text hover:underline">
+            Choose what rings
+          </Link>
+        </header>
+        <NoticeList onOpen={() => setOpen(false)} />
+      </div>
+    </Popover>
+  );
+}

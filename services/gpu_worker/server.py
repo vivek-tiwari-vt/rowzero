@@ -59,6 +59,14 @@ def create_app(worker: Worker | None = None) -> FastAPI:
     async def sync(bundle: GPUContextBundle, request: Request, persist: bool = True) -> ContextSyncResponse:
         return await run_in_threadpool(request.app.state.worker.sync, bundle, persist)
 
+    @app.get("/context")
+    async def held(request: Request) -> list[str]:
+        return await run_in_threadpool(request.app.state.worker.held)
+
+    @app.delete("/context/{workspace_id}", status_code=204)
+    async def drop(workspace_id: str, request: Request) -> None:
+        await run_in_threadpool(request.app.state.worker.drop, workspace_id)
+
     @app.post("/score")
     async def score(batch: GPUBatchScoreRequest, request: Request) -> GPUBatchScoreResponse:
         try:

@@ -1,5 +1,7 @@
+import { NOTIFY_KINDS } from "./activity.ts";
 import type {
   ActiveLearningLift,
+  ActivityLine,
   Decision,
   PreemptionDrill,
   StreamControl,
@@ -10,6 +12,9 @@ import type {
 } from "./api/types.ts";
 
 export const MAX_DECISIONS = 5000;
+const MAX_ACTIVITY = 50;
+/** `RECENT_DECISIONS` of apps/api: a workspace detail holds no more than this many. */
+const RECENT_DECISIONS = 50;
 
 export const STREAM_EVENT_NAMES = [
   "stream_status",
@@ -19,6 +24,7 @@ export const STREAM_EVENT_NAMES = [
   "active_learning_lift",
   "spot_failover_recovered",
   "stream_error",
+  "activity_added",
 ] as const satisfies readonly StreamEvent["event"][];
 
 /** Turns one SSE message into a typed event; null for an unknown name or unparseable JSON. */
@@ -44,6 +50,10 @@ export interface StreamViewState {
   error: string | null;
   /** Ids of the rows that arrived in the latest `decision_created` event: the grid marks them `data-fresh`. */
   fresh: readonly string[];
+  /** True when `decisions` holds everything stored, so counting in it is right. */
+  complete: boolean;
+  /** Lines of the record that ring the bell and arrived while connected, newest first. */
+  activity: ActivityLine[];
 }
 
 /** What the stream layer tells the notification layer. */
@@ -74,6 +84,8 @@ export const initialStreamState: StreamViewState = {
   failover: null,
   error: null,
   fresh: [],
+  complete: false,
+  activity: [],
 };
 
 function upsert(decisions: Decision[], decision: Decision): Decision[] {
@@ -93,6 +105,7 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
         stream: event.data,
         error: null,
         decisions: event.data.position === 0 ? [] : state.decisions,
+        complete: event.data.position === 0 || state.complete,
       };
     case "decision_created":
       return { ...state, decisions: upsert(state.decisions, event.data), fresh: [event.data.id] };
@@ -106,6 +119,10 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       return { ...state, failover: event.data };
     case "stream_error":
       return { ...state, error: event.data.message };
+    case "activity_added":
+      // Only lines that ring are kept: a busy stream of checked orders must not push them out.
+      if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return state;
+      return { ...state, activity: [event.data, ...state.activity].slice(0, MAX_ACTIVITY) };
   }
 }
 
@@ -122,6 +139,7 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
         ...state,
         decisions: [...state.decisions, ...older].slice(0, MAX_DECISIONS),
         kpis: state.kpis ?? action.kpis ?? null,
+        complete: action.decisions.length < RECENT_DECISIONS,
       };
     }
     case "replace":
@@ -130,3 +148,13 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
       return initialStreamState;
   }
 }
+
+/** How many wait for a person; null when older ones may not be loaded, because no number beats a wrong one. */
+export const waitingCount = ({ complete, decisions }: StreamViewState): number | null =>
+  complete ? decisions.filter((decision) => decision.execution_status === "awaiting_approval").length : null;
+
+/** Whether the businesses, and with them the stop switch, have to be asked for again. */
+export const staleBusinesses = (signal: StreamSignal): boolean =>
+  signal.type === "connection"
+    ? signal.connection === "open"
+    : signal.type === "event" && signal.event.event === "activity_added" && (signal.event.data.kind === "stop_pressed" || signal.event.data.kind === "stop_released");

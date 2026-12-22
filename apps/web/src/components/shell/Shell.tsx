@@ -9,7 +9,7 @@ import { GuideCard } from "@/components/guide/GuideCard";
 import { ApiUnreachable } from "./ApiUnreachable";
 import { ContextRibbon } from "./ContextRibbon";
 import { ShortcutsModal } from "./ShortcutsModal";
-import { ToastStack } from "./ToastStack";
+import { OldToasts } from "./OldToasts";
 import { TopBar } from "./TopBar";
 
 /** The app frame: top bar, optional ribbon, and the screen in `main`, which fills the rest of the viewport. */
@@ -51,7 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </main>
       <GuideCard />
       <ShortcutsModal open={shortcuts} onClose={() => setShortcuts(false)} />
-      <ToastStack />
+      <OldToasts />
     </div>
   );
 }

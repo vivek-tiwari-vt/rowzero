@@ -18,11 +18,23 @@
   --text-secondary: oklch(0.74 0.030 261);
   --text-muted: oklch(0.66 0.035 262);
 
-  /* Interaction: indigo */
-  --accent: oklch(0.56 0.21 277);              /* filled button, switch on, selection bar */
+  /* Support: navy (where am I, what is chosen) */
+  --accent: oklch(0.50 0.10 264);              /* switch on, selection bar, progress */
   --accent-contrast: oklch(1 0 0);             /* text on --accent */
-  --accent-text: oklch(0.76 0.13 277);         /* active tab, links, focus ring, chart brand line */
-  --accent-soft: oklch(0.56 0.21 277 / 0.16);  /* selected row, active nav pill, fresh-row wash */
+  --accent-text: oklch(0.80 0.08 264);         /* active tab, links, focus ring, chart brand line */
+  --accent-soft: oklch(0.62 0.10 264 / 0.20);  /* selected row, active nav, fresh-row wash */
+
+  /* Action: amber, only the next thing to do and the count of what waits */
+  --action: oklch(0.80 0.155 76);
+  --action-contrast: oklch(0.24 0.055 264);
+  --action-edge: transparent;
+
+  /* The menu: navy in both themes */
+  --rail: oklch(0.175 0.022 265);
+  --rail-raised: oklch(0.266 0.034 266);
+  --rail-text: oklch(0.97 0.006 264);
+  --rail-quiet: oklch(0.74 0.030 261);
+  --rail-line: oklch(1 0 0 / 0.10);
 
   /* Status: reserved, always with a word and an icon */
   --status-critical: oklch(0.70 0.19 15);
@@ -105,9 +117,17 @@
   --text-secondary: oklch(0.45 0.037 257);
   --text-muted: oklch(0.52 0.040 257);
 
-  --accent: oklch(0.51 0.23 277);
-  --accent-text: oklch(0.47 0.22 277);
-  --accent-soft: oklch(0.51 0.23 277 / 0.10);
+  --accent: oklch(0.38 0.115 266);
+  --accent-text: oklch(0.38 0.115 266);
+  --accent-soft: oklch(0.38 0.115 266 / 0.09);
+
+  --action: oklch(0.80 0.16 74);
+  --action-edge: oklch(0.62 0.13 68);
+
+  --rail: oklch(0.27 0.062 264);
+  --rail-raised: oklch(0.37 0.07 264);
+  --rail-text: oklch(0.98 0.005 264);
+  --rail-quiet: oklch(0.84 0.030 262);
 
   --status-critical: oklch(0.53 0.21 18);
   --status-critical-bg: oklch(0.53 0.21 18 / 0.10);
@@ -190,6 +210,11 @@
   :focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
+  }
+
+  /* Navy on navy would not show: inside the menu the ring takes the menu's text colour. */
+  [data-rail] :focus-visible {
+    outline-color: var(--rail-text);
   }
 
   * {
@@ -287,7 +312,8 @@
   .toast-life {
     animation: toast-out var(--dur-base) var(--ease-out) 5s forwards;
   }
-  .toast-stack:hover .toast-life {
+  .toast-stack:hover .toast-life,
+  .toast-stack:focus-within .toast-life {
     animation-play-state: paused;
   }
 
@@ -359,6 +385,26 @@
     transition-duration: 250ms;
     transition-timing-function: var(--ease-out);
   }
+}
+
+/* The handle between two panels: a hairline that darkens when held, hovered or focused. */
+.handle {
+  width: 4px;
+  flex: none;
+  background: transparent;
+  border-left: 1px solid var(--border-subtle);
+}
+.handle:is(:hover, :focus-visible, [data-separator="active"]) {
+  border-left: 2px solid var(--accent-text);
+}
+
+/* The bell nudges once when something new arrives (docs/03 6). */
+.nudge {
+  animation: nudge var(--dur-slow) var(--ease-out);
+}
+@keyframes nudge {
+  30% { transform: rotate(14deg); }
+  65% { transform: rotate(-10deg); }
 }
 
 /* A trend chart 360 px or wider names its lines at their ends (MIN_WIDTH_FOR_NAMES in lib/trendLayout.ts). */

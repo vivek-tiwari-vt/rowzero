@@ -44,3 +44,5 @@ apps/api/evals/reports/*
 
 # Builders' checkouts
 .claude/worktrees/
+# Restored from skills-lock.json with: npx skills install
+.claude/skills/
