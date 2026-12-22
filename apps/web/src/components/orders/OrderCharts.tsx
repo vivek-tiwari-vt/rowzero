@@ -107,7 +107,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
           <BarRows
             rows={problems.map((row) => ({ id: row.id, label: row.name, value: row.orders, color: context.colorOf(row.id), note: `${usd(row.atStake)} at stake` }))}
             format="count"
-            lead={chosen.problem ?? undefined}
+            chosen={chosen.problem === null ? undefined : new Set([chosen.problem])}
             height={size === "full" ? FULL_HEIGHT : CHART_HEIGHT.mid}
             onPick={onProblem}
           />

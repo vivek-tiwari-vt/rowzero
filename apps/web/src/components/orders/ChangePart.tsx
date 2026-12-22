@@ -45,7 +45,7 @@ export function ChangePart({ order, context }: { order: Decision; context: Order
   const before = looksOf(words, order, context.safe);
   const after = now ? looksOf(words, { execution_status: now.baseline.is_risky ? "awaiting_approval" : "no_action", predicted_class: now.baseline.predicted_class, class_probabilities: now.baseline.class_probabilities }, context.safe) : null;
   const fix = now ? now.recommended_action : order.recommended_action;
-  const worth = useCountUp(fix?.delta_ev_usd ?? 0) ?? 0;
+  const worth = useCountUp<HTMLSpanElement>(fix?.delta_ev_usd ?? 0, usdDelta);
   const chances = now?.baseline.class_probabilities ?? order.class_probabilities;
   const classes = shownAnswers(context.classes, order.class_probabilities, chances, after && now ? (after.fine ? now.baseline.predicted_class : after.key) : null);
   const sentence = after ? changeSentence(Object.entries(asked).map(([column, value]) => `${inSentence(columnName(words, column))} at ${valueText(words, column, value)}`), before, after) : "";
@@ -60,7 +60,7 @@ export function ChangePart({ order, context }: { order: Decision; context: Order
         ))}
         <p className="flex justify-between gap-2 text-base">
           <span className="min-w-0 break-words text-secondary">{fix ? fixName(words, fix) : "No fix worth it"}</span>
-          {fix ? <span className="num shrink-0 font-medium">{usdDelta(worth)}</span> : null}
+          {fix ? <span ref={worth} className="num shrink-0 font-medium">{usdDelta(fix.delta_ev_usd)}</span> : null}
         </p>
         <p role="status" className="text-base text-primary">
           {sentence}

@@ -39,7 +39,7 @@ export function ShapePair({ bins, aLabel, bLabel, format = "count", height = CHA
               <svg width={width} height={height} aria-hidden className="block">
                 {scale.ticks.map((tick, index) => (
                   <g key={tick}>
-                    <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+                    <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} shapeRendering="crispEdges" />
                     <text x={left - 8} y={y(tick) + 4} textAnchor="end" fill="var(--text-muted)">
                       {texts[index]}
                     </text>
@@ -47,7 +47,7 @@ export function ShapePair({ bins, aLabel, bLabel, format = "count", height = CHA
                 ))}
                 <g className="draw-y">
                   <path d={outline("a")} data-color="series-1" fill="var(--series-1)" fillOpacity={0.24} stroke={edgeOf("series-1")} strokeWidth={2} />
-                  <path d={outline("b")} data-color="series-4" fill="none" stroke="var(--series-4)" strokeWidth={2} />
+                  <path d={outline("b")} data-color="series-4" fill="none" stroke={edgeOf("series-4")} strokeWidth={2} />
                 </g>
               </svg>
               {bins.map((bin, index) => (

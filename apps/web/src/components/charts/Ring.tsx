@@ -24,6 +24,7 @@ export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT
   const circumference = 2 * Math.PI * radius;
   const color = (index: number) => shown[index].color ?? COLORS[index];
   const id = useId();
+  const maskId = useId();
   const arcs = ringArcs(shown.map((part) => part.value), circumference, RING.thick, 2);
   const circle = { cx: size / 2, cy: size / 2, r: radius, fill: "none" };
 
@@ -32,20 +33,28 @@ export function Ring({ parts, centre, centreLabel, format, height = CHART_HEIGHT
       {(_, tips) => (
         <div className="flex flex-wrap items-center gap-6">
           <div className="relative shrink-0" style={{ width: size, height: size }}>
-            <svg width={size} height={size} aria-hidden className="draw-x -rotate-90">
+            <svg width={size} height={size} aria-hidden className="-rotate-90">
               <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth={RING.thick} />
-              {arcs.map((arc) => (
-                <circle
-                  key={shown[arc.index].id}
-                  {...circle}
-                  className="move"
-                  stroke={cssVar(color(arc.index))}
-                  strokeWidth={RING.thick}
-                  strokeLinecap="round"
-                  strokeDasharray={`${arc.length} ${circumference}`}
-                  strokeDashoffset={-arc.start}
-                />
-              ))}
+              {/* Drawn round: one stroke from nothing to full uncovers the arcs, one after the other. */}
+              <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+                <circle {...circle} className="draw-round" stroke="white" strokeWidth={RING.thick + 2} pathLength={1} strokeDasharray="1 0" />
+              </mask>
+              <g mask={`url(#${maskId})`}>
+                {arcs.map((arc) => (
+                  <circle
+                    key={shown[arc.index].id}
+                    {...circle}
+                    data-ink
+                    data-on={(tips.at?.id === `${id}${shown[arc.index].id}` && !tips.at.isLeaving) || undefined}
+                    className="move"
+                    stroke={cssVar(color(arc.index))}
+                    strokeWidth={RING.thick}
+                    strokeLinecap="round"
+                    strokeDasharray={`${arc.length} ${circumference}`}
+                    strokeDashoffset={-arc.start}
+                  />
+                ))}
+              </g>
               {/* A wider unseen arc over each, so the mark itself can be pointed at and opened. Rows are the keyboard way. */}
               {arcs.map((arc) => {
                 const part = shown[arc.index];

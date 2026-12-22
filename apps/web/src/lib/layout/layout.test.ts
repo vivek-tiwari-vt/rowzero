@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FlowEdge, FlowNode, GraphNode, StepBar } from "../charts.ts";
 import { inBox, shownBubbles, toggled } from "./bubbles.ts";
+import { formatAs } from "../format.ts";
 import { changeWord, sharedFigures, slopeWords } from "./figures.ts";
 import { flowColumns, flowLayout, through } from "./flow.ts";
 import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups } from "./graph.ts";
 import { clipBands, fitsBand, lanes, minuteTicks, stackDots, utcTime } from "./lanes.ts";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit } from "./limit.ts";
+import { block } from "./path.ts";
 import { namePlace, spread } from "./spread.ts";
 import { timeline } from "./timeline.ts";
 import { boxWords, squarify } from "./treemap.ts";
@@ -285,12 +287,17 @@ test("loop: no treemap box is thinner than asked where equal boxes would not be"
 test("loop: a box's words fit 8 px inside it, the name first", () => {
   assert.deepEqual(boxWords(138, 36, "Fake accounts", "A very long name for a fix nobody could shorten", "$520"), { title: true, fix: false, figure: false });
   assert.deepEqual(boxWords(138, 52, "Fake accounts", "Ring", "$520"), { title: true, fix: false, figure: true });
+  const long = "A very long name for a fix nobody could shorten";
+  assert.deepEqual(boxWords(96, 52, long, long, "$1"), { title: false, fix: true, figure: true });
+  assert.deepEqual(boxWords(95, 52, long, long, "$1"), { title: false, fix: false, figure: false });
   for (let run = 0; run < 500; run += 1) {
     const [width, height] = [random() * 300, random() * 120];
     const texts = { title: "g".repeat(1 + Math.floor(random() * 30)), fix: "f".repeat(1 + Math.floor(random() * 30)), figure: "$".repeat(1 + Math.floor(random() * 8)) };
     const shown = boxWords(width, height, random() < 0.5 ? texts.title : null, texts.fix, texts.figure);
     const lines = (["title", "fix", "figure"] as const).filter((key) => shown[key]);
-    assert.ok(lines.every((key) => texts[key].length * 7 + 16 <= width) && (!lines.length || lines.length * 16 + 16 <= height));
+    const first = shown.title ? "title" : "fix";
+    assert.ok(lines.every((key) => texts[key].length * 7 + 16 <= width || (key === first && width >= 96)));
+    assert.ok(!lines.length || lines.length * 16 + 16 <= height);
     assert.ok(!lines.length || shown.title || shown.fix);
   }
 });
@@ -311,9 +318,26 @@ test("a change says which way in words, without a sign", () => {
   assert.equal(changeWord(2020, "$2,020"), "Up $2,020");
   assert.equal(changeWord(-310, "$310"), "Down $310");
   assert.equal(changeWord(0, "$0"), "No change");
+  for (const format of ["usd", "usd_change", "count", "score", "percent", "ms", "decimal", "hours"] as const) {
+    const said = (value: number) => changeWord(value, formatAs(format, Math.abs(value)));
+    for (const dust of [5.55e-17, -1.11e-16]) assert.equal(said(dust), "No change", format);
+    assert.match(said(3), /^Up /, format);
+    assert.match(said(-3), /^Down /, format);
+  }
+  assert.equal(changeWord(0.004, "$0.00"), "No change");
+  assert.equal(changeWord(0.0003, "0.0%"), "No change");
+  assert.equal(changeWord(0.01, "$0.01"), "Up $0.01");
 });
 
 test("a band shows its word only where it fits whole", () => {
   assert.equal(fitsBand("Stopped", 57), true);
   assert.equal(fitsBand("Stopped", 56), false);
+});
+
+const pairs = (text: string) => text.split(" ").map((pair) => pair.split(",").map(Number));
+test("a block's three faces share its near corner and fill its outline", () => {
+  const { left, right, top } = block(-36, -36, 0, 72, 72, 18);
+  for (const face of [left, right, top]) assert.ok(pairs(face).some(([x, y]) => x === 0 && y === 36));
+  const all = [left, right, top].flatMap(pairs);
+  assert.deepEqual([Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], [-62.4, 62.4, -36, 54]);
 });

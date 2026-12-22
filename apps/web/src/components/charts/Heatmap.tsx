@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ChartBase, HeatRow } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
+import { drawWave, EACH_MAX } from "@/lib/motion";
 import { cssVar, rampInk, rampStep, rampToken, type Ramp } from "@/lib/palette";
 import { clampCenter, fitLabels } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -28,6 +29,10 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
   const domain = values.length ? ([values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))] as const) : ([0, 0] as const);
   const figureWidth = CHAR * Math.max(1, ...values.map((value) => formatAs(format, value).length)) + 4;
 
+  const each = rows.length * columns.length <= EACH_MAX;
+  /** The wave leans: mostly left to right, a little downwards. */
+  const wave = (r: number, c: number) => drawWave(0.8 * (c / Math.max(1, columns.length - 1)) + 0.2 * (r / Math.max(1, rows.length - 1)));
+
   return (
     <Plot>
       {(width, tips) => {
@@ -46,7 +51,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
         const printed = new Map(fitLabels(centers, widths, 0, width, 4).map(({ index, at }) => [index, at]));
         return (
           <div className="flex flex-col gap-3" onPointerLeave={() => setOver(null)}>
-            <div className="draw-x flex flex-col" style={{ rowGap: 2 }}>
+            <div className={cn("flex flex-col", !each && "draw-x")} style={{ rowGap: 2 }}>
               {rows.map((row, r) => (
                     <div key={row.id} className="grid" style={template}>
                       <span className={cn("line-clamp-2 self-center break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
@@ -64,8 +69,8 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                               content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note, isNote: true }] : [])] }}
                               tips={tips}
                               onPick={onPick && (() => onPick(`${row.id}:${column}`))}
-                              className={cn("press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
-                              style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)) }}
+                              className={cn(each && "draw-pop cell", "press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
+                              style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)), ...(each && wave(r, c)) }}
                             >
                               {showValues && cell.value !== null && cellWidth >= figureWidth ? figure : null}
                             </Mark>

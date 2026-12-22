@@ -26,6 +26,9 @@ import { ShapePairSample } from "@/components/charts/samples/ShapePairSample";
 import { ScoreLadderSample } from "@/components/charts/samples/ScoreLadderSample";
 import { HardCases } from "@/components/charts/samples/HardCases";
 import { FlowGraphSample } from "@/components/charts/samples/FlowGraphSample";
+import { LiveLineSample } from "@/components/charts/samples/LiveLineSample";
+import { MotionSample } from "@/components/charts/samples/MotionSample";
+import { StepPathSample } from "@/components/charts/samples/StepPathSample";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import { ControlsSample } from "@/components/ui/ControlsSample";
@@ -46,6 +49,7 @@ export default function KitPage() {
         </div>
       </header>
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        <MotionSample />
         <FigureTileSample />
         <BarRowsSample />
         <AreaTrendSample />
@@ -73,6 +77,8 @@ export default function KitPage() {
         <ScoreLadderSample />
         <FlowGraphSample />
         <HardCases />
+        <LiveLineSample />
+        <StepPathSample />
       </div>
       <ControlsSample />
     </div>

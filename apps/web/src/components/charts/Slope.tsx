@@ -65,7 +65,7 @@ export function Slope({ rows, beforeLabel, afterLabel, format = "decimal", heigh
                 const color = edgeOf(row.color ?? "series-1");
                 const { onPointerMove, onPointerLeave } = tips.bind(`${id}${row.id}`);
                 return (
-                  <g key={row.id} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={onPick && (() => onPick(row.id))} className={cn(onPick && "cursor-pointer")}>
+                  <g key={row.id} data-ink data-on={(tips.at?.id === `${id}${row.id}` && !tips.at.isLeaving) || undefined} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={onPick && (() => onPick(row.id))} className={cn(onPick && "cursor-pointer")}>
                     {row.before !== null && row.after !== null ? (
                       <>
                         <line x1={from} x2={to} y1={y(row.before)} y2={y(row.after)} stroke={color} strokeWidth={2} />

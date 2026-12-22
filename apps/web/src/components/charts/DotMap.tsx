@@ -1,7 +1,9 @@
 "use client";
 
 import { CHART_HEIGHT, CHAR, type LegendItem, type MapDot } from "@/lib/charts";
+import { cn } from "@/lib/cn";
 import { namePlace, spread } from "@/lib/layout/spread";
+import { drawWave, EACH_MAX } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { linear } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -25,6 +27,8 @@ export function DotMap({ dots, legend = [], height = CHART_HEIGHT.mid, onPick }:
   const xs = shown.map((dot) => dot.x);
   const ys = shown.map((dot) => dot.y);
 
+  const each = shown.length <= EACH_MAX;
+
   return (
     <Plot height={height}>
       {(width, tips) => {
@@ -39,7 +43,7 @@ export function DotMap({ dots, legend = [], height = CHART_HEIGHT.mid, onPick }:
         const nameY = spread(groups.map((group) => group.y), 20, PAD, height - PAD);
         return (
           <div className="relative text-dense" style={{ height }}>
-            <div className="draw-x absolute inset-0">
+            <div className={cn("absolute inset-0", !each && "draw-x")}>
               {shown.map((dot, index) => (
                 <Mark
                   key={dot.id}
@@ -48,8 +52,9 @@ export function DotMap({ dots, legend = [], height = CHART_HEIGHT.mid, onPick }:
                   content={{ label: dot.label, rows: [{ value: dot.hollow ? "Made up" : "Real", color: dot.color, isNote: true }] }}
                   tips={tips}
                   onPick={onPick && (() => onPick(dot.id))}
-                  className="hit-dot move absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
-                  style={{ left: x(dot.x), top: y(dot.y), width: 8, height: 8, ...(dot.hollow ? { border: `1.5px solid ${cssVar(dot.color)}` } : { background: cssVar(dot.color) }) }}
+                  isInk
+                  className={cn("hit-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full", each && "draw-pop move")}
+                  style={{ left: x(dot.x), top: y(dot.y), width: 8, height: 8, ...(dot.hollow ? { border: `1.5px solid ${cssVar(dot.color)}` } : { background: cssVar(dot.color) }), ...(each && drawWave(x(dot.x) / width)) }}
                 />
               ))}
             </div>

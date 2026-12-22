@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { CHAR, edgeOf, type ChartBase, type ColorKey } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
-import { linePath, runs } from "@/lib/paths";
 import { linear, nearestIndex } from "@/lib/scale";
 import { Mark } from "./Mark";
+import { MorphPath } from "./MorphPath";
 import { Plot } from "./Plot";
 
 
@@ -18,6 +18,8 @@ interface Props extends ChartBase {
 /** One small line per thing, all on the same scale, so their heights can be compared. */
 export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
   const [over, setOver] = useState<{ id: string; index: number } | null>(null);
+  const [drawnCount, setDrawnCount] = useState({ count: 0, hasChanged: false });
+  if (labels.length && labels.length !== drawnCount.count) setDrawnCount({ count: labels.length, hasChanged: drawnCount.count > 0 });
   const known = rows.flatMap((row) => row.values.filter((value): value is number => value !== null));
   const low = known.reduce((a, b) => Math.min(a, b), 0);
   const high = known.reduce((a, b) => Math.max(a, b), 0);
@@ -55,18 +57,25 @@ export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
               </span>
               <span
                 className="min-w-0 flex-1"
-                onPointerMove={(event) => setOver({ id: row.id, index: nearestIndex(event.clientX - event.currentTarget.getBoundingClientRect().left, 4, spark - 4, row.values.length) })}
+                onPointerMove={(event) => {
+                  const index = nearestIndex(event.clientX - event.currentTarget.getBoundingClientRect().left, 4, spark - 4, row.values.length);
+                  // The same object when nothing changed, so a move over one point renders nothing.
+                  setOver((now) => (now?.id === row.id && now.index === index ? now : { id: row.id, index }));
+                }}
                 onPointerLeave={(event) => event.pointerType !== "touch" && setOver(null)}
               >
-              <svg width={spark} height={plotHeight} aria-hidden className="draw-x block">
+              <svg width={spark} height={plotHeight} aria-hidden className="block">
                 {spark ? (
                   <>
-                    <path d={linePath(points)} fill="none" stroke={edgeOf(row.color)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                    {/* A lone measured point has no line to show it. */}
-                    {(row.values.length <= 12 ? runs(points).flat() : runs(points).flatMap((run) => (run.length > 1 ? [] : run))).map((point) =>
-                      point === end ? null : <circle key={point.x} cx={point.x} cy={point.y} r={2} fill={edgeOf(row.color)} />,
-                    )}
-                    {end ? <circle cx={end.x} cy={end.y} r={3} fill={edgeOf(row.color)} /> : null}
+                    <g className="draw-x">
+                      <MorphPath top={points} width={width} fill="none" stroke={edgeOf(row.color)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                      {/* Every point of a short series; of a long one, only those with no line to show them. The count is in the key:
+                        with one point more, a dot must not slide sideways off its line. */}
+                      {points.map((point, i) =>
+                        point && point !== end && (row.values.length <= 12 || (!points[i - 1] && !points[i + 1])) ? <circle key={`${points.length}:${i}`} className={drawnCount.hasChanged ? "move dot-late" : "move"} cx={point.x} cy={point.y} r={2} fill={edgeOf(row.color)} /> : null,
+                      )}
+                    </g>
+                    {end ? <circle className="move draw-end" cx={end.x} cy={end.y} r={3} fill={edgeOf(row.color)} /> : null}
                   </>
                 ) : null}
               </svg>

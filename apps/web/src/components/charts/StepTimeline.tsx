@@ -4,6 +4,7 @@ import type { StepBar } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
 import { timeline } from "@/lib/layout/timeline";
+import { drawAt } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
@@ -37,9 +38,7 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
                   {step.failed ? <span className="text-micro text-critical">Failed</span> : null}
                 </span>
                 <span className="relative h-2 min-w-0 flex-1">
-                  <span className="draw-x absolute inset-0">
-                    <span className="move absolute inset-y-0 rounded-sm" style={{ left: `min(${left}%, calc(100% - 2px))`, width: `${width}%`, minWidth: 2, background: cssVar(color) }} />
-                  </span>
+                  <span className="move grow-x absolute inset-y-0 rounded-sm" style={{ left: `min(${left}%, calc(100% - 2px))`, width: `${width}%`, minWidth: 2, background: cssVar(color), transformOrigin: "left", ...drawAt(index, bars.length) }} />
                 </span>
                 <span className={cn("shrink-0 text-right", step.id === slowest?.id ? "font-medium text-primary" : "text-muted")} style={{ width: 64 }}>
                   {time}

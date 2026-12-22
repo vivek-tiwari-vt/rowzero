@@ -59,13 +59,16 @@ function place<T extends Item>(items: readonly T[], box: Rect): (Rect & { item: 
   return out;
 }
 
-/** Which lines of a box `width` by `height` are printed, 8 px in from its edge: the name first, then the figure, then the fix. */
+/**
+ * Which lines of a box `width` by `height` are printed, 8 px in from its edge: the name first, then the figure, then the
+ * fix. From 96 px on the first line is printed even when it has to be cut.
+ */
 export function boxWords(width: number, height: number, group: string | null, fix: string, figure: string) {
   const fits = (text: string) => width >= text.length * CHAR.micro + 16;
   const title = group !== null && fits(group) ? group : null;
   const order = title !== null ? (["title", "figure", "fix"] as const) : (["fix", "figure"] as const);
   const words = { title: title ?? "", fix, figure };
-  const lines = fits(words[order[0]]) ? order.filter((key) => fits(words[key])).slice(0, Math.max(0, Math.floor((height - 16) / 16))) : [];
+  const lines = fits(words[order[0]]) || width >= 96 ? order.filter((key, index) => index === 0 || fits(words[key])).slice(0, Math.max(0, Math.floor((height - 16) / 16))) : [];
   const shows = (key: "title" | "fix" | "figure") => (lines as string[]).includes(key);
   return { title: shows("title"), fix: shows("fix"), figure: shows("figure") };
 }

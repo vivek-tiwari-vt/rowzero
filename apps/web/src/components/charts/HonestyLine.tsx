@@ -1,10 +1,11 @@
 "use client";
 
-import { CHART_HEIGHT, type HonestyPoint } from "@/lib/charts";
+import { CHART_HEIGHT, edgeOf, type HonestyPoint } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
-import { bandPath, linePath } from "@/lib/paths";
+import { drawWave } from "@/lib/motion";
 import { linear, squareRoot } from "@/lib/scale";
 import { Mark } from "./Mark";
+import { MorphPath } from "./MorphPath";
 import { Plot } from "./Plot";
 
 const LEFT = 40;
@@ -34,7 +35,7 @@ export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { poi
             <svg width={width} height={height} aria-hidden className="block">
               {TICKS.map((tick) => (
                 <g key={tick}>
-                  <line x1={LEFT} x2={width - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+                  <line x1={LEFT} x2={width - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "var(--border-strong)" : "var(--border-subtle)"} shapeRendering="crispEdges" />
                   <text x={LEFT - 8} y={y(tick) + 4} textAnchor="end" fill="var(--text-muted)">
                     {formatAs("percent", tick)}
                   </text>
@@ -56,8 +57,8 @@ export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { poi
               </text>
               {known.length ? (
                 <g className="draw-x">
-                  <path d={bandPath(was, perfect)} fill="var(--series-1)" fillOpacity={0.16} />
-                  <path d={linePath(was)} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" />
+                  <MorphPath top={was} bottom={perfect} width={width} fill="var(--series-1)" fillOpacity={0.16} />
+                  <MorphPath top={was} width={width} fill="none" stroke={edgeOf("series-1")} strokeWidth={2} strokeLinejoin="round" />
                 </g>
               ) : null}
             </svg>
@@ -66,14 +67,15 @@ export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { poi
               const label = `Said ${formatAs("percent", point.said)}`;
               return (
                 <Mark
-                  key={index}
+                  // The bin's place: what was measured in it moves with every order.
+                  key={points.indexOf(point)}
                   index={index}
                   count={known.length}
                   content={{ label, rows: [{ label: "Right", value: formatAs("percent", point.was), color: "series-1" }, { label: "Times", value: formatAs("count", point.count) }] }}
                   tips={tips}
                   onPick={onPick && (() => onPick(label))}
-                  className="hit-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-series-1"
-                  style={{ left: x(point.said), top: y(point.was), width: size, height: size, boxShadow: "0 0 0 2px var(--bg-panel)" }}
+                  className="hit-dot move draw-pop absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-series-1"
+                  style={{ left: x(point.said), top: y(point.was), width: size, height: size, boxShadow: "0 0 0 2px var(--bg-panel)", ...drawWave(point.said) }}
                 />
               );
             })}

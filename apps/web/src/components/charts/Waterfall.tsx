@@ -3,6 +3,7 @@
 import { CHAR, type ChartBase, type WaterfallStep } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { waterfall, waterfallFigures } from "@/lib/layout/waterfall";
+import { drawAt } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { linear } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -39,15 +40,13 @@ export function Waterfall({ steps, format, height, onPick }: ChartBase & { steps
                 {step.label}
               </span>
               <span className="relative min-w-0 flex-1">
-                <span className="draw-x absolute inset-0">
-                  <span
-                    className="move absolute rounded-sm"
-                    style={{ left: `${at(Math.min(from, to))}%`, width: `${Math.abs(at(to) - at(from))}%`, minWidth: 2, top: "calc(50% - 6px)", height: 12, background: cssVar(COLOR[step.kind]) }}
-                  />
-                </span>
+                <span
+                  className="move grow-x absolute rounded-sm"
+                  style={{ left: `${at(Math.min(from, to))}%`, width: `${Math.abs(at(to) - at(from))}%`, minWidth: 2, top: "calc(50% - 6px)", height: 12, background: cssVar(COLOR[step.kind]), transformOrigin: to < from ? "right" : "left", ...drawAt(index, bars.length) }}
+                />
                 {/* The join is drawn in two halves, each tied to its own row: rows of wrapped names are taller. */}
-                {index > 0 ? <span className="move absolute border-l border-muted" style={{ left: `${at(bars[index - 1].to)}%`, top: 0, height: "calc(50% - 6px)" }} /> : null}
-                {index < bars.length - 1 ? <span className="move absolute bottom-0 border-l border-muted" style={{ left: `${at(to)}%`, top: "calc(50% + 6px)" }} /> : null}
+                {index > 0 ? <span className="move draw-pop absolute border-l border-muted" style={{ left: `${at(bars[index - 1].to)}%`, top: 0, height: "calc(50% - 6px)", ...drawAt(index, bars.length) }} /> : null}
+                {index < bars.length - 1 ? <span className="move draw-pop absolute bottom-0 border-l border-muted" style={{ left: `${at(to)}%`, top: "calc(50% + 6px)", ...drawAt(index + 1, bars.length) }} /> : null}
               </span>
               <span className="shrink-0 self-center text-right font-medium" style={{ width: figureWidth }}>
                 {figures[index]}

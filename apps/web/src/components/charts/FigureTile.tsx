@@ -4,14 +4,16 @@ import { useCountUp } from "@/hooks/useCountUp";
 import { edgeOf, tintOf, type FigureTileData } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
-import { bandPath, linePath } from "@/lib/paths";
 import { linear } from "@/lib/scale";
 import { FigureChange } from "./FigureChange";
+import { MorphPath } from "./MorphPath";
 import { Plot } from "./Plot";
 
 /** One total: its figure, how it changed and where it has been. */
 export function FigureTile({ data, height = 40 }: { data: FigureTileData; height?: number }) {
-  const shown = useCountUp(data.value);
+  // Whole figures count in whole steps, or $2 to $8 would pass through cents. A share is a fraction of 1.
+  const isWhole = data.format !== "percent" && Number.isInteger(data.value);
+  const figure = useCountUp<HTMLParagraphElement>(data.value, (value) => formatAs(data.format, isWhole ? Math.round(value) : value));
   const trend = data.trend ?? [];
   const low = Math.min(...trend);
   const high = Math.max(...trend);
@@ -19,7 +21,7 @@ export function FigureTile({ data, height = 40 }: { data: FigureTileData; height
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-dense text-secondary">{data.label}</p>
-      <p className={cn("num break-words text-figure font-medium", data.value === null && "text-muted")}>{data.value === null ? "Not measured" : formatAs(data.format, shown)}</p>
+      <p ref={figure} className={cn("num break-words text-figure font-medium", data.value === null && "text-muted")}>{data.value === null ? "Not measured" : formatAs(data.format, data.value)}</p>
       {data.change ? <FigureChange change={data.change} /> : null}
       {trend.length > 1 ? (
         <Plot height={height}>
@@ -30,11 +32,13 @@ export function FigureTile({ data, height = 40 }: { data: FigureTileData; height
             const points = trend.map((value, index) => ({ x: inner(index), y: y(value) }));
             const end = points[points.length - 1];
             return width ? (
-              <svg width={width} height={height} aria-hidden className="draw-x">
-                {/* A flat line is its own lowest value: there is nothing under it to fill. */}
-                {high > low ? <path d={bandPath(points, points.map((point) => ({ x: point.x, y: height - 4 })))} fill={tintOf(color, 18)} /> : null}
-                <path d={linePath(points)} fill="none" stroke={edgeOf(color)} strokeWidth={2} strokeLinecap="round" />
-                <circle cx={end.x} cy={end.y} r={3} fill={edgeOf(color)} />
+              <svg width={width} height={height} aria-hidden>
+                <g className="draw-x">
+                  {/* A flat line is its own lowest value: there is nothing under it to fill. */}
+                  {high > low ? <MorphPath top={points} bottom={points.map((point) => ({ x: point.x, y: height - 4 }))} width={width} fill={tintOf(color, 18)} /> : null}
+                  <MorphPath top={points} width={width} fill="none" stroke={edgeOf(color)} strokeWidth={2} strokeLinecap="round" />
+                </g>
+                <circle className="move draw-end" cx={end.x} cy={end.y} r={3} fill={edgeOf(color)} />
               </svg>
             ) : null;
           }}

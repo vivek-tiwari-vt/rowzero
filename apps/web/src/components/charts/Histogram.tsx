@@ -3,6 +3,7 @@
 import { CHART_HEIGHT, type ChartBase, type Reference } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs, formatTicks } from "@/lib/format";
+import { drawAt, EACH_MAX } from "@/lib/motion";
 import { stepPath } from "@/lib/paths";
 import { fitLabels, linear, niceScale } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -35,6 +36,7 @@ export function Histogram({ bins, marker, format, height = CHART_HEIGHT.mid, onP
         const step = (width - left) / bins.length;
         // A gap would swallow a very narrow bar, and separate ones leave seams: those are one shape.
         const dense = step < 4;
+        const each = !dense && bins.length <= EACH_MAX;
         const tall = (value: number) => Math.max(0, y(0) - y(Math.max(0, value)));
         const widths = bins.map((bin) => bin.label.length * CHAR);
         const at = marker ? left + Math.min(bins.length, Math.max(0, marker.value)) * step : 0;
@@ -42,14 +44,14 @@ export function Histogram({ bins, marker, format, height = CHART_HEIGHT.mid, onP
         return (
           <div className="relative text-micro text-muted" style={{ height }}>
             {scale.ticks.map((tick, index) => (
-              <div key={tick} aria-hidden className="absolute inset-x-0" style={{ top: y(tick) }}>
+              <div key={tick} aria-hidden className="move absolute inset-x-0" style={{ top: y(tick) }}>
                 <span className="absolute -translate-y-1/2 text-right" style={{ width: left - 8 }}>
                   {texts[index]}
                 </span>
                 <span className={cn("absolute right-0 border-t", tick === 0 && "border-strong")} style={{ left }} />
               </div>
             ))}
-            <div className="draw-y absolute inset-0">
+            <div className={cn("absolute inset-0", !each && "draw-y")}>
               {bins.map((bin, index) => (
                 <Mark
                   key={index}
@@ -61,7 +63,9 @@ export function Histogram({ bins, marker, format, height = CHART_HEIGHT.mid, onP
                   className={cn("absolute rounded-sm", dense ? "hover:bg-accent-soft" : "hover:bg-subtle")}
                   style={{ left: left + index * step, width: step, top: TOP, bottom: BOTTOM }}
                 >
-                  {dense ? null : <span className="move absolute bottom-0 rounded-t-sm bg-series-1" style={{ left: 1, width: step - 2, height: tall(bin.value) }} />}
+                  {dense ? null : (
+                    <span data-ink className={cn("absolute bottom-0 rounded-t-sm bg-series-1", each && "move grow-y")} style={{ left: 1, width: step - 2, height: tall(bin.value), transformOrigin: "bottom", ...(each && drawAt(index, bins.length)) }} />
+                  )}
                 </Mark>
               ))}
               {dense ? (
