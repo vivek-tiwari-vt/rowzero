@@ -636,6 +636,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{slug}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Figures
+         * @description Everything the charts draw, over every stored decision.
+         */
+        get: operations["figures_api_v1_workspaces__slug__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{slug}/policy": {
         parameters: {
             query?: never;
@@ -649,6 +669,26 @@ export interface paths {
          * @description Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it.
          */
         put: operations["update_policy_api_v1_workspaces__slug__policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/query/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query
+         * @description One tool of QUERY_TOOLS with its parameters in the query string. Read only.
+         */
+        get: operations["query_api_v1_workspaces__slug__query__tool__get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -729,6 +769,26 @@ export interface paths {
          * @description Scores one row, every allowed lever change and the operator's own setting in a single batch. Stores nothing.
          */
         post: operations["what_if_api_v1_workspaces__slug__what_if_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/why": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Why
+         * @description The chance of trouble if each value alone were the usual one. Stores nothing.
+         */
+        post: operations["why_api_v1_workspaces__slug__why_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -981,6 +1041,46 @@ export interface components {
             /** Zero Day Start */
             zero_day_start: number | null;
         };
+        /**
+         * Batch
+         * @description A run of consecutive orders. `worth_so_far_usd` is the running expected gain of fixes that were started.
+         */
+        Batch: {
+            /** At Stake Usd */
+            at_stake_usd: number;
+            /** Average Certainty */
+            average_certainty: number;
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+            /** Worth So Far Usd */
+            worth_so_far_usd: number;
+        };
+        /**
+         * CertaintyBin
+         * @description Orders whose top answer had a certainty in [from_share, to_share).
+         *
+         *     `known` of them have a known outcome and `right` of those were answered right; None when no order has one.
+         */
+        CertaintyBin: {
+            /** Average Certainty */
+            average_certainty: number | null;
+            /** From Share */
+            from_share: number;
+            /** Known */
+            known: number;
+            /** Orders */
+            orders: number;
+            /** Right */
+            right: number | null;
+            /** To Share */
+            to_share: number;
+        };
         /** ColumnProfile */
         ColumnProfile: {
             /** Cardinality */
@@ -1159,6 +1259,40 @@ export interface components {
             /** Validation Rows */
             validation_rows: number;
         };
+        /**
+         * FixStat
+         * @description One set of changes. `worth_usd` and `cost_usd` are averages per order it was the best fix for.
+         *
+         *     `acted` counts the orders it was started on, as the best fix or not. With `suggested` 0 the averages are over those.
+         */
+        FixStat: {
+            /** Acted */
+            acted: number;
+            /** Changes */
+            changes: {
+                [key: string]: string | number;
+            };
+            /** Cost Usd */
+            cost_usd: number;
+            /** Suggested */
+            suggested: number;
+            /** Worth Usd */
+            worth_usd: number;
+        };
+        /**
+         * FlowLink
+         * @description Orders that went from one stage to the next. Stages: arrived, fine, problem:<class>, then an ExecutionStatus.
+         */
+        FlowLink: {
+            /** At Stake Usd */
+            at_stake_usd: number;
+            /** Orders */
+            orders: number;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
         /** ForensicBrief */
         ForensicBrief: {
             /** Evidence Image */
@@ -1232,6 +1366,33 @@ export interface components {
                 [key: string]: unknown;
             }[];
             schema_profile?: components["schemas"]["SchemaProfile"] | null;
+        };
+        /** Insights */
+        Insights: {
+            /** Batches */
+            batches: components["schemas"]["Batch"][];
+            /** Certainty */
+            certainty: components["schemas"]["CertaintyBin"][];
+            /** First At */
+            first_at: string | null;
+            /** Fixes */
+            fixes: components["schemas"]["FixStat"][];
+            /** Flow */
+            flow: components["schemas"]["FlowLink"][];
+            /** Known Outcomes */
+            known_outcomes: number;
+            /** Last At */
+            last_at: string | null;
+            /** Orders */
+            orders: number;
+            /** Points */
+            points: components["schemas"]["OrderPoint"][];
+            /** Problems */
+            problems: components["schemas"]["ProblemStat"][];
+            /** Usual */
+            usual: components["schemas"]["UsualValue"][];
+            /** Values */
+            values: components["schemas"]["ValueShare"][];
         };
         /** InviteCreate */
         InviteCreate: {
@@ -1477,6 +1638,42 @@ export interface components {
             /** Steps */
             steps: components["schemas"]["StepStat"][];
         };
+        /** OrderPoint */
+        OrderPoint: {
+            /** At Stake Usd */
+            at_stake_usd: number;
+            /** Certainty */
+            certainty: number;
+            /** Chance Bad */
+            chance_bad: number;
+            /** Check Ms */
+            check_ms: number;
+            /** Cost Usd */
+            cost_usd: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /** External Row Id */
+            external_row_id: string;
+            /** Problem */
+            problem: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "no_action" | "no_viable_action" | "shadow_logged" | "awaiting_approval" | "auto_executed" | "approved" | "declined";
+            /** Unusual Score */
+            unusual_score: number;
+            /** Worth Usd */
+            worth_usd: number | null;
+        };
         /** PartOut */
         PartOut: {
             /** Detail */
@@ -1591,12 +1788,52 @@ export interface components {
             /** Zero Loss */
             zero_loss: boolean;
         };
+        /** ProblemStat */
+        ProblemStat: {
+            /** Acted */
+            acted: number;
+            /** At Stake Usd */
+            at_stake_usd: number;
+            /** Average Certainty */
+            average_certainty: number;
+            /** Orders */
+            orders: number;
+            /** Problem */
+            problem: string;
+            /** Recent */
+            recent: number[];
+            /** Waiting */
+            waiting: number;
+            /** Worth Usd */
+            worth_usd: number;
+        };
         /** ProfileUpdate */
         ProfileUpdate: {
             /** Muted Kinds */
             muted_kinds?: string[] | null;
             /** Name */
             name?: string | null;
+        };
+        /** QueryResult */
+        QueryResult: {
+            /** Rows */
+            rows: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * Reason
+         * @description The chance of trouble if this one value were the usual one and everything else stayed.
+         */
+        Reason: {
+            /** Chance Bad If Usual */
+            chance_bad_if_usual: number;
+            /** Column */
+            column: string;
+            /** Usual */
+            usual: string | number;
+            /** Value */
+            value: string | number;
         };
         /** RejectedMetric */
         RejectedMetric: {
@@ -2001,6 +2238,22 @@ export interface components {
              */
             role: "admin" | "approver" | "viewer";
         };
+        /**
+         * UsualValue
+         * @description What a value looks like among orders known to be fine: a range for numbers, the commonest entry for names.
+         */
+        UsualValue: {
+            /** Column */
+            column: string;
+            /** Commonest */
+            commonest: string | null;
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            /** Middle */
+            middle: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2013,6 +2266,19 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** ValueShare */
+        ValueShare: {
+            /** Column */
+            column: string;
+            /** Orders */
+            orders: number;
+            /** Problems */
+            problems: {
+                [key: string]: number;
+            };
+            /** Value */
+            value: string;
         };
         /** VerifiedMetric */
         VerifiedMetric: {
@@ -2081,6 +2347,20 @@ export interface components {
             /** Sweep */
             sweep: components["schemas"]["RescueAction"][];
             telemetry: components["schemas"]["Telemetry"];
+        };
+        /** Why */
+        Why: {
+            /** Chance Bad */
+            chance_bad: number;
+            /** Reasons */
+            reasons: components["schemas"]["Reason"][];
+        };
+        /** WhyRequest */
+        WhyRequest: {
+            /** Row */
+            row: {
+                [key: string]: unknown;
+            };
         };
         /** WorkspaceCreated */
         WorkspaceCreated: {
@@ -3345,6 +3625,37 @@ export interface operations {
             };
         };
     };
+    figures_api_v1_workspaces__slug__insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_policy_api_v1_workspaces__slug__policy_put: {
         parameters: {
             query?: never;
@@ -3367,6 +3678,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyUpdated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    query_api_v1_workspaces__slug__query__tool__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResult"];
                 };
             };
             /** @description Validation Error */
@@ -3503,6 +3846,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhatIfResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    why_api_v1_workspaces__slug__why_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Why"];
                 };
             };
             /** @description Validation Error */
