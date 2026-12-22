@@ -142,8 +142,10 @@ async def stop_endpoints(own_ai: Own, who: Viewer, own_id: uuid.UUID) -> None:
     await own_ai.rentals.stop_all(datetime.now(UTC), who, own_ai_ids=[own_id], kind="endpoint")
 
 
-async def stop_other_endpoint(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID) -> None:
-    """An AI has one endpoint: asks for the one that serves another of its models to stop."""
+async def stop_other_endpoint(own_ai: Own, who: Viewer, own_id: uuid.UUID, model_id: uuid.UUID) -> bool:
+    """An AI has one endpoint: asks for the one that serves another of its models to stop.
+
+    False while there is one whose stop Nebius had not confirmed when this was asked."""
     async with own_ai.sessions() as session:
         other = await session.scalar(
             select(Rental.id)
@@ -157,6 +159,7 @@ async def stop_other_endpoint(own_ai: Own, who: Viewer, own_id: uuid.UUID, model
         )
     if other:
         await stop_endpoints(own_ai, who, own_id)
+    return other is None
 
 
 async def ask_endpoint(own_ai: Own, model: OwnModel, address: str, question: str) -> str:

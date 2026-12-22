@@ -4,6 +4,7 @@ import asyncio
 import json
 import random
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -206,6 +207,15 @@ async def test_a_new_version_opens_from_its_run_and_a_no_leaves_the_open_one_awa
     client = await admin_who_may_rent(app)
     own = await make(client)
     first_run, first = await trained_and_open(world, client, own)
+
+    delete, calls = world.cloud.stop_endpoint, []
+
+    async def slow(remote_id: str) -> None:
+        calls.append(remote_id)  # Nebius goes on deleting after it took the first request
+        if len(calls) > 1:
+            await delete(remote_id)
+
+    world.cloud.stop_endpoint = slow
     _, second = await trained_and_open(world, client, own)
     assert not first.holds_a_machine() and second.holds_a_machine()
 
@@ -503,3 +513,32 @@ async def test_the_writing_project_opens_when_token_factory_answers(settings, gp
         await asyncio.gather(*api.app.state.own.tasks)
         card = await browser(api).get(f"{V1}/own-ai/{PROJECTS[1]['slug']}/card")
         assert card.status_code == 200 and card.json()["way"] == "instructions", card.text
+
+
+async def test_the_report_counts_tokens_and_only_a_finished_job_counts_as_run(
+    world: World, gpu: GpuClient
+) -> None:
+    async with running(world.settings, gpu, token_factory().llm(), **world.stands_in()) as api:
+        api.app.state.own.poll_s = 0.02
+        client = await admin_who_may_rent(api)
+        own = await make(client)
+        run = (await train(client, own, ways=["instructions"], rounds=1))["id"]
+        await until(client, run, "needs_you")
+        await client.post(f"{V1}/workflow-runs/{run}/answer", json={"go": True})
+        found = await until(client, run, "done", "failed")
+        assert steps(found)["report"]["facts"]["spent_usd"] > 0, found
+        assert (await seen(client, own))["models"][0]["spent_usd"] > 0
+
+        async def has_run() -> bool:
+            return (await client.get(f"{V1}/spending")).json()["has_run_on_nebius"]
+
+        run, job = await job_at_work(world, client, own)
+        job.state, job.code = "failed", "ImagePull"
+        await until(client, run, "done", "failed", "needs_you")
+        assert not await has_run()
+        run, job = await job_at_work(world, client, own)
+        job_writes(world, job.spec.run)
+        job.state = "done"
+        await until(client, run, "needs_you")
+        await api.app.state.own.rentals.beat(datetime.now(UTC))
+        assert await has_run()

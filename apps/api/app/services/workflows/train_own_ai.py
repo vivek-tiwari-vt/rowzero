@@ -672,8 +672,15 @@ async def open_to_users(context: Context) -> dict[str, Any]:
             running = await store.endpoint_of(session, model_id)
         if running is None and context.actor.kind == "system":
             raise NeedsYou(offer)  # after a restart, renting again is a person's decision
+        # Nebius takes a while to delete an endpoint, and no second one is rented before it has.
+        for _ in range(live.TRIES):
+            if await live.stop_other_endpoint(own_ai, context.actor, own.id, model_id):
+                break
+            context.check_stopped()
+            await asyncio.sleep(own_ai.poll_s)
+        else:
+            raise NeedsYou(offer | {"reason": live.STILL_UP})
         try:
-            await live.stop_other_endpoint(own_ai, context.actor, own.id, model_id)
             await live.start_endpoint(own_ai, context.actor, own.id, model_id)
         except Rejected as refused:
             raise Skip(str(refused)) from refused
