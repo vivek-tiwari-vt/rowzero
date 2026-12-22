@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "datasets" / "templates" / "generated"
+OPEN_RUN = ("running", "needs_you")
 STALL_S = 120
 ARENA_TIMEOUT_S = 900
 
@@ -69,8 +70,7 @@ SETTINGS = {
         [rule("ask_person", "column", "is", "HS-3002-BIO", "hs_tariff_code")],
     ),
     "cnc_yield_guard": ("autonomous", 200, [rule("ask_person", "unusual_score", "over", 0.5)]),
-    # A hospital is always asked, so its rule may only hold things back.
-    "clinical_readmission": ("copilot", 25, [rule("note_only", "certainty", "under", 0.5)]),
+    "clinical_readmission": ("copilot", 25, [rule("ask_person", "at_stake_usd", "over", 12000)]),
 }
 WORKSHOP = ("fintech_checkout", "supply_chain_tariff")
 SEED = "rowzero-week"
@@ -84,15 +84,15 @@ def answers_for(
     """What a person answers: (decision id, approve or decline, the right problem when they correct it).
 
     The seed picks which orders, never their results; the answer follows how the order truly ended.
-    The number left waiting is drawn from 5 to 12. A business a person has been to is left alone once no
-    more than 12 wait, so that a second run answers nothing.
+    The number left waiting is drawn from 5 to 12, and is 5 when no more than 12 wait. A business a person
+    has been to is left alone once no more than 12 wait, so that a second run answers nothing.
     """
     chance = random.Random(seed)
     fewest, most = LEFT_WAITING
     if len(waiting) <= (most if answered_before else fewest):
         return []
     in_order = sorted(waiting, key=lambda d: (d["created_at"], d["id"]))
-    left = chance.randint(fewest, min(most, len(in_order)))
+    left = chance.randint(fewest, most) if len(in_order) > most else fewest
     answered = chance.sample(in_order, len(in_order) - left)
     wrong = [
         d for d in answered if endings.get(d["external_row_id"], d["predicted_class"]) != d["predicted_class"]
@@ -162,25 +162,45 @@ def answer_waiting(api: str, slug: str) -> None:
     )
 
 
+def workflow_runs(api: str, slug: str) -> list[dict]:
+    return call(api, "GET", f"/workspaces/{slug}/workflow-runs")
+
+
+def finish(api: str, slug: str, run: dict, go: bool) -> dict:
+    """Waits for a run to end, answering `go` wherever it asks."""
+    deadline = time.monotonic() + ARENA_TIMEOUT_S
+    while run["status"] in OPEN_RUN:
+        if run["status"] == "needs_you":
+            run = call(api, "POST", f"/workflow-runs/{run['id']}/answer", {"go": go})
+        if time.monotonic() > deadline:
+            raise SystemExit(f"{slug}: the run {run['kind']} did not finish in {ARENA_TIMEOUT_S} s.")
+        time.sleep(1)
+        run = call(api, "GET", f"/workflow-runs/{run['id']}")
+    return run
+
+
+def clear_the_way(api: str, slug: str) -> None:
+    """A visitor may have pressed Stop or left a run open; neither may end the seed."""
+    if any(w["is_stopped"] for w in call(api, "GET", "/workspaces") if w["slug"] == slug):
+        call(api, "PUT", f"/workspaces/{slug}/stop", {"is_stopped": False})
+    for run in workflow_runs(api, slug):
+        # An open improvement run is the seed's own to finish, in `improve`.
+        if run["kind"] != "improve_models" and run["status"] in OPEN_RUN:
+            finish(api, slug, run, go=False)
+
+
 def improve(api: str, slug: str) -> None:
     """One finished run of "keep my models fresh"; a run that asks is told yes."""
-    runs = [r for r in call(api, "GET", f"/workspaces/{slug}/workflow-runs") if r["kind"] == "improve_models"]
+    runs = [r for r in workflow_runs(api, slug) if r["kind"] == "improve_models"]
     if any(run["status"] == "done" for run in runs):
         return
-    open_runs = [r for r in runs if r["status"] in ("running", "needs_you")]
+    open_runs = [r for r in runs if r["status"] in OPEN_RUN]
     run = (
         open_runs[0]
         if open_runs
         else call(api, "POST", f"/workspaces/{slug}/workflows/improve_models/run", {})
     )
-    deadline = time.monotonic() + ARENA_TIMEOUT_S
-    while run["status"] in ("running", "needs_you"):
-        if run["status"] == "needs_you":
-            run = call(api, "POST", f"/workflow-runs/{run['id']}/answer", {"go": True})
-        if time.monotonic() > deadline:
-            raise SystemExit(f"{slug}: the improvement run did not finish in {ARENA_TIMEOUT_S} s.")
-        time.sleep(1)
-        run = call(api, "GET", f"/workflow-runs/{run['id']}")
+    run = finish(api, slug, run, go=True)
     exam = next((s["facts"].get("results", []) for s in run["steps"] if s["name"] == "final_exam"), [])
     scores = ", ".join(
         f"{r['job']}: new model {r['new']:.1f}, live {r['live']:.1f} ({r['outcome']})"
@@ -315,6 +335,7 @@ def main() -> None:
     for slug in wanted or slugs:
         print(slug)
         if slug in SETTINGS:
+            clear_the_way(api, slug)
             apply_settings(api, slug)
         fill_rows(api, slug, args.rows)
         if slug in SETTINGS:

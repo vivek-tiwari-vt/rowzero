@@ -240,7 +240,7 @@ async def answer(
     await session.refresh(decision)
     waiting = []
     if action_index is None:
-        record(session, "fix_declined", actor, workspace, decision)
+        record(session, "fix_declined", actor, workspace, decision, trace_id=current_trace_id())
     else:
         record(
             session,
@@ -248,6 +248,7 @@ async def answer(
             actor,
             workspace,
             decision,
+            trace_id=current_trace_id(),
             cost_usd=decision.executed_action["total_cost_usd"],
         )
         waiting = await deliveries.queue(session, actor, workspace, decision)

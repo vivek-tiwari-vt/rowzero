@@ -84,10 +84,12 @@ gen-api-types:
 	cd apps/web && npm run gen:api
 
 # Fills a demo profile through a running API, then lays its orders over the past week in the API's database
-# (DATABASE_URL). SEED_ARGS='--rows 60 --skip-arena' changes the first, SPREAD_ARGS='--now <ISO time>' the second.
+# (DATABASE_URL). SEED_ARGS='--rows 60 --skip-arena' changes the first; DEMO_API names the API for both.
+# Takes about 2 minutes (130 s in one process on SQLite with the CPU fallback engine; not timed with the NVIDIA worker).
+DEMO_API ?= http://localhost:8000/api/v1
 demo-seed:
-	$(UV) scripts/seed_demo.py $(SEED_ARGS)
-	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/spread_week.py $(SPREAD_ARGS)
+	$(UV) scripts/seed_demo.py $(SEED_ARGS) --api $(DEMO_API)
+	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/spread_week.py --api $(DEMO_API)
 
 test-e2e:
 	cd apps/web && npx playwright test

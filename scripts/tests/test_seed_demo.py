@@ -47,9 +47,11 @@ def test_a_person_leaves_five_to_twelve_waiting_and_answers_what_truly_happened(
     if count <= 5:
         assert answers == []
         return
-    assert 5 <= count - len(answers) <= 12
+    assert count - len(answers) == 5 if count <= 12 else 5 <= count - len(answers) <= 12
+    corrected = sum(label is not None for *_, label in answers)
+    assert corrected >= 3 or count < 47
     assert len({decision for decision, *_ in answers}) == len(answers)
-    assert sum(label is not None for *_, label in answers) <= 5
+    assert corrected <= 5
     for decision, verb, label in answers:
         ended = ENDINGS[f"R{int(decision[1:])}"]
         assert verb == ("decline" if ended == "fine" else "approve")

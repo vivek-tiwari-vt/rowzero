@@ -57,19 +57,16 @@ class Heartbeat:
                         .order_by(HealthSample.created_at.desc())
                         .limit(1)
                     )
-                    # A part that never answered was never connected: it neither stops nor comes back.
-                    worked = await session.scalar(
-                        select(HealthSample.id)
-                        .where(HealthSample.part == reading.part, HealthSample.state.in_(UP))
-                        .limit(1)
-                    )
                     change = None
-                    if worked and reading.state == "down" and before != "down":
+                    if reading.state == "down" and before != "down":
                         change = "part_down"
-                    elif worked and before == "down" and reading.state in UP:
+                    elif before == "down" and reading.state in UP:
                         change = "part_up"
-                    if change:
+                    # A part that never answered was never connected: it neither stops nor comes back.
+                    if change and await self.health.has_worked(session, reading.part):
                         record(session, change, SYSTEM, part=reading.part).created_at = at
+                    if reading.state in UP:
+                        self.health.worked[reading.part] = True
                     session.add(HealthSample(created_at=at, **reading._asdict()))
             await session.commit()
         self.unwritten.clear()

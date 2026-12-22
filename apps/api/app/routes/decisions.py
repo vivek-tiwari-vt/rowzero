@@ -20,7 +20,7 @@ from app.services.deliveries import messages, switched
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
 from app.services.forensics_sandbox import ForensicsSandbox
 from app.services.seeder import GENERATED
-from app.services.tracing import recorder
+from app.services.tracing import current_trace_id, recorder
 from app.services.vision import image_mime
 from app.services.workspaces import (
     active_policy,
@@ -94,6 +94,7 @@ async def feedback(
             who,
             workspace,
             decision,
+            trace_id=current_trace_id(),
             problem=body.corrected_label,
             f1_before=lift.f1_before,
             f1_after=lift.f1_after,

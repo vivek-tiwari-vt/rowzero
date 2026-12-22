@@ -39,13 +39,7 @@ from app.services.context_bundle import feature_kinds
 from app.services.gpu_client import GpuClient
 from app.services.observability import CHUNK, percentile
 from app.services.scoring import Meter, sweep
-from app.services.workspaces import (
-    EXECUTED,
-    NO_ACTION,
-    active_policy,
-    ending,
-    replayed_rows,
-)
+from app.services.workspaces import EXECUTED, NO_ACTION, active_policy, ending
 
 FINE = "fine"
 NOT_GIVEN = "not given"
@@ -105,7 +99,7 @@ def priced_within(fix: dict[str, Any] | None) -> dict[str, Any] | None:
     return fix and fix | {name: bounded(fix[name]) for name in ("delta_ev_usd", "total_cost_usd")}
 
 
-def as_orders(rows: list[Any], replayed: dict[str, WorkspaceRow], now: datetime) -> list[Order]:
+def as_orders(rows: list[Any], replayed: dict[str, Any], now: datetime) -> list[Order]:
     return [
         Order(
             decision_id=row.id,
@@ -164,8 +158,20 @@ async def orders_of(session: AsyncSession, workspace: Workspace, now: datetime |
     async for chunk in stored.partitions():
         rows.extend(chunk)
         await asyncio.sleep(0)
-    replayed = await replayed_rows(session, workspace)
-    return await asyncio.to_thread(as_orders, rows, replayed, now or datetime.now(UTC))
+    now = now or datetime.now(UTC)
+    replayed = {}
+    # The stored rows are read only when some order is old enough to have an ending and nobody gave one.
+    if any(row.ground_truth_label is None and utc(row.created_at) <= now - ENDS_AFTER for row in rows):
+        endings = await session.stream(
+            select(WorkspaceRow.external_row_id, WorkspaceRow.ground_truth_label, WorkspaceRow.masked_payload)
+            .where(WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.split == "stream")
+            .order_by(WorkspaceRow.position)
+            .execution_options(yield_per=CHUNK)
+        )
+        async for chunk in endings.partitions():
+            replayed.update((row.external_row_id, row) for row in chunk)
+            await asyncio.sleep(0)
+    return await asyncio.to_thread(as_orders, rows, replayed, now)
 
 
 def money(amounts: Iterable[float]) -> float:

@@ -17,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.entities import (
     Activity,
     AnchorRow,
+    AutomationRule,
     Delivery,
+    DemoSeed,
     PracticeOrder,
     Span,
     StreamDecision,
@@ -25,11 +27,14 @@ from app.models.entities import (
     Workspace,
 )
 from app.services.activity import utc
+from app.services.restore import seeded_state
 from app.services.workshop.pool import CORRECTIONS
+from app.services.workspaces import Conflict
 
 # Just under seven days, so that no step is already older than the seven the record keeps.
 WINDOW = timedelta(days=6, hours=20)
-ALREADY_SPREAD = timedelta(days=1)
+# A seed answers its orders minutes after scoring them. A longer wait would pin the week to that moment.
+LONGEST_LAG = timedelta(hours=1)
 SEED = "rowzero-week"
 
 
@@ -89,11 +94,21 @@ def lay(lags: list[timedelta], now: datetime, rhythm: list[float], seed: str) ->
     return times
 
 
-async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
-    """Moves the orders of every demo business, with all that belongs to them. The caller commits.
+async def check_same_database(session: AsyncSession, orders: list[uuid.UUID]) -> None:
+    """Conflict unless every one of these orders, as the API named them, is in this database."""
+    found = await session.scalars(select(StreamDecision.id).where(StreamDecision.id.in_(orders)))
+    if set(orders) - set(found):
+        raise Conflict(
+            "The API holds orders that this database does not: give DATABASE_URL the API's database."
+        )
 
-    Returns how many orders moved in each. A business whose orders already span more than a day has had
-    its week laid out, or has a real history, and is left alone.
+
+async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
+    """Moves the orders of every seeded demo business, with all that belongs to them, and stores what the
+    seed left there as what `restore` returns to. The caller commits.
+
+    Returns how many orders moved in each. A business with no rule was not seeded and is left alone, as is
+    one whose week was laid out before. Conflict when an order was answered long after it was scored.
     """
     demos = await session.scalars(
         select(Workspace)
@@ -102,6 +117,10 @@ async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
     )
     moved = {}
     for workspace in demos.all():
+        moved[workspace.slug] = 0
+        seeded = await session.scalar(
+            select(AutomationRule.id).where(AutomationRule.workspace_id == workspace.id).limit(1)
+        )
         orders = list(
             await session.scalars(
                 select(StreamDecision)
@@ -109,9 +128,12 @@ async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
                 .order_by(StreamDecision.created_at, StreamDecision.id)
             )
         )
-        moved[workspace.slug] = 0
-        # shortcut: a demo seeded over more than a day is never spread; rebuild its database first.
-        if len(orders) < 2 or utc(orders[-1].created_at) - utc(orders[0].created_at) > ALREADY_SPREAD:
+        if not seeded or not orders:
+            continue
+        stored = await session.scalar(select(DemoSeed).where(DemoSeed.workspace_id == workspace.id))
+        # Laid out before, unless the orders were reset since. What was stored then stays: a later run
+        # must not take in what visitors have changed.
+        if stored and uuid.UUID(stored.state["last_order"]) in {order.id for order in orders}:
             continue
         belongs = await belongings(session, workspace, orders)
         lags = []
@@ -119,6 +141,11 @@ async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
             latest = [getattr(row, name) for row, name in belongs[order.id]]
             made = utc(order.created_at)
             lags.append(max([utc(at) - made for at in latest if at] + [timedelta()]))
+        if max(lags) > LONGEST_LAG:
+            raise Conflict(
+                f"{workspace.slug}: an order was answered {max(lags)} after it was scored, so its week "
+                "cannot be laid out. Rebuild the demo database and run make demo-seed again."
+            )
         rhythm = RHYTHMS.get(workspace.industry_template, ALL_DAY)
         times = lay(lags, now, rhythm, f"{SEED}:{workspace.slug}")
         for order, time in zip(orders, times, strict=True):
@@ -126,6 +153,11 @@ async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
             for row, name in [(order, "created_at"), *belongs[order.id]]:
                 if at := getattr(row, name):
                     setattr(row, name, utc(at) + shift)
+        state = await seeded_state(session, workspace) | {"last_order": str(orders[-1].id)}
+        if stored:
+            stored.state = state
+        else:
+            session.add(DemoSeed(workspace_id=workspace.id, state=state))
         moved[workspace.slug] = len(orders)
     return moved
 
@@ -158,7 +190,9 @@ async def belongings(
     # A workflow run that answered many orders belongs to none of them.
     for run in await rows(WorkflowRun):
         traces.pop(run.trace_id, None)
-    for span in await rows(Span, or_(Span.decision_id.is_not(None), Span.trace_id.is_not(None))):
+    # A request with no steps of its own, such as a decline, is stored without its business.
+    spans = select(Span).where(or_(Span.workspace_id == workspace.id, Span.trace_id.in_(traces)))
+    for span in await session.scalars(spans):
         order_id = span.decision_id if span.decision_id in ids else traces.get(span.trace_id)
         if order_id:
             take(order_id, span, "created_at", "started_at")

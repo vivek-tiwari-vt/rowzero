@@ -331,6 +331,15 @@ class Span(Row):
     attributes: Mapped[dict[str, Any]] = mapped_column(default=dict)
 
 
+class DemoSeed(Row):
+    """What `make demo-seed` left in a demo business: putting it back returns to this."""
+
+    __tablename__ = "demo_seeds"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), unique=True)
+    state: Mapped[dict[str, Any]]
+
+
 class HealthSample(Row):
     __tablename__ = "health_samples"
     __table_args__ = (Index("ix_health_samples_part_created_at", "part", "created_at"),)

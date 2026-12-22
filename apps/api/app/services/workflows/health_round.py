@@ -21,8 +21,10 @@ DROP = 5.0
 
 
 async def check_parts(context: Context) -> dict[str, Any]:
-    readings = await context.engine.health.check(datetime.now(UTC))
-    return {"parts": {reading.part: reading.state for reading in readings}}
+    health = context.engine.health
+    readings = await health.check(datetime.now(UTC))
+    async with context.engine.sessions() as session:
+        return {"parts": {r.part: await health.shown(session, r.part, r.state) for r in readings}}
 
 
 async def check_score(context: Context) -> dict[str, Any]:

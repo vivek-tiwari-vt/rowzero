@@ -65,6 +65,23 @@ class Health:
         self.gpu = gpu
         self.llm = llm
         self.ai: tuple[datetime, Reading] | None = None
+        # By part: whether a stored sample was ever up. Read once, then kept by the heartbeat.
+        self.worked: dict[str, bool] = {}
+
+    async def has_worked(self, session: AsyncSession, part: str) -> bool:
+        if part not in self.worked:
+            mine = (HealthSample.part == part, HealthSample.state.in_(UP))
+            self.worked[part] = (
+                await session.scalar(select(HealthSample.id).where(*mine).limit(1)) is not None
+            )
+        return self.worked[part]
+
+    async def shown(self, session: AsyncSession, part: str, state: str) -> str:
+        """A reading as people are told it: "down" is a part that worked and stopped, one that never
+        worked was never connected."""
+        if state in UP:
+            return state
+        return "down" if await self.has_worked(session, part) else "not_connected"
 
     async def check(self, now: datetime) -> list[Reading]:
         """Asks every part at once. Token Factory is asked at most once in ten minutes."""
@@ -117,9 +134,6 @@ class Health:
                     .order_by(HealthSample.created_at)
                 )
             )
-            worked = await session.scalar(
-                select(HealthSample.id).where(mine, HealthSample.state.in_(UP)).limit(1)
-            )
             since = None
             if samples:
                 last = Reading(part, samples[-1].state, samples[-1].latency_ms)
@@ -133,9 +147,7 @@ class Health:
             else:
                 live = live or {reading.part: reading for reading in await self.check(now)}
                 last = live[part]
-            if last.state not in UP:
-                # "down" is a part that worked and stopped; one that never worked was never connected.
-                last = last._replace(state="down" if worked else "not_connected")
+            last = last._replace(state=await self.shown(session, part, last.state))
             detail = DETAIL[last.state]
             if part == "storage" and last.state in UP:
                 # The worker only says which store is set up; nothing reads or writes it for this check.
