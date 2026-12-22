@@ -63,19 +63,19 @@ export function holderOf(board: JobBoard, runs: readonly WorkflowRun[], builtIn:
   return { name, since: null, score: builtInScore(board, runs) };
 }
 
-const scored = (score: number | null) => (score === null ? "" : ` It scores ${Math.round(score)} out of 100.`);
 
+/** With a score it is short enough to stand on one line beside the page's switch. */
 export function titleOf(problem: JobBoard | undefined, runs: readonly WorkflowRun[], builtIn: BuiltIn, words: IndustryWords): string {
   if (!problem) return "Make its models better from your own data.";
   const { name, score } = holderOf(problem, runs, builtIn);
-  return `${name} decides which problem ${aNoun(words.noun.one)} has.${scored(score)}`;
+  return score === null ? `${name} decides which problem ${aNoun(words.noun.one)} has.` : `${name} decides, and scores ${Math.round(score)} out of 100.`;
 }
 
 /** The title of one opened job: its question, who does it and how well. */
 export function jobTitle(board: JobBoard, runs: readonly WorkflowRun[], builtIn: BuiltIn, words: IndustryWords): string {
   const question = jobQuestion(words, board.job, board.target);
   const { name, score } = holderOf(board, runs, builtIn);
-  return `${question}${question.endsWith("?") ? "" : "."} ${name ? `${name} does it.` : "Nothing does this job yet."}${scored(score)}`;
+  return `${question}${question.endsWith("?") ? "" : "."} ${!name ? "Nothing does this job yet." : score === null ? `${name} does it.` : `${name} scores ${Math.round(score)} out of 100.`}`;
 }
 
 /** Said where the exam would stand. */

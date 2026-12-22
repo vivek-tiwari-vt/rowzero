@@ -52,10 +52,10 @@ test("every name the API can send has words, and an unknown one never shows itse
 
 test("the title carries a figure only when the API gives one", () => {
   const live = model({ status: "live", went_live_at: "2026-12-21T00:00:00Z" });
-  assert.equal(titleOf(board([live], "a"), [], "nvidia", words), "A vote of many trees decides which problem an order has. It scores 87 out of 100.");
+  assert.equal(titleOf(board([live], "a"), [], "nvidia", words), "A vote of many trees decides, and scores 87 out of 100.");
   assert.equal(titleOf(board([]), [], "nvidia", words), "NVIDIA's table model decides which problem an order has.");
   assert.equal(titleOf(board([]), [], "unknown", words), "The built-in model decides which problem an order has.");
-  assert.match(titleOf(board([]), [run("2026-12-19T00:00:00Z", 76.4)], "stand_in", words), /^A simple stand-in .* It scores 76 out of 100\.$/);
+  assert.match(titleOf(board([]), [run("2026-12-19T00:00:00Z", 76.4)], "stand_in", words), /^A simple stand-in .* scores 76 out of 100\.$/);
   assert.doesNotMatch(titleOf(board([model({ status: "live", exam: null })], "a"), [], "nvidia", words), /scores/);
   assert.ok(titleOf(undefined, [], "nvidia", words));
 });

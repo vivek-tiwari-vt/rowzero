@@ -23,16 +23,18 @@ interface Props {
   boards: readonly JobBoard[];
 }
 
+export function DataWaiting() {
+  return (
+    <Section title="What there is to learn from">
+      <Waiting shows="Every row that could be learned from right now." />
+    </Section>
+  );
+}
+
 export function DataView({ slug, signal, words, classes, safe, boards }: Props) {
   const { data, error, reload } = useWorkshopData(slug, signal);
   if (error && !data) return <LoadError error={error} onRetry={reload} />;
-  if (!data) {
-    return (
-      <Section title="What there is to learn from">
-        <Waiting shows="Every row that could be learned from right now." />
-      </Section>
-    );
-  }
+  if (!data) return <DataWaiting />;
   const parts = (Object.keys(ORIGIN_COLORS) as Origin[]).flatMap((origin) => {
     const value = data.available[origin] ?? 0;
     return value ? [{ label: originName(origin, words.noun), value, color: ORIGIN_COLORS[origin] }] : [];

@@ -14,6 +14,7 @@ import { useFocusSoon } from "@/hooks/useFocusSoon";
 import { useModels } from "@/hooks/useModels";
 import { useWorkflows } from "@/hooks/useWorkflows";
 import type { GoLive, Me, WorkflowRun, WorkspaceDetail, WorkspaceSummary } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { boardKey, builtInOf, candidateOf, isAnswering, isWorthPutting, jobTitle, primaryOf, titleOf } from "@/lib/models/board";
 import { pageAt, withBusiness } from "@/lib/pages";
 import { refusal } from "@/lib/roles";
@@ -24,7 +25,7 @@ import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
 import { BudgetView } from "./BudgetView";
 import { BudgetWaiting } from "./BudgetWaiting";
-import { DataView } from "./DataView";
+import { DataView, DataWaiting } from "./DataView";
 import { JobsWaiting } from "./JobsWaiting";
 import { JobView } from "./JobView";
 import { Overview } from "./Overview";
@@ -37,21 +38,27 @@ const TABS = [
   { value: "budget", label: "Spend a budget" },
 ] as const;
 
-// Where the title will stand: one full line of it, so that the switch beside it is already on its own line.
+// Where the title will stand: one line of it, three on a phone.
 const TITLE_WAITING = (
   <>
     <span className="sr-only">{PAGE.name}</span>
-    <span aria-hidden className="wait-in inline-block w-full rounded-sm bg-subtle">
-      &nbsp;
-    </span>
+    {["", "md:hidden", "md:hidden"].map((only, line) => (
+      <span key={line} aria-hidden className={cn("wait-in inline-block w-full rounded-sm bg-subtle", only)}>
+        &nbsp;
+      </span>
+    ))}
   </>
 );
+
+type View = (typeof TABS)[number]["value"];
+const viewOf = (asked: string | null): View => TABS.find((tab) => tab.value === asked)?.value ?? "models";
 
 /** The model workshop: who decides, how good it is, and whether it can be made better. */
 export function ModelsScreen() {
   const { activeSlug, detail, workspaces, error, refresh } = useWorkspace();
   const { data: me } = useAccount();
   const { state } = useStream();
+  const view = viewOf(useSearchParams().get("view"));
   const workspace = workspaces.find((one) => one.slug === activeSlug);
   if (!detail || !workspace) {
     return (
@@ -64,13 +71,15 @@ export function ModelsScreen() {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <PageHeader title={TITLE_WAITING} question={PAGE.question} />
-              <Button className="self-start" disabled>
-                Make a better one
-              </Button>
+              <PageHeader title={TITLE_WAITING} question={PAGE.question} actions={<ExplainSwitch />} />
+              {view === "budget" ? null : (
+                <Button className="self-start" disabled>
+                  Make a better one
+                </Button>
+              )}
             </div>
-            <Tabs label="Parts of the workshop" items={TABS} value="models" onChange={() => undefined} />
-            <JobsWaiting columns={3} />
+            <Tabs label="Parts of the workshop" items={TABS} value={view} onChange={() => undefined} />
+            {view === "models" ? <JobsWaiting columns={3} /> : view === "data" ? <DataWaiting /> : <BudgetWaiting />}
           </>
         )}
       </PageColumn>
@@ -103,7 +112,7 @@ const Workshop = memo(function Workshop({ detail, workspace, me, live }: Props) 
   const [page, focusSoon] = useFocusSoon<HTMLDivElement>();
 
   const href = (query: string) => withBusiness(`/app/models${query}`, slug);
-  const view = params.get("view") === "data" ? "data" : params.get("view") === "budget" ? "budget" : "models";
+  const view = viewOf(params.get("view"));
   const board = view === "models" ? models?.boards.find((one) => boardKey(one) === params.get("job")) : undefined;
 
   const unfinished = runs.find(isOpen);
