@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, event, func, inspect, or_, select, true, update
+from sqlalchemy import ColumnElement, Select, and_, event, false, func, inspect, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
@@ -38,7 +38,7 @@ CSV_CHUNK = 500
 FOR_EVERYONE = ("part_down", "part_up", "recovery_drill")
 ORDER_ID_CHARS = 40
 # The ids of the seeded demo orders. A public record is kept for good, so only these are stored from a demo.
-DEMO_ORDER_ID = r"[A-Z]{3}-S\d{3}"
+DEMO_ORDER_ID = r"[A-Z]{3}-S\d{3,7}"
 logger = logging.getLogger(__name__)
 
 
@@ -157,6 +157,18 @@ def _out(line: Activity, slug: str | None, actor: Actor) -> ActivityOut:
     )
 
 
+def _found(needle: str) -> ColumnElement[bool]:
+    """A search in a line's words, or for the order people call by this number: 5 is row-5 and CHK-S005.
+
+    One character alone would be in almost every line, so it only finds a number."""
+    ways = [Activity.words.contains(needle, autoescape=True)] if len(needle) > 1 else []
+    if re.fullmatch(r"[0-9]{1,9}", needle):
+        number = int(needle)
+        ways += [Activity.external_row_id.in_((f"row-{number}", f"api-{number}"))]
+        ways += [Activity.external_row_id.like(f"%-{letter}{number:03d}") for letter in "AVSH"]
+    return or_(false(), *ways)
+
+
 def _matching(
     query: Select,
     viewer: Viewer,
@@ -168,7 +180,7 @@ def _matching(
     query = query.where(visible(viewer, Activity))
     needle = " ".join((q or "").lower().replace("_", " ").split())
     if needle:
-        query = query.where(Activity.words.contains(needle, autoescape=True))
+        query = query.where(_found(needle))
     if workspace:
         query = query.where(Activity.workspace_id == workspace.id)
     if kinds is not None:

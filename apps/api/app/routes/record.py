@@ -29,7 +29,8 @@ router = APIRouter()
 Kinds = Annotated[list[ActivityKind] | None, Query()]
 # Postgres takes no NUL in text, so one in a query would be a 500 there and nowhere else.
 NO_NUL = r"^[^\x00]*$"
-Search = Annotated[str | None, Query(min_length=2, max_length=80, pattern=NO_NUL)]
+# One character only if it is a digit: the number of an order.
+Search = Annotated[str | None, Query(max_length=80, pattern=r"^(?:[0-9]|[^\x00]{2,})$")]
 Slug = Annotated[str | None, Query(pattern=NO_NUL)]
 
 

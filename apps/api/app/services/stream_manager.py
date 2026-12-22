@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -14,6 +16,7 @@ from app.services.activity import record
 from app.services.automations import save_orders
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
+from app.services.replay_rows import add_round, drop_added, drop_old
 from app.services.scoring import Meter, evaluate
 from app.services.tracing import recorder
 from app.services.workshop.live import scorer_for
@@ -57,11 +60,14 @@ class StreamManager:
         gpu: GpuClient,
         sender: Sender,
         ceiling_usd: float,
+        originals: Mapping[str, int] | None = None,
     ) -> None:
+        """`originals` is each template's number of replay rows: a business made from one never runs out."""
         self.sessions = sessions
         self.gpu = gpu
         self.sender = sender
         self.ceiling_usd = ceiling_usd
+        self.originals = originals or {}
         self.streams: dict[str, Stream] = {}
 
     def stream(self, slug: str) -> Stream:
@@ -86,11 +92,31 @@ class StreamManager:
                 queue.put_nowait((event, data))
 
     async def total(self, session: AsyncSession, workspace_id) -> int:
-        return await session.scalar(
-            select(func.count())
-            .select_from(WorkspaceRow)
-            .where(WorkspaceRow.workspace_id == workspace_id, WorkspaceRow.split == "stream")
+        # Not a count: old added rows are removed, and `position` must stay within the total.
+        last = await session.scalar(
+            select(func.max(WorkspaceRow.position)).where(
+                WorkspaceRow.workspace_id == workspace_id, WorkspaceRow.split == "stream"
+            )
         )
+        return 0 if last is None else last + 1
+
+    async def next_row(self, session: AsyncSession, workspace, position: int) -> WorkspaceRow | None:
+        query = (
+            select(WorkspaceRow)
+            .where(
+                WorkspaceRow.workspace_id == workspace.id,
+                WorkspaceRow.split == "stream",
+                WorkspaceRow.position >= position,
+            )
+            .order_by(WorkspaceRow.position)
+            .limit(1)
+        )
+        row = await session.scalar(query)
+        originals = self.originals.get(workspace.industry_template)
+        if row is None and originals and await add_round(session, workspace, originals):
+            await drop_old(session, workspace, originals, datetime.now(UTC))
+            row = await session.scalar(query)
+        return row
 
     async def restore(self, slug: str) -> None:
         """Sets the position to one past the last stream row that has a stored decision. Once per stream."""
@@ -110,7 +136,10 @@ class StreamManager:
                     ),
                 )
             )
-        stream.position = 0 if last is None else last + 1
+            stream.position = 0 if last is None else last + 1
+            # A demo found at its end gets its next round now, so it never reads as finished.
+            await self.next_row(session, workspace, stream.position)
+            await session.commit()
         stream.restored = True
 
     async def state(self, slug: str) -> StreamState:
@@ -136,13 +165,7 @@ class StreamManager:
         await self.restore(slug)
         async with self.sessions() as session:
             workspace = await get_workspace(session, slug, SYSTEM)
-            row = await session.scalar(
-                select(WorkspaceRow).where(
-                    WorkspaceRow.workspace_id == workspace.id,
-                    WorkspaceRow.split == "stream",
-                    WorkspaceRow.position == stream.position,
-                )
-            )
+            row = await self.next_row(session, workspace, stream.position)
             if row is None:
                 return None
             with recorder.run("check_order", part="api", workspace_id=workspace.id) as check:
@@ -164,10 +187,13 @@ class StreamManager:
                     self.ceiling_usd,
                 )
                 check.decision_id = decision.id
-                stream.position += 1
+                stream.position = row.position + 1
                 if waiting:
                     with recorder.step("send_to_app", part="apps"):
                         await self.sender.send(waiting)
+            # The next round is added as soon as the last row is scored: a paused demo is never at its end.
+            await self.next_row(session, workspace, stream.position)
+            await session.commit()
             await session.refresh(decision)
             created = decision_out(decision, workspace)
             kpis = await workspace_kpis(session, workspace)
@@ -225,6 +251,8 @@ class StreamManager:
                 workspace = await get_workspace(session, slug, SYSTEM)
                 for table in (Delivery, StreamDecision):
                     await session.execute(delete(table).where(table.workspace_id == workspace.id))
+                if originals := self.originals.get(workspace.industry_template):
+                    await drop_added(session, workspace, originals)
                 record(session, "replay_reset", actor, workspace, burst=False)
                 await session.commit()
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))

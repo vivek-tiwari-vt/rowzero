@@ -31,6 +31,8 @@ from app.services.workflows import Engine
 from app.services.workspaces import Conflict, active_policy
 
 IDLE = timedelta(minutes=60)
+# How long a demo that is being seeded is left alone: its seeded state is stored last.
+SEEDING = timedelta(hours=24)
 # What a business made from a template holds before anything is added.
 AS_TEMPLATE = {"policy_version": 1, "rules": [], "live": [], "added": [], "switched_off": [], "answered": []}
 
@@ -163,28 +165,47 @@ async def restore(
     return changed > 0, runs
 
 
+async def public_demos(session: AsyncSession) -> list[Workspace]:
+    return list(
+        await session.scalars(
+            select(Workspace)
+            .where(Workspace.owner_team_id.is_(None), Workspace.owner_guest_hash.is_(None))
+            .order_by(Workspace.slug)
+        )
+    )
+
+
+async def is_idle(session: AsyncSession, workspace: Workspace, now: datetime) -> bool:
+    """Whether nobody has changed this business for 60 minutes. False for one nobody ever changed."""
+    last = await session.scalar(
+        select(func.max(Activity.created_at)).where(
+            Activity.workspace_id == workspace.id, Activity.actor_kind != "system"
+        )
+    )
+    return last is not None and now - utc(last) >= IDLE
+
+
+async def being_seeded(session: AsyncSession, workspace: Workspace, now: datetime) -> bool:
+    """Rules but no seeded state yet, and something happened within a day: `make demo-seed` is at work."""
+    mine = workspace.id
+    if await session.scalar(select(DemoSeed.id).where(DemoSeed.workspace_id == mine)):
+        return False
+    if not await session.scalar(
+        select(AutomationRule.id).where(AutomationRule.workspace_id == mine).limit(1)
+    ):
+        return False
+    newest = await session.scalar(select(func.max(Activity.created_at)).where(Activity.workspace_id == mine))
+    return newest is not None and now - utc(newest) < SEEDING
+
+
 async def restore_idle(
     sessions: async_sessionmaker[AsyncSession], datasets_dir: Path, now: datetime, engine: Engine
 ) -> None:
     """For the heartbeat: a public demo nobody has changed for 60 minutes goes back to its seed."""
     templates = load_templates(datasets_dir)
     async with sessions() as session:
-        demos = list(
-            await session.scalars(
-                select(Workspace).where(
-                    Workspace.owner_team_id.is_(None), Workspace.owner_guest_hash.is_(None)
-                )
-            )
-        )
-        for workspace in demos:
-            last = await session.scalar(
-                select(func.max(Activity.created_at)).where(
-                    Activity.workspace_id == workspace.id, Activity.actor_kind != "system"
-                )
-            )
-            if last is None:
-                continue
-            if now - utc(last) < IDLE:
+        for workspace in await public_demos(session):
+            if not await is_idle(session, workspace, now) or await being_seeded(session, workspace, now):
                 continue
             changed, runs = await restore(session, workspace, templates, engine)
             if changed:

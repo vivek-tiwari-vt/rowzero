@@ -218,7 +218,8 @@ class Composio:
         # The prices may have been typed by a guest, also when they were put back before the approval.
         if abs(cost - action["total_cost_usd"]) > 0.01:
             raise Withheld(NOT_OURS)
-        return self.first_line[template.slug] + row.position
+        # An order that came again takes the line of the row it repeats.
+        return self.first_line[template.slug] + row.position % len(template.stream)
 
     async def over_limit(self, session: AsyncSession, app: str, by_itself: bool, now: datetime) -> str | None:
         """Why no further try may be made now. What starts by itself may use half of each limit."""

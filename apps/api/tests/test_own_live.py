@@ -168,6 +168,7 @@ async def test_a_guest_is_refused_the_gpu_and_finishes_with_the_simple_way(app: 
     assert seen["live_id"] and seen["awake"] == "always"
     card = (await browser(app).get(f"{V1}/own-ai/{seen['slug']}/card")).json()
     assert card["way"] == "simple" and card["exam_rows"] == 24
+    assert card["samples"] == [], "a person's own messages are never shown to the public"
     asked = await browser(app).post(f"{V1}/own-ai/{seen['slug']}/ask", json={"question": "I lost my card"})
     assert asked.json()["answer"] == "card lost", asked.text
 
@@ -397,13 +398,30 @@ async def test_the_ready_made_project_is_open_to_everyone_and_can_only_be_looked
 ) -> None:
     served_by = httpx.AsyncClient(transport=httpx.MockTransport(banking))
     async with running(settings, gpu, hub_http=served_by) as api:
+        await asyncio.gather(*api.app.state.own.tasks)
         guest = browser(api)
         listed = (await guest.get(f"{V1}/workspaces/{DEMO}/own-ai")).json()
         assert [(e["slug"], e["is_ready_made"], e["live_way"]) for e in listed] == [
             ("sort-customer-messages", True, "simple")
         ]
         own = listed[0]["id"]
-        assert (await guest.get(f"{V1}/own-ai/sort-customer-messages/card")).status_code == 200
+        card = (await guest.get(f"{V1}/own-ai/sort-customer-messages/card")).json()
+        assert 0 < card["guess_score"] < card["low"]
+        assert len(card["learned_by_answer"]) == 6 and min(card["learned_by_answer"].values()) > 0
+        assert len(set(card["samples"])) == 3 and max(map(len, card["samples"])) <= 140
+        [model] = (await guest.get(f"{V1}/own-ai/{own}")).json()["models"]
+        checks = {check["check"]: check["outcome"] for check in model["referee"]["checks"]}
+        assert checks.pop("enough_rows") == "caution", "the stand-in is small"
+        assert len(checks) == 5 and set(checks.values()) == {"passed"} and "beats_guess" in checks
+        exam = f"{V1}/own-ai/{own}/exam"
+        rows = (await guest.get(exam, params={"model_id": model["id"], "limit": 5})).json()
+        assert len(rows) == 5 and all(
+            row["before"] is None and row["is_right_before"] is None for row in rows
+        )
+        assert any(row["is_right_after"] for row in rows)
+        assert not set(card["samples"]) & {row["question"] for row in rows}
+        unknown = await guest.get(exam, params={"model_id": own})
+        assert unknown.status_code == 404
         refused = await guest.delete(f"{V1}/own-ai/{own}")
         assert refused.status_code == 403 and "copy" in refused.json()["detail"]
         copied = await guest.post(f"{V1}/own-ai/{own}/copy")

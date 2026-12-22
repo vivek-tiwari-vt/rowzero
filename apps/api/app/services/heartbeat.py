@@ -6,10 +6,10 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.entities import HealthSample, OutsideCall, Span
+from app.models.entities import DemoSeed, HealthSample, OutsideCall, Span, StreamDecision
 from app.services.access import SYSTEM
 from app.services.activity import record
 from app.services.health import UP, Health, Reading
@@ -74,12 +74,23 @@ class Heartbeat:
 
     async def tidy(self, now: datetime) -> None:
         async with self.sessions() as session:
-            await session.execute(delete(Span).where(Span.started_at < now - timedelta(days=SPAN_DAYS)))
+            # The steps of a seeded demo's stored orders stay: their week is moved on, not scored again.
+            demo = StreamDecision.workspace_id.in_(select(DemoSeed.workspace_id))
+            traces = select(StreamDecision.trace_id).where(demo, StreamDecision.trace_id.is_not(None))
+            removable = ~or_(
+                and_(
+                    Span.decision_id.is_not(None), Span.decision_id.in_(select(StreamDecision.id).where(demo))
+                ),
+                Span.trace_id.in_(traces),
+            )
+            await session.execute(
+                delete(Span).where(Span.started_at < now - timedelta(days=SPAN_DAYS), removable)
+            )
             oldest_kept = await session.scalar(
                 select(Span.started_at).order_by(Span.started_at.desc()).offset(SPAN_ROWS - 1).limit(1)
             )
             if oldest_kept is not None:
-                await session.execute(delete(Span).where(Span.started_at < oldest_kept))
+                await session.execute(delete(Span).where(Span.started_at < oldest_kept, removable))
             await session.execute(
                 delete(HealthSample).where(HealthSample.created_at < now - timedelta(days=SAMPLE_DAYS))
             )

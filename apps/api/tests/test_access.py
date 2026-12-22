@@ -214,6 +214,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "POST /own-ai/{ai_slug}/ask": ask,
         "POST /own-ai/{ai_slug}/thumbs": {"is_good": True, "answer": "a", **ask},
     }
+    queries = {"GET /own-ai/{own_id}/exam": {"model_id": attempt["id"]}}
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)
     await sign_up(other_admin, "other@shop.test")
@@ -225,10 +226,11 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         if not set(names) & set(PRIVATE) or (method, path) in NO_LOOKUP:
             continue
         body = bodies.get(f"{method} {path.removeprefix(V1)}")
+        query = queries.get(f"{method} {path.removeprefix(V1)}")
         for client in (browser(api), other_admin):
             async with asyncio.timeout(5):
                 reply = await client.request(
-                    method, path.format(**values, tool="totals", kind="clear_queue"), json=body
+                    method, path.format(**values, tool="totals", kind="clear_queue"), json=body, params=query
                 )
             assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)

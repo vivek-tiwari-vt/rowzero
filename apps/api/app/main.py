@@ -37,7 +37,7 @@ from app.routes import (
     workshop,
     workspaces,
 )
-from app.routes.deps import BodyLimit, RateLimited, SameOrigin
+from app.routes.deps import BodyLimit, NoNul, RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
@@ -50,14 +50,15 @@ from app.services.health import Health
 from app.services.heartbeat import Heartbeat
 from app.services.idle_businesses import remove_idle
 from app.services.nebius_llm import OWN_AI, LlmReplyInvalid, LlmUnavailable, NebiusLLM
-from app.services.own_ai import ready_made
 from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.instructions import Lm
+from app.services.own_ai.ready_made import ReadyMade
 from app.services.own_ai.rentals import Cloud
 from app.services.own_ai.rentals import connect as connect_rentals
 from app.services.own_ai.store import Own
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.restore import restore_idle
+from app.services.sample_week import keep_week
 from app.services.seeder import GENERATED, load_templates, seed_if_empty
 from app.services.stream_manager import StreamManager
 from app.services.trace_export import exporter
@@ -132,10 +133,17 @@ def create_app(
         async with state.sessions() as session:
             await state.llm.load_spending(session)
         state.sender = Sender(state.sessions)
-        state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
+        templates = load_templates(config.datasets_dir)
+        state.streams = StreamManager(
+            state.sessions,
+            state.gpu,
+            state.sender,
+            config.auto_start_ceiling_usd,
+            {template.slug: len(template.stream) for template in templates},
+        )
         activity.announce_on(state.sessions, state.streams)
         recorder.start(state.sessions)
-        outside.start(config, load_templates(config.datasets_dir), outside_transport)
+        outside.start(config, templates, outside_transport)
         web.start(state.sessions, config.tavily_api_key.get_secret_value(), outside_transport)
         exporter.start(config)
         state.health = Health(state.sessions, state.gpu, state.llm)
@@ -165,8 +173,9 @@ def create_app(
                 session, lambda call: call.get("cost_usd", 0) if call.get("feature") == OWN_AI else 0
             )
         await rentals.reconcile(datetime.now(UTC))
-        if seed_own_ai:
-            await ready_made.seed(state.own)
+        ready = ReadyMade(state.own) if seed_own_ai else None
+        if ready:
+            await ready.beat(datetime.now(UTC))
         await state.workflows.recover()
 
         async def end_work(slug: str) -> None:
@@ -192,6 +201,9 @@ def create_app(
         async def remove_idle_businesses(now: datetime) -> None:
             await remove_idle(state.own, state.workflows, state.gpu, end_work, now)
 
+        async def keep_demo_week(now: datetime) -> None:
+            await keep_week(state.sessions, state.streams, now)
+
         async def business_slugs() -> set[str]:
             async with state.sessions() as session:
                 return set(await session.scalars(select(Workspace.slug)))
@@ -203,12 +215,15 @@ def create_app(
             expire_demo_teams,
             restore_idle_demos,
             remove_idle_businesses,
+            keep_demo_week,
             state.workflows.due,
             state.own.rentals.beat,
             state.sender.beat,
             forget_removed_contexts,
             web.due,
         ]
+        if ready:
+            state.heartbeat.jobs.append(ready.beat)
         state.heartbeat.start()
         yield
         await state.heartbeat.stop()
@@ -243,6 +258,8 @@ def create_app(
         allow_headers=["*"],
     )
     app.add_middleware(RecordRequests, prefix=API)
+    # Added last, so it runs first: nothing looks such an address up.
+    app.add_middleware(NoNul)
     routers = (
         system.router,
         accounts.router,

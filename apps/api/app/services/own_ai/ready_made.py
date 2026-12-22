@@ -1,7 +1,11 @@
-"""The two ready-made projects of the demo seed (spec 9.3): real text from Hugging Face, left out without it."""
+"""The two ready-made projects of the demo seed (spec 9.3): real text from Hugging Face.
+
+They arrive beside start-up, and what did not come is tried again until both are there.
+"""
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
@@ -9,12 +13,15 @@ from app.models.entities import OwnAi, Workspace
 from app.services.access import SYSTEM
 from app.services.nebius_llm import LlmUnavailable
 from app.services.own_ai import live, second_ai, store, ways
+from app.services.own_ai.hub import HubClient
 from app.services.own_ai.instructions import improve, max_tokens
 from app.services.own_ai.store import Own
 from app.services.workspaces import NotFound, Rejected
 
 logger = logging.getLogger(__name__)
 ROUNDS = 3
+# Minutes to wait after the first, second, third and every later failed attempt.
+WAITS = (1, 3, 10, 60)
 
 PROJECTS = (
     {
@@ -51,32 +58,68 @@ PROJECTS = (
 )
 
 
-async def seed(own_ai: Own) -> None:
-    for project in PROJECTS:
-        try:
-            await _bring(own_ai, project)
-        except (NotFound, Rejected) as error:
-            logger.warning("The ready-made project %s is left out: %s", project["slug"], error)
+class ReadyMade:
+    """One per process. `beat` starts an attempt when one is due, and never waits for it."""
+
+    def __init__(self, own_ai: Own) -> None:
+        self.own_ai = own_ai
+        # It never forgets an answer, so another attempt asks only for what is missing.
+        self.hub = HubClient(own_ai.hub_http, None, clock=lambda: 0.0)
+        self.failures = 0
+        self.due: datetime | None = None
+        self.task: asyncio.Task | None = None
+        self.done = False
+        # Not looked at again: the writing project's calls cost money and may still be running.
+        self.brought: set[str] = set()
+
+    async def beat(self, now: datetime) -> None:
+        if self.done or (self.task and not self.task.done()) or (self.due and now < self.due):
+            return
+        self.task = asyncio.create_task(self._attempt(now))
+        self.own_ai.tasks.add(self.task)
+        self.task.add_done_callback(self.own_ai.tasks.discard)
+
+    async def _attempt(self, now: datetime) -> None:
+        missing = False
+        for project in PROJECTS:
+            if project["slug"] in self.brought:
+                continue
+            try:
+                await _bring(self.own_ai, self.hub, project)
+                self.brought.add(project["slug"])
+            except (NotFound, Rejected) as error:
+                logger.warning("The ready-made project %s is not there yet: %s", project["slug"], error)
+                missing = True
+            except Exception:
+                logger.exception("The ready-made project %s could not be made", project["slug"])
+                missing = True
+        if missing:
+            self.due = now + timedelta(minutes=WAITS[min(self.failures, len(WAITS) - 1)])
+            self.failures += 1
+        else:
+            self.done = True
+            self.hub = None
 
 
-async def _bring(own_ai: Own, project: dict) -> None:
+async def _bring(own_ai: Own, hub: HubClient, project: dict) -> None:
     async with own_ai.sessions() as session:
-        workspace = await session.scalar(select(Workspace).where(Workspace.slug == project["business"]))
+        business = await session.scalar(select(Workspace.id).where(Workspace.slug == project["business"]))
         there = await session.scalar(select(OwnAi).where(OwnAi.slug == project["slug"]))
         if there:
             # Seeded without a key, or the calls failed: it is tried again.
             if there.kind == "write" and not await store.models_of(session, there):
                 _open_later(own_ai, there.id)
             return
-        if workspace is None:
-            logger.warning("The ready-made project %s is left out: no such demo business.", project["slug"])
-            return
-        answers = project["answers"]
-        pairs = await own_ai.hub().dataset_rows(
-            project["dataset"], *project["columns"], answers, project["rows"]
-        )
+    if business is None:
+        logger.warning("The ready-made project %s is left out: no such demo business.", project["slug"])
+        return
+    answers = project["answers"]
+    # No session is held while Hugging Face is read.
+    pairs = await hub.dataset_rows(project["dataset"], *project["columns"], answers, project["rows"])
+    async with own_ai.sessions() as session:
+        workspace = await session.get(Workspace, business)
         own = OwnAi(
-            workspace_id=workspace.id,
+            workspace_id=business,
             **{name: project[name] for name in ("slug", "name", "kind", "goal", "answers")},
         )
         session.add(own)
@@ -91,6 +134,7 @@ async def _bring(own_ai: Own, project: dict) -> None:
         if own.kind == "sort":
             await _open_with_simple(own_ai, session, own, workspace)
         await session.commit()
+    logger.info("The ready-made project %s is here, with %d rows.", project["slug"], len(pairs))
     if own.kind == "write":
         _open_later(own_ai, own.id)
 
@@ -137,7 +181,8 @@ async def _open_with_instructions(own_ai: Own, own_id) -> None:
 async def _open_with_simple(own_ai: Own, session, own: OwnAi, workspace: Workspace) -> None:
     await store.apply_split(own_ai, session, own)
     parts = await store.parts_of(session, own)
-    fitted = ways.fit(parts.learn, parts.tune, own.answers)
+    async with own_ai.heavy:
+        fitted = await asyncio.to_thread(ways.fit, parts.learn, parts.tune, own.answers)
     model = await store.new_model(session, own, "simple", {"model": fitted.dump()}, parts.learn)
     said = fitted.answer_many([row.question for row in parts.exam])
     store.sit(model, own, parts.exam, dict(zip((r.id for r in parts.exam), said, strict=True)), None)

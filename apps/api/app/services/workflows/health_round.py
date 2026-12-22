@@ -10,8 +10,10 @@ from app.schemas.workflows import WorkflowSettings
 from app.services.access import SYSTEM
 from app.services.active_learning import macro_f1
 from app.services.activity import record
+from app.services.connectors import TOOLS, outside
 from app.services.health import recovery_drill
 from app.services.scoring import Meter
+from app.services.web_research import web
 from app.services.workflows.engine import Context, Kind
 from app.services.workshop.live import live_models, scorer_for
 from app.services.workshop.pool import exam_rows
@@ -24,7 +26,12 @@ async def check_parts(context: Context) -> dict[str, Any]:
     health = context.engine.health
     readings = await health.check(datetime.now(UTC))
     async with context.engine.sessions() as session:
-        return {"parts": {r.part: await health.shown(session, r.part, r.state) for r in readings}}
+        workspace = await context.workspace(session)
+        parts = {r.part: await health.shown(session, r.part, r.state) for r in readings}
+    # Only an answer makes these "ready", and the round does not ask them: they are named, not judged.
+    set_up = ["web_research"] if web.client else []
+    set_up += [app for app in TOOLS if outside.is_set_up(app, workspace)]
+    return {"parts": parts, "set_up": set_up}
 
 
 async def check_score(context: Context) -> dict[str, Any]:

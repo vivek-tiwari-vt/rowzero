@@ -236,7 +236,14 @@ async def trial_run(context: Context) -> dict[str, Any]:
     """The new models on orders already answered that they did not learn from, against what was answered then.
 
     A model is not tried on a row it was trained on: it would be right about nearly every one."""
-    facts: dict[str, Any] = {"orders": 0, "same": 0, "changed": [], "right_before": 0, "right_after": 0}
+    facts: dict[str, Any] = {
+        "orders": 0,
+        "same": 0,
+        "changed": [],
+        "known": 0,
+        "right_before": 0,
+        "right_after": 0,
+    }
     async with context.engine.sessions() as session:
         workspace = await context.workspace(session)
         models = await new_models(context, session)
@@ -269,6 +276,7 @@ async def trial_run(context: Context) -> dict[str, Any]:
         )
         before, after = decision.predicted_class, score.predicted_class
         facts["orders"] += 1
+        facts["known"] += truth is not None
         facts["right_before"] += before == truth
         facts["right_after"] += after == truth
         if before == after:

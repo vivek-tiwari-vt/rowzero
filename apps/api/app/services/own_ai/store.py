@@ -31,6 +31,7 @@ from app.schemas.own_ai import (
     ClaimVerdict,
     Credit,
     Estimate,
+    ExamAnswer,
     Example,
     ExampleChange,
     ExampleIn,
@@ -228,6 +229,7 @@ def model_out(model: OwnModel, own: OwnAi) -> OwnModelOut:
         learned_from=results.get("learned_from", 0),
         written_used=results.get("written_used", 0),
         exam=OwnExam.model_validate(results["exam"]) if "exam" in results else None,
+        guess_score=results.get("guess_score"),
         is_old_exam=model.exam_seal is not None and model.exam_seal != own.exam_seal,
         referee=RefereeReport.model_validate(model.referee) if model.referee else None,
         estimated_low_usd=results.get("estimated_low_usd"),
@@ -257,6 +259,7 @@ async def own_out(session: AsyncSession, own: OwnAi) -> OwnAiOut:
         by_source=Counter(r.source for r in kept),
         by_part=Counter(r.part for r in kept if r.part),
         by_check=Counter(check for r in rows for check in r.found),
+        learned_by_answer=learned_by_answer(own, rows),
         seal=own.exam_seal,
         models=[model_out(m, own) for m in models],
         live_id=live.id if live else None,
@@ -462,7 +465,8 @@ async def _from_orders(session: AsyncSession, workspace: Workspace, limit: int) 
         for row in rows
         if str(row.masked_payload.get(name) or "").strip() and row.ground_truth_label
     ]
-    return pairs[:limit]
+    # A replay that ran again holds the same notes again.
+    return list(dict.fromkeys(pairs))[:limit]
 
 
 async def page(session: AsyncSession, own: OwnAi, offset: int, limit: int) -> ExamplePage:
@@ -607,9 +611,19 @@ async def new_model(
         exam_answers=[],
         exam_seal=own.exam_seal,
     )
+    if own.kind == "sort":
+        counts = learned_by_answer(own, await examples_of(session, own))
+        model.results = model.results | {"learned_answers": counts}
     session.add(model)
     await session.flush()
     return model
+
+
+def learned_by_answer(own: OwnAi, rows: Sequence[OwnExample]) -> dict[str, int]:
+    """How many examples of each answer are in the learning part of a "sort" job."""
+    if own.kind != "sort":
+        return {}
+    return dict(Counter(r.answer for r in rows if r.part == "learn" and r.state != "removed" and r.answer))
 
 
 def sit(
@@ -634,6 +648,10 @@ def sit(
     if own.kind == "sort":
         truth = {row.id: row.answer for row in exam}
         graded = scoring.grade_sort(truth, before, after, own.answers)
+        if counts := model.results.get("learned_answers"):
+            common = min(counts, key=lambda answer: (-counts[answer], answer))
+            guess = scoring.macro_f1(truth, dict.fromkeys(truth, common))
+            model.results = model.results | {"guess_score": guess}
     else:
         graded = scoring.grade_write([row.id for row in exam], votes or {})
     model.results = model.results | {"exam": graded.model_dump(mode="json")}
@@ -653,6 +671,7 @@ def sitting(kind: str, model: OwnModel) -> tuple[list[referee.ExamRow], referee.
         votes=list(second.get("votes", {}).items()),
         control_right=second.get("control_right", 0),
         control_total=second.get("control_total", 0),
+        learned=list(model.results.get("learned_answers", {}).items()),
     )
 
 
@@ -687,6 +706,31 @@ async def claim(
     async with own_ai.heavy:
         real = await asyncio.to_thread(referee.recompute, exam, sat)
     return referee.check_claim(body.text, real)
+
+
+async def exam_answers(
+    session: AsyncSession, own: OwnAi, model_id: uuid.UUID, limit: int
+) -> list[ExamAnswer]:
+    """What one model answered on the exam, those that training changed first. Nothing is asked again."""
+    model = await session.get(OwnModel, model_id)
+    if model is None or model.own_ai_id != own.id:
+        raise NotFound(f"Nothing has the id {model_id}.")
+    is_sort = own.kind == "sort"
+    had_before = model.results.get("exam", {}).get("before") is not None
+    votes = model.results.get("second_ai", {}).get("votes", {})
+    rows = sorted(model.exam_answers, key=lambda r: (r["before"] == r["after"], r["id"]))
+    return [
+        ExamAnswer(
+            question=r["question"],
+            right_answer=r["answer"],
+            before=r["before"],
+            after=r["after"],
+            is_right_before=r["before"] == r["answer"] if is_sort and had_before else None,
+            is_right_after=r["after"] == r["answer"] if is_sort else None,
+            vote=None if is_sort else votes.get(r["id"]),
+        )
+        for r in rows[:limit]
+    ]
 
 
 # What it would cost.

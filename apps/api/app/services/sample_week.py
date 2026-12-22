@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from itertools import accumulate
 
 from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import (
     Activity,
@@ -27,7 +27,8 @@ from app.models.entities import (
     Workspace,
 )
 from app.services.activity import utc
-from app.services.restore import seeded_state
+from app.services.restore import is_idle, public_demos, seeded_state
+from app.services.stream_manager import StreamManager
 from app.services.workshop.pool import CORRECTIONS
 from app.services.workspaces import Conflict
 
@@ -160,6 +161,55 @@ async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
             session.add(DemoSeed(workspace_id=workspace.id, state=state))
         moved[workspace.slug] = len(orders)
     return moved
+
+
+async def keep_week(
+    sessions: async_sessionmaker[AsyncSession], streams: StreamManager, now: datetime
+) -> str | None:
+    """For the heartbeat: a seeded demo that is idle, and whose newest seeded order is more than a day old,
+    moves all its orders and what belongs to them forward by whole days. One business at a time, never while
+    it replays or a workflow of it is open. Returns the slug of the one that moved.
+    """
+    async with sessions() as session:
+        for workspace in await public_demos(session):
+            stored = await session.scalar(select(DemoSeed.state).where(DemoSeed.workspace_id == workspace.id))
+            seeded = (stored or {}).get("last_order")
+            if not seeded or streams.stream(workspace.slug).running:
+                continue
+            # Holding the lock, no order can be checked while the others move.
+            async with streams.stream(workspace.slug).lock:
+                if await _move(session, workspace, uuid.UUID(seeded), now):
+                    await session.commit()
+                    return workspace.slug
+    return None
+
+
+async def _move(session: AsyncSession, workspace: Workspace, seeded: uuid.UUID, now: datetime) -> bool:
+    newest_seeded = await session.scalar(select(StreamDecision.created_at).where(StreamDecision.id == seeded))
+    if newest_seeded is None or now - utc(newest_seeded) <= timedelta(days=1):
+        return False
+    open_run = select(WorkflowRun.id).where(
+        WorkflowRun.workspace_id == workspace.id, WorkflowRun.status.in_(("running", "needs_you"))
+    )
+    if not await is_idle(session, workspace, now) or await session.scalar(open_run.limit(1)):
+        return False
+    orders = list(
+        await session.scalars(select(StreamDecision).where(StreamDecision.workspace_id == workspace.id))
+    )
+    belongs = await belongings(session, workspace, orders)
+    moving = [
+        (row, name)
+        for order in orders
+        for row, name in [(order, "created_at"), *belongs[order.id]]
+        if getattr(row, name)
+    ]
+    # Whole days, so each hour keeps its orders; counted from the latest of all, so nothing is in the future.
+    days = timedelta(days=(now - max(utc(getattr(row, name)) for row, name in moving)).days)
+    if days < timedelta(days=1):
+        return False
+    for row, name in moving:
+        setattr(row, name, utc(getattr(row, name)) + days)
+    return True
 
 
 async def belongings(

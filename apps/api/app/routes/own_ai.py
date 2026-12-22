@@ -14,6 +14,7 @@ from app.schemas.own_ai import (
     Claim,
     ClaimVerdict,
     Estimate,
+    ExamAnswer,
     ExampleChange,
     ExamplePage,
     ExamplesIn,
@@ -94,6 +95,15 @@ async def list_examples(
     async with deps.sessions() as session:
         own, _ = await get_owned(session, OwnAi, own_id, who)
         return await store.page(session, own, offset, limit)
+
+
+@router.get("/own-ai/{own_id}/exam")
+async def exam(
+    own_id: UUID, model_id: UUID, deps: Deps, who: Who, limit: Annotated[int, Query(ge=1, le=240)] = 20
+) -> list[ExamAnswer]:
+    async with deps.sessions() as session:
+        own, _ = await get_owned(session, OwnAi, own_id, who)
+        return await store.exam_answers(session, own, model_id, limit)
 
 
 @router.post("/own-ai/{own_id}/examples", status_code=201)

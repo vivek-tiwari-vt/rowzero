@@ -57,6 +57,8 @@ class Sitting:
     votes: Sequence[tuple[str, Vote]] = ()
     control_right: int = 0
     control_total: int = 0
+    learned: Sequence[tuple[str, int]] = ()
+    """For "sort": each answer and how many learning examples had it."""
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,8 @@ class Recomputed:
     high: float
     versus_start: Literal["better", "same", "worse"] | None
     """None for a "sort" job with no answers from before training."""
+    guess: float | None = None
+    """What always giving the most common learning answer scores, for "sort"."""
 
 
 def _seal(exam: Sequence[ExamRow]) -> str:
@@ -116,6 +120,7 @@ def _macro_f1(true: np.ndarray, said: np.ndarray, classes: int) -> np.ndarray:
 
 def recompute(exam: Sequence[ExamRow], sitting: Sitting) -> Recomputed:
     """The score and its 95% range, from the rows alone. A missing answer counts as wrong."""
+    guess = None
     rows = sorted(exam, key=lambda row: row.id)
     draws = np.random.default_rng(SEED).integers(0, len(rows), (RESAMPLES, len(rows)))
     if sitting.kind == "write":
@@ -137,12 +142,16 @@ def recompute(exam: Sequence[ExamRow], sitting: Sitting) -> Recomputed:
         score = float(_macro_f1(true[None], after[None], len(codes))[0])
         samples = _macro_f1(true[draws], after[draws], len(codes))
         gains = samples - _macro_f1(true[draws], start[draws], len(codes)) if sitting.start else None
+        if sitting.learned:
+            common = min(sitting.learned, key=lambda pair: (-pair[1], pair[0]))[0]
+            said = np.full((1, len(rows)), codes.get(common, -1))
+            guess = float(_macro_f1(true[None], said, len(codes))[0])
     low, high = np.percentile(samples, [2.5, 97.5])
     versus = None
     if gains is not None:
         worst, best = np.percentile(gains, [2.5, 97.5])
         versus = "better" if worst > 1e-9 else "worse" if best < -1e-9 else "same"
-    return Recomputed(score, float(low), float(high), versus)
+    return Recomputed(score, float(low), float(high), versus, guess)
 
 
 def _result(
@@ -197,10 +206,14 @@ def judge(
     rarest = min((sum(r.answer == a for r in exam) for a in {r.answer for r in exam}), default=0)
     few_of_one = len(exam) >= ROUGH_ROWS and sitting.kind == "sort" and rarest < ROUGH_PER_ANSWER
     needed, held = (ROUGH_PER_ANSWER, rarest) if few_of_one else (ROUGH_ROWS, len(exam))
-    checks += [
-        _result("enough_rows", held >= needed, needed, held, "caution"),
-        _result("beats_start", real.versus_start == "better", "better", real.versus_start, "caution"),
-    ]
+    checks.append(_result("enough_rows", held >= needed, needed, held, "caution"))
+    if real.versus_start is None and real.guess is not None:
+        # Nothing was asked before training, so it has to beat a guess: one that does not is not opened.
+        beats = real.low > real.guess + TOLERANCE
+        checks.append(_result("beats_guess", beats, round(real.guess, 2), round(real.low, 2)))
+    else:
+        better = real.versus_start == "better"
+        checks.append(_result("beats_start", better, "better", real.versus_start, "caution"))
     outcomes = {check.outcome for check in checks}
     return RefereeReport(
         outcome=next((o for o in ("blocked", "caution") if o in outcomes), "passed"),
