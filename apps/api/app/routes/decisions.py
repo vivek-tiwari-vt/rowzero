@@ -16,7 +16,7 @@ from app.services.access import Viewer
 from app.services.active_learning import record_feedback
 from app.services.activity import record
 from app.services.automations import answer
-from app.services.deliveries import messages
+from app.services.deliveries import messages, switched
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
 from app.services.forensics_sandbox import ForensicsSandbox
 from app.services.seeder import GENERATED
@@ -66,7 +66,8 @@ async def decline(decision_id: UUID, request: Request, who: Approver) -> Decisio
 async def decision_messages(decision_id: UUID, request: Request, who: Who) -> list[Message]:
     """The exact text each app would get about this order's fix. Empty when the order has none."""
     async with request.app.state.sessions() as session:
-        return messages(*await get_decision(session, decision_id, who))
+        decision, workspace = await get_decision(session, decision_id, who)
+        return messages(decision, workspace, await switched(session, workspace))
 
 
 @router.post("/{decision_id}/feedback")

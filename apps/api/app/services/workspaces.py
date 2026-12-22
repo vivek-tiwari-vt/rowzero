@@ -24,6 +24,7 @@ from app.schemas.api import (
 )
 from app.schemas.gpu import GPUContextBundle
 from app.services.access import Viewer, can_see
+from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
@@ -189,7 +190,10 @@ def anchor_out(anchor: AnchorRow) -> AnchorOut:
 
 def decision_out(decision: StreamDecision, workspace: Workspace) -> DecisionOut:
     fields = {name: getattr(decision, name) for name in DecisionOut.model_fields if name != "workspace_slug"}
-    return DecisionOut.model_validate(fields | {"workspace_slug": workspace.slug})
+    times = {"created_at": utc(decision.created_at)}
+    if decision.acted_at:
+        times["acted_at"] = utc(decision.acted_at)
+    return DecisionOut.model_validate(fields | times | {"workspace_slug": workspace.slug})
 
 
 async def workspace_kpis(session: AsyncSession, workspace: Workspace) -> WorkspaceKpis:

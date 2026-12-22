@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.entities import Delivery, StreamDecision, WorkspaceRow
 from app.schemas.api import DecisionOut, StreamError, StreamState
 from app.schemas.profile import Contract
-from app.services.access import SYSTEM
+from app.services.access import SYSTEM, Viewer
+from app.services.activity import record
 from app.services.automations import save_orders
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
@@ -201,13 +202,22 @@ class StreamManager:
         await self.stop(slug)
         self.streams.pop(slug, None)
 
-    async def control(self, slug: str, action: str, speed_ms: int) -> StreamState:
+    async def note(self, slug: str, actor: Viewer, kind: str, burst: bool = False) -> None:
+        async with self.sessions() as session:
+            record(session, kind, actor, await get_workspace(session, slug, SYSTEM), burst=burst)
+            await session.commit()
+
+    async def control(self, slug: str, action: str, speed_ms: int, actor: Viewer = SYSTEM) -> StreamState:
+        """Writes the record line for `actor`, but none when the replay was already as asked."""
         stream = self.stream(slug)
         stream.speed_ms = speed_ms
+        kind = None
         if action == "start" and not stream.running:
             stream.task = asyncio.create_task(self.run(slug))
-        elif action == "pause":
+            kind = "replay_started"
+        elif action == "pause" and stream.running:
             await self.stop(slug)
+            kind = "replay_paused"
         elif action == "reset":
             await self.stop(slug)
             async with stream.lock, self.sessions() as session:
@@ -215,6 +225,7 @@ class StreamManager:
                 workspace = await get_workspace(session, slug, SYSTEM)
                 for table in (Delivery, StreamDecision):
                     await session.execute(delete(table).where(table.workspace_id == workspace.id))
+                record(session, "replay_reset", actor, workspace, burst=False)
                 await session.commit()
                 self.publish(slug, "workspace_kpis", await workspace_kpis(session, workspace))
         elif action == "inject_anomaly_burst":
@@ -230,11 +241,17 @@ class StreamManager:
                         )
                     )
                 stream.position = max(stream.position, first_zero_day or 0)
-                for _ in range(BURST_ROWS):
-                    if await self.locked_step(slug) is None:
-                        break
+                scored = 0
+                while scored < BURST_ROWS and await self.locked_step(slug) is not None:
+                    scored += 1
+                if scored:
+                    kind = "replay_started"
         state = await self.state(slug)
         self.publish(slug, "stream_status", state)
+        # Written last: an await between starting the task and `state` lets the task take the stream's lock,
+        # and this request would then wait for its whole step.
+        if kind:
+            await self.note(slug, actor, kind, burst=action == "inject_anomaly_burst")
         return state
 
     async def close(self) -> None:

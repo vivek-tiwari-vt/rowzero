@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql, sqlite
 
 from app.models.entities import ConnectedApp, Delivery, PracticeOrder
 from app.routes.deps import Approver, Connector, Who
@@ -41,13 +42,13 @@ async def switch_app(slug: str, app: str, body: AppSwitch, request: Request, who
         if app not in SENDERS:
             raise Conflict("This part cannot be switched off.")
         if before[app].is_on != body.is_on:
-            row = await session.scalar(
-                select(ConnectedApp).where(ConnectedApp.workspace_id == workspace.id, ConnectedApp.app == app)
+            # One statement, so two first switches at once do not both insert.
+            dialect = postgresql if session.bind.dialect.name == "postgresql" else sqlite
+            await session.execute(
+                dialect.insert(ConnectedApp)
+                .values(workspace_id=workspace.id, app=app, is_on=body.is_on)
+                .on_conflict_do_update(index_elements=["workspace_id", "app"], set_={"is_on": body.is_on})
             )
-            if row is None:
-                session.add(ConnectedApp(workspace_id=workspace.id, app=app, is_on=body.is_on))
-            else:
-                row.is_on = body.is_on
             record(session, "app_switched", who, workspace, app=app, is_on=body.is_on)
             await session.commit()
         return next(out for out in await listed(request, session, workspace) if out.app == app)

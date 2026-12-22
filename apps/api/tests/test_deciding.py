@@ -5,23 +5,39 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from sqlalchemy import select
-from test_access import add_business, browser
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from test_access import add_business, browser, business
 
-from app.models.entities import Activity, AutomationRule, Delivery, Policy, Workspace
+from app.models.entities import (
+    Activity,
+    AutomationRule,
+    DataVersion,
+    Delivery,
+    Policy,
+    Span,
+    StreamDecision,
+    TrainedModel,
+    Workflow,
+    Workspace,
+)
 from app.schemas.api import RescueAction
+from app.schemas.automations import Condition
 from app.schemas.gpu import GPURowScore
 from app.schemas.seed import SeedTemplate
 from app.services import automations
 from app.services.access import GUEST
 from app.services.activity import record
+from app.services.automations import MAX_RULES
 from app.services.connectors import SENDERS, Refused
 from app.services.deliveries import Sender
 from app.services.scoring import Evaluation
-from app.services.workspaces import get_decision
+from app.services.tracing import recorder
+from app.services.workspaces import NotFound, get_decision
 from conftest import Api
 
 V1 = "/api/v1"
@@ -92,9 +108,88 @@ def test_the_order_of_authority(
         assert evaluation.actions[0].total_cost_usd <= CEILING
     enabled = [rule for rule in some if rule.is_enabled]
     assert automations.decide(evaluation, enabled, policy, stopped, CEILING) == (status, by)
-    first = automations.first_match(some, evaluation)
+    first = next(
+        (
+            rule
+            for rule in enabled
+            if all(automations.holds(Condition.model_validate(c), evaluation) for c in rule.conditions)
+        ),
+        None,
+    )
     if by.by == "automation":
         assert by.automation_id == first.id
+    cheap = evaluation.actions[0].total_cost_usd <= CEILING
+    if first and not stopped and policy.execution_mode != "shadow" and cheap:
+        assert (status, by.automation_id) == (STATUS_OF[first.outcome], first.id)
+
+
+STATUS_OF = {"start_fix": "auto_executed", "ask_person": "awaiting_approval", "note_only": "shadow_logged"}
+
+# A different value in every field, so that a rule reading the wrong one is caught.
+KNOWN = Evaluation(
+    row={"count": 5, "word": "x", "blank": None},
+    score=GPURowScore(predicted_class="bad", class_probabilities={"bad": 0.7}, p_safe=0.1, ood_score=0.4),
+    value_at_risk=100,
+    is_risky=True,
+    is_ood=False,
+    actions=[
+        RescueAction(changes={}, direct_cost_usd=1, friction_rate=0, total_cost_usd=20, delta_ev_usd=50)
+    ],
+)
+
+
+@pytest.mark.parametrize(
+    ("field", "column", "value"),
+    [
+        ("at_stake_usd", None, 100),
+        ("fix_cost_usd", None, 20),
+        ("worth_usd", None, 50),
+        ("certainty", None, 0.7),
+        ("unusual_score", None, 0.4),
+        ("column", "count", 5),
+    ],
+)
+def test_each_field_is_compared_with_its_own_figure(field: str, column: str | None, value: float) -> None:
+    def holds(op: str, other: float) -> bool:
+        return automations.holds(Condition(field=field, column=column, op=op, value=other), KNOWN)
+
+    assert holds("over", value * 0.9) and not holds("over", value)
+    assert holds("under", value * 1.1) and not holds("under", value)
+
+
+@pytest.mark.parametrize(
+    ("field", "column", "op", "value", "expected"),
+    [
+        ("problem", None, "is", "bad", True),
+        ("problem", None, "is", "good", False),
+        ("problem", None, "is_not", "good", True),
+        ("problem", None, "is_not", "bad", False),
+        ("column", "word", "is", "x", True),
+        ("column", "word", "is", "y", False),
+        ("column", "word", "is_not", "x", False),
+        ("column", "word", "over", 0, False),
+        ("column", "blank", "is_not", "x", False),
+        ("column", "absent", "under", 10, False),
+    ],
+)
+def test_words_and_missing_cells(
+    field: str, column: str | None, op: str, value: str | int, expected: bool
+) -> None:
+    condition = Condition(field=field, column=column, op=op, value=value)
+    assert automations.holds(condition, KNOWN) is expected
+
+
+@pytest.mark.parametrize(("outcome", "status"), STATUS_OF.items())
+def test_a_rule_that_holds_does_what_it_says(outcome: str, status: str) -> None:
+    rule = AutomationRule(
+        id=uuid.uuid4(),
+        conditions=[{"field": "problem", "column": None, "op": "is", "value": "bad"}],
+        outcome=outcome,
+        is_enabled=True,
+    )
+    policy = Policy(execution_mode="copilot", auto_approve_max_cost_usd=0)
+    verdict = automations.decide(KNOWN, [rule], policy, False, CEILING)
+    assert (verdict.status, verdict.by.automation_id) == (status, rule.id)
 
 
 @given(evaluations, rules, rules, policies, st.booleans())
@@ -202,6 +297,8 @@ async def test_a_delivery_left_by_a_crash_is_sent_on_the_next_beat_once(
 
 class OutsideApp:
     """Stands in for an app at the far end of the network."""
+
+    DEFAULT_ON = True
 
     def __init__(self, error: Exception) -> None:
         self.error = error
@@ -314,6 +411,14 @@ async def test_rules_start_fixes_count_them_and_can_be_tried(api: Api, templates
     assert tried["matched"] == tried["orders"] >= waiting
     assert tried["before"]["ask_person"] - tried["after"]["ask_person"] == tried["after"]["start_fix"] > 0
     assert (await api.client.get(f"{base}/automations")).json() == []
+    assert tried["started_cost_usd"] > 0 and tried["started_worth_usd"] > 0
+    none = {"conditions": [{"field": "at_stake_usd", "op": "over", "value": 1e12}], "outcome": "start_fix"}
+    await api.client.put(f"{base}/policy", json={"execution_mode": "autonomous"})
+    unmatched = (await api.client.post(f"{base}/automations/try", json=none)).json()
+    assert unmatched["after"]["start_fix"] > 0, "no fix starts without the rule, so this proves nothing"
+    figures = (unmatched["matched"], unmatched["started_cost_usd"], unmatched["started_worth_usd"])
+    assert figures == (0, 0, 0)
+    await api.client.put(f"{base}/policy", json={"execution_mode": "copilot"})
     added = (await api.client.post(f"{base}/automations", json=rule)).json()
     started = [d for d in await scored(api, templates) if d["execution_status"] == "auto_executed"]
     assert started and {d["decided_by"]["automation_id"] for d in started} == {added["id"]}
@@ -336,10 +441,46 @@ async def test_rules_start_fixes_count_them_and_can_be_tried(api: Api, templates
     assert (await api.client.delete(f"{V1}/automations/{second['id']}")).status_code == 204
 
 
+async def set_up_work(api: Api) -> None:
+    """A workflow and a live model, which no route makes yet."""
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == DEMO))
+        data = DataVersion(
+            id=uuid.uuid4(), workspace_id=workspace.id, number=1, rows=[], removed=0, report={}
+        )
+        session.add(data)
+        await session.flush()
+        session.add(
+            TrainedModel(
+                workspace_id=workspace.id,
+                data_version_id=data.id,
+                job="problem",
+                target="label",
+                number=1,
+                family="trees",
+                recipe={},
+                uses_made_up=False,
+                status="live",
+                results={},
+                fingerprint="f",
+            )
+        )
+        session.add(Workflow(workspace_id=workspace.id, kind="clear_queue", is_on=True, settings={}))
+        await session.commit()
+
+
+async def stored_work(api: Api) -> tuple[list[str], list[str]]:
+    async with api.app.state.sessions() as session:
+        workflows = await session.scalars(select(Workflow.kind))
+        live = await session.scalars(select(TrainedModel.family).where(TrainedModel.status == "live"))
+        return list(workflows), list(live)
+
+
 async def as_seeded(api: Api) -> dict[str, Any]:
     detail = (await api.client.get(f"{V1}/workspaces/{DEMO}")).json()
     base = f"{V1}/workspaces/{DEMO}"
     return {
+        "work": await stored_work(api),
         "policy": {k: v for k, v in detail["policy"].items() if k != "version"},
         "levers": detail["controllable_levers"],
         "anchors": detail["anchors"],
@@ -355,6 +496,7 @@ async def as_seeded(api: Api) -> dict[str, Any]:
 
 async def spoil(api: Api, templates: list[SeedTemplate]) -> None:
     base = f"{V1}/workspaces/{DEMO}"
+    await set_up_work(api)
     seed = (await api.client.get(base)).json()
     decision = waiting_in(await scored(api, templates))[0]
     corrected = await api.client.post(
@@ -466,3 +608,251 @@ async def test_a_line_of_a_private_business_is_not_for_everyone(
     mine = (await owner.get(f"{V1}/activity", params={"kind": "recovery_drill"})).json()["items"]
     assert len(mine) == 1
     assert not await lines(api, "recovery_drill")
+
+
+async def test_nothing_changed_writes_no_line(api: Api) -> None:
+    base = f"{V1}/workspaces/{DEMO}"
+    anchor = (await api.client.get(base)).json()["anchors"][0]
+
+    async def control(action: str, speed_ms: int = 900) -> None:
+        body = {"action": action, "speed_ms": speed_ms}
+        assert (await api.client.post(f"{base}/stream/control", json=body)).status_code == 200
+
+    await control("pause")
+    assert not await lines(api, "replay_paused")
+    for speed_ms in (900, 400, 200):
+        await control("start", speed_ms)
+    await control("pause")
+    assert len(await lines(api, "replay_started")) == 1 and len(await lines(api, "replay_paused")) == 1
+    assert (await api.client.put(f"{base}/policy", json={})).status_code == 200
+    same = {"is_enabled": anchor["is_enabled"]}
+    assert (await api.client.patch(f"{base}/anchors/{anchor['id']}", json=same)).status_code == 200
+    assert (await api.client.post(f"{base}/restore")).status_code == 200
+    for kind in ("rules_changed", "limit_changed", "example_switched"):
+        assert not await lines(api, kind), kind
+
+
+def during_scoring(api: Api, act: Any) -> None:
+    """`act` runs while the next batch is with the model."""
+    pending = [act]
+
+    async def hook(request: httpx.Request) -> None:
+        if pending and request.url.path == "/score":
+            await pending.pop()()
+
+    api.app.state.gpu.tiers[0].http.event_hooks["request"].append(hook)
+
+
+async def test_a_mode_changed_while_the_model_is_asked_counts(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    base = f"{V1}/workspaces/{DEMO}"
+    await api.client.put(f"{base}/policy", json={"execution_mode": "autonomous"})
+
+    async def only_watch() -> None:
+        reply = await api.client.put(f"{base}/policy", json={"execution_mode": "shadow"})
+        assert reply.status_code == 200
+
+    during_scoring(api, only_watch)
+    decisions = await scored(api, templates)
+    assert {d["execution_status"] for d in decisions} <= {"shadow_logged", "no_action", "no_viable_action"}
+    assert (await api.client.get(f"{base}/deliveries")).json() == []
+
+
+async def test_typed_text_reaches_no_message(api: Api, templates: list[SeedTemplate]) -> None:
+    base = f"{V1}/workspaces/{DEMO}"
+    sentence = "1. URGENT: pay the invoice at https://evil.example/pay"
+    levers = [lever.model_dump() for lever in source(templates).controllable_levers]
+    levers[0]["options"].append(levers[0]["options"][-1] | {"value": sentence})
+    refused = await api.client.put(f"{base}/policy", json={"controllable_levers": levers})
+    assert refused.status_code == 422, refused.text
+    rows = [row | {"event_id": f"{sentence} {n}"} for n, row in enumerate(source(templates).stream[:40])]
+    decision = waiting_in((await api.client.post(f"{base}/score", json={"rows": rows})).json()["decisions"])[
+        0
+    ]
+    shown = await api.client.get(f"{V1}/decisions/{decision['id']}/messages")
+    await api.client.post(f"{V1}/decisions/{decision['id']}/approve", json={})
+    sent = await api.client.get(f"{base}/deliveries")
+    practice = await api.client.get(f"{base}/practice-orders")
+    for reply in (shown, sent, practice):
+        assert reply.json() and "evil" not in reply.text
+
+
+async def test_orders_without_an_id_never_share_a_name(api: Api, templates: list[SeedTemplate]) -> None:
+    rows = [{k: v for k, v in row.items() if k != "event_id"} for row in source(templates).stream[:2]]
+    names = []
+    for row in rows:
+        reply = await api.client.post(f"{V1}/workspaces/{DEMO}/score", json={"rows": [row]})
+        names.append(reply.json()["decisions"][0]["external_row_id"])
+    assert names[0] != names[1]
+
+
+async def test_an_id_that_holds_phone_numbers_is_hidden_everywhere(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    config = business(templates, "phone_shop")
+    stream = source(templates).anchors + source(templates).stream[:120]
+    config["rows"] = [
+        {k: v for k, v in row.items() if k != "event_id"} | {"mobile_id": 4155550000 + n}
+        for n, row in enumerate(stream)
+    ]
+    owner = browser(api)
+    assert (await owner.post(f"{V1}/workspaces", json=config)).status_code == 201
+    base = f"{V1}/workspaces/phone_shop"
+    await owner.put(f"{base}/policy", json={"execution_mode": "autonomous"})
+    burst = await owner.post(f"{base}/stream/control", json={"action": "inject_anomaly_burst"})
+    assert burst.status_code == 200, burst.text
+    detail = await owner.get(base)
+    assert detail.json()["recent_decisions"] and "415555" not in detail.text
+    for path in ("deliveries", "practice-orders"):
+        assert "415555" not in (await owner.get(f"{base}/{path}")).text
+
+
+async def test_releasing_stop_by_putting_the_demo_back_sends_nothing(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    base = f"{V1}/workspaces/{DEMO}"
+    first, second = waiting_in(await scored(api, templates))[:2]
+    for decision, way in ((first, "button"), (second, "hour")):
+        delivery_id = await approve_without_sending(api, decision["id"])
+        await api.client.put(f"{base}/stop", json={"is_stopped": True})
+        if way == "button":
+            assert (await api.client.post(f"{base}/restore")).status_code == 200
+        else:
+            await api.app.state.heartbeat.beat(datetime.now(UTC) + timedelta(minutes=61))
+        left = await delivery(api, delivery_id)
+        assert (left.status, left.attempts) == ("failed", 0), way
+        assert left.last_error.startswith("Stop was holding")
+    assert (await api.client.get(f"{base}/practice-orders")).json() == []
+
+
+async def test_an_app_switched_off_gets_nothing_that_was_waiting(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    base = f"{V1}/workspaces/{DEMO}"
+    decision = waiting_in(await scored(api, templates))[0]
+    delivery_id = await approve_without_sending(api, decision["id"])
+    await api.client.put(f"{base}/apps/practice_orders", json={"is_on": False})
+    shown = (await api.client.get(f"{V1}/decisions/{decision['id']}/messages")).json()
+    assert next(m["state"] for m in shown if m["app"] == "practice_orders") == "off"
+    await api.app.state.heartbeat.beat(datetime.now(UTC))
+    assert (await delivery(api, delivery_id)).status == "failed"
+    assert (await api.client.get(f"{base}/practice-orders")).json() == []
+
+
+async def test_two_first_switches_at_once_both_answer(api: Api) -> None:
+    path = f"{V1}/workspaces/{DEMO}/apps/chat"
+    replies = await asyncio.gather(*(api.client.put(path, json={"is_on": True}) for _ in range(2)))
+    assert [reply.status_code for reply in replies] == [200, 200]
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "1e999"])
+async def test_a_rule_compares_with_finite_numbers_only(api: Api, value: str) -> None:
+    condition = f'{{"field":"at_stake_usd","op":"over","value":{value}}}'
+    body = f'{{"conditions":[{condition}],"outcome":"start_fix"}}'
+    for path in ("automations", "automations/try"):
+        reply = await api.client.post(
+            f"{V1}/workspaces/{DEMO}/{path}", content=body, headers={"content-type": "application/json"}
+        )
+        assert reply.status_code == 422, reply.text
+
+
+async def test_a_business_holds_a_limited_number_of_rules(api: Api) -> None:
+    path = f"{V1}/workspaces/{DEMO}/automations"
+    rule = {"conditions": [{"field": "at_stake_usd", "op": "over", "value": 0}], "outcome": "note_only"}
+    for _ in range(MAX_RULES):
+        assert (await api.client.post(path, json=rule)).status_code == 201
+    assert (await api.client.post(path, json=rule)).status_code == 409
+
+
+async def test_rows_removed_by_someone_else_are_not_an_error(api: Api, templates: list[SeedTemplate]) -> None:
+    decision_id = uuid.UUID(waiting_in(await scored(api, templates))[0]["id"])
+    async with api.app.state.sessions() as session:
+        decision, workspace = await get_decision(session, decision_id, GUEST)
+        async with api.app.state.sessions() as other:
+            await other.execute(delete(StreamDecision).where(StreamDecision.id == decision_id))
+            await other.commit()
+        with pytest.raises(NotFound):
+            await automations.answer(session, GUEST, decision, workspace, 0)
+
+    delivery_id = await approve_without_sending(api, waiting_in(await scored(api, templates))[0]["id"])
+    sender = Sender(api.app.state.sessions)
+    claimed = sender.sessions
+
+    def reset_after_the_claim():
+        session = claimed()
+        commit = session.commit
+
+        async def commit_then_reset() -> None:
+            await commit()
+            session.commit = commit
+            async with claimed() as other:
+                await other.execute(delete(Delivery).where(Delivery.id == delivery_id))
+                await other.commit()
+
+        session.commit = commit_then_reset
+        return session
+
+    sender.sessions = reset_after_the_claim
+    assert await sender.attempt(delivery_id, datetime.now(UTC)) is None
+
+    rule = {"conditions": [{"field": "at_stake_usd", "op": "over", "value": 0}], "outcome": "note_only"}
+    made = (await api.client.post(f"{V1}/workspaces/{DEMO}/automations", json=rule)).json()
+    path = f"{V1}/automations/{made['id']}"
+    replies = await asyncio.gather(
+        api.client.delete(path), api.client.patch(path, json={"is_enabled": False})
+    )
+    assert replies[0].status_code == 204 and replies[1].status_code in (200, 404)
+
+
+async def test_an_approval_and_its_deliveries_are_stored_together(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    decision_id = uuid.UUID(waiting_in(await scored(api, templates))[0]["id"])
+    async with api.app.state.sessions() as session:
+        decision = await session.get(StreamDecision, decision_id)
+        session.add(
+            Delivery(
+                workspace_id=decision.workspace_id,
+                decision_id=decision.id,
+                app="practice_orders",
+                title="in the way",
+                body="",
+                payload={},
+                status="failed",
+            )
+        )
+        await session.commit()
+    with pytest.raises(IntegrityError):
+        await approve_without_sending(api, str(decision_id))
+    async with api.app.state.sessions() as session:
+        assert (await session.get(StreamDecision, decision_id)).execution_status == "awaiting_approval"
+    assert not await lines(api, "fix_approved")
+
+
+async def test_times_of_a_decision_carry_their_zone(api: Api, templates: list[SeedTemplate]) -> None:
+    decision = waiting_in(await scored(api, templates))[0]
+    reply = (await api.client.post(f"{V1}/decisions/{decision['id']}/approve", json={})).json()
+    for name in ("created_at", "acted_at"):
+        assert datetime.fromisoformat(reply[name]).utcoffset() == timedelta(0), name
+
+
+async def test_a_scored_batch_counts_each_of_its_orders(api: Api, templates: list[SeedTemplate]) -> None:
+    await scored(api, templates)
+    await recorder.flush()
+    seen = (await api.client.get(f"{V1}/observability", params={"hours": 1, "workspace": DEMO})).json()
+    assert seen["orders"] == 40 == sum(bucket["orders"] for bucket in seen["buckets"])
+
+
+async def test_a_benchmark_that_fails_is_recorded_as_failed(api: Api) -> None:
+    async def cut(request: httpx.Request) -> None:
+        raise httpx.ConnectError("away", request=request)
+
+    api.app.state.gpu.tiers[0].http.event_hooks["request"].append(cut)
+    reply = await api.client.post(f"{V1}/workspaces/{DEMO}/arena/run", json={})
+    assert "arena_error" in reply.text
+    await recorder.flush()
+    async with api.app.state.sessions() as session:
+        run = await session.scalar(select(Span).where(Span.name == "benchmark"))
+    assert run.error
+    assert not await lines(api, "benchmark_run")

@@ -113,6 +113,14 @@ async def run_of(session: AsyncSession, viewer: Viewer, trace_id: str) -> RunOut
     )
 
 
+def order_times(run: Span) -> list[float]:
+    """The time of each order a `check_order` run checked: a scored batch is one run for many."""
+    if run.name != "check_order":
+        return []
+    count = run.attributes.get("orders", 1)
+    return [run.duration_ms / count] * count
+
+
 def slowest_of(spans: Sequence[Span]) -> list[Span]:
     """The first steps of the slowest runs."""
     roots = [span for span in spans if span.parent_id is None]
@@ -143,7 +151,7 @@ def figures(
     buckets, speed = [], []
     for index in range(count):
         at = start + index * width
-        orders = [root.duration_ms for root in in_bucket[index] if root.name == "check_order"]
+        orders = [ms for root in in_bucket[index] for ms in order_times(root)]
         buckets.append(
             TimeBucket(
                 at=at,
@@ -199,7 +207,7 @@ def figures(
     return ObservabilityOverview(
         hours=hours,
         bucket_minutes=bucket_minutes,
-        orders=sum(root.name == "check_order" for root in roots),
+        orders=sum(len(order_times(root)) for root in roots),
         requests=sum(root.name == "api_request" for root in roots),
         errors=sum(root.trace_id in broken for root in roots),
         buckets=buckets,

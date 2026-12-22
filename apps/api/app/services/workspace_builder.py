@@ -42,6 +42,17 @@ def check_levers(levers: list[ControllableLever], profile: SchemaProfile, outcom
                 )
 
 
+def check_known_values(levers: list[ControllableLever], profile: SchemaProfile) -> None:
+    """For a business everyone shares: a lever's words end up in messages, so no visitor writes new ones."""
+    values = {column.name: column.values for column in profile.columns}
+    for lever in levers:
+        for option in lever.options:
+            if isinstance(option.value, str) and option.value not in values[lever.column]:
+                raise Rejected(
+                    f"Lever {lever.column!r} of a shared demo can be set to: {values[lever.column]}."
+                )
+
+
 def stratified(labels: list[str], limit: int) -> list[int]:
     """Row positions taken class by class in turn, so a short list still covers as many classes as it can."""
     by_class: dict[str, list[int]] = {}
@@ -159,12 +170,14 @@ async def create_workspace(
     ):
         for order, position in enumerate(positions):
             features = {name: value for name, value in rows[position].items() if name not in outcomes}
+            # From the redacted row: an id column may itself hold personal details.
+            own_id = redact_row(rows[position], profile, pii_key)[id_column] if id_column else None
             session.add(
                 WorkspaceRow(
                     workspace_id=workspace.id,
                     split=split,
                     position=order,
-                    external_row_id=str(rows[position][id_column]) if id_column else f"row-{position + 1}",
+                    external_row_id=str(own_id) if id_column else f"row-{position + 1}",
                     masked_payload=redact_row(features, profile, pii_key),
                     ground_truth_label=labels[position]
                     if labels[position] in config.class_descriptions

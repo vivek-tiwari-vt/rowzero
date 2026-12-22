@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
@@ -149,6 +150,11 @@ def create_app(
 
     for error_type, status in STATUS.items():
         app.add_exception_handler(error_type, as_status(status))
+
+    @app.exception_handler(StaleDataError)
+    async def vanished(_: Request, __: StaleDataError) -> JSONResponse:
+        """A row was removed by someone else while this request was changing it."""
+        return JSONResponse({"detail": "It was removed while it was being changed."}, status_code=404)
 
     @app.exception_handler(RequestValidationError)
     async def unreadable(_: Request, error: RequestValidationError) -> JSONResponse:

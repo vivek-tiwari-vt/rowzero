@@ -55,17 +55,18 @@ class KumoEngine:
         self.device_name = (
             torch.cuda.get_device_name(0) if cuda else (platform.processor() or platform.machine())
         )
-        if cuda:
-            self.classifier = sdm.models.KumoLabsTLP(device=self.device)
-        else:
-            self.classifier = sdm.models.KumoTabular(
-                task="classification", size=self.size, device=self.device
-            )
+        self.classifier = self._new_classifier()
         self.regressor = None
 
+    def _new_classifier(self):
+        if self.cuda:
+            return sdm.models.KumoLabsTLP(device=self.device)
+        return sdm.models.KumoTabular(task="classification", size=self.size, device=self.device)
+
     def forget(self) -> None:
-        # The models keep their context rows, so they are made again.
-        self.__init__(self.cuda)
+        # The models keep their context rows. They are dropped here and made again by the next fit, so
+        # that two never have to be in GPU memory at once.
+        self.classifier = self.regressor = None
 
     def vram_mb(self) -> float:
         return torch.cuda.memory_allocated() / 2**20 if self.cuda else 0.0
@@ -96,6 +97,8 @@ class KumoEngine:
             }
         else:
             options = {"num_estimators": ESTIMATORS}
+        if self.classifier is None:
+            self.classifier = self._new_classifier()
         self.classifier.fit(
             x=labelled.drop_columns(target), y=labelled[target], generator=self._seeded(), **options
         )

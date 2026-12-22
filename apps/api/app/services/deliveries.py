@@ -6,6 +6,7 @@ and is never sent again by itself.
 
 import asyncio
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -18,11 +19,22 @@ from app.schemas.apps import DeliveryOut, Message
 from app.services.access import SYSTEM, Viewer
 from app.services.activity import record, utc
 from app.services.connectors import SENDERS, Fix, Refused
+from app.services.profiler import ID_VALUE
 from app.services.tracing import describe
 from app.services.workspaces import Conflict
 
 WAITS_S = (1, 4, 16)
+ORDER_ID_CHARS = 40
 logger = logging.getLogger(__name__)
+
+
+def order_reference(decision: StreamDecision) -> str:
+    """How a message names an order. The id is what a visitor or a file gave, so anything that is not
+    shaped like an id is replaced by a reference of our own."""
+    order = decision.external_row_id
+    if len(order) <= ORDER_ID_CHARS and re.fullmatch(ID_VALUE, order):
+        return order
+    return f"ref-{decision.id.hex[:12]}"
 
 
 def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
@@ -32,7 +44,7 @@ def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
         return None
     return Fix(
         business=workspace.slug,
-        order=decision.external_row_id,
+        order=order_reference(decision),
         problem=decision.predicted_class,
         changes=action["changes"],
         cost_usd=action["total_cost_usd"],
@@ -41,14 +53,16 @@ def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
     )
 
 
-def messages(decision: StreamDecision, workspace: Workspace) -> list[Message]:
+def messages(decision: StreamDecision, workspace: Workspace, on: dict[str, bool]) -> list[Message]:
+    """`on` is what `switched` answered."""
     fix = fix_of(decision, workspace)
     if fix is None:
         return []
     out = []
     for name, app in SENDERS.items():
         title, body = app.message(fix)
-        out.append(Message(app=name, state=app.STATE, title=title, body=body))
+        state = "off" if app.STATE == "ready" and not on[name] else app.STATE
+        out.append(Message(app=name, state=state, title=title, body=body))
     return out
 
 
@@ -170,10 +184,16 @@ class Sender:
             if not claimed.rowcount:
                 return None
             delivery = await session.get(Delivery, delivery_id)
+            if delivery is None:  # the replay was reset or the business removed meanwhile
+                return None
             app, attempts, error = delivery.app, delivery.attempts, None
             try:
-                delivery.external_url = await SENDERS[app].send(session, delivery)
-                status = "sent"
+                workspace = await session.get(Workspace, delivery.workspace_id)
+                if (await switched(session, workspace))[app]:
+                    delivery.external_url = await SENDERS[app].send(session, delivery)
+                    status = "sent"
+                else:
+                    status, error = "failed", "The app was switched off before this was sent."
             except Refused as refused:
                 await session.rollback()
                 status, error = "waiting" if attempts <= len(WAITS_S) else "failed", describe(refused)
@@ -183,7 +203,7 @@ class Sender:
                 status, error = "unsure", describe(unknown)
             # A rollback leaves the row expired, so it is read again before it is written.
             delivery = await session.get(Delivery, delivery_id, populate_existing=True)
-            if delivery is None:  # the business was removed meanwhile
+            if delivery is None:  # removed while it was being sent
                 return None
             delivery.status, delivery.last_error, delivery.updated_at = status, error, now
             if status != "waiting":

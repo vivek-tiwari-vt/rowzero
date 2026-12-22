@@ -11,6 +11,7 @@ from app.models.entities import (
     AnchorRow,
     AutomationRule,
     ConnectedApp,
+    Delivery,
     Policy,
     StreamDecision,
     TrainedModel,
@@ -26,27 +27,10 @@ from app.services.workspaces import Conflict, active_policy
 IDLE = timedelta(minutes=60)
 
 
-def seeded_policy(template: SeedTemplate, version: int) -> Policy:
-    """The policy a template starts with, with every setting it leaves at the table's default."""
-    defaults = {
-        column.name: column.default.arg
-        for column in Policy.__table__.columns
-        if column.name in ("risk_threshold", "ood_threshold", "execution_mode", "auto_approve_max_cost_usd")
-    }
-    return Policy(
-        version=version,
-        natural_language_rules=template.natural_language_policy,
-        target_column=template.target_column,
-        regression_column=template.regression_column,
-        class_definitions=template.class_descriptions,
-        safe_classes=template.safe_classes,
-        **defaults,
-    )
-
-
 async def restore(session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate]) -> bool:
     """Rules, limit, mode, stop switch, workflows, apps, live models, examples and corrections.
 
+    A fix that Stop was holding is not sent by releasing it here: it fails, and a person can send it again.
     Returns whether anything differed. The caller commits.
     """
     template = next((t for t in templates if t.slug == workspace.industry_template), None)
@@ -54,6 +38,15 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
         raise Conflict("Only a demo business can be put back: this one was not made from a template.")
     changed = 0
     mine = workspace.id
+    if workspace.is_stopped:
+        held = await session.scalars(
+            select(Delivery).where(Delivery.workspace_id == mine, Delivery.status == "waiting")
+        )
+        for delivery in held.all():
+            delivery.status = "failed"
+            delivery.last_error = "Stop was holding this when the demo was put back."
+            decision = await session.get(StreamDecision, delivery.decision_id)
+            record(session, "delivery_failed", SYSTEM, workspace, decision, app=delivery.app, status="failed")
     for statement in (
         delete(AutomationRule).where(AutomationRule.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
@@ -72,19 +65,19 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
     ):
         changed += (await session.execute(statement)).rowcount
 
+    # Version 1 is the seed: a change adds a version and never edits one.
+    seed = await session.scalar(select(Policy).where(Policy.workspace_id == mine, Policy.version == 1))
     policy = await active_policy(session, workspace)
-    seeded = seeded_policy(template, policy.version + 1)
-    levers = [lever.model_dump() for lever in template.controllable_levers]
-    settings = [
-        column.name
+    settings = {
+        column.name: getattr(seed, column.name)
         for column in Policy.__table__.columns
         if column.name not in ("id", "created_at", "workspace_id", "version", "is_active")
-    ]
-    if any(getattr(policy, name) != getattr(seeded, name) for name in settings):
+    }
+    if any(getattr(policy, name) != value for name, value in settings.items()):
         policy.is_active = False
-        seeded.workspace_id = mine
-        session.add(seeded)
+        session.add(Policy(workspace_id=mine, version=policy.version + 1, **settings))
         changed += 1
+    levers = [lever.model_dump() for lever in template.controllable_levers]
     if workspace.controllable_levers != levers or workspace.is_stopped:
         workspace.controllable_levers = levers
         workspace.is_stopped = False

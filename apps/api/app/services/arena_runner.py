@@ -364,7 +364,7 @@ async def run_arena(
         rowzero_metrics=by_lane["rowzero_gpu"],
     )
     session.add(run)
-    await session.commit()
+    await session.flush()  # the caller commits it with its record line
     summary = ArenaSummary(
         run_id=run.id,
         anchor_count=len(anchors),

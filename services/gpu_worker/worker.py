@@ -107,13 +107,14 @@ class Worker:
             self.store.delete(workspace_id)
             mine = (workspace_id, f"arena:{workspace_id}:")
             names = [name for name in self.contexts if name == mine[0] or name.startswith(mine[1])]
+            if names:
+                # The engine may still hold their rows, also from before the last fit.
+                self.fitted_key = None
+                self.engine.forget()
+            # Only now: while a name is listed, the heartbeat asks again.
             for name in names:
                 del self.contexts[name]
                 self.unpersisted.discard(name)
-            if names:
-                # The engine may still hold their rows, also from before the last fit.
-                self.engine.forget()
-                self.fitted_key = None
 
     def restore(self) -> int:
         """Reload every bundle from the checkpoint store. Engines are fitted again on first use."""

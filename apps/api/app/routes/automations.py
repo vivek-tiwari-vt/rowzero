@@ -106,10 +106,7 @@ async def restore_demo(slug: str, request: Request, who: RuleChanger) -> Workspa
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
-        await restore(session, workspace, load_templates(state.settings.datasets_dir))
-        record(session, "rules_changed", who, workspace, restored=True)
-        await session.commit()
-        held = await deliveries.waiting_of(session, workspace)
-        out = await summary(session, workspace, is_owner(workspace, who))
-    await state.sender.send(held)
-    return out
+        if await restore(session, workspace, load_templates(state.settings.datasets_dir)):
+            record(session, "rules_changed", who, workspace, restored=True)
+            await session.commit()
+        return await summary(session, workspace, is_owner(workspace, who))

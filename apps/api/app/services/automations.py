@@ -4,6 +4,8 @@ Order of authority for a risky order that has a fix: the stop switch, then the f
 conditions all hold, then the mode and the limit. Nothing starts a fix by itself above the ceiling.
 """
 
+import asyncio
+import math
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -43,6 +45,9 @@ OUTCOME_OF: dict[str, AutomationOutcome] = {
 }
 LINE_OF = {"auto_executed": "fix_started", "awaiting_approval": "approval_needed"}
 EXAMPLES = 5
+MAX_RULES = 50
+# shortcut: a preview covers the newest 1,000 orders that have a fix; page them if a longer view is wanted.
+PREVIEWED = 1000
 
 
 class Verdict(NamedTuple):
@@ -151,15 +156,18 @@ async def save_orders(
     send. NotFound when the business was removed while its orders were being checked.
     """
     run_trace = current_trace_id()
+    workspace_id = workspace.id  # a rollback expires the object
     with recorder.step("check_limits", part="api"):
         # Read now, not before the model was asked: Stop may have been pressed meanwhile.
-        is_stopped = await session.scalar(select(Workspace.is_stopped).where(Workspace.id == workspace.id))
+        is_stopped = await session.scalar(select(Workspace.is_stopped).where(Workspace.id == workspace_id))
         if is_stopped is None:
             raise NotFound(f"The business {workspace.slug!r} was removed.")
         rules = await rules_of(session, workspace)
+        # The mode and the limit may have been changed meanwhile too.
+        current = await active_policy(session, workspace)
         decisions = []
         for evaluation, order, image in orders:
-            verdict = decide(evaluation, rules, policy, is_stopped, ceiling_usd)
+            verdict = decide(evaluation, rules, current, is_stopped, ceiling_usd)
             decision = to_decision(evaluation, workspace, policy, order, image, verdict)
             decision.trace_id = run_trace
             decisions.append(decision)
@@ -186,7 +194,7 @@ async def save_orders(
             await session.commit()
         except IntegrityError:
             await session.rollback()
-            if await session.scalar(select(Workspace.id).where(Workspace.id == workspace.id)) is None:
+            if await session.scalar(select(Workspace.id).where(Workspace.id == workspace_id)) is None:
                 raise NotFound("The business was removed while its orders were being checked.") from None
             raise
     return decisions, waiting
@@ -220,9 +228,13 @@ async def answer(
         .execution_options(synchronize_session=False)
     )
     if not changed.rowcount:
-        await session.refresh(decision)
+        status = await session.scalar(
+            select(StreamDecision.execution_status).where(StreamDecision.id == decision.id)
+        )
+        if status is None:
+            raise NotFound("The order was removed meanwhile.")
         raise Conflict(
-            f"This decision is {decision.execution_status!r}; only one that is awaiting approval "
+            f"This decision is {status!r}; only one that is awaiting approval "
             "or was logged in shadow mode can be approved or declined."
         )
     await session.refresh(decision)
@@ -249,6 +261,8 @@ def check_values(conditions: list[Condition], workspace: Workspace, policy: Poli
     columns = {column.name: column for column in profile.columns}
     outcomes = {policy.target_column, policy.regression_column}
     for condition in conditions:
+        if isinstance(condition.value, float) and not math.isfinite(condition.value):
+            raise Rejected("A rule compares with a finite number.")
         if condition.field == "problem" and condition.value not in policy.class_definitions:
             raise Rejected(f"A problem must be one of {sorted(policy.class_definitions)}.")
         if condition.field != "column":
@@ -284,6 +298,8 @@ async def add_rule(
 ) -> AutomationRule:
     """At the end of the list. The caller commits."""
     check_values(body.conditions, workspace, await active_policy(session, workspace))
+    if len(await rules_of(session, workspace)) >= MAX_RULES:
+        raise Conflict(f"A business holds at most {MAX_RULES} rules. Remove one first.")
     last = await session.scalar(
         select(func.max(AutomationRule.position)).where(AutomationRule.workspace_id == workspace.id)
     )
@@ -356,39 +372,48 @@ def stored_evaluation(decision: StreamDecision) -> Evaluation:
 async def preview(
     session: AsyncSession, workspace: Workspace, body: AutomationTry, ceiling_usd: float
 ) -> AutomationPreview:
-    """What adding this rule at the end would change over the stored orders that have a fix."""
+    """What adding this rule at the end would change over the newest stored orders that have a fix."""
     policy = await active_policy(session, workspace)
     check_values(body.conditions, workspace, policy)
-    rules = await rules_of(session, workspace)
-    tried = AutomationRule(
-        id=uuid.uuid4(),
-        conditions=[condition.model_dump() for condition in body.conditions],
-        outcome=body.outcome,
-        is_enabled=True,
-    )
+    # Copies with the conditions parsed once, not once for every order.
+    rules = [
+        AutomationRule(
+            id=rule.id,
+            conditions=[Condition.model_validate(c) for c in rule.conditions],
+            outcome=rule.outcome,
+            is_enabled=rule.is_enabled,
+        )
+        for rule in await rules_of(session, workspace)
+    ]
+    tried = AutomationRule(id=uuid.uuid4(), conditions=body.conditions, outcome=body.outcome, is_enabled=True)
+    with_tried = [*rules, tried]
     stored = await session.scalars(
         select(StreamDecision)
-        .where(StreamDecision.workspace_id == workspace.id)
+        .where(
+            StreamDecision.workspace_id == workspace.id,
+            StreamDecision.execution_status.not_in(("no_action", "no_viable_action")),
+        )
         .order_by(StreamDecision.created_at.desc())
+        .limit(PREVIEWED)
     )
     before = dict.fromkeys(get_args(AutomationOutcome), 0)
     after = dict(before)
     orders, matched, changed, cost, worth = 0, [], set(), 0.0, 0.0
     for decision in stored:
-        if decision.recommended_action is None:
-            continue
         orders += 1
+        if not orders % 100:
+            await asyncio.sleep(0)  # other requests and the live streams go on
         evaluation = stored_evaluation(decision)
         old, _ = decide(evaluation, rules, policy, workspace.is_stopped, ceiling_usd)
-        new, by = decide(evaluation, [*rules, tried], policy, workspace.is_stopped, ceiling_usd)
+        new, by = decide(evaluation, with_tried, policy, workspace.is_stopped, ceiling_usd)
         before[OUTCOME_OF[old]] += 1
         after[OUTCOME_OF[new]] += 1
         # A cap or the mode may overrule the tried rule, so ask which rule held rather than who decided.
-        if first_match([*rules, tried], evaluation) is tried and not (by and by.by == "stop"):
+        if first_match(with_tried, evaluation) is tried and not (by and by.by == "stop"):
             matched.append(decision.id)
             if old != new:
                 changed.add(decision.id)
-        if new == "auto_executed":
+        if new == "auto_executed" and old != new:
             cost += evaluation.actions[0].total_cost_usd
             worth += evaluation.actions[0].delta_ev_usd
     return AutomationPreview(

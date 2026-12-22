@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from uuid import UUID
 
 import pandas as pd
@@ -61,7 +62,7 @@ from app.services.scoring import (
 )
 from app.services.tracing import recorder
 from app.services.vision import MAX_IMAGE_BYTES, draft_from_image, image_mime
-from app.services.workspace_builder import check_levers, create_workspace, records
+from app.services.workspace_builder import check_known_values, check_levers, create_workspace, records
 from app.services.workspaces import (
     Conflict,
     NotFound,
@@ -193,6 +194,7 @@ async def toggle_anchor(
         )
         if anchor is None:
             raise NotFound(f"Workspace {slug!r} has no anchor {anchor_id}.")
+        changed = anchor.is_enabled != body.is_enabled
         anchor.is_enabled = body.is_enabled
         await session.flush()
         try:
@@ -204,14 +206,15 @@ async def toggle_anchor(
             ) from error
         except WorkerRejected as error:
             raise Conflict(str(error)) from error
-        record(
-            session,
-            "example_switched",
-            who,
-            workspace,
-            is_enabled=anchor.is_enabled,
-            label=anchor.assigned_label,
-        )
+        if changed:
+            record(
+                session,
+                "example_switched",
+                who,
+                workspace,
+                is_enabled=anchor.is_enabled,
+                label=anchor.assigned_label,
+            )
         await session.commit()
         return AnchorUpdated(
             anchor=anchor_out(anchor),
@@ -253,11 +256,10 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         if body.controllable_levers is not None:
-            check_levers(
-                body.controllable_levers,
-                SchemaProfile.model_validate(workspace.schema_profile),
-                {policy.target_column, policy.regression_column},
-            )
+            profile = SchemaProfile.model_validate(workspace.schema_profile)
+            check_levers(body.controllable_levers, profile, {policy.target_column, policy.regression_column})
+            if is_public(workspace):
+                check_known_values(body.controllable_levers, profile)
             workspace.controllable_levers = [lever.model_dump() for lever in body.controllable_levers]
         changes = body.model_dump(include=set(POLICY_FIELDS), exclude_none=True)
         if changes:
@@ -277,16 +279,17 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
         await session.flush()
         synced, tier = await state.gpu.sync(await live_bundle(session, workspace, policy))
         limit_changed = {"execution_mode", "auto_approve_max_cost_usd"} & set(changes)
-        record(
-            session,
-            "limit_changed" if limit_changed else "rules_changed",
-            who,
-            workspace,
-            version=policy.version,
-            mode=policy.execution_mode,
-            limit_usd=float(policy.auto_approve_max_cost_usd),
-            changed=sorted(body.model_dump(exclude_none=True)),
-        )
+        if sent := body.model_dump(exclude_none=True):
+            record(
+                session,
+                "limit_changed" if limit_changed else "rules_changed",
+                who,
+                workspace,
+                version=policy.version,
+                mode=policy.execution_mode,
+                limit_usd=float(policy.auto_approve_max_cost_usd),
+                changed=sorted(sent),
+            )
         await session.commit()
         return PolicyUpdated(
             policy=policy_out(policy),
@@ -321,6 +324,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 profile = SchemaProfile.model_validate(workspace.schema_profile)
                 rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
                 step.set(rows=len(rows))
+            run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
             meter = Meter()
             evaluations = await evaluate(state.gpu, workspace, policy, bundle, rows, meter)
@@ -330,8 +334,9 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 workspace,
                 policy,
                 [
-                    (evaluation, str(evaluation.row.get(id_column) or f"api-{number}"), None)
-                    for number, evaluation in enumerate(evaluations, start=1)
+                    # Unique across requests: practice orders are kept by this name.
+                    (evaluation, str(evaluation.row.get(id_column) or f"api-{uuid.uuid4().hex[:12]}"), None)
+                    for evaluation in evaluations
                 ],
                 state.settings.auto_start_ceiling_usd,
             )
@@ -419,13 +424,7 @@ async def what_if(slug: str, body: WhatIfRequest, request: Request, who: Who) ->
 async def stream_control(slug: str, body: StreamControl, request: Request, who: RuleChanger) -> StreamState:
     async with request.app.state.sessions() as session:
         await get_workspace(session, slug, who)
-    state = await request.app.state.streams.control(slug, body.action, body.speed_ms)
-    kind = {"pause": "replay_paused", "reset": "replay_reset"}.get(body.action, "replay_started")
-    async with request.app.state.sessions() as session:
-        workspace = await get_workspace(session, slug, who)
-        record(session, kind, who, workspace, burst=body.action == "inject_anomaly_burst")
-        await session.commit()
-    return state
+    return await request.app.state.streams.control(slug, body.action, body.speed_ms, who)
 
 
 @router.get("/{slug}/stream")
@@ -478,8 +477,9 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
         async with state.sessions() as session:
             workspace = await get_workspace(session, slug, who)
             policy = await active_policy(session, workspace)
-            with recorder.run("benchmark", part="model", workspace_id=workspace.id) as run:
-                try:
+            # The errors are caught outside the run, so that the run records them.
+            try:
+                with recorder.run("benchmark", part="model", workspace_id=workspace.id) as run:
                     async for event, payload in run_arena(
                         session, state.gpu, state.llm, state.settings, workspace, policy, body
                     ):
@@ -495,12 +495,12 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
                             )
                             await session.commit()
                         said.put_nowait({"event": event, "data": payload.model_dump_json()})
-                except IntegrityError:
-                    gone = ArenaError(message="This business was removed while it was being benchmarked.")
-                    said.put_nowait({"event": "arena_error", "data": gone.model_dump_json()})
-                except (Rejected, WorkerUnavailable, WorkerRejected) as error:
-                    failed = ArenaError(message=str(error)).model_dump_json()
-                    said.put_nowait({"event": "arena_error", "data": failed})
+            except IntegrityError:
+                gone = ArenaError(message="This business was removed while it was being benchmarked.")
+                said.put_nowait({"event": "arena_error", "data": gone.model_dump_json()})
+            except (Rejected, WorkerUnavailable, WorkerRejected) as error:
+                failed = ArenaError(message=str(error)).model_dump_json()
+                said.put_nowait({"event": "arena_error", "data": failed})
 
     async def events():
         # The benchmark has its own task: its run must open and close in one context, also when the
