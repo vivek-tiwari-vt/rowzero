@@ -3,17 +3,20 @@
 import random
 import uuid
 
+import pandas as pd
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 
 from app.models.entities import Policy, Workspace, WorkspaceRow
+from app.schemas.api import WorkspaceCreate
 from app.services.access import SYSTEM
 from app.services.workshop import made_up
 from app.services.workshop.clean import clean, exam_copy
 from app.services.workshop.pool import Pool, Row, collect, key, learnable_columns, prepare
+from app.services.workspace_builder import create_workspace
 from app.services.workspaces import active_policy, get_workspace
-from tests.conftest import Api
+from tests.conftest import PII_KEY, Api
 
 KINDS = {"amount": "numeric", "colour": "categorical"}
 CLASSES = {"fine": "nothing wrong", "bad": "something wrong"}
@@ -211,3 +214,24 @@ def test_room_for_made_up_rows_is_shared_evenly_between_the_problems() -> None:
     assert (theirs.count("fine"), theirs.count("bad")) == (10, 10)
     assert made_up.most_per_problem(["fine", "bad"] * 200, numeric=False) == 0
     assert made_up.make(KINDS, values, answers, False, never, 0) == ([], [])
+
+
+async def test_an_upload_keeps_the_amounts_for_the_workshop_and_out_of_the_rows(api: Api) -> None:
+    frame = pd.DataFrame([{"size": i, "delay": i / 2, "problem": ["fine", "bad"][i % 2]} for i in range(90)])
+    config = WorkspaceCreate(
+        name="Parcels",
+        slug="parcels",
+        target_column="problem",
+        value_at_risk_column="size",
+        regression_column="delay",
+        class_descriptions=CLASSES,
+        safe_classes=["fine"],
+        natural_language_policy="Check late parcels.",
+    )
+    async with api.app.state.sessions() as session:
+        await create_workspace(session, config, frame, PII_KEY, False, SYSTEM)
+        await session.commit()
+    pool = await pool_of(api, "parcels")
+    task = prepare(pool, "amount", "delay")
+    assert "delay" not in task.kinds and None not in task.exam_answers
+    assert task.exam_answers == [row.masked_payload["size"] / 2 for row in pool.exam]
