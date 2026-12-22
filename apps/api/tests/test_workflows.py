@@ -88,9 +88,9 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     assert found["make_rows"]["used"] in (True, False)
     assert found["train_models"]["done"] == found["train_models"]["total"] > 0
     assert "nvidia_tabular" not in found["train_models"]["families"]
-    # The five orders answered before the run are learned from, so only the later one is tried.
+    # Of the five orders answered before the run, four are learned from; the newest and the later one are tried.
     trial = found["trial_run"]
-    assert trial["orders"] == 1 and trial["right_after"] == trial["right_before"] == 1
+    assert trial["orders"] == 2 and trial["right_after"] == trial["right_before"] == 2
     offered = {(o["job"], o["target"]) for o in found["go_live"]["live"]}
     assert offered and len(offered) + len(found["go_live"]["kept"]) == len(found["compare_models"]["picked"])
 

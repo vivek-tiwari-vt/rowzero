@@ -193,6 +193,20 @@ async def test_collect_takes_outcomes_once_the_stream_has_shown_them(api: Api) -
     assert [(r.origin, r.label) for r in same] == [("correction", said)]
 
 
+async def test_the_newest_fifth_of_the_orders_is_kept_for_the_trial(api: Api) -> None:
+    slug = "clinical_readmission"
+    without = len((await pool_of(api, slug)).rows)
+    shown = [(await api.app.state.streams.step(slug)).external_row_id for _ in range(10)]
+    async with api.app.state.sessions() as session:
+        stream = await session.execute(
+            select(WorkspaceRow.id, WorkspaceRow.external_row_id).where(WorkspaceRow.split == "stream")
+        )
+        order_of = {str(row_id): external_id for row_id, external_id in stream}
+    pool = await pool_of(api, slug)
+    assert len(pool.rows) == without + 8
+    assert {order_of[r.source_id] for r in pool.rows if r.source_id in order_of} == set(shown[:8])
+
+
 def test_the_report_tells_identical_rows_from_clearly_different_ones() -> None:
     real = [{"amount": i, "colour": "ab"[i % 2]} for i in range(30)]
     same = made_up.report(KINDS, real, real, 50.0, 60.0, True)

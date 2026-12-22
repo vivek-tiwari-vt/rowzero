@@ -21,6 +21,8 @@ MIN_ANSWERS = 20
 MAX_NAMES = 10
 MIN_PER_NAME = 3
 CORRECTIONS = ("confirm", "override")
+TRIAL_SHARE = 5
+MAX_TRIAL = 40
 
 
 @dataclass(frozen=True)
@@ -163,6 +165,8 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
         if past is not None and past.ground_truth_label:
             known.setdefault(external_id, outcome(past))
     outcomes = [past for external_id, past in known.items() if external_id not in judged]
+    # The newest fifth is not learned from: a new model is tried on orders it has not seen.
+    outcomes = outcomes[min(len(outcomes) // TRIAL_SHARE, MAX_TRIAL) :]
     if holdout:
         outcomes += [outcome(r) for r in checking]
     # A replay after a reset has no decision left to say a person judged it, so the values decide: the
