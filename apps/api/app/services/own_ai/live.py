@@ -133,6 +133,11 @@ async def ask_endpoint(own_ai: Own, model: OwnModel, address: str, question: str
     )
 
 
+def needed(kind: str, asked: int) -> int:
+    """How many replayed answers must agree: 19 of 20 for sorting, 18 of 20 for writing."""
+    return math.ceil(asked * (0.95 if kind == "sort" else 0.9) - 1e-9)
+
+
 def _agreed(kind: str, answers: list[str], stored: list[str | None], said: list[str]) -> int:
     if kind == "sort":
         return sum(ways.read_answer(now, answers) == was for was, now in zip(stored, said, strict=True))
@@ -167,12 +172,12 @@ async def verify_endpoint(
                 continue
             stored = [r["after"] for r in rows]
             agreed = _agreed(own.kind, own.answers, stored, said)
-            needed = math.ceil(len(rows) * (0.95 if own.kind == "sort" else 0.9) - 1e-9)
+            enough = needed(own.kind, len(rows))
             found = {"replayed": len(rows), "agreed": agreed}
-            if agreed < needed:
+            if agreed < enough:
                 await store.stop_machines(own_ai, who, own_ai_ids=[own_id], kind="endpoint")
                 raise Rejected(
-                    f"The endpoint answered {agreed} of {len(rows)} questions as in training; {needed} are "
+                    f"The endpoint answered {agreed} of {len(rows)} questions as in training; {enough} are "
                     "needed, so it stays closed."
                 )
             async with own_ai.sessions() as session:

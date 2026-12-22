@@ -356,16 +356,18 @@ async def test_the_second_ai_judges_a_writing_job_and_spending_stops_at_the_limi
         await client.post(f"{V1}/own-ai/{own}/examples", json={"rows": rows})
         run = await train(client, own, ways=["instructions"], rounds=2)
         run = await until(client, run["id"], "needs_you", "failed", "done")
-        assert run["status"] == "needs_you", [(x["name"], x["status"], x["error"]) for x in run["steps"][7:]]
+        assert run["status"] == "needs_you", run
         report = steps(run)["referee"]["facts"]
         assert {c["check"]: c["outcome"] for c in report["checks"]}["second_ai"] == "passed"
         assert report["recomputed_score"] == 100
         assert api.app.state.own.lm.budget.spent() > 0
 
         api.app.state.own.lm.budget.limit_usd = 0
-        run = await train(client, await make(client), ways=["instructions"])
+        run = await train(client, await make(client), ways=["simple", "instructions"])
         run = await until(client, run["id"], "needs_you", "failed", "done")
+        assert run["status"] == "needs_you", run
         assert "Token Factory limit" in steps(run)["score_before"]["error"]
+        assert [s["way"] for s in steps(run)["sit_exam"]["facts"]["scores"]] == ["simple"]
 
 
 def banking(request: httpx.Request) -> httpx.Response:
@@ -412,13 +414,15 @@ async def test_removing_a_business_or_an_old_sample_team_takes_its_own_ais(app: 
     client = await admin_who_may_rent(app)
     source = load_templates(DATASETS_DIR)
     slug = await add_business(client, source, "corner_shop")
-    await make(client, slug)
     sample = browser(app)
     assert (await sample.post(f"{V1}/auth/try-team")).status_code == 200
-    await make(sample)  # a copy inside a public demo, owned by the sample team
+    # The second is a copy inside a public demo, owned by the sample team.
+    for maker, business in ((client, slug), (sample, DEMO)):
+        run = await train(maker, await make(maker, business), ways=["simple"])
+        await until(maker, run["id"], "needs_you")
     assert (await client.delete(f"{V1}/workspaces/{slug}")).status_code == 204
     async with app.app.state.sessions() as session:
         later = datetime.now(UTC) + timedelta(days=2)
         await remove_expired_demo_teams(session, later)
-        for table in (OwnAi, OwnExample):
+        for table in (OwnAi, OwnExample, OwnModel, WorkflowRun):
             assert await session.scalar(select(func.count()).select_from(table)) == 0, table.__name__

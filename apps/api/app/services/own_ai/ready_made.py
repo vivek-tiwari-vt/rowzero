@@ -59,7 +59,10 @@ async def _bring(own_ai: Own, project: dict) -> None:
     async with own_ai.sessions() as session:
         workspace = await session.scalar(select(Workspace).where(Workspace.slug == project["business"]))
         there = await session.scalar(select(OwnAi.id).where(OwnAi.slug == project["slug"]))
-        if workspace is None or there:
+        if there:
+            return
+        if workspace is None:
+            logger.warning("The ready-made project %s is left out: no such demo business.", project["slug"])
             return
         answers = project["answers"]
         pairs = await own_ai.hub().dataset_rows(

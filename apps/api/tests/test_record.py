@@ -368,7 +368,6 @@ async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(
 ) -> None:
     api = api_with_llm
     logs.setup()  # again, so that its handler writes to the output captured here
-    api.app.state.llm.prices = (1.0, 2.0)
     detail = (await api.client.get(f"{V1}/workspaces/fintech_checkout")).json()
     row = dict(detail["anchors"][0]["row_payload"])
     row[next(name for name, value in row.items() if isinstance(value, str))] = MARKER

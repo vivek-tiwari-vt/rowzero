@@ -6,6 +6,7 @@ that was paid for.
 
 import asyncio
 import json
+import logging
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -20,6 +21,7 @@ from app.schemas.own_ai import Estimate, TrainChoices, TrainStart
 from app.schemas.workflows import STEPS, WorkflowSettings, WorkflowStep
 from app.services.access import Viewer, require
 from app.services.activity import utc
+from app.services.nebius_llm import LlmUnavailable
 from app.services.own_ai import examples, live, second_ai, store, ways
 from app.services.own_ai.bucket import Pair, Question
 from app.services.own_ai.instructions import improve, max_tokens, shown_examples, tune_score
@@ -28,6 +30,8 @@ from app.services.own_ai.scoring import macro_f1
 from app.services.workflows.engine import Context, Engine, Kind, NeedsYou, Skip, Stopped
 from app.services.workspaces import Conflict, NotFound, Rejected, get_owned
 
+logger = logging.getLogger(__name__)
+NO_ANSWER = (Rejected, LlmUnavailable)
 TRAIN_SCRIPT = REPO_ROOT / "services" / "trainer" / "train.py"
 NO_KEY = "This needs a Token Factory key."
 STOP_SWITCH = "The stop switch is on."
@@ -167,14 +171,17 @@ async def write_examples(context: Context) -> dict[str, Any]:
         parts = await store.parts_of(session, own)
     if own.kind != "sort":
         raise Skip("Written examples can only be tested on a sorting job.")
-    made, disagreed = await second_ai.write_examples(
-        own_ai.lm,
-        own.kind,
-        own.goal,
-        own.answers,
-        shown_examples(parts.learn),
-        choices.written_examples,
-    )
+    try:
+        made, disagreed = await second_ai.write_examples(
+            own_ai.lm,
+            own.kind,
+            own.goal,
+            own.answers,
+            shown_examples(parts.learn),
+            choices.written_examples,
+        )
+    except NO_ANSWER as error:
+        raise Skip(str(error)) from error
     async with own_ai.heavy:
         clean = await asyncio.to_thread(examples.scrubbed, made, own_ai.settings.pii_hash_secret.encode())
         kept, by_reason = await asyncio.to_thread(
@@ -233,7 +240,10 @@ async def score_before(context: Context) -> dict[str, Any]:
         own = await _own(context, session)
         exam = (await store.parts_of(session, own)).exam
     prompt = ways.recipe_prompt(own.kind, own.goal, own.answers)
-    said = await own_ai.lm.answers(prompt, exam, max_tokens(own.kind))
+    try:
+        said = await own_ai.lm.answers(prompt, exam, max_tokens(own.kind))
+    except NO_ANSWER as error:
+        raise Skip(str(error)) from error
     if own.kind == "write":
         context.state["before"] = said
         return {}
@@ -332,11 +342,11 @@ async def _rent(context: Context) -> uuid.UUID:
     questions = [Question(r.id, r.question) for r in parts.tune + parts.exam]
     script = await asyncio.to_thread(TRAIN_SCRIPT.read_bytes)
     await own_ai.bucket.put_run(run, recipe, *pairs, questions, script)
+    await context.save({"model_id": str(model.id)})
     held = {}
     if token:
         name = f"rowzero-hf-{model.id.hex[:12]}"
         held["HF_TOKEN"] = await own_ai.rentals.cloud.add_secret(name, "HF_TOKEN", SecretStr(token))
-    await context.save({"model_id": str(model.id)})
     try:
         rental = await own_ai.rentals.start(
             datetime.now(UTC),
@@ -348,12 +358,14 @@ async def _rent(context: Context) -> uuid.UUID:
             usd_per_hour=live.per_hour(stored["gpu"], gigabytes),
             limit_usd=Decimal(str(context.state["approved_usd"])),
         )
-    except Rejected as refused:
+    except Exception as error:
         for secret_id in held.values():
             await store.revoke_secret(own_ai, secret_id)
-        reason = CANNOT.get(str(refused), str(refused))
+        if not isinstance(error, Rejected):
+            raise
+        reason = CANNOT.get(str(error), str(error))
         await _fail_model(context, model.id, reason)
-        raise Skip(reason) from refused
+        raise Skip(reason) from error
     try:
         # Stopped or removed while Nebius was being asked: the machine must not stay.
         await context.save({"model_id": str(model.id), "rental_id": str(rental.id)})
@@ -460,10 +472,15 @@ async def pick_best(context: Context) -> dict[str, Any]:
                 tune["simple"] = model.results["tune"] = macro_f1({r.id: r.answer for r in parts.tune}, said)
             await session.commit()
         _keep(context, model)
+    better = None
     if "instructions" in choices.ways and own_ai.lm.llm.connected:
-        better = await improve(
-            own_ai.lm, own.kind, own.goal, own.answers, parts.learn, parts.tune, choices.rounds
-        )
+        try:
+            better = await improve(
+                own_ai.lm, own.kind, own.goal, own.answers, parts.learn, parts.tune, choices.rounds
+            )
+        except NO_ANSWER as error:
+            logger.warning("The instructions way is left out: %s", error)
+    if better:
         async with context.engine.sessions() as session:
             recipe = {"prompt": better.prompt}
             model = await store.new_model(session, own, "instructions", recipe, better.shown)
@@ -487,32 +504,36 @@ async def sit_exam(context: Context) -> dict[str, Any]:
         own = await _own(context, session)
         exam = (await store.parts_of(session, own)).exam
         for model in await _models(context, session):
-            if model.way == "simple":
-                fitted = ways.load(model.recipe["model"])
-                said = await asyncio.to_thread(fitted.answer_many, [r.question for r in exam])
-                after, before = dict(zip((r.id for r in exam), said, strict=True)), None
-            else:
-                if model.way == "instructions":
-                    raw = await own_ai.lm.answers(model.recipe["prompt"], exam, max_tokens(own.kind))
-                    started = context.state["before"]
+            try:
+                if model.way == "simple":
+                    fitted = ways.load(model.recipe["model"])
+                    said = await asyncio.to_thread(fitted.answer_many, [r.question for r in exam])
+                    after, before = dict(zip((r.id for r in exam), said, strict=True)), None
                 else:
-                    raw, started = model.results["said"]["after"], model.results["said"]["before"]
-                if own.kind == "sort":
-                    after = {r.id: ways.read_answer(raw.get(r.id, ""), own.answers) for r in exam}
-                    before = {
-                        r.id: started.get(r.id)
-                        if model.way == "instructions"
-                        else ways.read_answer(started.get(r.id, ""), own.answers)
-                        for r in exam
-                    }
-                else:
-                    after = {r.id: raw.get(r.id, "") for r in exam}
-                    before = {r.id: started.get(r.id, "") for r in exam}
-            votes = None
-            if own.kind == "write":
-                votes, right, total = await second_ai.judge(own_ai.lm, own.goal, exam, after, before)
-                second = {"votes": votes, "control_right": right, "control_total": total}
-                model.results = model.results | {"second_ai": second}
+                    if model.way == "instructions":
+                        raw = await own_ai.lm.answers(model.recipe["prompt"], exam, max_tokens(own.kind))
+                        started = context.state.get("before", {})
+                    else:
+                        raw, started = model.results["said"]["after"], model.results["said"]["before"]
+                    if own.kind == "sort":
+                        after = {r.id: ways.read_answer(raw.get(r.id, ""), own.answers) for r in exam}
+                        before = {
+                            r.id: started.get(r.id)
+                            if model.way == "instructions"
+                            else ways.read_answer(started.get(r.id, ""), own.answers)
+                            for r in exam
+                        }
+                    else:
+                        after = {r.id: raw.get(r.id, "") for r in exam}
+                        before = {r.id: started.get(r.id, "") for r in exam}
+                votes = None
+                if own.kind == "write":
+                    votes, right, total = await second_ai.judge(own_ai.lm, own.goal, exam, after, before)
+                    second = {"votes": votes, "control_right": right, "control_total": total}
+                    model.results = model.results | {"second_ai": second}
+            except NO_ANSWER as error:
+                logger.warning("The %s way did not sit the exam: %s", model.way, error)
+                continue
             graded = store.sit(model, own, exam, after, before, votes)
             # Saved one by one: an exam that was paid for is kept.
             await session.commit()
