@@ -170,6 +170,7 @@
               "workflow_failed",
               "workflow_needs_you",
               "model_went_live",
+              "model_refit_differs",
               "score_dropped",
               "own_ai_added",
               "own_ai_removed",
@@ -1032,6 +1033,30 @@
         "title": "Batch",
         "type": "object"
       },
+      "BudgetPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_usd": {
+            "title": "Budget Usd",
+            "type": "number"
+          },
+          "fixes": {
+            "title": "Fixes",
+            "type": "integer"
+          },
+          "worth_usd": {
+            "title": "Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budget_usd",
+          "worth_usd",
+          "fixes"
+        ],
+        "title": "BudgetPoint",
+        "type": "object"
+      },
       "CertaintyBin": {
         "additionalProperties": false,
         "description": "Orders whose top answer had a certainty in [from_share, to_share).\n\n`known` of them have a known outcome and `right` of those were answered right; None when no order has one.",
@@ -1084,6 +1109,34 @@
           "right"
         ],
         "title": "CertaintyBin",
+        "type": "object"
+      },
+      "ColumnMatch": {
+        "additionalProperties": false,
+        "description": "How alike a column looks in the real and the made-up rows: 1 is identical, 0 has nothing in common.",
+        "properties": {
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/ShapeBin"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "match": {
+            "title": "Match",
+            "type": "number"
+          }
+        },
+        "required": [
+          "column",
+          "match",
+          "bins"
+        ],
+        "title": "ColumnMatch",
         "type": "object"
       },
       "ColumnProfile": {
@@ -1286,6 +1339,148 @@
           "options"
         ],
         "title": "ControllableLever",
+        "type": "object"
+      },
+      "DataOut": {
+        "additionalProperties": false,
+        "description": "What could be learned from right now, and the versions made so far.",
+        "properties": {
+          "available": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "example",
+                "correction",
+                "known_outcome",
+                "made_up"
+              ]
+            },
+            "title": "Available",
+            "type": "object"
+          },
+          "exam_rows": {
+            "title": "Exam Rows",
+            "type": "integer"
+          },
+          "new_since_last": {
+            "title": "New Since Last",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/DataVersionOut"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "exam_rows",
+          "new_since_last",
+          "versions"
+        ],
+        "title": "DataOut",
+        "type": "object"
+      },
+      "DataVersionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "by_origin": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "example",
+                "correction",
+                "known_outcome",
+                "made_up"
+              ]
+            },
+            "title": "By Origin",
+            "type": "object"
+          },
+          "by_problem": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "propertyNames": {
+                "enum": [
+                  "example",
+                  "correction",
+                  "known_outcome",
+                  "made_up"
+                ]
+              },
+              "type": "object"
+            },
+            "title": "By Problem",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "made_up": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MadeUpReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "map": {
+            "items": {
+              "$ref": "#/components/schemas/MapPoint"
+            },
+            "title": "Map",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "created_at",
+          "kept",
+          "removed",
+          "by_origin",
+          "by_problem",
+          "findings",
+          "made_up",
+          "map"
+        ],
+        "title": "DataVersionOut",
         "type": "object"
       },
       "DecidedBy": {
@@ -1697,6 +1892,108 @@
         "title": "DemoSwitch",
         "type": "object"
       },
+      "Exam": {
+        "additionalProperties": false,
+        "description": "Results on rows no model was trained or picked on. Money figures exist for the job \"problem\" only.",
+        "properties": {
+          "average_miss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Miss"
+          },
+          "caught_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caught Usd"
+          },
+          "confusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfusionMatrix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "false_alarms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "False Alarms"
+          },
+          "found_by_problem": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Found By Problem",
+            "type": "object"
+          },
+          "honesty_gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Honesty Gap"
+          },
+          "missed_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missed Usd"
+          },
+          "ms_per_row": {
+            "title": "Ms Per Row",
+            "type": "number"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "simple_guess": {
+            "title": "Simple Guess",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "score",
+          "simple_guess",
+          "ms_per_row"
+        ],
+        "title": "Exam",
+        "type": "object"
+      },
       "FeedbackRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1788,6 +2085,185 @@
           "engine_used"
         ],
         "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "Finding": {
+        "additionalProperties": false,
+        "description": "One check over the rows. `flagged` rows stay in and wait for a person; `removed` rows are left out.",
+        "properties": {
+          "action": {
+            "enum": [
+              "removed",
+              "flagged"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "check": {
+            "enum": [
+              "exact_copy",
+              "near_copy",
+              "missing_answer",
+              "also_in_exam",
+              "far_out_number",
+              "doubtful_answer",
+              "rare_problem"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/FindingExample"
+            },
+            "maxItems": 5,
+            "title": "Examples",
+            "type": "array"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check",
+          "rows",
+          "action",
+          "examples"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
+      "FindingExample": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "row": {
+            "additionalProperties": true,
+            "title": "Row",
+            "type": "object"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          }
+        },
+        "required": [
+          "row",
+          "column",
+          "answer",
+          "suggestion"
+        ],
+        "title": "FindingExample",
+        "type": "object"
+      },
+      "FixPlan": {
+        "additionalProperties": false,
+        "description": "The set of waiting fixes worth the most within a budget. `in_order_usd` is what the budget buys in arrival order.",
+        "properties": {
+          "budget_usd": {
+            "title": "Budget Usd",
+            "type": "number"
+          },
+          "chosen": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedFix"
+            },
+            "title": "Chosen",
+            "type": "array"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetPoint"
+            },
+            "title": "Curve",
+            "type": "array"
+          },
+          "in_order_usd": {
+            "title": "In Order Usd",
+            "type": "number"
+          },
+          "left_out": {
+            "title": "Left Out",
+            "type": "integer"
+          },
+          "solver": {
+            "enum": [
+              "highs",
+              "cuopt"
+            ],
+            "title": "Solver",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "worth_usd": {
+            "title": "Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "solver",
+          "waiting",
+          "budget_usd",
+          "chosen",
+          "left_out",
+          "cost_usd",
+          "worth_usd",
+          "in_order_usd",
+          "curve"
+        ],
+        "title": "FixPlan",
+        "type": "object"
+      },
+      "FixPlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_usd": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Budget Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budget_usd"
+        ],
+        "title": "FixPlanRequest",
         "type": "object"
       },
       "FixStat": {
@@ -1967,6 +2443,45 @@
           "usage"
         ],
         "title": "ForensicBrief",
+        "type": "object"
+      },
+      "GoLive": {
+        "additionalProperties": false,
+        "description": "`model_id` None gives the job back to the built-in NVIDIA model.",
+        "properties": {
+          "job": {
+            "enum": [
+              "problem",
+              "amount",
+              "new_kind",
+              "column"
+            ],
+            "title": "Job",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "target",
+          "model_id"
+        ],
+        "title": "GoLive",
         "type": "object"
       },
       "GpuWorkerHealth": {
@@ -2380,6 +2895,53 @@
         "title": "InvitePreview",
         "type": "object"
       },
+      "JobBoard": {
+        "additionalProperties": false,
+        "description": "Every model of one job, best check first. `live_id` is None while the built-in NVIDIA model does the job.",
+        "properties": {
+          "job": {
+            "enum": [
+              "problem",
+              "amount",
+              "new_kind",
+              "column"
+            ],
+            "title": "Job",
+            "type": "string"
+          },
+          "live_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Id"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "target",
+          "live_id",
+          "models"
+        ],
+        "title": "JobBoard",
+        "type": "object"
+      },
       "JoinTeam": {
         "additionalProperties": false,
         "properties": {
@@ -2678,6 +3240,114 @@
         "title": "LlmUsage",
         "type": "object"
       },
+      "MadeUpReport": {
+        "additionalProperties": false,
+        "description": "`told_apart` is how often a model can tell real from made-up: 0.5 is a coin flip. `used` follows the scores.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnMatch"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "exact_copies": {
+            "title": "Exact Copies",
+            "type": "integer"
+          },
+          "method": {
+            "enum": [
+              "pattern",
+              "nemotron"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "pair_match": {
+            "title": "Pair Match",
+            "type": "number"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "sample": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 5,
+            "title": "Sample",
+            "type": "array"
+          },
+          "score_with": {
+            "title": "Score With",
+            "type": "number"
+          },
+          "score_without": {
+            "title": "Score Without",
+            "type": "number"
+          },
+          "told_apart": {
+            "title": "Told Apart",
+            "type": "number"
+          },
+          "used": {
+            "title": "Used",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method",
+          "rows",
+          "columns",
+          "pair_match",
+          "told_apart",
+          "exact_copies",
+          "score_without",
+          "score_with",
+          "used",
+          "sample"
+        ],
+        "title": "MadeUpReport",
+        "type": "object"
+      },
+      "MapPoint": {
+        "additionalProperties": false,
+        "description": "A row placed on a flat map where similar rows sit together.",
+        "properties": {
+          "origin": {
+            "enum": [
+              "example",
+              "correction",
+              "known_outcome",
+              "made_up"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "problem",
+          "origin"
+        ],
+        "title": "MapPoint",
+        "type": "object"
+      },
       "Me": {
         "additionalProperties": false,
         "description": "Who is asking. `can` is what the buttons follow; the API checks it again on every call.",
@@ -2816,6 +3486,156 @@
           "body"
         ],
         "title": "Message",
+        "type": "object"
+      },
+      "ModelOut": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/Score"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data_number": {
+            "title": "Data Number",
+            "type": "integer"
+          },
+          "exam": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exam"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family": {
+            "enum": [
+              "nvidia_tabular",
+              "stand_in",
+              "logistic",
+              "random_forest",
+              "extra_trees",
+              "boosted_trees",
+              "neighbours",
+              "blend",
+              "ridge",
+              "nearest_rows",
+              "local_density",
+              "isolation_forest"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "enum": [
+              "problem",
+              "amount",
+              "new_kind",
+              "column"
+            ],
+            "title": "Job",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "tested",
+              "live",
+              "past"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "training_rows": {
+            "title": "Training Rows",
+            "type": "integer"
+          },
+          "uses_made_up": {
+            "title": "Uses Made Up",
+            "type": "boolean"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "went_live_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Went Live At"
+          }
+        },
+        "required": [
+          "id",
+          "job",
+          "target",
+          "number",
+          "family",
+          "uses_made_up",
+          "status",
+          "data_number",
+          "training_rows",
+          "check",
+          "exam",
+          "verdict",
+          "created_at",
+          "went_live_at"
+        ],
+        "title": "ModelOut",
+        "type": "object"
+      },
+      "ModelsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "boards": {
+            "items": {
+              "$ref": "#/components/schemas/JobBoard"
+            },
+            "title": "Boards",
+            "type": "array"
+          },
+          "learnable_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Learnable Columns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "boards",
+          "learnable_columns"
+        ],
+        "title": "ModelsOut",
         "type": "object"
       },
       "NotificationList": {
@@ -3114,6 +3934,54 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PlannedFix": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "external_row_id": {
+            "title": "External Row Id",
+            "type": "string"
+          },
+          "worth_usd": {
+            "title": "Worth Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decision_id",
+          "external_row_id",
+          "changes",
+          "cost_usd",
+          "worth_usd"
+        ],
+        "title": "PlannedFix",
+        "type": "object"
+      },
       "PolicyOut": {
         "additionalProperties": false,
         "properties": {
@@ -3379,6 +4247,89 @@
           "updated_at"
         ],
         "title": "PracticeOrderOut",
+        "type": "object"
+      },
+      "PredictOut": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Answer"
+          },
+          "chances": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chances"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model_id",
+          "answer",
+          "ms"
+        ],
+        "title": "PredictOut",
+        "type": "object"
+      },
+      "PredictRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "additionalProperties": true,
+            "title": "Row",
+            "type": "object"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "PredictRequest",
         "type": "object"
       },
       "PreemptionDrill": {
@@ -3985,6 +4936,31 @@
         "title": "SchemaProfile",
         "type": "object"
       },
+      "Score": {
+        "additionalProperties": false,
+        "description": "0 to 100, higher is better. `low` and `high` hold the middle 80% of the repeated checks.",
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "low",
+          "high"
+        ],
+        "title": "Score",
+        "type": "object"
+      },
       "ScoreRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4061,6 +5037,30 @@
           "is_current"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "ShapeBin": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "made_up": {
+            "title": "Made Up",
+            "type": "number"
+          },
+          "real": {
+            "title": "Real",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "real",
+          "made_up"
+        ],
+        "title": "ShapeBin",
         "type": "object"
       },
       "SignIn": {
@@ -4849,6 +5849,39 @@
         "title": "ValueShare",
         "type": "object"
       },
+      "Verdict": {
+        "additionalProperties": false,
+        "description": "Against the model that was live when this one was tested. `lost_problems` it used to find and now misses.",
+        "properties": {
+          "chance_better": {
+            "title": "Chance Better",
+            "type": "number"
+          },
+          "lost_problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lost Problems",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "better",
+              "same",
+              "worse"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "chance_better",
+          "lost_problems"
+        ],
+        "title": "Verdict",
+        "type": "object"
+      },
       "VerifiedMetric": {
         "additionalProperties": false,
         "properties": {
@@ -5096,6 +6129,396 @@
           "row"
         ],
         "title": "WhyRequest",
+        "type": "object"
+      },
+      "WorkflowAnswer": {
+        "additionalProperties": false,
+        "description": "The person's reply to a run that needs them. A cost question also names the new limit they saw.",
+        "properties": {
+          "approved_limit_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Limit Usd"
+          },
+          "go": {
+            "title": "Go",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "go"
+        ],
+        "title": "WorkflowAnswer",
+        "type": "object"
+      },
+      "WorkflowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "is_on": {
+            "title": "Is On",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "improve_models",
+              "clear_queue",
+              "health_round",
+              "train_own_ai"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowRunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WorkflowSettings"
+          }
+        },
+        "required": [
+          "kind",
+          "is_on",
+          "settings",
+          "runs",
+          "last_run"
+        ],
+        "title": "WorkflowOut",
+        "type": "object"
+      },
+      "WorkflowRunOut": {
+        "additionalProperties": false,
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "improve_models",
+              "clear_queue",
+              "health_round",
+              "train_own_ai"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "started_by": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "needs_you",
+              "done",
+              "failed",
+              "stopped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "button",
+              "corrections",
+              "orders",
+              "schedule",
+              "workflow"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          },
+          "workspace_slug": {
+            "title": "Workspace Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "workspace_slug",
+          "trigger",
+          "started_by",
+          "status",
+          "started_at",
+          "finished_at",
+          "trace_id",
+          "steps"
+        ],
+        "title": "WorkflowRunOut",
+        "type": "object"
+      },
+      "WorkflowSettings": {
+        "additionalProperties": false,
+        "description": "`finish_alone` lets the last step act by itself when its own checks pass; otherwise it asks a person.",
+        "properties": {
+          "after_corrections": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Corrections"
+          },
+          "after_orders": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Orders"
+          },
+          "budget_usd": {
+            "default": 50,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Budget Usd",
+            "type": "number"
+          },
+          "every_hours": {
+            "anyOf": [
+              {
+                "maximum": 168.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Hours"
+          },
+          "finish_alone": {
+            "default": false,
+            "title": "Finish Alone",
+            "type": "boolean"
+          },
+          "made_up_per_problem": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Made Up Per Problem",
+            "type": "integer"
+          }
+        },
+        "title": "WorkflowSettings",
+        "type": "object"
+      },
+      "WorkflowStart": {
+        "additionalProperties": false,
+        "description": "`job` and `target` narrow \"improve_models\" to one job; without them it covers every job the data allows.",
+        "properties": {
+          "finish_alone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Alone"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "enum": [
+                  "problem",
+                  "amount",
+                  "new_kind",
+                  "column"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "title": "WorkflowStart",
+        "type": "object"
+      },
+      "WorkflowStep": {
+        "additionalProperties": false,
+        "description": "`facts` are the figures the step found; each step name always reports the same keys.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "name": {
+            "enum": [
+              "collect_rows",
+              "clean_rows",
+              "make_rows",
+              "train_models",
+              "compare_models",
+              "final_exam",
+              "trial_run",
+              "go_live",
+              "find_waiting",
+              "plan_fixes",
+              "start_fixes",
+              "check_parts",
+              "check_score",
+              "test_recovery",
+              "gather_examples",
+              "check_examples",
+              "set_exam_aside",
+              "write_examples",
+              "score_before",
+              "agree_cost",
+              "train_on_gpu",
+              "pick_best",
+              "sit_exam",
+              "referee",
+              "open_to_users",
+              "report"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "skipped",
+              "failed",
+              "needs_you"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "WorkflowStep",
+        "type": "object"
+      },
+      "WorkflowUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "is_on": {
+            "title": "Is On",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WorkflowSettings"
+          }
+        },
+        "required": [
+          "is_on",
+          "settings"
+        ],
+        "title": "WorkflowUpdate",
         "type": "object"
       },
       "WorkspaceCreated": {
@@ -5392,6 +6815,7 @@
                       "workflow_failed",
                       "workflow_needs_you",
                       "model_went_live",
+                      "model_refit_differs",
                       "score_dropped",
                       "own_ai_added",
                       "own_ai_removed",
@@ -5546,6 +6970,7 @@
                       "workflow_failed",
                       "workflow_needs_you",
                       "model_went_live",
+                      "model_refit_differs",
                       "score_dropped",
                       "own_ai_added",
                       "own_ai_removed",
@@ -5872,6 +7297,39 @@
           }
         },
         "summary": "Change Rule"
+      }
+    },
+    "/api/v1/data-versions/{version_id}.csv": {
+      "get": {
+        "operationId": "data_csv_api_v1_data_versions__version_id__csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Data Csv"
       }
     },
     "/api/v1/decisions/{decision_id}": {
@@ -6513,6 +7971,57 @@
         "summary": "End Session"
       }
     },
+    "/api/v1/models/{model_id}/predict": {
+      "post": {
+        "description": "One row, answered by any tested model. Stores nothing.",
+        "operationId": "predict_api_v1_models__model_id__predict_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Predict"
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "operationId": "notifications_api_v1_notifications_get",
@@ -6916,6 +8425,96 @@
           }
         },
         "summary": "Change Role"
+      }
+    },
+    "/api/v1/workflow-runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_api_v1_workflow_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run"
+      }
+    },
+    "/api/v1/workflow-runs/{run_id}/answer": {
+      "post": {
+        "operationId": "answer_run_api_v1_workflow_runs__run_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Run"
       }
     },
     "/api/v1/workspaces": {
@@ -7475,6 +9074,45 @@
         "summary": "Try Rule"
       }
     },
+    "/api/v1/workspaces/{slug}/data": {
+      "get": {
+        "operationId": "data_api_v1_workspaces__slug__data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Data"
+      }
+    },
     "/api/v1/workspaces/{slug}/decisions": {
       "get": {
         "description": "The business's orders, newest first; with `waiting`, only those a person must decide.",
@@ -7597,6 +9235,56 @@
         "summary": "List Deliveries"
       }
     },
+    "/api/v1/workspaces/{slug}/fix-plan": {
+      "post": {
+        "description": "What a budget would buy from the waiting list. Starts nothing.",
+        "operationId": "fix_plan_api_v1_workspaces__slug__fix_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fix Plan"
+      }
+    },
     "/api/v1/workspaces/{slug}/ingest": {
       "post": {
         "description": "Profiles an uploaded CSV or Parquet file, or has the vision model draft a workspace from an uploaded image.\n\nThe slug is the name the new workspace will get; nothing is stored by this call.",
@@ -7675,6 +9363,95 @@
           }
         },
         "summary": "Figures"
+      }
+    },
+    "/api/v1/workspaces/{slug}/models": {
+      "get": {
+        "operationId": "models_api_v1_workspaces__slug__models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Models"
+      }
+    },
+    "/api/v1/workspaces/{slug}/models/live": {
+      "post": {
+        "description": "Also how a past model is put back.",
+        "operationId": "go_live_api_v1_workspaces__slug__models_live_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoLive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Go Live"
       }
     },
     "/api/v1/workspaces/{slug}/policy": {
@@ -8146,6 +9923,224 @@
         },
         "summary": "Why"
       }
+    },
+    "/api/v1/workspaces/{slug}/workflow-runs": {
+      "get": {
+        "operationId": "list_runs_api_v1_workspaces__slug__workflow_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowRunOut"
+                  },
+                  "title": "Response List Runs Api V1 Workspaces  Slug  Workflow Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs"
+      }
+    },
+    "/api/v1/workspaces/{slug}/workflows": {
+      "get": {
+        "operationId": "list_workflows_api_v1_workspaces__slug__workflows_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowOut"
+                  },
+                  "title": "Response List Workflows Api V1 Workspaces  Slug  Workflows Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Workflows"
+      }
+    },
+    "/api/v1/workspaces/{slug}/workflows/{kind}": {
+      "put": {
+        "operationId": "change_workflow_api_v1_workspaces__slug__workflows__kind__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "improve_models",
+                "clear_queue",
+                "health_round",
+                "train_own_ai"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowOut"
+                  },
+                  "title": "Response Change Workflow Api V1 Workspaces  Slug  Workflows  Kind  Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Workflow"
+      }
+    },
+    "/api/v1/workspaces/{slug}/workflows/{kind}/run": {
+      "post": {
+        "operationId": "run_workflow_api_v1_workspaces__slug__workflows__kind__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "improve_models",
+                "clear_queue",
+                "health_round",
+                "train_own_ai"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Workflow"
+      }
     }
   },
   "x-sse-events": {
@@ -8160,6 +10155,7 @@
     "spot_failover_recovered": "PreemptionDrill",
     "stream_error": "StreamError",
     "stream_status": "StreamState",
+    "workflow_step": "WorkflowRunOut",
     "workspace_kpis": "WorkspaceKpis"
   }
 }

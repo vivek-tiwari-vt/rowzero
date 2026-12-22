@@ -158,6 +158,23 @@ export interface paths {
         patch: operations["change_rule_api_v1_automations__automation_id__patch"];
         trace?: never;
     };
+    "/api/v1/data-versions/{version_id}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Data Csv */
+        get: operations["data_csv_api_v1_data_versions__version_id__csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/decisions/{decision_id}": {
         parameters: {
             query?: never;
@@ -435,6 +452,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/{model_id}/predict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Predict
+         * @description One row, answered by any tested model. Stores nothing.
+         */
+        post: operations["predict_api_v1_models__model_id__predict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -591,6 +628,40 @@ export interface paths {
         head?: never;
         /** Change Role */
         patch: operations["change_role_api_v1_team_members__member_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_workflow_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{run_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer Run */
+        post: operations["answer_run_api_v1_workflow_runs__run_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces": {
@@ -793,6 +864,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{slug}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Data */
+        get: operations["data_api_v1_workspaces__slug__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{slug}/decisions": {
         parameters: {
             query?: never;
@@ -827,6 +915,26 @@ export interface paths {
         get: operations["list_deliveries_api_v1_workspaces__slug__deliveries_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/fix-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fix Plan
+         * @description What a budget would buy from the waiting list. Starts nothing.
+         */
+        post: operations["fix_plan_api_v1_workspaces__slug__fix_plan_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -869,6 +977,43 @@ export interface paths {
         get: operations["figures_api_v1_workspaces__slug__insights_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Models */
+        get: operations["models_api_v1_workspaces__slug__models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/models/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go Live
+         * @description Also how a past model is put back.
+         */
+        post: operations["go_live_api_v1_workspaces__slug__models_live_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1074,6 +1219,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{slug}/workflow-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_workspaces__slug__workflow_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workflows */
+        get: operations["list_workflows_api_v1_workspaces__slug__workflows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/workflows/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Workflow */
+        put: operations["change_workflow_api_v1_workspaces__slug__workflows__kind__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{slug}/workflows/{kind}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Workflow */
+        post: operations["run_workflow_api_v1_workspaces__slug__workflows__kind__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1135,7 +1348,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected";
+            kind: "order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected";
             /** Trace Id */
             trace_id: string | null;
             /** Workspace Slug */
@@ -1470,6 +1683,15 @@ export interface components {
             /** Worth So Far Usd */
             worth_so_far_usd: number;
         };
+        /** BudgetPoint */
+        BudgetPoint: {
+            /** Budget Usd */
+            budget_usd: number;
+            /** Fixes */
+            fixes: number;
+            /** Worth Usd */
+            worth_usd: number;
+        };
         /**
          * CertaintyBin
          * @description Orders whose top answer had a certainty in [from_share, to_share).
@@ -1489,6 +1711,18 @@ export interface components {
             right: number | null;
             /** To Share */
             to_share: number;
+        };
+        /**
+         * ColumnMatch
+         * @description How alike a column looks in the real and the made-up rows: 1 is identical, 0 has nothing in common.
+         */
+        ColumnMatch: {
+            /** Bins */
+            bins: components["schemas"]["ShapeBin"][];
+            /** Column */
+            column: string;
+            /** Match */
+            match: number;
         };
         /** ColumnProfile */
         ColumnProfile: {
@@ -1560,6 +1794,56 @@ export interface components {
             column: string;
             /** Options */
             options: components["schemas"]["LeverOption"][];
+        };
+        /**
+         * DataOut
+         * @description What could be learned from right now, and the versions made so far.
+         */
+        DataOut: {
+            /** Available */
+            available: {
+                [key: string]: number;
+            };
+            /** Exam Rows */
+            exam_rows: number;
+            /** New Since Last */
+            new_since_last: number;
+            /** Versions */
+            versions: components["schemas"]["DataVersionOut"][];
+        };
+        /** DataVersionOut */
+        DataVersionOut: {
+            /** By Origin */
+            by_origin: {
+                [key: string]: number;
+            };
+            /** By Problem */
+            by_problem: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kept */
+            kept: number;
+            made_up: components["schemas"]["MadeUpReport"] | null;
+            /** Map */
+            map: components["schemas"]["MapPoint"][];
+            /** Number */
+            number: number;
+            /** Removed */
+            removed: number;
         };
         /**
          * DecidedBy
@@ -1708,6 +1992,35 @@ export interface components {
              */
             member_id: string;
         };
+        /**
+         * Exam
+         * @description Results on rows no model was trained or picked on. Money figures exist for the job "problem" only.
+         */
+        Exam: {
+            /** Average Miss */
+            average_miss?: number | null;
+            /** Caught Usd */
+            caught_usd?: number | null;
+            confusion?: components["schemas"]["ConfusionMatrix"] | null;
+            /** False Alarms */
+            false_alarms?: number | null;
+            /** Found By Problem */
+            found_by_problem?: {
+                [key: string]: number;
+            };
+            /** Honesty Gap */
+            honesty_gap?: number | null;
+            /** Missed Usd */
+            missed_usd?: number | null;
+            /** Ms Per Row */
+            ms_per_row: number;
+            /** Rows */
+            rows: number;
+            /** Score */
+            score: number;
+            /** Simple Guess */
+            simple_guess: number;
+        };
         /** FeedbackRequest */
         FeedbackRequest: {
             /** Corrected Label */
@@ -1741,6 +2054,71 @@ export interface components {
             f1_before: number | null;
             /** Validation Rows */
             validation_rows: number;
+        };
+        /**
+         * Finding
+         * @description One check over the rows. `flagged` rows stay in and wait for a person; `removed` rows are left out.
+         */
+        Finding: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "removed" | "flagged";
+            /**
+             * Check
+             * @enum {string}
+             */
+            check: "exact_copy" | "near_copy" | "missing_answer" | "also_in_exam" | "far_out_number" | "doubtful_answer" | "rare_problem";
+            /** Examples */
+            examples: components["schemas"]["FindingExample"][];
+            /** Rows */
+            rows: number;
+        };
+        /** FindingExample */
+        FindingExample: {
+            /** Answer */
+            answer: string | null;
+            /** Column */
+            column: string | null;
+            /** Row */
+            row: {
+                [key: string]: unknown;
+            };
+            /** Suggestion */
+            suggestion: string | null;
+        };
+        /**
+         * FixPlan
+         * @description The set of waiting fixes worth the most within a budget. `in_order_usd` is what the budget buys in arrival order.
+         */
+        FixPlan: {
+            /** Budget Usd */
+            budget_usd: number;
+            /** Chosen */
+            chosen: components["schemas"]["PlannedFix"][];
+            /** Cost Usd */
+            cost_usd: number;
+            /** Curve */
+            curve: components["schemas"]["BudgetPoint"][];
+            /** In Order Usd */
+            in_order_usd: number;
+            /** Left Out */
+            left_out: number;
+            /**
+             * Solver
+             * @enum {string}
+             */
+            solver: "highs" | "cuopt";
+            /** Waiting */
+            waiting: number;
+            /** Worth Usd */
+            worth_usd: number;
+        };
+        /** FixPlanRequest */
+        FixPlanRequest: {
+            /** Budget Usd */
+            budget_usd: number;
         };
         /**
          * FixStat
@@ -1801,6 +2179,21 @@ export interface components {
             verified_metrics: components["schemas"]["VerifiedMetric"][];
             /** Visual Evidence Note */
             visual_evidence_note: string | null;
+        };
+        /**
+         * GoLive
+         * @description `model_id` None gives the job back to the built-in NVIDIA model.
+         */
+        GoLive: {
+            /**
+             * Job
+             * @enum {string}
+             */
+            job: "problem" | "amount" | "new_kind" | "column";
+            /** Model Id */
+            model_id: string | null;
+            /** Target */
+            target: string;
         };
         /** GpuWorkerHealth */
         GpuWorkerHealth: {
@@ -1951,6 +2344,23 @@ export interface components {
             /** Team Name */
             team_name: string;
         };
+        /**
+         * JobBoard
+         * @description Every model of one job, best check first. `live_id` is None while the built-in NVIDIA model does the job.
+         */
+        JobBoard: {
+            /**
+             * Job
+             * @enum {string}
+             */
+            job: "problem" | "amount" | "new_kind" | "column";
+            /** Live Id */
+            live_id: string | null;
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+            /** Target */
+            target: string;
+        };
         /** JoinTeam */
         JoinTeam: {
             /** Email */
@@ -2051,6 +2461,54 @@ export interface components {
             prompt_tokens: number;
         };
         /**
+         * MadeUpReport
+         * @description `told_apart` is how often a model can tell real from made-up: 0.5 is a coin flip. `used` follows the scores.
+         */
+        MadeUpReport: {
+            /** Columns */
+            columns: components["schemas"]["ColumnMatch"][];
+            /** Exact Copies */
+            exact_copies: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "pattern" | "nemotron";
+            /** Pair Match */
+            pair_match: number;
+            /** Rows */
+            rows: number;
+            /** Sample */
+            sample: {
+                [key: string]: unknown;
+            }[];
+            /** Score With */
+            score_with: number;
+            /** Score Without */
+            score_without: number;
+            /** Told Apart */
+            told_apart: number;
+            /** Used */
+            used: boolean;
+        };
+        /**
+         * MapPoint
+         * @description A row placed on a flat map where similar rows sit together.
+         */
+        MapPoint: {
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "example" | "correction" | "known_outcome" | "made_up";
+            /** Problem */
+            problem: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * Me
          * @description Who is asking. `can` is what the buttons follow; the API checks it again on every call.
          */
@@ -2105,6 +2563,56 @@ export interface components {
             state: "ready" | "off" | "needs_key" | "failing";
             /** Title */
             title: string;
+        };
+        /** ModelOut */
+        ModelOut: {
+            check: components["schemas"]["Score"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Data Number */
+            data_number: number;
+            exam: components["schemas"]["Exam"] | null;
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "nvidia_tabular" | "stand_in" | "logistic" | "random_forest" | "extra_trees" | "boosted_trees" | "neighbours" | "blend" | "ridge" | "nearest_rows" | "local_density" | "isolation_forest";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job
+             * @enum {string}
+             */
+            job: "problem" | "amount" | "new_kind" | "column";
+            /** Number */
+            number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "tested" | "live" | "past";
+            /** Target */
+            target: string;
+            /** Training Rows */
+            training_rows: number;
+            /** Uses Made Up */
+            uses_made_up: boolean;
+            verdict: components["schemas"]["Verdict"] | null;
+            /** Went Live At */
+            went_live_at: string | null;
+        };
+        /** ModelsOut */
+        ModelsOut: {
+            /** Boards */
+            boards: components["schemas"]["JobBoard"][];
+            /** Learnable Columns */
+            learnable_columns: string[];
         };
         /** NotificationList */
         NotificationList: {
@@ -2202,6 +2710,24 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PlannedFix */
+        PlannedFix: {
+            /** Changes */
+            changes: {
+                [key: string]: string | number;
+            };
+            /** Cost Usd */
+            cost_usd: number;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /** External Row Id */
+            external_row_id: string;
+            /** Worth Usd */
+            worth_usd: number;
+        };
         /** PolicyOut */
         PolicyOut: {
             /** Auto Approve Max Cost Usd */
@@ -2278,6 +2804,33 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** PredictOut */
+        PredictOut: {
+            /** Answer */
+            answer: string | number;
+            /** Chances */
+            chances?: {
+                [key: string]: number;
+            } | null;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Ms */
+            ms: number;
+        };
+        /** PredictRequest */
+        PredictRequest: {
+            /** Row */
+            row: {
+                [key: string]: unknown;
+            };
         };
         /** PreemptionDrill */
         PreemptionDrill: {
@@ -2485,6 +3038,18 @@ export interface components {
             /** Row Count */
             row_count: number;
         };
+        /**
+         * Score
+         * @description 0 to 100, higher is better. `low` and `high` hold the middle 80% of the repeated checks.
+         */
+        Score: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Value */
+            value: number;
+        };
         /** ScoreRequest */
         ScoreRequest: {
             /** Rows */
@@ -2519,6 +3084,15 @@ export interface components {
              * Format: date-time
              */
             last_seen_at: string;
+        };
+        /** ShapeBin */
+        ShapeBin: {
+            /** Label */
+            label: string;
+            /** Made Up */
+            made_up: number;
+            /** Real */
+            real: number;
         };
         /** SignIn */
         SignIn: {
@@ -2799,6 +3373,21 @@ export interface components {
             /** Value */
             value: string;
         };
+        /**
+         * Verdict
+         * @description Against the model that was live when this one was tested. `lost_problems` it used to find and now misses.
+         */
+        Verdict: {
+            /** Chance Better */
+            chance_better: number;
+            /** Lost Problems */
+            lost_problems: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "better" | "same" | "worse";
+        };
         /** VerifiedMetric */
         VerifiedMetric: {
             /** Columns */
@@ -2880,6 +3469,138 @@ export interface components {
             row: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * WorkflowAnswer
+         * @description The person's reply to a run that needs them. A cost question also names the new limit they saw.
+         */
+        WorkflowAnswer: {
+            /** Approved Limit Usd */
+            approved_limit_usd?: number | null;
+            /** Go */
+            go: boolean;
+        };
+        /** WorkflowOut */
+        WorkflowOut: {
+            /** Is On */
+            is_on: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "improve_models" | "clear_queue" | "health_round" | "train_own_ai";
+            last_run: components["schemas"]["WorkflowRunOut"] | null;
+            /** Runs */
+            runs: number;
+            settings: components["schemas"]["WorkflowSettings"];
+        };
+        /** WorkflowRunOut */
+        WorkflowRunOut: {
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "improve_models" | "clear_queue" | "health_round" | "train_own_ai";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            started_by: components["schemas"]["Actor"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "needs_you" | "done" | "failed" | "stopped";
+            /** Steps */
+            steps: components["schemas"]["WorkflowStep"][];
+            /** Trace Id */
+            trace_id: string;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "button" | "corrections" | "orders" | "schedule" | "workflow";
+            /** Workspace Slug */
+            workspace_slug: string;
+        };
+        /**
+         * WorkflowSettings
+         * @description `finish_alone` lets the last step act by itself when its own checks pass; otherwise it asks a person.
+         */
+        WorkflowSettings: {
+            /** After Corrections */
+            after_corrections?: number | null;
+            /** After Orders */
+            after_orders?: number | null;
+            /**
+             * Budget Usd
+             * @default 50
+             */
+            budget_usd: number;
+            /** Every Hours */
+            every_hours?: number | null;
+            /**
+             * Finish Alone
+             * @default false
+             */
+            finish_alone: boolean;
+            /**
+             * Made Up Per Problem
+             * @default 20
+             */
+            made_up_per_problem: number;
+        };
+        /**
+         * WorkflowStart
+         * @description `job` and `target` narrow "improve_models" to one job; without them it covers every job the data allows.
+         */
+        WorkflowStart: {
+            /** Finish Alone */
+            finish_alone?: boolean | null;
+            /** Job */
+            job?: ("problem" | "amount" | "new_kind" | "column") | null;
+            /** Target */
+            target?: string | null;
+        };
+        /**
+         * WorkflowStep
+         * @description `facts` are the figures the step found; each step name always reports the same keys.
+         */
+        WorkflowStep: {
+            /** Error */
+            error?: string | null;
+            /** Facts */
+            facts?: {
+                [key: string]: unknown;
+            };
+            /** Ms */
+            ms?: number | null;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "collect_rows" | "clean_rows" | "make_rows" | "train_models" | "compare_models" | "final_exam" | "trial_run" | "go_live" | "find_waiting" | "plan_fixes" | "start_fixes" | "check_parts" | "check_score" | "test_recovery" | "gather_examples" | "check_examples" | "set_exam_aside" | "write_examples" | "score_before" | "agree_cost" | "train_on_gpu" | "pick_best" | "sit_exam" | "referee" | "open_to_users" | "report";
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "running" | "done" | "skipped" | "failed" | "needs_you";
+        };
+        /** WorkflowUpdate */
+        WorkflowUpdate: {
+            /** Is On */
+            is_on: boolean;
+            settings: components["schemas"]["WorkflowSettings"];
         };
         /** WorkspaceCreated */
         WorkspaceCreated: {
@@ -2970,7 +3691,7 @@ export interface operations {
         parameters: {
             query?: {
                 workspace?: string | null;
-                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
+                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
                 before?: string | null;
                 limit?: number;
             };
@@ -3004,7 +3725,7 @@ export interface operations {
         parameters: {
             query?: {
                 workspace?: string | null;
-                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
+                kind?: ("order_checked" | "approval_needed" | "fix_started" | "fix_approved" | "fix_declined" | "correction_learned" | "delivery_sent" | "delivery_failed" | "delivery_not_connected" | "automation_added" | "automation_changed" | "automation_removed" | "limit_changed" | "rules_changed" | "example_switched" | "stop_pressed" | "stop_released" | "app_switched" | "replay_started" | "replay_paused" | "replay_reset" | "business_added" | "business_removed" | "benchmark_run" | "recovery_drill" | "investigation_run" | "screen_saved" | "signed_up" | "signed_in" | "sign_in_failed" | "signed_out" | "password_changed" | "invite_created" | "member_joined" | "member_removed" | "role_changed" | "profile_changed" | "team_renamed" | "invite_withdrawn" | "part_down" | "part_up" | "workflow_changed" | "workflow_started" | "workflow_finished" | "workflow_failed" | "workflow_needs_you" | "model_went_live" | "model_refit_differs" | "score_dropped" | "own_ai_added" | "own_ai_removed" | "examples_added" | "own_ai_opened" | "own_ai_blocked" | "gpu_started" | "gpu_stopped" | "gpu_limit_reached" | "hub_connected" | "hub_disconnected")[] | null;
                 before?: string | null;
             };
             header?: never;
@@ -3255,6 +3976,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AutomationOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    data_csv_api_v1_data_versions__version_id__csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3784,6 +4534,41 @@ export interface operations {
             };
         };
     };
+    predict_api_v1_models__model_id__predict_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PredictRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     notifications_api_v1_notifications_get: {
         parameters: {
             query?: {
@@ -4088,6 +4873,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_workflow_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_run_api_v1_workflow_runs__run_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunOut"];
                 };
             };
             /** @description Validation Error */
@@ -4506,6 +5357,37 @@ export interface operations {
             };
         };
     };
+    data_api_v1_workspaces__slug__data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     decisions_api_v1_workspaces__slug__decisions_get: {
         parameters: {
             query?: {
@@ -4572,6 +5454,41 @@ export interface operations {
             };
         };
     };
+    fix_plan_api_v1_workspaces__slug__fix_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_api_v1_workspaces__slug__ingest_post: {
         parameters: {
             query?: never;
@@ -4621,6 +5538,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Insights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    models_api_v1_workspaces__slug__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    go_live_api_v1_workspaces__slug__models_live_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoLive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsOut"];
                 };
             };
             /** @description Validation Error */
@@ -4956,6 +5939,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Why"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_workspaces__slug__workflow_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workflows_api_v1_workspaces__slug__workflows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_workflow_api_v1_workspaces__slug__workflows__kind__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                kind: "improve_models" | "clear_queue" | "health_round" | "train_own_ai";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_workflow_api_v1_workspaces__slug__workflows__kind__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                kind: "improve_models" | "clear_queue" | "health_round" | "train_own_ai";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunOut"];
                 };
             };
             /** @description Validation Error */
