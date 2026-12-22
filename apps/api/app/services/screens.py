@@ -8,9 +8,10 @@ import json
 import re
 import unicodedata
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,9 @@ ARITY = {"Each": (3, 3), "Filter": (4, 4), "Sort": (2, 3), "Round": (1, 2)}
 FUNCTIONS = {name.removeprefix("@"): ARITY.get(name.removeprefix("@"), (1, 1)) for name in WORDS["functions"]}
 MAX_DEPTH = 20
 MAX_KEPT = 30
+MAX_DRAWN = 2000
+"""Statements drawn from root, counted each time one is used: lines that use the next twice double each time.
+A program of 8,000 characters that uses each once stays far below."""
 MAX_ANSWER_TOKENS = 3000
 MAX_NUMBER = 15
 """Characters of a number. Python itself refuses to read one of more than 4,300 digits."""
@@ -228,6 +232,29 @@ def source_of(node: Node, local: frozenset[str]) -> Any:
         node = node.items[0]
 
 
+def names_in(node: Node, local: frozenset[str] = frozenset()) -> Iterator[str]:
+    """Every use of a statement in the node, as often as it is used."""
+    if node.kind == "ref" and node.value not in local:
+        yield node.value
+    if node.kind == "function" and node.value == "Each":
+        local |= {node.items[1].value}
+    for item in node.items:
+        yield from names_in(item, local)
+
+
+def undrawable(uses: dict[str, list[str]]) -> str | None:
+    """Why root would never end being drawn, or None."""
+    drawn: dict[str, int] = {}
+    try:
+        for name in TopologicalSorter(uses).static_order():
+            drawn[name] = 1 + sum(drawn[used] for used in uses.get(name, ()))
+    except CycleError as error:
+        return f"These names contain each other: {', '.join(sorted(set(error.args[1])))}."
+    if drawn["root"] > MAX_DRAWN:
+        return "The screen repeats its pieces too often."
+    return None
+
+
 class Checker:
     """Reads a program one line at a time. A refused line leaves it as it was."""
 
@@ -237,6 +264,7 @@ class Checker:
         self.needs: set[str] = set()
         self.counted: set[str] = set()
         """The names among `needs` whose rows are counted."""
+        self.uses: dict[str, list[str]] = {}
         self.size = 0
 
     def feed(self, line: str) -> str | None:
@@ -282,6 +310,7 @@ class Checker:
             return str(refused)
         self.sources, self.refs, self.size = sources, refs, size
         self.needs, self.counted = needs, counted
+        self.uses[name] = list(names_in(node))
         return None
 
     def finish(self) -> str | None:
@@ -291,7 +320,7 @@ class Checker:
         # The language creates a $variable that has no line of its own, as null.
         if missing := sorted(name for name in self.refs - self.sources.keys() if not name.startswith("$")):
             return f"These names are used but never defined: {', '.join(missing)}."
-        return unfit(self.sources, self.needs, self.counted, whole=True)
+        return unfit(self.sources, self.needs, self.counted, whole=True) or undrawable(self.uses)
 
     def check_query(self, node: Node, refs: set[str]) -> None:
         if len(node.items) not in (2, 3):

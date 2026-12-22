@@ -163,6 +163,18 @@ def test_rows_whose_number_the_model_chose_are_not_counted(tool: str, lines: lis
         assert (refused is None) == (tool == "totals"), refused
 
 
+def test_a_screen_that_would_never_end_being_drawn_is_refused() -> None:
+    circle = ['a = Section("One", [b])', 'b = Section("Two", [a])']
+    assert "a, b" in check_program("\n".join(["root = Screen([a])", *circle]))
+    assert "root" in check_program('root = Screen([a])\na = Section("One", [root])')
+    doubling = [f'a{n} = Section("Again", [a{n + 1}, a{n + 1}])' for n in range(20)]
+    laughs = "\n".join(["root = Screen([a0])", *doubling, 'a20 = Note("ha")'])
+    assert "too often" in check_program(laughs)
+    # An item of @Each may be called like the statement that holds it.
+    own = 'row = Section("Each", @Each(q.rows, "row", Note(row.name)))'
+    assert check_program("\n".join(["root = Screen([row])", 'q = Query("orders", {})', own])) is None
+
+
 def chain(forward: bool) -> str:
     """A program near the size limit whose every name is used as figures and leads through all the others."""
     lines = ["root=Screen([])", 'q=Query("totals",{})']
