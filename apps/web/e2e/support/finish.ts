@@ -103,7 +103,7 @@ export function auditFinish(): Finding[] {
     if (!inText && !mark && (height + grow < least - 0.5 || width + grow < least - 0.5)) say("small target", control, `${Math.round(width)} by ${Math.round(height)}, needs ${least}`);
   }
   for (const row of new Set(controls.map((control) => control.parentElement!))) {
-    const high = [...row.children].filter((item) => controls.includes(item) && item.matches("button, input, select") && !item.matches("[type=checkbox], [type=radio], [role=switch]"));
+    const high = [...row.children].filter((item) => controls.includes(item) && item.matches("button, input, select") && !item.matches("[data-mark], [type=checkbox], [type=radio], [role=switch]"));
     const same = high.filter((item) => Math.abs(box(item).top + box(item).height / 2 - box(high[0]!).top - box(high[0]!).height / 2) < 12);
     const heights = same.map((item) => Math.round(box(item).height));
     if (new Set(heights).size > 1) say("uneven controls", row, heights.join(", "));

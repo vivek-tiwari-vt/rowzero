@@ -9,10 +9,10 @@ export function SampleTables({ disabled, onPick }: { disabled: boolean; onPick: 
         {SAMPLE_TABLES.map((sample) => (
           <li key={sample.path} className="min-w-0">
             <button type="button" disabled={disabled} onClick={() => onPick(sample)} className="group press flex w-full flex-col items-start gap-2 text-left disabled:cursor-not-allowed">
-              <span aria-hidden className="grid w-full grid-cols-4 gap-x-2 gap-y-1 rounded-md border bg-paper p-3 text-micro group-hover:border-strong">
+              <span aria-hidden className="grid w-full grid-cols-4 gap-x-2 gap-y-1 rounded-md border bg-panel p-3 text-micro group-hover:border-strong">
                 {[sample.head.map((name) => name.replaceAll("_", " ")), ...sample.rows].flatMap((row, at) =>
                   row.map((cell, column) => (
-                    <span key={`${at} ${column}`} className={at ? "truncate text-secondary" : "truncate border-b pb-1 text-muted"}>
+                    <span key={`${at} ${column}`} className={at ? "truncate text-secondary" : "truncate border-b pb-1 font-medium text-secondary"}>
                       {cell}
                     </span>
                   )),

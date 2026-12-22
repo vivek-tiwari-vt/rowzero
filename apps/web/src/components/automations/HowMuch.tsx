@@ -63,7 +63,7 @@ export function HowMuch({ saved, choice, onChoose, orders, hasFailed, names, wor
         <SegmentedControl label="How much it may do alone" options={MODES} value={choice.mode} onChange={(value) => onChoose({ ...choice, mode: value })} disabled={why !== null} />
         {choice.mode === "autonomous" ? (
           <label className="flex items-center gap-2 text-base text-secondary">
-            Start fixes by itself up to $
+            Start fixes by itself up to&nbsp;$
             <span className="w-badge">
               <Input type="number" min={0} max={CEILING_USD} className="num text-right" disabled={why !== null} value={choice.limit} onChange={(event) => setLimit(Number(event.target.value))} />
             </span>

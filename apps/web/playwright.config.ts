@@ -33,7 +33,7 @@ const servers: WebServer[] = [
   {
     ...python,
     name: "gpu worker",
-    command: `uv run --python 3.12 --with-requirements requirements.txt uvicorn server:app --port ${WORKER}`,
+    command: `uv run --python 3.12 --with-requirements requirements.txt uvicorn server:app --port ${WORKER} --timeout-keep-alive 3600`,
     cwd: "../../services/gpu_worker",
     url: `http://localhost:${WORKER}/health`,
     env: { S3_ENDPOINT_URL: "", GPU_EXECUTION_BACKEND: "auto", WORKER_TOKEN: "" },
@@ -41,7 +41,7 @@ const servers: WebServer[] = [
   {
     ...python,
     name: "api",
-    command: `uv run --python 3.12 --extra dev uvicorn app.main:app --port ${API}`,
+    command: `uv run --python 3.12 --extra dev uvicorn app.main:app --port ${API} --timeout-keep-alive 3600`,
     cwd: "../api",
     url: `http://localhost:${API}/api/v1/health`,
     env: {

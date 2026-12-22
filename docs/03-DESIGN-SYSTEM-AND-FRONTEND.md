@@ -21,11 +21,14 @@ Measured at 1440×900 on what is visible without scrolling. `e2e/density.spec.ts
 
 | Kind of screen | Words | Figures | Clickable | Charts visible |
 |---|---|---|---|---|
-| Overview: Home, Results, Behind the scenes, Model workshop | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
-| Build: Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 1 to 3 |
+| Overview: Home, Results, Behind the scenes | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Build: Model workshop, Train your own AI | 160 to 340 | 15 to 90 | 45 or fewer | 1 to 3 |
 | Table: Orders | 160 to 360 | 40 to 120 | 45 or fewer | 2 to 4 |
-| Decision: Needs your OK, Automations, Watch it work | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
-| Public pages | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
+| Decision: Needs your OK, Automations | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
+| Public pages: front page, Watch it work, How it works, the six businesses | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
+| Reading pages: Words explained, Status, Your data, For developers, What changed | 60 to 280 | 0 to 40 | 25 or fewer | 0 to 1 |
+
+The marks of one chart that open something count as one clickable thing. App pages are judged on a filled week, as in the demo.
 
 Scrolling down is fine and expected: a page is a column of titled sections. Nothing ever scrolls sideways.
 

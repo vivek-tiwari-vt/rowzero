@@ -11,7 +11,7 @@ import { capital } from "@/lib/labels/text";
 import { COLUMNS } from "@/lib/orders/columns";
 import { bestFix, looksOf, orderTitle, orderWhen } from "@/lib/orders/describe";
 
-/** The latest orders as a table where there is room, and as lines on a phone. */
+/** The latest orders as a table where there is room, and as lines on a phone or a small tablet. */
 export function LatestOrders({ orders, context, onOpen }: { orders: readonly Decision[]; context: OrderContext; onOpen: (id: string) => void }) {
   const { words } = context;
   const fixed = context.levers.map((lever) => lever.column);
@@ -19,7 +19,7 @@ export function LatestOrders({ orders, context, onOpen }: { orders: readonly Dec
   const columns = COLUMNS.map(({ key, label }) => ({ key, label: key === "order" ? words.noun.id : label, align: key === "fix" ? ("right" as const) : undefined }));
   return (
     <>
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <DataTable caption={`Latest ${words.noun.many}`} columns={columns}>
           {orders.map((order) => {
             const looks = looksOf(words, order, context.safe);
@@ -55,7 +55,7 @@ export function LatestOrders({ orders, context, onOpen }: { orders: readonly Dec
           })}
         </DataTable>
       </div>
-      <ul className="md:hidden" aria-label={`${capital(words.noun.many)}, latest first`}>
+      <ul className="lg:hidden" aria-label={`${capital(words.noun.many)}, latest first`}>
         {orders.map((order) => (
           <li key={order.id} className="border-t">
             <OrderLine order={order} context={context} onOpen={onOpen} />

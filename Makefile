@@ -29,13 +29,13 @@ infra-down:
 	$(COMPOSE) stop postgres redis objectstore
 
 api:
-	cd apps/api && $(UV) --extra dev uvicorn app.main:app --reload --port 8000
+	cd apps/api && $(UV) --extra dev uvicorn app.main:app --reload --port 8000 --timeout-keep-alive 3600
 
 worker:
-	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt uvicorn server:app --port 8090
+	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt uvicorn server:app --port 8090 --timeout-keep-alive 3600
 
 worker-kumo:
-	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt --with structured-data-models uvicorn server:app --port 8090
+	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt --with structured-data-models uvicorn server:app --port 8090 --timeout-keep-alive 3600
 
 web:
 	cd apps/web && npm run dev

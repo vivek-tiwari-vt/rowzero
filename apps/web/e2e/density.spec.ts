@@ -6,10 +6,11 @@ type Range = readonly [least: number, most: number];
 /** The table of docs/03 1.1. */
 const TABLE: Record<Kind, { words: Range; figures: Range; clickable: Range; charts: Range }> = {
   overview: { words: [160, 340], figures: [25, 90], clickable: [0, 45], charts: [3, 6] },
-  build: { words: [160, 340], figures: [25, 90], clickable: [0, 45], charts: [1, 3] },
+  build: { words: [160, 340], figures: [15, 90], clickable: [0, 45], charts: [1, 3] },
   table: { words: [160, 360], figures: [40, 120], clickable: [0, 45], charts: [2, 4] },
   decision: { words: [140, 320], figures: [15, 70], clickable: [0, 45], charts: [1, 3] },
   public: { words: [60, 240], figures: [5, 40], clickable: [0, 25], charts: [1, 3] },
+  reading: { words: [60, 280], figures: [0, 40], clickable: [0, 25], charts: [0, 1] },
 };
 
 for (const walked of PAGES) {

@@ -38,15 +38,19 @@ export function measureDensity(): Density {
   }
 
   const all = [...document.body.querySelectorAll("*")];
-  const clickable = all.filter((element) => element.matches("button:not(:disabled), a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=switch], [role=slider]") && visible(element)).length;
-  // A chart is a chart card, or a drawing of its own outside any card.
-  const charts = all.filter((element) => element.matches("figure[data-chart], [data-plot]") && !element.parentElement!.closest("figure[data-chart], [data-plot]") && visible(element)).length;
+  const clickable = all.filter((element) => element.matches("button:not(:disabled), a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=switch], [role=slider]") && !element.matches("[data-mark]") && visible(element)).length;
+  // The marks of a chart are walked as one control.
+  const drawings = new Set(all.filter((element) => element.matches("button[data-mark]") && visible(element)).map((element) => element.closest("[data-marks]") ?? element)).size;
+  // A chart is a chart card, or a drawing of its own outside any card. The top edge of one below the fold is not.
+  const shows = (element: Element) => visible(element) && innerHeight - element.getBoundingClientRect().top > 48;
+  const drawn = "figure[data-chart], [data-plot], [data-drawing]";
+  const charts = all.filter((element) => element.matches(drawn) && !element.parentElement!.closest(drawn) && shows(element)).length;
   const probe = document.body.appendChild(document.createElement("i"));
   probe.style.color = "var(--action)";
   const amberColour = getComputedStyle(probe).color;
   probe.remove();
   const amber = all.filter((element) => element.matches("button, a") && getComputedStyle(element).backgroundColor === amberColour && visible(element)).length;
-  return { words, figures, clickable, charts, amber };
+  return { words, figures, clickable: clickable + drawings, charts, amber };
 }
 
 /** What scrolls sideways: the document, or a scroller as large as the page's column. */
@@ -81,6 +85,22 @@ export function unfocusedNow(): string | null {
   const left = look();
   element.focus({ preventScroll: true });
   return focused === left ? `${element.tagName.toLowerCase()} "${(element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40)}"` : null;
+}
+
+/** Controls whose spoken name leaves out words that are shown on them, so they cannot be pressed by voice. */
+export function misnamedNow(): string[] {
+  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return [...document.body.querySelectorAll<HTMLElement>("button[aria-label], a[aria-label], [role=button][aria-label], [role=tab][aria-label]")].flatMap((control) => {
+    const name = ` ${plain(control.getAttribute("aria-label")!)} `;
+    const missing: string[] = [];
+    const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = plain(node.textContent ?? "");
+      const isShown = node.parentElement!.offsetWidth > 1 && node.parentElement!.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      if (words && isShown && !name.includes(` ${words} `)) missing.push(words);
+    }
+    return missing.length ? [`the name "${control.getAttribute("aria-label")}" leaves out "${missing.join('", "')}"`] : [];
+  });
 }
 
 /** Animations still running although less motion was asked for. */

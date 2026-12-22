@@ -73,7 +73,7 @@ function Picture({ cell, count, current, reached, moving, onRail, missing, order
   // On the navy ground there is room above for the raised station and the order that stands on it.
   const top = onRail ? -22 : 0;
   return (
-    <svg viewBox={`0 ${top} ${cell * count} ${HEIGHT - top}`} width="100%" aria-hidden className={cn("draw-x", onRail && "on-rail", className)}>
+    <svg viewBox={`0 ${top} ${cell * count} ${HEIGHT - top}`} width="100%" aria-hidden data-drawing className={cn("draw-x", onRail && "on-rail", className)}>
       <path d={`M${x(0)} ${MIDDLE + 8.5}H${x(count - 1)}`} className="face-link" strokeWidth={9} strokeDasharray={missing === undefined ? undefined : `${cell * (missing - 0.6)} ${cell * 1.2} ${cell * count}`} />
       {links.map((index) => (
         <g key={index} transform={`translate(${x(index)} ${MIDDLE + 4})`}>

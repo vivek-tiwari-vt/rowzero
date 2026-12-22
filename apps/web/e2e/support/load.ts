@@ -2,7 +2,7 @@ import axe from "axe-core";
 import { expect, type Browser, type BrowserContextOptions } from "@playwright/test";
 import { watchSettling } from "./app";
 import { auditWhole } from "./finish";
-import { measureDensity, movingNow, sidewaysNow, unfocusedNow } from "./measure";
+import { measureDensity, misnamedNow, movingNow, sidewaysNow, unfocusedNow } from "./measure";
 import type { Walked } from "./pages";
 import { THEMES, type Load, type Theme } from "./walked";
 
@@ -83,11 +83,13 @@ export async function measureLoad(
       await page.evaluate(axe.source);
       found.axe = await page.evaluate(async () => {
         const run = (window as unknown as { axe: typeof import("axe-core") }).axe;
-        const { violations } = await run.run(document);
+        // It runs the words of a control together, "Stolen card$2,321", and misses them in the name; misnamedNow compares each piece.
+        const { violations } = await run.run(document, { rules: { "label-content-name-mismatch": { enabled: false } } });
         return violations
           .filter((one) => one.impact === "serious" || one.impact === "critical")
           .map((one) => `${one.id}: ${one.help} at ${one.nodes.slice(0, 3).map((node) => node.target.join(" ")).join(", ")}`);
       });
+      found.axe.push(...(await page.evaluate(misnamedNow)));
     }
     // Before the Tab presses, which scroll the page and open tooltips; after everything that counts one screen.
     found.finish = await auditWhole(page, settle);

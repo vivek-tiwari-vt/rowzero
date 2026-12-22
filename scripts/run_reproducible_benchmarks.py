@@ -184,7 +184,7 @@ def worker_process(label: str) -> Iterator[tuple[EngineFacts, GpuClient]]:
     print(f"starting the {label} worker on {url}; its output is in {log}", flush=True)
     with os.fdopen(descriptor, "wb") as sink:
         child = subprocess.Popen(
-            [*WORKER_UV, "uvicorn", "server:app", "--port", str(port)],
+            [*WORKER_UV, "uvicorn", "server:app", "--port", str(port), "--timeout-keep-alive", "3600"],
             cwd=WORKER_DIR,
             env=env,
             stdout=sink,

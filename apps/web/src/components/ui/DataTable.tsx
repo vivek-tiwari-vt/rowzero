@@ -1,6 +1,6 @@
 "use client";
 
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes } from "react";
+import { useCallback, useState, type HTMLAttributes, type ReactNode, type TdHTMLAttributes } from "react";
 import { useScrolledUnder } from "@/hooks/useScrolledUnder";
 import { cn } from "@/lib/cn";
 
@@ -26,9 +26,17 @@ interface Props {
  */
 export function DataTable({ caption, columns, children, className }: Props) {
   const { under, onScroll } = useScrolledUnder();
+  const [scrolls, setScrolls] = useState(false);
+  const watch = useCallback((frame: HTMLDivElement) => {
+    const seen = new ResizeObserver(() => setScrolls(frame.scrollHeight > frame.clientHeight + 1 || frame.scrollWidth > frame.clientWidth + 1));
+    seen.observe(frame);
+    seen.observe(frame.firstElementChild!);
+    return () => seen.disconnect();
+  }, []);
   return (
     // `relative` keeps the screen-reader caption inside this frame; unpositioned, it stretches the page.
-    <div data-under={under} onScroll={onScroll} className={cn("gutter relative max-h-notify overflow-auto", className)}>
+    // A Tab stop only while it scrolls, so the keyboard can reach what is further down.
+    <div ref={watch} {...(scrolls ? { tabIndex: 0, role: "region", "aria-label": caption } : {})} data-under={under} onScroll={onScroll} className={cn("gutter relative max-h-notify overflow-auto", className)}>
       <table className="w-full border-collapse text-dense">
         <caption className="sr-only">{caption}</caption>
         <thead>
