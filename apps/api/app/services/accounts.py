@@ -10,11 +10,20 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import Invite, SavedScreen, SignInSession, Team, User, Workspace
+from app.models.entities import (
+    HubAccount,
+    Invite,
+    OwnAi,
+    SavedScreen,
+    SignInSession,
+    Team,
+    User,
+    Workspace,
+)
 from app.schemas.accounts import (
     InviteCreated,
     InviteOut,
@@ -34,7 +43,7 @@ from app.schemas.record import NOTIFY_KINDS
 from app.services.access import Forbidden, Viewer, require, require_member
 from app.services.activity import record
 from app.services.seeder import add_template, load_templates
-from app.services.workspaces import Conflict, NotFound, Rejected, delete_workspace
+from app.services.workspaces import Conflict, NotFound, Rejected, delete_workspace, remove_own_ais
 
 SESSION_DAYS = 14
 GUEST_DAYS = 365
@@ -174,7 +183,7 @@ async def claim(session: AsyncSession, team: Team, guest_hash: str | None) -> No
     """Moves what this browser added as a guest into the team. Never into a demo team, which is removed."""
     if guest_hash is None or team.is_demo:
         return
-    for table in (Workspace, SavedScreen):
+    for table in (Workspace, SavedScreen, OwnAi):
         await session.execute(
             update(table)
             .where(table.owner_guest_hash == guest_hash)
@@ -529,9 +538,13 @@ async def remove_member(session: AsyncSession, member_id: uuid.UUID, viewer: Vie
 
 
 Forget = Callable[[str], Awaitable[None]]
+Halt = Callable[[uuid.UUID, list[uuid.UUID]], Awaitable[None]]
+"""Stops the machines of a team and of its own AIs before anything of them is removed, or raises."""
 
 
-async def delete_account(session: AsyncSession, password: str, viewer: Viewer, forget: Forget) -> list[str]:
+async def delete_account(
+    session: AsyncSession, password: str, viewer: Viewer, forget: Forget, halt: Halt
+) -> list[str]:
     """Removes the viewer. The last member takes the team and its businesses; `forget` stops their replays.
 
     Returns the slugs of the removed businesses.
@@ -546,19 +559,30 @@ async def delete_account(session: AsyncSession, password: str, viewer: Viewer, f
         await keep_an_admin(session, user)
         await delete_user(session, user)
     else:
-        removed = await delete_team(session, viewer.team, viewer, forget)
+        removed = await delete_team(session, viewer.team, viewer, forget, halt)
     record(session, "member_removed", viewer, role=user.role)
     return removed
 
 
 async def delete_team(
-    session: AsyncSession, team: Team, actor: Viewer, forget: Forget | None = None
+    session: AsyncSession, team: Team, actor: Viewer, forget: Forget | None = None, halt: Halt | None = None
 ) -> list[str]:
     """Removes the team, its people and everything it owns. Returns the slugs of the removed businesses."""
     owned = list(await session.scalars(select(Workspace).where(Workspace.owner_team_id == team.id)))
+    ids = [workspace.id for workspace in owned]
+    # Also the team's copies inside public demos.
+    copies = list(
+        await session.scalars(
+            select(OwnAi.id).where(or_(OwnAi.owner_team_id == team.id, OwnAi.workspace_id.in_(ids)))
+        )
+    )
+    if halt:
+        await halt(team.id, copies)
     if forget:  # before the first write, so a replay that is saving can finish
         for workspace in owned:
             await forget(workspace.slug)
+    await remove_own_ais(session, copies)
+    await session.execute(delete(HubAccount).where(HubAccount.team_id == team.id))
     for workspace in owned:
         await delete_workspace(session, workspace)
         record(session, "business_removed", actor)

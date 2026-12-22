@@ -13,7 +13,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_UP, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -251,6 +251,7 @@ class Rentals:
         *,
         team_id: uuid.UUID | None = None,
         own_ai_ids: list[uuid.UUID] | None = None,
+        kind: str | None = None,
     ) -> list[Rental]:
         """Stop the machines of a team or of some own AIs, as `viewer` asked. Returns those Nebius has not
         confirmed as stopped; whoever wants to delete what they were rented for must refuse while the list is
@@ -260,7 +261,8 @@ class Rentals:
         wanted = [Rental.team_id == team_id] if team_id else []
         if own_ai_ids is not None:
             wanted.append(Rental.own_ai_id.in_(own_ai_ids))
-        return await self._watch(now, tuple(wanted), asked_by=viewer)
+        kinds = [Rental.kind == kind] if kind else []
+        return await self._watch(now, (or_(*wanted), *kinds), asked_by=viewer)
 
     async def touch(self, now: datetime, rental_id: uuid.UUID) -> None:
         """An endpoint was asked a question, so it is not idle."""

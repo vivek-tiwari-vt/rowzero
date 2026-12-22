@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import AnchorRow, Policy
+from app.models.entities import AnchorRow, OwnAi, Policy
 from app.routes.deps import (
     DataAdder,
     Keeper,
@@ -52,6 +52,7 @@ from app.services.arena_runner import run_arena
 from app.services.automations import save_orders
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
+from app.services.own_ai import store
 from app.services.profiler import profile_frame, redact_row
 from app.services.scoring import (
     Meter,
@@ -185,6 +186,9 @@ async def remove(slug: str, request: Request, who: DataAdder) -> None:
         workspace = await get_workspace(session, slug, who)
         if is_public(workspace):
             raise Forbidden("This is a demo business that everyone shares, so it cannot be removed.")
+        own_ai_ids = list(await session.scalars(select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)))
+        # Before the first write: stopping uses sessions of its own.
+        await store.stop_machines(state.own, who, own_ai_ids=own_ai_ids)
         await state.streams.forget(slug)
         await delete_workspace(session, workspace)
         record(session, "business_removed", who)

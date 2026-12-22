@@ -9,9 +9,13 @@ from app.models.entities import (
     AnchorRow,
     ArenaRun,
     Base,
+    OwnAi,
+    OwnExample,
+    OwnModel,
     Policy,
     Row,
     StreamDecision,
+    WorkflowRun,
     Workspace,
     WorkspaceRow,
 )
@@ -26,7 +30,7 @@ from app.schemas.api import (
     WorkspaceSummary,
 )
 from app.schemas.gpu import GPUContextBundle
-from app.services.access import Viewer, can_see
+from app.services.access import Forbidden, Viewer, can_see, is_owner, is_public
 from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
@@ -104,9 +108,13 @@ async def rows_of(session: AsyncSession, workspace: Workspace, split: str) -> li
 
 
 async def get_owned[T: Row](
-    session: AsyncSession, table: type[T], row_id: uuid.UUID, viewer: Viewer
+    session: AsyncSession, table: type[T], row_id: uuid.UUID, viewer: Viewer, change: bool = False
 ) -> tuple[T, Workspace]:
-    """A row of any table with a `workspace_id`, and its business. Not found when the viewer may not see it."""
+    """A row of any table with a `workspace_id`, and its business. Not found when the viewer may not see it.
+
+    A row with owners of its own, or of an own AI, must pass on those too. One without an owner is ready-made:
+    everyone may look at it, and with `change` it is refused.
+    """
     found = (
         await session.execute(
             select(table, Workspace)
@@ -116,7 +124,18 @@ async def get_owned[T: Row](
     ).first()
     if found is None or not can_see(found[1], viewer):
         raise NotFound(f"Nothing has the id {row_id}.")
-    return found[0], found[1]
+    row = found[0]
+    own_ai_id = getattr(row, "own_ai_id", None)
+    owned = await session.get(OwnAi, own_ai_id) if own_ai_id else row
+    if hasattr(row, "owner_team_id") or own_ai_id:
+        is_mine = owned is not None and (viewer.kind == "system" or is_owner(owned, viewer))
+        if not is_mine and not (owned is not None and is_public(owned)):
+            raise NotFound(f"Nothing has the id {row_id}.")
+        if change and not is_mine:
+            if own_ai_id:
+                raise NotFound(f"Nothing has the id {row_id}.")
+            raise Forbidden("This one is ready-made and everyone shares it. Make a copy to work on.")
+    return row, found[1]
 
 
 async def get_decision(
@@ -134,10 +153,21 @@ async def delete_workspace(session: AsyncSession, workspace: Workspace) -> None:
     """Removes the business and every row that names it, children before what they point to."""
     # A row saved while the deletes run would break a foreign key on Postgres; this makes writers wait.
     await session.execute(select(Workspace.id).where(Workspace.id == workspace.id).with_for_update())
+    mine = select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)
+    for table in (OwnExample, OwnModel):
+        await session.execute(delete(table).where(table.own_ai_id.in_(mine)))
     for table in reversed(Base.metadata.sorted_tables):
         if "workspace_id" in table.c:
             await session.execute(delete(table).where(table.c.workspace_id == workspace.id))
     await session.execute(delete(Workspace).where(Workspace.id == workspace.id))
+
+
+async def remove_own_ais(session: AsyncSession, own_ai_ids: list[uuid.UUID]) -> None:
+    """Removes own AIs with their examples, models and runs. Their machines must be stopped first; the rows of
+    what was rented stay, because the money was spent."""
+    for table in (OwnExample, OwnModel, WorkflowRun):
+        await session.execute(delete(table).where(table.own_ai_id.in_(own_ai_ids)))
+    await session.execute(delete(OwnAi).where(OwnAi.id.in_(own_ai_ids)))
 
 
 def _orders(workspace: Workspace, waiting: bool = False) -> list[ColumnElement[bool]]:

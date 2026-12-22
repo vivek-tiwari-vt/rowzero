@@ -80,6 +80,14 @@ class Stopped(Exception):
     """The row was stopped or removed from outside while the run was working."""
 
 
+class Skip(Exception):
+    """A step raises this to be passed over; its message is the reason shown, and the run goes on."""
+
+    def __init__(self, reason: str, facts: dict[str, Any] | None = None) -> None:
+        super().__init__(reason)
+        self.facts = facts or {}
+
+
 @dataclass
 class Context:
     """What a step works with.
@@ -207,6 +215,8 @@ class Engine:
         self.sender = sender
         self.health = health
         self.ceiling_usd = ceiling_usd
+        # What the steps of "train_own_ai" work with; set at start-up.
+        self.own: Any = None
         self.training = asyncio.Semaphore(1)
         self.claiming = asyncio.Lock()
         self.tasks: dict[uuid.UUID, asyncio.Task] = {}
@@ -434,7 +444,8 @@ class Engine:
                     session,
                     line,
                     context.actor,
-                    workspace,
+                    # A run of an own AI is its owner's: in a public demo the business's lines are everyone's.
+                    workspace if context.shared else None,
                     trace_id=row.trace_id,
                     workflow=row.kind,
                 )
@@ -531,6 +542,11 @@ class Engine:
                 return False
             except Stopped:
                 raise
+            except Skip as skip:
+                step.status, step.facts, step.error = "skipped", skip.facts, str(skip)
+                step.ms = before + (perf_counter() - started) * 1000
+                await self.save(context)
+                continue
             except Exception as error:
                 if not isinstance(error, NotFound | Conflict | Rejected | WorkerUnavailable):
                     logger.exception("A workflow step failed: %s", step.name)
@@ -639,7 +655,8 @@ class Engine:
                     continue
                 end_run(row, "failed", RESTARTED)
                 workspace = await session.get(Workspace, row.workspace_id)
-                record(session, "workflow_failed", SYSTEM, workspace, workflow=row.kind, restarted=True)
+                shown = workspace if row.own_ai_id is None else None
+                record(session, "workflow_failed", SYSTEM, shown, workflow=row.kind, restarted=True)
             await session.commit()
         for run_id in again:
             self.launch(run_id, SYSTEM)

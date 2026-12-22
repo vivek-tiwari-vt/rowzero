@@ -23,6 +23,7 @@ from app.schemas.accounts import (
 )
 from app.services import accounts
 from app.services.access import GUEST, Viewer
+from app.services.own_ai import store
 
 router = APIRouter()
 
@@ -135,7 +136,11 @@ async def delete_me(body: AccountDelete, request: Request, response: Response, w
     limit_auth(request)
     state = request.app.state
     async with state.sessions() as session:
-        removed = await accounts.delete_account(session, body.password, who, state.streams.forget)
+
+        async def halt(team_id: UUID, own_ai_ids: list[UUID]) -> None:
+            await store.stop_machines(state.own, who, team_id=team_id, own_ai_ids=own_ai_ids)
+
+        removed = await accounts.delete_account(session, body.password, who, state.streams.forget, halt)
         await session.commit()
     for slug in removed:
         await state.gpu.drop(slug)

@@ -92,9 +92,13 @@ PRIVATE = (
     "automation_id",
     "delivery_id",
     "app",
+    "own_id",
+    "example_id",
+    "own_model_id",
+    "ai_slug",
 )
 # Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
-OPEN = ("token", "tool", "kind")
+OPEN = ("token", "tool", "kind", "owner", "name")
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
 NO_LOOKUP = {("POST", f"{V1}/workspaces/{{slug}}/ingest")}
 
@@ -116,7 +120,22 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     run = await owner.post(f"{V1}/workspaces/{slug}/workflows/improve_models/run", json={"job": "problem"})
     await asyncio.gather(*api.app.state.workflows.tasks.values())
     boards = (await owner.get(f"{V1}/workspaces/{slug}/models")).json()["boards"]
+    sorts = {"name": "Sorter", "kind": "sort", "goal": "Sort a message by topic.", "answers": ["a", "b"]}
+    own = (await owner.post(f"{V1}/workspaces/{slug}/own-ai", json=sorts)).json()
+    pairs = [
+        {"question": f"message number {n} about {'ab'[n % 2] * 6}", "answer": "ab"[n % 2]} for n in range(20)
+    ]
+    example = (await owner.post(f"{V1}/own-ai/{own['id']}/examples", json={"rows": pairs})).json()["rows"][0]
+    choices = {"ways": ["simple"], "approved_limit_usd": 0}
+    assert (await owner.post(f"{V1}/own-ai/{own['id']}/train", json=choices)).status_code == 202
+    await asyncio.gather(*api.app.state.workflows.tasks.values())
+    attempt = (await owner.get(f"{V1}/own-ai/{own['id']}")).json()["models"][0]
     values = {
+        "own_id": own["id"],
+        "example_id": example["id"],
+        "own_model_id": attempt["id"],
+        # Not opened to users, so the three open addresses answer 404 as well.
+        "ai_slug": own["slug"],
         "run_id": run.json()["id"],
         "model_id": boards[0]["models"][0]["id"],
         "version_id": (await owner.get(f"{V1}/workspaces/{slug}/data")).json()["versions"][0]["id"],
@@ -159,6 +178,19 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "PUT /workspaces/{slug}/workflows/{kind}": {"is_on": False, "settings": {}},
         "POST /workspaces/{slug}/workflows/{kind}/run": {},
         "POST /workflow-runs/{run_id}/answer": {"go": False},
+    }
+    ask = {"question": "x"}
+    bodies |= {
+        "POST /workspaces/{slug}/own-ai": sorts,
+        "POST /own-ai/{own_id}/examples": {"rows": pairs[:1]},
+        "POST /own-ai/{own_id}/gather": {"source": "orders"},
+        "PATCH /own-examples/{example_id}": {"state": "removed"},
+        "POST /own-ai/{own_id}/estimate": {"ways": ["simple"]},
+        "POST /own-ai/{own_id}/train": choices,
+        "POST /own-ai/{own_id}/live": {"model_id": attempt["id"]},
+        "POST /own-models/{own_model_id}/claim": {"text": "97"},
+        "POST /own-ai/{ai_slug}/ask": ask,
+        "POST /own-ai/{ai_slug}/thumbs": {"is_good": True, "answer": "a", **ask},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)
