@@ -318,6 +318,8 @@ Until the first real run the speed says "worked out, not yet measured". Each fin
 4. **Same conditions before, after and in use.** The recipe fixes the instructions (for `sort` they list the allowed answers), the chat format (the model's own, else a plain question and answer), thinking switched off, temperature 0 and the longest answer. Without this an untrained model fails on form alone and the gain looks larger than it is. For `sort` the page shows, before and after, how many answers were not on the list.
 5. The page follows progress from the bucket: steps, loss, minutes, money so far.
 
+**Nothing is deleted from under a running machine.** Removing an own AI, its business, its team or the account first stops its machines and is refused while Nebius has not confirmed; the rental's row stays, because the money was spent. Examples and models go with their own AI, own AIs with their business.
+
 **Money is watched by us.** Every heartbeat updates each rental's cost and stops it when it passes the approved limit. A job left alone ends at Nebius's time limit. After a restart, `list_ours` is compared with `rentals`, and anything of ours that should not be running is stopped. "Stop everything I pay for" is on the page and in the record.
 
 ### 9.7 The referee

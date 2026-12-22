@@ -469,14 +469,19 @@ class OwnModel(Row):
 
 
 class Rental(Row):
-    """A machine at Nebius that costs money. Written before Nebius is asked, so a lost answer cannot lose a machine."""
+    """A machine at Nebius that costs money. Written before Nebius is asked, so a lost answer cannot lose a machine.
+
+    The row outlives what it was rented for, because the money was spent: `own_ai_id`, `own_model_id` and `team_id`
+    are plain ids without a foreign key, and `own_ai_name` keeps the name.
+    """
 
     __tablename__ = "rentals"
     __table_args__ = (one_of("kind", RENTAL_KINDS),)
 
-    own_ai_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("own_ais.id"), index=True)
-    own_model_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("own_models.id"))
-    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), index=True)
+    own_ai_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    own_ai_name: Mapped[str]
+    own_model_id: Mapped[uuid.UUID | None]
+    team_id: Mapped[uuid.UUID] = mapped_column(index=True)
     kind: Mapped[str]
     name: Mapped[str] = mapped_column(unique=True)
     remote_id: Mapped[str | None]
