@@ -50,6 +50,9 @@ async def test_the_replay_of_a_demo_goes_on_round_after_round(api: Api) -> None:
     streams = api.app.state.streams
     jump(api, 199)
     assert (await streams.step(SHOP)).external_row_id == "SHP-S200"
+    # The next round is there at once: a paused demo never reads as finished.
+    state = await streams.state(SHOP)
+    assert (state.position, state.total) == (200, 400)
     assert (await streams.step(SHOP)).external_row_id == "SHP-S201"
     rows = await rows_of(api)
     first, again = rows[0], rows[200]

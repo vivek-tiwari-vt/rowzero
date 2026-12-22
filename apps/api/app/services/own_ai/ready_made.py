@@ -181,7 +181,8 @@ async def _open_with_instructions(own_ai: Own, own_id) -> None:
 async def _open_with_simple(own_ai: Own, session, own: OwnAi, workspace: Workspace) -> None:
     await store.apply_split(own_ai, session, own)
     parts = await store.parts_of(session, own)
-    fitted = ways.fit(parts.learn, parts.tune, own.answers)
+    async with own_ai.heavy:
+        fitted = await asyncio.to_thread(ways.fit, parts.learn, parts.tune, own.answers)
     model = await store.new_model(session, own, "simple", {"model": fitted.dump()}, parts.learn)
     said = fitted.answer_many([row.question for row in parts.exam])
     store.sit(model, own, parts.exam, dict(zip((r.id for r in parts.exam), said, strict=True)), None)

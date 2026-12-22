@@ -136,7 +136,10 @@ class StreamManager:
                     ),
                 )
             )
-        stream.position = 0 if last is None else last + 1
+            stream.position = 0 if last is None else last + 1
+            # A demo found at its end gets its next round now, so it never reads as finished.
+            await self.next_row(session, workspace, stream.position)
+            await session.commit()
         stream.restored = True
 
     async def state(self, slug: str) -> StreamState:
@@ -188,6 +191,9 @@ class StreamManager:
                 if waiting:
                     with recorder.step("send_to_app", part="apps"):
                         await self.sender.send(waiting)
+            # The next round is added as soon as the last row is scored: a paused demo is never at its end.
+            await self.next_row(session, workspace, stream.position)
+            await session.commit()
             await session.refresh(decision)
             created = decision_out(decision, workspace)
             kpis = await workspace_kpis(session, workspace)

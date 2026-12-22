@@ -168,6 +168,7 @@ async def test_a_guest_is_refused_the_gpu_and_finishes_with_the_simple_way(app: 
     assert seen["live_id"] and seen["awake"] == "always"
     card = (await browser(app).get(f"{V1}/own-ai/{seen['slug']}/card")).json()
     assert card["way"] == "simple" and card["exam_rows"] == 24
+    assert card["samples"] == [], "a person's own messages are never shown to the public"
     asked = await browser(app).post(f"{V1}/own-ai/{seen['slug']}/ask", json={"question": "I lost my card"})
     assert asked.json()["answer"] == "card lost", asked.text
 
