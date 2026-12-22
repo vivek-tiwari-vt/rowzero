@@ -15,6 +15,7 @@ from app.models.entities import (
     Policy,
     StreamDecision,
     TrainedModel,
+    WebAnswer,
     Workflow,
     WorkflowRun,
     Workspace,
@@ -32,7 +33,8 @@ IDLE = timedelta(minutes=60)
 async def restore(
     session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate], engine: Engine
 ) -> tuple[bool, list[WorkflowRun]]:
-    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples and corrections.
+    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples, corrections
+    and the answers to found pages.
 
     A fix that Stop was holding is not sent by releasing it here: it fails, and a person can send it again.
     Returns whether anything differed, and the runs it stopped. The caller commits, then calls
@@ -54,6 +56,7 @@ async def restore(
             record(session, "delivery_failed", SYSTEM, workspace, decision, app=delivery.app, status="failed")
     for statement in (
         delete(AutomationRule).where(AutomationRule.workspace_id == mine),
+        delete(WebAnswer).where(WebAnswer.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
         delete(Workflow).where(Workflow.workspace_id == mine),
         update(TrainedModel)

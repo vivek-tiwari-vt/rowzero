@@ -30,7 +30,7 @@ EXECUTION_STATUSES = (
 )
 ROLES = ("admin", "approver", "viewer")
 AUTOMATION_OUTCOMES = ("start_fix", "ask_person", "note_only")
-DELIVERY_STATUSES = ("waiting", "sent", "failed", "unsure", "not_connected")
+DELIVERY_STATUSES = ("waiting", "sent", "failed", "unsure", "not_connected", "not_sent")
 ACTOR_KINDS = ("system", "guest", "member")
 SCREEN_SOURCES = ("example", "built", "generated")
 JOBS = ("problem", "amount", "new_kind", "column")
@@ -311,6 +311,9 @@ class Activity(Row):
     user_id: Mapped[uuid.UUID | None]
     kind: Mapped[str] = mapped_column(index=True)
     details: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Stored, not joined: a reset removes the orders while their lines stay.
+    external_row_id: Mapped[str | None]
+    words: Mapped[str | None]
 
 
 class Span(Row):
@@ -535,3 +538,39 @@ class HubAccount(Row):
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), unique=True)
     username: Mapped[str]
     sealed_token: Mapped[str]
+
+
+class OutsideCall(Row):
+    """One request to a paid or limited service, written before it is made. No business: a reset must not clear it."""
+
+    __tablename__ = "outside_calls"
+    __table_args__ = (Index("ix_outside_calls_app_created_at", "app", "created_at"),)
+
+    app: Mapped[str]
+    about: Mapped[str | None]  # for searches "kind:problem"
+    ok: Mapped[bool | None]  # for searches: whether it was answered
+
+
+class WebFind(Row):
+    __tablename__ = "web_finds"
+    __table_args__ = (UniqueConstraint("problem", "url"),)
+
+    industry: Mapped[str]
+    problem: Mapped[str]
+    url: Mapped[str]
+    site: Mapped[str]
+    title: Mapped[str]
+    quote: Mapped[str]
+    published_at: Mapped[datetime | None]
+
+
+class WebAnswer(Row):
+    __tablename__ = "web_answers"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "find_id"),
+        one_of("answer", ("accepted", "refused")),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    find_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("web_finds.id"))
+    answer: Mapped[str]

@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -92,6 +93,7 @@ PRIVATE = (
     "automation_id",
     "delivery_id",
     "app",
+    "find_id",
 )
 # Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
 OPEN = ("token", "tool", "kind")
@@ -123,6 +125,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "automation_id": added.json()["id"],
         "delivery_id": sent[0]["id"],
         "app": "practice_orders",
+        "find_id": str(uuid.uuid4()),
         "slug": slug,
         "anchor_id": detail["anchors"][0]["id"],
         "decision_id": scored.json()["decisions"][0]["id"],

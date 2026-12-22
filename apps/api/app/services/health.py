@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import HealthSample
 from app.schemas.api import PreemptionDrill
+from app.schemas.apps import State
+from app.schemas.gpu import NVIDIA_ENGINES
 from app.schemas.record import PartOut, UptimeBar
 from app.services.access import Viewer
 from app.services.activity import record, utc
@@ -41,6 +43,17 @@ class Reading(NamedTuple):
 
 # The worker is given a little less than the whole limit, so a slow answer is not cut off as none.
 PROBE_SHARE = 0.9
+
+
+def engine_state(engine: str | None) -> State:
+    """What the model's answers say about which model it is."""
+    if engine is None:
+        return State("needs_key", "The model has not answered yet.")
+    if engine not in NVIDIA_ENGINES:
+        return State("stand_in", "A simple stand-in is running, not the NVIDIA model.")
+    if engine.endswith("cuda"):
+        return State("ready", "NVIDIA's table model answered, on a GPU.")
+    return State("ready", "NVIDIA's small table model answered, on a processor.")
 
 
 async def timed(part: str, question: Awaitable[bool | None]) -> Reading:
@@ -131,6 +144,8 @@ class Health:
                 live = live or {reading.part: reading for reading in await self.check(now)}
                 last = live[part]
             detail = DETAIL[last.state]
+            if part == "model" and last.state in UP and self.gpu.engine:
+                detail = engine_state(self.gpu.engine)[1]
             if part == "storage" and last.state in UP:
                 # The worker only says which store is set up; nothing reads or writes it for this check.
                 detail = "Set up on the model worker, not checked by itself"

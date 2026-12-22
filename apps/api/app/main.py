@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from httpx import AsyncBaseTransport
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
@@ -22,6 +23,7 @@ from app.routes import (
     automations,
     decisions,
     insights,
+    news,
     record,
     system,
     workflows,
@@ -32,6 +34,7 @@ from app.routes.deps import RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
+from app.services.connectors import outside
 from app.services.counterfactual import ConstraintError
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
@@ -40,9 +43,11 @@ from app.services.heartbeat import Heartbeat
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.restore import restore_idle
-from app.services.seeder import GENERATED, seed_if_empty
+from app.services.seeder import GENERATED, load_templates, seed_if_empty
 from app.services.stream_manager import StreamManager
+from app.services.trace_export import exporter
 from app.services.tracing import RecordRequests, recorder
+from app.services.web_research import web
 from app.services.workflows import Engine
 from app.services.workspaces import Conflict, NotFound, Rejected
 
@@ -62,8 +67,12 @@ STATUS = {
 
 
 def create_app(
-    settings: Settings | None = None, gpu: GpuClient | None = None, llm: NebiusLLM | None = None
+    settings: Settings | None = None,
+    gpu: GpuClient | None = None,
+    llm: NebiusLLM | None = None,
+    outside_transport: AsyncBaseTransport | None = None,
 ) -> FastAPI:
+    """`outside_transport` stands in for Composio and Tavily in tests."""
     config = settings or get_settings()
 
     @asynccontextmanager
@@ -90,6 +99,9 @@ def create_app(
         state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
         activity.announce_on(state.sessions, state.streams)
         recorder.start(state.sessions)
+        outside.start(config, load_templates(config.datasets_dir), outside_transport)
+        web.start(state.sessions, config.tavily_api_key.get_secret_value(), outside_transport)
+        exporter.start(config)
         state.health = Health(state.sessions, state.gpu, state.llm)
         state.heartbeat = Heartbeat(state.sessions, state.health, config.heartbeat_s)
         state.workflows = Engine(
@@ -123,6 +135,7 @@ def create_app(
             state.workflows.due,
             state.sender.beat,
             forget_removed_contexts,
+            web.due,
         ]
         state.heartbeat.start()
         yield
@@ -130,7 +143,10 @@ def create_app(
         await state.workflows.close()
         await state.streams.close()
         await state.sender.close()
+        await web.stop()
+        await outside.stop()
         await recorder.stop()
+        await exporter.stop()
         await state.llm.aclose()
         await state.gpu.aclose()
         await engine.dispose()
@@ -160,6 +176,7 @@ def create_app(
         insights.router,
         workshop.router,
         workflows.router,
+        news.router,
     )
     for router in routers:
         app.include_router(router, prefix=API)

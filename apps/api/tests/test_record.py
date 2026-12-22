@@ -17,10 +17,12 @@ from sqlalchemy import select
 from app.models.entities import Activity, Policy, Span, StreamDecision, Team, User, Workspace
 from app.routes.deps import viewer
 from app.schemas.api import LlmUsage
+from app.schemas.seed import SeedTemplate
 from app.services import activity, logs, observability
 from app.services.access import GUEST, SYSTEM, Viewer
 from app.services.tracing import recorder
 from tests.conftest import Api, ScriptedTokenFactory
+from tests.test_access import add_business, browser, sign_up
 
 V1 = "/api/v1"
 MARKER = "ZZMARKERZZ"
@@ -403,3 +405,47 @@ async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(
     assert call.attributes["finish_reason"] == "stop"
     assert call.attributes["cost_usd"] == pytest.approx((100 * 1.0 + 20 * 2.0) / 1_000_000)
     assert any(span.name == "ai_call" and span.error for span in spans)
+
+
+async def test_the_search_word_finds_an_orders_lines_and_nobody_elses(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    demo = f"{V1}/workspaces/fintech_checkout"
+    template = next(t for t in templates if t.slug == "fintech_checkout")
+    rows = [r for r in template.stream if r["ground_truth_label"] == "gift_card_triangulation"][:30]
+    decisions = (await api.client.post(f"{demo}/score", json={"rows": rows})).json()["decisions"]
+    order = next(d for d in decisions if d["recommended_action"])
+    column, value = next(iter(order["recommended_action"]["changes"].items()))
+
+    async def found(q: str, client: httpx.AsyncClient = api.client) -> list[dict]:
+        reply = await client.get(f"{V1}/activity", params={"q": q, "limit": 100})
+        assert reply.status_code == 200, reply.text
+        return reply.json()["items"]
+
+    order_id = order["external_row_id"]
+    for q in (order_id, order_id.lower(), "gift card triangulation", "Gift_Card", column, str(value)):
+        assert order_id in [line["external_row_id"] for line in await found(q)], q
+    for q in ("%%", "__x", "gift%card"):
+        assert await found(q) == [], q
+    assert (await api.client.get(f"{V1}/activity", params={"q": "a"})).status_code == 422
+    csv_lines = (await api.client.get(f"{V1}/activity.csv", params={"q": order_id})).text.splitlines()
+    assert csv_lines[0] == "time,kind,who,name,business,order,decision,trace,details"
+    assert len(csv_lines) == len(await found(order_id)) + 1 and f",{order_id},{order['id']}," in csv_lines[1]
+
+    await api.client.post(f"{demo}/stream/control", json={"action": "reset"})
+    assert await found(order_id)
+
+    # A typed id shaped like a phone number or a name is not kept in a public record.
+    typed = [rows[0] | {"event_id": "4155550123"}, rows[1] | {"event_id": "john-smith"}]
+    await api.client.post(f"{demo}/score", json={"rows": typed})
+    assert not await found("4155550123") and not await found("john-smith")
+    references = [line["external_row_id"] for line in await found("gift card triangulation")]
+    assert any(reference.startswith("ref-") for reference in references)
+
+    other = browser(api)
+    await sign_up(other, "other@shop.test")
+    slug = await add_business(other, templates, "corner_shop")
+    await other.post(f"{V1}/workspaces/{slug}/score", json={"rows": rows[:5]})
+    mine = await found("gift card", other)
+    assert slug in {line["workspace_slug"] for line in mine}
+    assert slug not in {line["workspace_slug"] for line in await found("gift card")}

@@ -20,7 +20,7 @@ import asyncio
 import logging
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
@@ -138,6 +138,8 @@ class Recorder:
         self.dropped = 0
         self.lock = threading.Lock()
         self.sessions: async_sessionmaker[AsyncSession] | None = None
+        # Told each batch of steps after it was stored. It must not wait or raise.
+        self.on_written: Callable[[list[dict[str, Any]]], None] | None = None
         self.writing: asyncio.Lock | None = None
         self.stopping: asyncio.Event | None = None
         self.task: asyncio.Task | None = None
@@ -223,7 +225,10 @@ class Recorder:
         if "slug" in path_params:
             query = select(Workspace.id).where(Workspace.slug == path_params["slug"])
         elif "decision_id" in path_params:
-            order = uuid.UUID(str(path_params["decision_id"]))
+            try:
+                order = uuid.UUID(str(path_params["decision_id"]))
+            except ValueError:
+                return None
             query = select(StreamDecision.workspace_id).where(StreamDecision.id == order)
         else:
             return None
@@ -247,10 +252,13 @@ class Recorder:
                     async with self.sessions() as session:
                         await session.execute(insert(Span), batch)
                         await session.commit()
-                    return
+                    break
                 except Exception:
                     if attempt == 2:
                         logger.exception("%d steps could not be written and were dropped", len(batch))
+                        return
+            if self.on_written:
+                self.on_written(batch)
 
     def start(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self.sessions = sessions
@@ -278,8 +286,8 @@ class RecordRequests:
     """ASGI middleware: one `api_request` run and one access log line for each request.
 
     The route is the pattern below the API prefix. Assets and /health are not recorded, nor is an event stream
-    unless something was timed inside it. A run with steps belongs to the business its address names, so that
-    only those who may see the business see the work done for it.
+    unless something was timed inside it. A run belongs to the business its address names, so that only those
+    who may see the business see its requests.
     """
 
     def __init__(self, app, prefix: str) -> None:
@@ -319,7 +327,7 @@ class RecordRequests:
                 if run:
                     run.set(route=route, method=scope["method"], status=status)
                     run.abandoned = is_stream and not run.trace.rows
-                    if run.trace.rows and run.workspace_id is None:
+                    if not run.abandoned and run.workspace_id is None:
                         try:
                             run.workspace_id = await recorder.business_of(scope.get("path_params", {}))
                         except Exception:

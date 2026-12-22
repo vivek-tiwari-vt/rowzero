@@ -1,41 +1,40 @@
 """Messages about started fixes: queued with the decision, sent after the commit.
 
 A delivery is claimed as `unsure` before it is sent, so a send that is cut off or times out stays `unsure`
-and is never sent again by itself.
+and is never sent again by itself. Sends to outside apps run in the background, one at a time: no caller
+waits for them.
 """
 
 import asyncio
 import logging
-import re
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.models.entities import ConnectedApp, Delivery, StreamDecision, Workspace
+from app.models.entities import ConnectedApp, Delivery, OutsideCall, StreamDecision, Workspace
 from app.schemas.apps import DeliveryOut, Message
 from app.services.access import SYSTEM, Viewer
-from app.services.activity import record, utc
-from app.services.connectors import SENDERS, Fix, Refused
-from app.services.profiler import ID_VALUE
-from app.services.tracing import describe
+from app.services.activity import order_reference, record, utc
+from app.services.connectors import (
+    SENDERS,
+    TOOLS,
+    Fix,
+    Refused,
+    Unclear,
+    Withheld,
+    outside,
+    state_of,
+)
+from app.services.tracing import describe, recorder
 from app.services.workspaces import Conflict
 
 WAITS_S = (1, 4, 16)
-ORDER_ID_CHARS = 40
 logger = logging.getLogger(__name__)
-
-
-def order_reference(decision: StreamDecision) -> str:
-    """How a message names an order. The id is what a visitor or a file gave, so anything that is not
-    shaped like an id is replaced by a reference of our own."""
-    order = decision.external_row_id
-    if len(order) <= ORDER_ID_CHARS and re.fullmatch(ID_VALUE, order):
-        return order
-    return f"ref-{decision.id.hex[:12]}"
 
 
 def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
@@ -54,7 +53,9 @@ def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
     )
 
 
-def messages(decision: StreamDecision, workspace: Workspace, on: dict[str, bool]) -> list[Message]:
+async def messages(
+    session: AsyncSession, decision: StreamDecision, workspace: Workspace, on: dict[str, bool]
+) -> list[Message]:
     """`on` is what `switched` answered."""
     fix = fix_of(decision, workspace)
     if fix is None:
@@ -62,8 +63,16 @@ def messages(decision: StreamDecision, workspace: Workspace, on: dict[str, bool]
     out = []
     for name, app in SENDERS.items():
         title, body = app.message(fix)
-        state = "off" if app.STATE == "ready" and not on[name] else app.STATE
-        out.append(Message(app=name, state=state, title=title, body=body))
+        state, detail = state_of(name, workspace)
+        why = detail if state in ("needs_key", "failing") else None
+        if name in TOOLS and outside.is_set_up(name, workspace):
+            try:
+                await outside.line_of(session, decision, workspace)
+            except Withheld as withheld:
+                why = str(withheld)
+        if state == "ready" and not on[name]:
+            state = "off"
+        out.append(Message(app=name, state=state, title=title, body=body, why=why))
     return out
 
 
@@ -93,8 +102,13 @@ async def queue(
             app=name,
             title=title,
             body=body,
-            payload={"order": fix.order, "changes": fix.changes},
-            status="waiting" if app.STATE == "ready" else "not_connected",
+            payload={
+                "order": fix.order,
+                "changes": fix.changes,
+                # Only this knows it: a fix that a workflow starts alone is stored as "approved".
+                "by_itself": decision.execution_status == "auto_executed" or actor is SYSTEM,
+            },
+            status="waiting" if name not in TOOLS or outside.is_set_up(name, workspace) else "not_connected",
         )
         session.add(delivery)
         if delivery.status == "waiting":
@@ -119,14 +133,15 @@ def delivery_out(delivery: Delivery, order: str) -> DeliveryOut:
 
 
 async def reopen(session: AsyncSession, delivery: Delivery) -> None:
-    """A person's "send it again" for a delivery that failed or whose outcome is not known."""
+    """A person's "send it again" for a delivery that was not sent or whose outcome is not known."""
+    payload = {key: value for key, value in delivery.payload.items() if key != "by_itself"}
     reopened = await session.execute(
         update(Delivery)
-        .where(Delivery.id == delivery.id, Delivery.status.in_(("failed", "unsure")))
-        .values(status="waiting", attempts=0, last_error=None)
+        .where(Delivery.id == delivery.id, Delivery.status.in_(("failed", "unsure", "not_sent")))
+        .values(status="waiting", attempts=0, last_error=None, payload=payload)
     )
     if not reopened.rowcount:
-        raise Conflict("Only a delivery that failed, or whose outcome is not known, can be sent again.")
+        raise Conflict("Only a delivery that was not sent, or whose outcome is not known, can be sent again.")
 
 
 async def waiting_of(session: AsyncSession, workspace: Workspace) -> list[uuid.UUID]:
@@ -140,6 +155,7 @@ async def waiting_of(session: AsyncSession, workspace: Workspace) -> list[uuid.U
 class Sender:
     """Sends waiting deliveries. A refused one is tried again after 1, 4 and 16 s, then left as failed.
 
+    The practice orders are tried at once; an outside app only in the background (`tasks`, by delivery id).
     `beat` is for the heartbeat: it sends what a crash or a restart left behind.
     """
 
@@ -152,21 +168,37 @@ class Sender:
         self.sessions = sessions
         self.clock = clock
         self.sleep = sleep
-        self.retries: set[asyncio.Task] = set()
+        self.tasks: dict[uuid.UUID, asyncio.Task] = {}
+        # shortcut: one API process; count in the database under a lock when there are two.
+        self.one_outside = asyncio.Lock()
 
     async def send(self, ids: list[uuid.UUID]) -> None:
-        """One try for each now; later tries run in the background."""
+        """One try now for each practice order; everything else runs in the background."""
+        async with self.sessions() as session:
+            found = await session.execute(select(Delivery.id, Delivery.app).where(Delivery.id.in_(ids)))
+            apps = dict(found.all())
         for delivery_id in ids:
-            wait = await self.attempt(delivery_id, self.clock())
-            if wait:
-                task = asyncio.create_task(self._retry(delivery_id, wait))
-                self.retries.add(task)
-                task.add_done_callback(self.retries.discard)
+            app = apps.get(delivery_id)
+            if app in TOOLS:
+                self._start(delivery_id, app)
+            elif wait := await self.attempt(delivery_id, self.clock()):
+                self._start(delivery_id, app, wait)
 
-    async def _retry(self, delivery_id: uuid.UUID, wait: float) -> None:
-        while wait:
-            await self.sleep(wait)
-            wait = await self.attempt(delivery_id, self.clock())
+    def _start(self, delivery_id: uuid.UUID, app: str, wait: float = 0) -> None:
+        if delivery_id not in self.tasks:
+            task = asyncio.create_task(self._later(delivery_id, app, wait))
+            self.tasks[delivery_id] = task
+            task.add_done_callback(lambda _: self.tasks.pop(delivery_id, None))
+
+    async def _later(self, delivery_id: uuid.UUID, app: str, wait: float | None) -> None:
+        while wait is not None:
+            if wait:
+                await self.sleep(wait)
+            if app in TOOLS:
+                # Before the claim, or a message still here would show as "may have arrived".
+                await outside.checked.wait()
+            async with self.one_outside if app in TOOLS else nullcontext():
+                wait = await self.attempt(delivery_id, self.clock())
 
     async def attempt(self, delivery_id: uuid.UUID, now: datetime) -> float | None:
         """Tries once, unless the business is stopped or someone else has it. Returns the wait before the next try."""
@@ -187,14 +219,23 @@ class Sender:
             delivery = await session.get(Delivery, delivery_id)
             if delivery is None:  # the replay was reset or the business removed meanwhile
                 return None
-            app, attempts, error = delivery.app, delivery.attempts, None
+            app, attempts, error, url = delivery.app, delivery.attempts, None, None
             try:
                 workspace = await session.get(Workspace, delivery.workspace_id)
-                if (await switched(session, workspace))[app]:
-                    delivery.external_url = await SENDERS[app].send(session, delivery)
+                if not (await switched(session, workspace))[app]:
+                    status, error = "failed", "The app was switched off before this was sent."
+                elif app in TOOLS:
+                    url = await self._send_outside(session, delivery, workspace, now)
                     status = "sent"
                 else:
-                    status, error = "failed", "The app was switched off before this was sent."
+                    url = await SENDERS[app].send(session, delivery)
+                    status = "sent"
+            except Withheld as withheld:
+                await session.rollback()
+                status, error = "not_sent", str(withheld)
+            except Unclear as unclear:
+                await session.rollback()
+                status, error = "unsure", str(unclear)
             except Refused as refused:
                 await session.rollback()
                 status, error = "waiting" if attempts <= len(WAITS_S) else "failed", describe(refused)
@@ -207,6 +248,8 @@ class Sender:
             if delivery is None:  # removed while it was being sent
                 return None
             delivery.status, delivery.last_error, delivery.updated_at = status, error, now
+            if status == "sent":
+                delivery.external_url = url
             # Unchanged since the claim, it would be left out and the column would write the clock's time.
             flag_modified(delivery, "updated_at")
             if status != "waiting":
@@ -214,7 +257,7 @@ class Sender:
                 decision = await session.get(StreamDecision, delivery.decision_id)
                 record(
                     session,
-                    "delivery_sent" if status == "sent" else "delivery_failed",
+                    {"sent": "delivery_sent", "not_sent": "delivery_not_sent"}.get(status, "delivery_failed"),
                     SYSTEM,
                     workspace,
                     decision,
@@ -224,20 +267,51 @@ class Sender:
             await session.commit()
             return WAITS_S[attempts - 1] if status == "waiting" else None
 
+    async def _send_outside(
+        self, session: AsyncSession, delivery: Delivery, workspace: Workspace, now: datetime
+    ) -> str | None:
+        """Checks what may go, counts the try in its own commit, then calls. Returns a link to what was made."""
+        app = delivery.app
+        decision = await session.get(StreamDecision, delivery.decision_id)
+        line = await outside.line_of(session, decision, workspace)
+        account = outside.account(app)
+        over = await outside.over_limit(session, app, delivery.payload.get("by_itself", False), now)
+        if over:
+            raise Withheld(over)
+        # Committed before the call, so that a try counts whatever becomes of it.
+        session.add(OutsideCall(app=app, created_at=now))
+        await session.commit()
+        with recorder.run(
+            "send_to_app", part="apps", workspace_id=workspace.id, decision_id=decision.id
+        ) as run:
+            run.set(app=app, status="unsure")
+            module, target = SENDERS[app], outside.target(app)
+            try:
+                data = await outside.execute(app, account, module.arguments(delivery, target, line))
+            except Refused:
+                run.set(status="refused")
+                raise
+            run.set(status="sent")
+        return module.link(data, target, line)
+
     async def beat(self, now: datetime) -> None:
         async with self.sessions() as session:
             waiting = (
                 await session.execute(
-                    select(Delivery.id, Delivery.attempts, Delivery.updated_at)
+                    select(Delivery.id, Delivery.app, Delivery.attempts, Delivery.updated_at)
                     .where(Delivery.status == "waiting")
                     .order_by(Delivery.created_at)
                 )
             ).all()
-        for delivery_id, attempts, tried_at in waiting:
+        for delivery_id, app, attempts, tried_at in waiting:
             if not attempts or utc(tried_at) + timedelta(seconds=WAITS_S[attempts - 1]) <= now:
-                await self.attempt(delivery_id, now)
+                if app in TOOLS:
+                    self._start(delivery_id, app)
+                else:
+                    await self.attempt(delivery_id, now)
 
     async def close(self) -> None:
-        for task in self.retries:
+        tasks = list(self.tasks.values())
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(*self.retries, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)

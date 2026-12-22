@@ -96,6 +96,15 @@ services:
       NEBIUS_S3_KEY_ID: ${NEBIUS_S3_KEY_ID:-}
       NEBIUS_S3_SECRET: ${NEBIUS_S3_SECRET:-}
       SECRETS_KEY: ${SECRETS_KEY:-}
+      COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
+      ORDER_SHEET_ID: ${ORDER_SHEET_ID:-}
+      TODO_REPO: ${TODO_REPO:-}
+      CALENDAR_ID: ${CALENDAR_ID:-}
+      CHAT_CHANNEL: ${CHAT_CHANNEL:-}
+      OUTSIDE_SENDS_PER_HOUR: ${OUTSIDE_SENDS_PER_HOUR:-20}
+      OUTSIDE_SENDS_PER_DAY: ${OUTSIDE_SENDS_PER_DAY:-75}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      NEBIUS_TRACING_KEY: ${NEBIUS_TRACING_KEY:-}
       # Inside the container the key is always at this place; the volume below puts it there.
       NEBIUS_PRIVATE_KEY_PATH: ${NEBIUS_PRIVATE_KEY_PATH:+/run/secrets/nebius.pem}
       GPU_SPEND_LIMIT_USD: ${GPU_SPEND_LIMIT_USD:-0}

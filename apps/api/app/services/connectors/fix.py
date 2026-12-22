@@ -17,9 +17,15 @@ class Fix:
     at_stake_usd: float
     worth_usd: float
 
+    # Names are written with spaces: people read words, and Markdown reads _x_ as italics.
+    @property
+    def problem_name(self) -> str:
+        return self.problem.replace("_", " ")
+
     @property
     def change_list(self) -> str:
-        return ", ".join(f"{column} = {value}" for column, value in self.changes.items())
+        changes = ", ".join(f"{column} = {value}" for column, value in self.changes.items())
+        return changes.replace("_", " ")
 
     @property
     def figures(self) -> str:

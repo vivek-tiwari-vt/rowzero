@@ -139,8 +139,13 @@ class Api:
 
 
 @asynccontextmanager
-async def running(settings: Settings, gpu: GpuClient, llm: NebiusLLM | None = None) -> AsyncIterator[Api]:
-    app = create_app(settings, gpu=gpu, llm=llm)
+async def running(
+    settings: Settings,
+    gpu: GpuClient,
+    llm: NebiusLLM | None = None,
+    outside: httpx.AsyncBaseTransport | None = None,
+) -> AsyncIterator[Api]:
+    app = create_app(settings, gpu=gpu, llm=llm, outside_transport=outside)
     transport = httpx.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),

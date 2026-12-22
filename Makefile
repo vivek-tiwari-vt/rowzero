@@ -1,5 +1,5 @@
 .PHONY: verify-phase0 seed seed-check smoke-kumo infra-up infra-check infra-down api worker worker-kumo web dev gpu-up \
-        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e test-trainer allow-renting smoke-train bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
+        test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-e2e test-trainer allow-renting smoke-train check-apps bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
 
 UV := uv run --python 3.12
 BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
@@ -72,6 +72,10 @@ allow-renting:
 # The first real run on Nebius. It costs money: make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 3'
 smoke-train:
 	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/smoke_train.py $(SMOKE_ARGS)
+
+# One real call to each outside part that is set up in .env: make check-apps CHECK_ARGS='--read-only'
+check-apps:
+	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/check_apps.py $(CHECK_ARGS)
 
 eval-llm:
 	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev python -m evals.run

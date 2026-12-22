@@ -177,3 +177,35 @@ async def test_a_refused_request_is_not_retried_on_the_fallback(
     with pytest.raises(WorkerRejected, match="422"):
         await client.sync(bad)
     assert other.contexts == {}
+
+
+async def test_the_engine_is_the_one_that_answered_the_orders(gpu: GpuClient, worker: Worker) -> None:
+    """A probe asks the first worker even while the second one answers, so it only fills an empty name."""
+    await gpu.probe(2.0)
+    assert gpu.engine == "cpu-dev-fallback"
+    gpu.engine = "kumo-tabular-small-cpu"
+    await gpu.probe(2.0)
+    assert gpu.engine == "kumo-tabular-small-cpu"
+
+
+def test_the_names_of_nvidias_engines_match_the_workers() -> None:
+    assert api_contracts.NVIDIA_ENGINES == {contracts.ENGINE_CUDA, contracts.ENGINE_CPU}
+
+
+async def test_a_first_worker_that_only_answers_probes_does_not_name_the_engine(
+    worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    """It says NVIDIA on /health but fails to score, so the second worker's stand-in is what answers."""
+
+    def half_broken(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"engine_used": "kumo-tabular-small-cpu"})
+        return httpx.Response(500)
+
+    first = Tier(
+        "primary", httpx.AsyncClient(transport=httpx.MockTransport(half_broken), base_url="http://primary")
+    )
+    gpu = GpuClient([first, tier("fallback", worker)], score_timeout_s=3.0)
+    await gpu.score(bundle_of(templates[0]), templates[0].validation[:2])
+    await gpu.probe(2.0)
+    assert gpu.engine == "cpu-dev-fallback"

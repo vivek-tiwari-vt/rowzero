@@ -1,14 +1,21 @@
 """Connected apps, the messages sent to them, and the practice order system built into the demo."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from app.schemas.profile import Contract, LeverValue
 
 AppGroup = Literal["act", "think", "record", "learn"]
-AppState = Literal["ready", "off", "needs_key", "failing"]
-DeliveryStatus = Literal["waiting", "sent", "failed", "unsure", "not_connected"]
+AppState = Literal["ready", "off", "needs_key", "failing", "stand_in"]
+DeliveryStatus = Literal["waiting", "sent", "failed", "unsure", "not_connected", "not_sent"]
+
+
+class State(NamedTuple):
+    """A part's state and the sentence that says why."""
+
+    state: AppState
+    detail: str
 
 
 class AppOut(Contract):
@@ -30,12 +37,13 @@ class AppSwitch(Contract):
 
 
 class Message(Contract):
-    """The exact text an app would get."""
+    """The exact text an app would get. `why` says why this order would not be sent; None when it would."""
 
     app: str
     state: AppState
     title: str
     body: str
+    why: str | None = None
 
 
 class DeliveryOut(Contract):
