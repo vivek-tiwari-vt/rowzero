@@ -24,7 +24,7 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 - `Viewer(kind, user, team, guest_hash)` comes from one dependency and never raises.
 - State-changing requests whose `Origin` is foreign are refused (403). Own means: the host in `X-Forwarded-Host` (set by the web server's proxy), else `Host`, or one of `CORS_ORIGINS`. No `Origin` header is allowed (scripts, tests). Lax cookies plus this check are the cross-site defence.
 - Browsers reach the API only through the web server's address (`/api/v1`, a Next rewrite), in development, tests and on the public link, so cookies are first-party. "Over https" is the first value of `X-Forwarded-Proto`, else the request's own scheme.
-- `TRUSTED_PROXY_HOPS` is 1 behind the web server and 2 behind ngrok and the web server; otherwise all visitors would share one address and one limit. The end-to-end tests sign in through the web server.
+- `TRUSTED_PROXY_HOPS` is the number of proxies in front of the web server: 0 with none, 1 behind ngrok or one front proxy that overwrites `X-Forwarded-For`. The web server adds no address of its own, so it is not counted. Never publish the API's or the web server's own port beside the proxy. The end-to-end tests sign in through the web server.
 - Sign-up creates a team with the user as admin. Signing up or in moves the businesses and screens this browser added into the team.
 - Try a ready-made team: creates a demo team with three members (admin, approver, viewer; no passwords, addresses under `example.com`), signs in as the admin. `switch` works only inside a demo team. Demo teams older than 24 hours are removed with what they own by the heartbeat.
 - An invite is a link shown once, valid 7 days, single use. The last admin cannot leave, be removed or be given another role. Removing a member or changing a password ends their other sessions.
@@ -413,3 +413,28 @@ Every stored step is also sent to Nebius Tracing over gRPC when `NEBIUS_TRACING_
 ## 11. The demo's week
 
 `make demo-seed` scores each demo business's orders, answers part of them as a person would, runs the workflows and comparisons, and lays the orders over the seven days before. **Only times are moved; no duration, score, answer time or uptime is.** The screens say that these are sample orders. Each business has its own rhythm, limit and rules. What the seed left is stored, and an hour without use puts the demo back to it. How an order truly ended counts once the order is a day old, or as soon as a person says so.
+
+## 12. Limits
+
+What a visitor of the public link cannot go past. "Code" means a constant: change it where it is defined.
+
+| Limit | Default | Set in |
+|---|---|---|
+| Request body: a file upload (multipart); everything else. Over it: 413 | 10 MB; 1 MB | code, `routes/deps.py` (Next.js passes on no more than 10 MB) |
+| Uploaded file; picture | 10 MB less 64 KB; 4 MB | `routes/deps.py`; `services/vision.py`; the page's words: `apps/web/src/lib/connectDraft.ts` |
+| Table: rows; columns; one text; unpacked size | 100,000; 200; 10,000 characters; 200 MB | code, `services/profiler.py` (checked before a file is unpacked) |
+| Tables read or profiled at once | 2 | code, `services/profiler.py` |
+| Rules in words; possible fixes; answers to one fix; a name, value or condition | 4,000 characters; 8; 8; 200 characters | code, `schemas/api.py`, `schemas/profile.py`; every request field has a maximum, and a test proves it |
+| One order of one's own; a demo | 20 KB, the business's columns only; only the demo's own orders, by id | code, `services/scoring.py` |
+| Businesses; own AIs, for each guest or team | 10; 10 | code, `services/workspace_builder.py`, `services/own_ai/store.py` |
+| Stored versions of a business's rules | the newest 50, the first, and each one an order or the demo's seed names | code, `services/workspaces.py` |
+| A guest's own business that nobody opens or changes | removed after 14 days | code, `services/idle_businesses.py` |
+| Per address and 15 minutes: scores, table uploads and writes; model runs and new businesses; sign-in; written screens | 300; 30; 20; 20 | `RATE_LIMIT_SCORES_PER_15M`, `RATE_LIMIT_FORENSICS_PER_15M`, `RATE_LIMIT_AUTH_PER_15M`; `main.py` |
+| Language model calls a day, not counting "Train your own AI" | $1.00 | `LLM_SPEND_LIMIT_USD_PER_DAY` |
+| Inside it, the Arena's language-model lane a day | $0.25 | `ARENA_SPEND_LIMIT_USD_PER_DAY` |
+| "Train your own AI": Token Factory a day; rented GPUs in all | $2; $0 | `TOKEN_SPEND_LIMIT_USD_PER_DAY`, `GPU_SPEND_LIMIT_USD` |
+| Messages to outside apps, an hour; a day | 20; 75 | `OUTSIDE_SENDS_PER_HOUR`, `OUTSIDE_SENDS_PER_DAY` |
+
+The daily dollar limits start again at 00:00 UTC. A call reserves its dearest cost before it is made; a model with no known price counts as the dearer listed one. `GET /spending` shows each limit and what is used.
+
+**Who can reach what.** `docker-compose.yml` opens only the web server to other machines; every other port is bound to `127.0.0.1`. The Postgres password is `POSTGRES_PASSWORD` (the development default without it). The model worker answers every route but `/health` with 401 unless the request carries `WORKER_TOKEN` as a bearer token; without the setting it checks nothing, so `docker-compose.nebius-gpu.yml`, whose worker is on another machine, requires it on both sides.

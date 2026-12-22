@@ -1,3 +1,4 @@
+import hmac
 import logging
 import os
 import re
@@ -7,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 from adapters.tabular_foundation import select_engine
 from checkpoint_store import store_from_env
@@ -38,6 +40,16 @@ def create_app(worker: Worker | None = None) -> FastAPI:
 
     app = FastAPI(title="RowZero GPU worker", version="3.0.0", lifespan=lifespan)
     app.state.worker = worker
+
+    token = os.environ.get("WORKER_TOKEN", "")
+
+    @app.middleware("http")
+    async def require_token(request: Request, call_next):
+        """With WORKER_TOKEN set, every route but /health needs it."""
+        sent = request.headers.get("authorization", "").encode()
+        if token and request.url.path != "/health" and not hmac.compare_digest(sent, f"Bearer {token}".encode()):
+            return JSONResponse({"detail": "The worker needs its token."}, status_code=401)
+        return await call_next(request)
 
     @app.middleware("http")
     async def log_trace_id(request: Request, call_next):

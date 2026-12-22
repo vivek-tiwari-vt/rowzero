@@ -454,18 +454,12 @@ async def test_nothing_a_visitor_typed_leaves(
 ) -> None:
     await switch_on(api_apps, "chat")
     rows = demo_of(templates).stream[:40]
-    # An id of the visitor's own, and a demo's id with one value changed.
-    own = [rows[i] | {"event_id": f"own-{i}"} for i in range(40)]
+    # A demo scores only its own stored rows: an id of the visitor's own is refused, a changed value unused.
+    own = [rows[0] | {"event_id": "own-1"}]
+    assert (await api_apps.client.post(f"{BASE}/score", json={"rows": own})).status_code == 422
     changed = [row | {"cart_total_usd": row["cart_total_usd"] + 1} for row in rows]
-    for typed in (own, changed):
-        decision = next(d for d in await score(api_apps, typed) if d["execution_status"] != "no_action")
-        path = f"{V1}/decisions/{decision['id']}/messages"
-        assert (
-            next(m for m in (await api_apps.client.get(path)).json() if m["app"] == "chat")["why"] == NOT_OURS
-        )
-        await approve(api_apps, decision)
-        await sent(api_apps)
-        assert await not_sent(api_apps) == NOT_OURS
+    decision = next(d for d in await score(api_apps, changed) if d["execution_status"] != "no_action")
+    assert decision["value_at_risk_usd"] in [row["cart_total_usd"] for row in rows]
 
     # A typed price, put back before the approval, and a typed number as a new value.
     levers = (await api_apps.client.get(BASE)).json()["controllable_levers"]
@@ -513,14 +507,12 @@ async def test_a_business_of_a_visitor_or_a_team_sends_nothing(
 
 @given(
     typed=st.text(min_size=12, max_size=60).map(lambda text: f"typed:{text}"),
-    # An id that a message would name letter for letter.
-    ident=st.from_regex(r"[a-z0-9]{12,30}", fullmatch=True),
 )
 @hypothesis_settings(
     max_examples=8, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 def test_no_text_put_in_a_row_reaches_a_request(
-    tmp_path: Path, templates: list[SeedTemplate], typed: str, ident: str
+    tmp_path: Path, templates: list[SeedTemplate], typed: str
 ) -> None:
     async def run() -> None:
         from adapters.fallback_engine import CalibratedHybridFallbackEngine
@@ -539,10 +531,7 @@ def test_no_text_put_in_a_row_reaches_a_request(
             await switch_on(api)
             template = demo_of(templates)
             free = template.free_text_column
-            rows = [
-                row | {free: typed, template.id_column: f"{ident}-{i}"}
-                for i, row in enumerate(template.stream[:40])
-            ]
+            rows = [row | {free: typed} for row in template.stream[:40]]
             held = [d for d in await score(api, rows) if d["execution_status"] == "awaiting_approval"]
             assert held
             for decision in held:
@@ -550,7 +539,6 @@ def test_no_text_put_in_a_row_reaches_a_request(
             await sent(api)
             said = b"".join(r.content + str(r.url).encode() for r in fake.requests).decode()
             assert typed not in said and json.dumps(typed)[1:-1] not in said
-            assert ident not in said
 
     asyncio.run(run())
 

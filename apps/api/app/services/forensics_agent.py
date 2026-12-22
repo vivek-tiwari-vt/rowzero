@@ -228,7 +228,7 @@ async def write_brief(llm: NebiusLLM, messages: list[dict[str, Any]], usage: Llm
     try:
         return BriefDraft.model_validate(parse_json(reply.text))
     except ValidationError as error:
-        raise LlmReplyInvalid(f"The model's brief does not have the required fields: {error}") from error
+        raise LlmReplyInvalid("The model's brief does not have the required fields. Try again.") from error
 
 
 async def investigate(

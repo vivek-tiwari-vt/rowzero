@@ -4,7 +4,7 @@ from itertools import zip_longest
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import AnchorRow, Policy, Workspace, WorkspaceRow
@@ -13,11 +13,13 @@ from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.access import Viewer, can_see, is_owner
 from app.services.activity import record
 from app.services.counterfactual import constraint_columns
-from app.services.profiler import profile_frame, redact_row
+from app.services.profiler import TableRefused, check_size, off_loop, profile_frame, redact_row
 from app.services.workspaces import Conflict, Rejected, summary
 
 MAX_ANCHORS = 32
 VALIDATION_ROWS = 40
+# For each guest or team.
+MAX_BUSINESSES = 10
 STREAM_ROWS_KEPT = 2000
 
 
@@ -75,10 +77,18 @@ async def create_workspace(
     """Turns uploaded rows and an operator's settings into a workspace with anchors, a validation slice and a stream."""
     if config.database_uri is not None:
         raise Rejected(
-            "External database URIs are switched off on this server (ALLOW_EXTERNAL_DB_URI=false), so it never "
-            "connects to a host a visitor names. Upload a CSV or Parquet file instead."
-            if not allow_external_db_uri
-            else "This build has no database connector. Upload a CSV or Parquet file instead."
+            "This build has no database connector. Upload a CSV or Parquet file instead."
+            if allow_external_db_uri
+            else "Connecting to a database is switched off on this server. Upload a CSV or Parquet file instead."
+        )
+    owner = (
+        Workspace.owner_team_id == viewer.team.id
+        if viewer.team
+        else Workspace.owner_guest_hash == viewer.guest_hash
+    )
+    if await session.scalar(select(func.count()).select_from(Workspace).where(owner)) >= MAX_BUSINESSES:
+        raise Rejected(
+            f"You have {MAX_BUSINESSES} businesses, which is the most. Remove one before adding another."
         )
     slug = config.slug
     taken_by = await session.scalar(select(Workspace).where(Workspace.slug == slug))
@@ -88,7 +98,11 @@ async def create_workspace(
         # A 409 would tell the visitor that somebody else's business exists.
         slug = f"{slug[:33]}_{secrets.token_hex(3)}"
 
-    profile = profile_frame(frame, target_column=config.target_column)
+    try:
+        check_size(len(frame), len(frame.columns))
+    except TableRefused as error:
+        raise Rejected(str(error)) from error
+    profile = await off_loop(profile_frame, frame, config.target_column)
     kinds = {column.name: column.kind for column in profile.columns}
     for role, name in (("target", config.target_column), ("value-at-risk", config.value_at_risk_column)):
         if name not in kinds:
@@ -101,13 +115,13 @@ async def create_workspace(
             raise Rejected(f"The {role} column {name!r} must be a numeric column of the data.")
     unknown = set(config.safe_classes) - set(config.class_descriptions)
     if unknown:
-        raise Rejected(f"safe_classes names {sorted(unknown)}, which class_descriptions does not describe.")
+        raise Rejected("Every safe answer needs a description.")
     outcomes = {config.target_column, config.regression_column}
     check_levers(config.controllable_levers, profile, outcomes)
     for column in profile.columns:
         column.description = config.column_descriptions.get(column.name, "")
 
-    rows = records(frame)
+    rows = await off_loop(records, frame)
     labels = [
         str(row[config.target_column]) if row[config.target_column] is not None else None for row in rows
     ]
@@ -117,8 +131,8 @@ async def create_workspace(
     validation_positions = [labelled[index] for index in chosen[MAX_ANCHORS:]]
     if len(anchor_positions) < 2:
         raise Rejected(
-            f"At least 2 rows need a value in {config.target_column!r} that is one of the described classes "
-            f"({sorted(config.class_descriptions)}); found {len(anchor_positions)}."
+            f"At least 2 rows need a value in {config.target_column!r} that is one of the described answers; "
+            f"found {len(anchor_positions)}."
         )
     valued = [
         position

@@ -29,7 +29,7 @@ async def apps_of(
     session: AsyncSession,
     workspace: Workspace,
     parts: list[PartOut],
-    nebius_project_id: str,
+    can_rent: bool,
     engine: str | None,
     web: State,
     tracing: State,
@@ -84,7 +84,7 @@ async def apps_of(
         out.append(row(name, group, state, detail, state == "ready"))
     for name, (group, state, detail) in FIXED.items():
         out.append(row(name, group, state, detail, state == "ready"))
-    project = "ready" if nebius_project_id else "needs_key"
-    why = "The Nebius project is set." if nebius_project_id else "Not connected: needs a Nebius project."
-    out.append(row("nebius_gpu", "learn", project, why, bool(nebius_project_id)))
+    rent = "ready" if can_rent else "needs_key"
+    why = "Renting a machine is set up." if can_rent else "Not connected: renting a machine is not set up."
+    out.append(row("nebius_gpu", "learn", rent, why, can_rent))
     return out

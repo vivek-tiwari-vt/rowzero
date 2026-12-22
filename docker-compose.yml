@@ -1,12 +1,13 @@
 services:
   postgres:
+    restart: unless-stopped
     image: docker.io/library/postgres:16-alpine
     environment:
       POSTGRES_USER: rowzero
-      POSTGRES_PASSWORD: rowzero
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rowzero}
       POSTGRES_DB: rowzero
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,28 +17,32 @@ services:
       retries: 10
 
   redis:
+    restart: unless-stopped
     image: docker.io/library/redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
   objectstore:
+    restart: unless-stopped
     image: docker.io/rustfs/rustfs:1.0.7
     command: server /data --console-address ":9001"
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rowzero_local}
       RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rowzero_local_secret}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - objectdata:/data
 
   gpu_worker:
+    restart: unless-stopped
     build:
       context: ./services/gpu_worker
       dockerfile: Dockerfile.cpu
     environment:
       GPU_EXECUTION_BACKEND: ${GPU_EXECUTION_BACKEND:-auto}
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
       KUMO_TLP_MODEL_ID: ${KUMO_TLP_MODEL_ID:-nvidia/Kumo-Labs-Tabular-Language-Predictor}
       KUMO_TABULAR_MODEL_ID: ${KUMO_TABULAR_MODEL_ID:-nvidia/Kumo-Tabular}
       S3_ENDPOINT_URL: http://objectstore:9000
@@ -46,12 +51,13 @@ services:
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-rowzero-checkpoints}
       S3_REGION: ${S3_REGION:-eu-north1}
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     stop_grace_period: 10s
     depends_on:
       - objectstore
 
   api:
+    restart: unless-stopped
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -60,9 +66,10 @@ services:
       NEBIUS_BASE_URL: ${NEBIUS_BASE_URL:-https://api.tokenfactory.nebius.com/v1}
       NEBIUS_FAST_MODEL_ID: ${NEBIUS_FAST_MODEL_ID:-}
       NEBIUS_REASONING_MODEL_ID: ${NEBIUS_REASONING_MODEL_ID:-}
-      DATABASE_URL: postgresql+asyncpg://rowzero:rowzero@postgres:5432/rowzero
+      DATABASE_URL: postgresql+asyncpg://rowzero:${POSTGRES_PASSWORD:-rowzero}@postgres:5432/rowzero
       REDIS_URL: redis://redis:6379/0
       GPU_WORKER_URL: http://gpu_worker:8090
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
       GPU_WORKER_FALLBACK_URL: ${GPU_WORKER_FALLBACK_URL:-}
       S3_ENDPOINT_URL: http://objectstore:9000
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rowzero_local}
@@ -109,8 +116,10 @@ services:
       NEBIUS_PRIVATE_KEY_PATH: ${NEBIUS_PRIVATE_KEY_PATH:+/run/secrets/nebius.pem}
       GPU_SPEND_LIMIT_USD: ${GPU_SPEND_LIMIT_USD:-0}
       TOKEN_SPEND_LIMIT_USD_PER_DAY: ${TOKEN_SPEND_LIMIT_USD_PER_DAY:-2}
+      LLM_SPEND_LIMIT_USD_PER_DAY: ${LLM_SPEND_LIMIT_USD_PER_DAY:-1.00}
+      ARENA_SPEND_LIMIT_USD_PER_DAY: ${ARENA_SPEND_LIMIT_USD_PER_DAY:-0.25}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./datasets:/workspace/datasets:ro
       - ./services/trainer:/services/trainer:ro
@@ -124,6 +133,7 @@ services:
         condition: service_started
 
   web:
+    restart: unless-stopped
     build:
       context: ./apps/web
       dockerfile: Dockerfile

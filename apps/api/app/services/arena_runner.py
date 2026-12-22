@@ -27,7 +27,7 @@ from app.schemas.profile import Contract
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
 from app.services.gpu_client import GpuClient
-from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM, parse_json, token_cost
+from app.services.nebius_llm import ARENA, LlmReplyInvalid, LlmUnavailable, NebiusLLM, parse_json, token_cost
 from app.services.scoring import Meter, levers_of, score_features, value_at_risk
 from app.services.workspace_builder import stratified
 from app.services.workspaces import Rejected, enabled_anchors, rows_of
@@ -239,7 +239,9 @@ async def llm_row(
     async with gate:
         started = time.perf_counter()
         try:
-            reply = await llm.chat("fast", [{"role": "user", "content": prompt}], usage, max_tokens=200)
+            reply = await llm.chat(
+                "fast", [{"role": "user", "content": prompt}], usage, max_tokens=200, feature=ARENA
+            )
             answer = parse_json(reply.text)
             label = str(answer.get("label"))
             confidence = min(max(float(answer.get("confidence", 0.0)), 0.0), 1.0)
@@ -332,7 +334,7 @@ async def run_arena(
             LaneMetrics(
                 lane="csv_prompt_llm",
                 status="skipped",
-                detail="Nebius Token Factory is not connected (no NEBIUS_API_KEY), so this lane did not run.",
+                detail="Nebius Token Factory is not connected, so this lane did not run.",
             )
         )
 

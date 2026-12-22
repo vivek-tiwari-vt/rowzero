@@ -61,8 +61,10 @@ def checked(response: httpx.Response) -> httpx.Response:
     if response.status_code >= 500:
         response.raise_for_status()
     if response.status_code >= 400:
+        # The worker's own words may repeat the rows that were sent, so only the status is kept.
+        logger.warning("The model worker refused a request with status %s", response.status_code)
         raise WorkerRejected(
-            f"GPU worker refused the request ({response.status_code}): {response.text}",
+            "The scoring engine could not use this request.",
             for_record=f"status {response.status_code}",
         )
     return response
@@ -100,9 +102,9 @@ class GpuClient:
                 if cool_down:
                     tier.down_until = self.clock() + COOLDOWN_S
                 failures.append(f"{tier.name} ({tier.http.base_url}): {type(error).__name__}")
-        raise WorkerUnavailable(
-            "No GPU worker answered: " + "; ".join(failures) + ". Start one with `make worker`."
-        )
+        # Which worker and where is for the log; the message reaches visitors.
+        logger.warning("No model worker answered: %s", "; ".join(failures))
+        raise WorkerUnavailable("The scoring engine does not answer right now. Try again in a minute.")
 
     async def _sync_on(self, tier: Tier, bundle: GPUContextBundle, persist: bool) -> ContextSyncResponse:
         response = await tier.http.post(
@@ -244,8 +246,12 @@ class GpuClient:
             await tier.http.aclose()
 
 
-def gpu_client_from_urls(primary_url: str, fallback_url: str, score_timeout_s: float) -> GpuClient:
-    tiers = [Tier("primary", httpx.AsyncClient(base_url=primary_url))]
+def gpu_client_from_urls(
+    primary_url: str, fallback_url: str, score_timeout_s: float, token: str = ""
+) -> GpuClient:
+    """`token` is the workers' WORKER_TOKEN, when they ask for one."""
+    headers = {"authorization": f"Bearer {token}"} if token else None
+    tiers = [Tier("primary", httpx.AsyncClient(base_url=primary_url, headers=headers))]
     if fallback_url:
-        tiers.append(Tier("fallback", httpx.AsyncClient(base_url=fallback_url)))
+        tiers.append(Tier("fallback", httpx.AsyncClient(base_url=fallback_url, headers=headers)))
     return GpuClient(tiers, score_timeout_s)

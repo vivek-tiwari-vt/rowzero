@@ -180,7 +180,7 @@ test("files are checked against the API's size limits before upload", () => {
   assert.equal(checkFile({ name: "a.csv", size: 10, type: "text/csv" }), null);
   assert.equal(checkFile({ name: "a.png", size: 4 * 1024 * 1024, type: "image/png" }), null);
   assert.match(checkFile({ name: "a.png", size: 4 * 1024 * 1024 + 1, type: "image/png" }) ?? "", /at most 4 MB/);
-  assert.match(checkFile({ name: "a.csv", size: 26 * 1024 * 1024, type: "" }) ?? "", /at most 25 MB/);
+  assert.match(checkFile({ name: "a.csv", size: 11 * 1024 * 1024, type: "" }) ?? "", /at most 10 MB/);
   assert.match(checkFile({ name: "a.gif", size: 1, type: "image/gif" }) ?? "", /not a CSV/);
 });
 

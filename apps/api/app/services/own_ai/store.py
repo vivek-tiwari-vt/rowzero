@@ -68,6 +68,8 @@ from app.services.workspaces import (
 )
 
 MAX_EXAMPLES = 2000
+# For each guest or team.
+MAX_OWN_AIS = 10
 # The region the estimate is worked out for while no Nebius project is set.
 DEFAULT_REGION = "eu-north1"
 NOT_CONFIRMED = "Nebius has not confirmed that the machine stopped. It was asked; try again in a minute."
@@ -287,6 +289,12 @@ def new_slug(name: str) -> str:
     return f"{plain[:40] or 'ai'}-{secrets.token_hex(4)}"
 
 
+async def check_room(session: AsyncSession, who: Viewer) -> None:
+    mine = [getattr(OwnAi, name) == value for name, value in owned_by(who).items()]
+    if await session.scalar(select(func.count()).select_from(OwnAi).where(*mine)) >= MAX_OWN_AIS:
+        raise Rejected(f"You have {MAX_OWN_AIS} AIs of your own, which is the most. Remove one first.")
+
+
 def owned_by(who: Viewer) -> dict[str, object]:
     if who.team is not None:
         return {"owner_team_id": who.team.id}
@@ -311,6 +319,7 @@ async def create(
     own_ai: Own, session: AsyncSession, who: Viewer, workspace: Workspace, body: OwnAiCreate
 ) -> OwnAi:
     """The caller commits."""
+    await check_room(session, who)
     reason = refuse_goal(f"{body.name}. {body.goal}")
     if reason is None and own_ai.lm.llm.connected:
         reason = await _asked_about_goal(own_ai, body.goal)
@@ -333,6 +342,7 @@ async def create(
 
 async def copy(session: AsyncSession, who: Viewer, original: OwnAi, workspace: Workspace) -> OwnAi:
     """The examples go along; the attempts do not. The caller commits."""
+    await check_room(session, who)
     own = OwnAi(
         workspace_id=original.workspace_id,
         slug=new_slug(original.name),

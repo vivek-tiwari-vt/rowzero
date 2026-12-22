@@ -366,13 +366,15 @@ async def test_the_run_of_an_order_is_the_one_that_checked_it(api: Api) -> None:
 
 
 async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(
-    api_with_llm: Api, token_factory: ScriptedTokenFactory, capsys: pytest.CaptureFixture
+    api_with_llm: Api,
+    token_factory: ScriptedTokenFactory,
+    capsys: pytest.CaptureFixture,
+    templates: list[SeedTemplate],
 ) -> None:
     api = api_with_llm
     logs.setup()  # again, so that its handler writes to the output captured here
-    detail = (await api.client.get(f"{V1}/workspaces/fintech_checkout")).json()
-    row = dict(detail["anchors"][0]["row_payload"])
-    row[next(name for name, value in row.items() if isinstance(value, str))] = MARKER
+    row = dict(next(t for t in templates if t.slug == "fintech_checkout").stream[0])
+    row[next(name for name, value in row.items() if isinstance(value, str) and name != "event_id")] = MARKER
     token_factory.replies = [{"content": f"reply {MARKER}"}]
 
     scored = await api.client.post(f"{V1}/workspaces/fintech_checkout/score?q={MARKER}", json={"rows": [row]})
@@ -438,12 +440,10 @@ async def test_the_search_word_finds_an_orders_lines_and_nobody_elses(
     await api.client.post(f"{demo}/stream/control", json={"action": "reset"})
     assert await found(order_id)
 
-    # A typed id shaped like a phone number or a name is not kept in a public record.
+    # An id a visitor typed never reaches a public record: the demo does not score it.
     typed = [rows[0] | {"event_id": "4155550123"}, rows[1] | {"event_id": "john-smith"}]
-    await api.client.post(f"{demo}/score", json={"rows": typed})
+    assert (await api.client.post(f"{demo}/score", json={"rows": typed})).status_code == 422
     assert not await found("4155550123") and not await found("john-smith")
-    references = [line["external_row_id"] for line in await found("gift card triangulation")]
-    assert any(reference.startswith("ref-") for reference in references)
 
     other = browser(api)
     await sign_up(other, "other@shop.test")

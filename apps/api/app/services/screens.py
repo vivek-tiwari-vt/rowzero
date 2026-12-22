@@ -35,7 +35,7 @@ from app.services.access import Viewer
 from app.services.activity import record, utc
 from app.services.context_bundle import feature_kinds
 from app.services.insights import FINE
-from app.services.nebius_llm import LlmUnavailable, NebiusLLM
+from app.services.nebius_llm import LlmSpent, LlmUnavailable, NebiusLLM
 from app.services.query_tools import check_grouping
 from app.services.workspaces import Conflict, NotFound, Rejected, active_policy, get_owned
 
@@ -534,6 +534,8 @@ async def written(
                     if not refused and len(buffer) > MAX_PROGRAM:
                         refused = "A line is too long."
         except LlmUnavailable as error:
+            if isinstance(error, LlmSpent):
+                raise NotWritten(str(error), "today's budget is used up") from error
             message = "Token Factory stopped answering. Ask again in a moment."
             raise NotWritten(message, "Token Factory stopped answering") from error
         refused = refused or checker.finish()

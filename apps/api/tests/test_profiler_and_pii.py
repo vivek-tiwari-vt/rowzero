@@ -188,7 +188,7 @@ def test_read_table_rejects_other_file_types_and_oversized_files() -> None:
     with pytest.raises(ValueError, match="upload a .csv or .parquet file"):
         read_table(b"{}", "rows.json")
     too_many = pd.DataFrame({"n": range(MAX_ROWS + 1)}).to_csv(index=False).encode()
-    with pytest.raises(ValueError, match="the limit is 100000"):
+    with pytest.raises(ValueError, match="the limit is 100,000"):
         read_table(too_many, "big.csv")
 
 

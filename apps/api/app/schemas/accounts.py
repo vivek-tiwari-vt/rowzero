@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
-from app.schemas.profile import Contract
+from app.schemas.profile import Contract, Name
 
 Role = Literal["admin", "approver", "viewer"]
 Permission = Literal[
@@ -76,7 +76,7 @@ class Me(Contract):
 
 class ProfileUpdate(Contract):
     name: str | None = Field(default=None, min_length=1, max_length=60)
-    muted_kinds: list[str] | None = Field(default=None, max_length=40)
+    muted_kinds: list[Name] | None = Field(default=None, max_length=40)
 
 
 class PasswordChange(Contract):

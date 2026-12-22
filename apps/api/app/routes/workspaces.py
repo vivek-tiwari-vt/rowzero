@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import AnchorRow, OwnAi, Policy
+from app.models.entities import AnchorRow, Policy
 from app.routes.deps import (
     DataAdder,
     Keeper,
@@ -53,12 +54,14 @@ from app.services.arena_runner import run_arena
 from app.services.automations import save_orders
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
-from app.services.own_ai import store
-from app.services.profiler import profile_frame, redact_row
+from app.services.idle_businesses import opened, remove_business
+from app.services.profiler import off_loop, profile_frame, redact_row
 from app.services.scoring import (
     Meter,
+    demo_rows,
     evaluate,
     judged,
+    known_values,
     levers_of,
     masked,
     row_score,
@@ -78,10 +81,10 @@ from app.services.workspaces import (
     anchor_out,
     decision_out,
     decision_page,
-    delete_workspace,
     get_workspace,
     live_bundle,
     policy_out,
+    prune_policies,
     recent_arena_runs,
     recent_decisions,
     summary,
@@ -119,6 +122,7 @@ async def list_workspaces(request: Request, who: Who) -> list[WorkspaceSummary]:
 @router.post("", status_code=201)
 async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     """Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`)."""
+    limit_forensics(request)
     if request.headers.get("content-type", "").startswith("application/json"):
         config = WorkspaceCreate.model_validate_json(await request.body())
         if config.database_uri is None and not config.rows:
@@ -127,7 +131,11 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     else:
         form = await request.form()
         config = WorkspaceCreate.model_validate_json(str(form.get("config", "")))
-        frame = pd.DataFrame() if config.database_uri is not None else table(*await uploaded(form))
+        if config.database_uri is None:
+            limit_scores(request)
+            frame = await table(*await uploaded(form))
+        else:
+            frame = pd.DataFrame()
     state = request.app.state
     async with state.sessions() as session:
         created = await create_workspace(
@@ -143,6 +151,8 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
 async def detail(slug: str, request: Request, who: Who) -> WorkspaceDetail:
     async with request.app.state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
+        if workspace.owner_guest_hash is not None and is_owner(workspace, who):
+            await opened(session, workspace, datetime.now(UTC))
         policy = await active_policy(session, workspace)
         return WorkspaceDetail(
             slug=workspace.slug,
@@ -167,7 +177,7 @@ async def decisions(
     request: Request,
     who: Who,
     waiting: bool = False,
-    after: str | None = None,
+    after: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> DecisionPage:
     """The business's orders, newest first; with `waiting`, only those a person must decide."""
@@ -185,14 +195,7 @@ async def remove(slug: str, request: Request, who: DataAdder) -> None:
         workspace = await get_workspace(session, slug, who)
         if is_public(workspace):
             raise Forbidden("This is a demo business that everyone shares, so it cannot be removed.")
-        own_ai_ids = list(await session.scalars(select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)))
-        files = await store.clear_out(state.own, state.workflows, session, who, own_ai_ids)
-        await state.end_work(slug)
-        await delete_workspace(session, workspace)
-        record(session, "business_removed", who)
-        await session.commit()
-    await store.forget_files(state.own, files)
-    await state.gpu.drop(slug)
+        await remove_business(state.own, state.workflows, state.gpu, state.end_work, session, who, workspace)
 
 
 @router.patch("/{slug}/anchors/{anchor_id}")
@@ -256,8 +259,9 @@ async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
         limit_forensics(request)
         draft = await draft_from_image(request.app.state.llm, data, mime, pii_key(request))
         return IngestResponse(kind="image", draft=draft)
-    frame = table(data, filename)
-    profile = profile_frame(frame)
+    limit_scores(request)
+    frame = await table(data, filename)
+    profile = await off_loop(profile_frame, frame)
     return IngestResponse(
         kind="table",
         schema_profile=profile,
@@ -269,6 +273,7 @@ async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
 @router.put("/{slug}/policy")
 async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: RuleChanger) -> PolicyUpdated:
     """Stores a new policy version and lever set, then sends the new bundle to the worker, which checkpoints it."""
+    limit_scores(request)
     state = request.app.state
     async with state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
@@ -294,6 +299,8 @@ async def update_policy(slug: str, body: PolicyUpdate, request: Request, who: Ru
             }
             policy = Policy(workspace_id=workspace.id, version=policy.version + 1, **(kept | changes))
             session.add(policy)
+            await session.flush()
+            await prune_policies(session, workspace)
         await session.flush()
         synced, tier = await state.gpu.sync(await live_bundle(session, workspace, policy))
         limit_changed = {"execution_mode", "auto_approve_max_cost_usd"} & set(changes)
@@ -340,7 +347,13 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 scorer, bundle = await scorer_for(session, workspace, policy, state.gpu)
             with recorder.step("hide_details", part="api") as step:
                 profile = SchemaProfile.model_validate(workspace.schema_profile)
-                rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
+                if is_public(workspace):
+                    rows = await demo_rows(session, workspace, body.rows)
+                else:
+                    rows = [
+                        masked(known_values(row, workspace), workspace, policy, pii_key(request))
+                        for row in body.rows
+                    ]
                 step.set(rows=len(rows))
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
@@ -525,6 +538,6 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
 
 @router.get("/{slug}/arena/runs")
 async def arena_runs(slug: str, request: Request, who: Who) -> list[ArenaRunRecord]:
-    """The 20 most recent finished Arena runs of the workspace, newest first."""
+    """The newest finished Arena runs of the workspace at each number of examples, at most 5 of each, newest first."""
     async with request.app.state.sessions() as session:
         return await recent_arena_runs(session, await get_workspace(session, slug, who))

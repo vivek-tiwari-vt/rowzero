@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.api import ExecutionStatus
-from app.schemas.profile import Contract, LeverValue
+from app.schemas.profile import Contract, LeverValue, SentRow
 
 
 class FlowLink(Contract):
@@ -101,7 +101,7 @@ class UsualValue(Contract):
 
 
 class WhyRequest(Contract):
-    row: dict[str, Any]
+    row: SentRow
 
 
 class Reason(Contract):

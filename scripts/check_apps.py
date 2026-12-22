@@ -158,7 +158,10 @@ async def tracing(checks: Checks, settings: Settings, read_only: bool) -> None:
 
 async def nvidia(checks: Checks, settings: Settings) -> None:
     gpu = gpu_client_from_urls(
-        settings.gpu_worker_url, settings.gpu_worker_fallback_url, settings.gpu_timeout_s
+        settings.gpu_worker_url,
+        settings.gpu_worker_fallback_url,
+        settings.gpu_timeout_s,
+        settings.worker_token.get_secret_value(),
     )
 
     async def ask() -> str:

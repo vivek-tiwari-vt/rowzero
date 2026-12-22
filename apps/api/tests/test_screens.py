@@ -532,7 +532,7 @@ async def test_a_visitor_who_leaves_stops_the_model(writing: Api, writer: Writer
 
 async def test_without_a_key_the_answer_is_503_before_any_stream(api: Api) -> None:
     reply = await api.client.post(f"{DEMO}/screens/write", json={"question": "What costs most?"})
-    assert reply.status_code == 503 and "NEBIUS_API_KEY" in reply.json()["detail"]
+    assert reply.status_code == 503 and "Token Factory" in reply.json()["detail"]
 
 
 async def test_one_address_writes_twenty_screens_in_a_quarter_hour(writing: Api, writer: Writer) -> None:

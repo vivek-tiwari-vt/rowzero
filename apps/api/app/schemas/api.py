@@ -1,17 +1,32 @@
 """Request and response contracts of every /api/v1 endpoint (spec 6). Unknown keys are rejected."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.automations import DecidedBy
-from app.schemas.profile import Contract, ControllableLever, LeverValue, SchemaProfile
+from app.schemas.profile import (
+    MAX_COLUMNS,
+    MAX_LEVERS,
+    Contract,
+    ControllableLever,
+    LeverValue,
+    Name,
+    SchemaProfile,
+    SentRow,
+    SentValue,
+)
 from app.schemas.record import ActivityOut
 from app.schemas.workflows import WorkflowRunOut
 
 MAX_SCORE_ROWS = 64
+MAX_TABLE_ROWS = 100_000
+# The rules of a business, in words. They go into every prompt about it.
+MAX_POLICY_CHARS = 4000
+PolicyText = Annotated[str, StringConstraints(min_length=1, max_length=MAX_POLICY_CHARS)]
+Description = Annotated[str, StringConstraints(max_length=1000)]
 ExecutionMode = Literal["shadow", "copilot", "autonomous"]
 ExecutionStatus = Literal[
     "no_action",
@@ -169,16 +184,16 @@ class WorkspaceDetail(Contract):
 class WorkspaceCreate(Contract):
     slug: str = Field(pattern=r"^[a-z][a-z0-9_]{2,39}$")
     name: str = Field(min_length=1, max_length=80)
-    target_column: str
-    regression_column: str | None = None
-    value_at_risk_column: str
-    natural_language_policy: str = Field(min_length=1)
-    class_descriptions: dict[str, str] = Field(min_length=2, max_length=10)
-    safe_classes: list[str] = Field(min_length=1)
-    column_descriptions: dict[str, str] = Field(default_factory=dict)
-    controllable_levers: list[ControllableLever] = Field(default_factory=list)
-    rows: list[dict[str, Any]] | None = None
-    database_uri: str | None = None
+    target_column: Name
+    regression_column: Name | None = None
+    value_at_risk_column: Name
+    natural_language_policy: PolicyText
+    class_descriptions: dict[Name, Description] = Field(min_length=2, max_length=10)
+    safe_classes: list[Name] = Field(min_length=1, max_length=10)
+    column_descriptions: dict[Name, Description] = Field(default_factory=dict, max_length=MAX_COLUMNS)
+    controllable_levers: list[ControllableLever] = Field(default_factory=list, max_length=MAX_LEVERS)
+    rows: list[SentRow] | None = Field(default=None, max_length=MAX_TABLE_ROWS)
+    database_uri: str | None = Field(default=None, max_length=500)
 
 
 class WorkspaceCreated(Contract):
@@ -230,8 +245,8 @@ class AnchorUpdated(Contract):
 
 
 class PolicyUpdate(Contract):
-    natural_language_rules: str | None = Field(default=None, min_length=1)
-    controllable_levers: list[ControllableLever] | None = None
+    natural_language_rules: PolicyText | None = None
+    controllable_levers: list[ControllableLever] | None = Field(default=None, max_length=MAX_LEVERS)
     execution_mode: ExecutionMode | None = None
     risk_threshold: float | None = Field(default=None, gt=0, lt=1)
     ood_threshold: float | None = Field(default=None, gt=0, le=1)
@@ -251,7 +266,7 @@ class PolicyUpdated(Contract):
 
 
 class ScoreRequest(Contract):
-    rows: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_SCORE_ROWS)
+    rows: list[SentRow] = Field(min_length=1, max_length=MAX_SCORE_ROWS)
 
 
 class Telemetry(Contract):
@@ -270,8 +285,8 @@ class ScoreResponse(Contract):
 
 
 class WhatIfRequest(Contract):
-    row: dict[str, Any]
-    overrides: dict[str, LeverValue] = Field(default_factory=dict)
+    row: SentRow
+    overrides: dict[Name, SentValue] = Field(default_factory=dict, max_length=MAX_LEVERS)
 
 
 class RowScore(Contract):
@@ -306,7 +321,7 @@ class ApproveRequest(Contract):
 
 
 class FeedbackRequest(Contract):
-    corrected_label: str
+    corrected_label: Name
     rationale: str | None = Field(default=None, max_length=500)
 
 

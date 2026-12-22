@@ -2,6 +2,8 @@
 
 import base64
 import json
+import logging
+import math
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -10,9 +12,11 @@ from typing import Any, Literal
 
 import httpx
 from openai import AsyncOpenAI, BadRequestError, OpenAIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.api import LlmUsage, TokenFactoryHealth
-from app.services.own_ai.prices import token_prices
+from app.services.budget import Budget
+from app.services.own_ai.prices import PRICES, token_prices
 from app.services.tracing import recorder
 
 FAST_PRIORITY = ("nemotron-3-5-lightning", "nemotron*nano", "nemotron*flash", "nemotron*super")
@@ -29,6 +33,14 @@ THINKING_MIN_TOKENS = 4096
 MODELS_TIMEOUT_S = 15.0
 CHAT_TIMEOUT_S = 120.0
 Role = Literal["fast", "reasoning"]
+# "Train your own AI" has a daily limit of its own (spec 9.1), so its calls do not count against these.
+OWN_AI = "own_ai"
+# The language-model lane of the Arena, by far the biggest spender, has a share of the limit for itself.
+ARENA = "arena"
+# What a picture in a message is counted as before the call.
+IMAGE_TOKENS = 4000
+UNANSWERED = "Nebius Token Factory did not answer. Try again in a minute."
+logger = logging.getLogger(__name__)
 
 
 class LlmUnavailable(RuntimeError):
@@ -40,8 +52,28 @@ class LlmUnavailable(RuntimeError):
             self.for_record = for_record
 
 
+class LlmSpent(LlmUnavailable):
+    """Today's limit for calls to the language model is used up."""
+
+    def __init__(self) -> None:
+        super().__init__("Today's budget for the language model is used up. It is back at 00:00 UTC.")
+
+
 class LlmReplyInvalid(ValueError):
     pass
+
+
+def prompt_tokens(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> float:
+    """A generous count of the tokens sent, taken before the call: three characters each, a fixed number
+    for a picture."""
+    chars, pictures = len(json.dumps(tools)) if tools else 0, 0
+    for message in messages:
+        content = message.get("content") or ""
+        for part in content if isinstance(content, list) else [{"text": content}]:
+            pictures += part.get("type") == "image_url"
+            chars += len(part.get("text", ""))
+        chars += len(json.dumps(message["tool_calls"])) if message.get("tool_calls") else 0
+    return chars / 3 + pictures * IMAGE_TOKENS
 
 
 def normalize_slug(model_id: str) -> str:
@@ -156,6 +188,8 @@ class NebiusLLM:
         self.connected = False
         self.prices = (0.0, 0.0)
         """For a model that is not on the price list: dollars per million tokens; 0 and 0 means not set."""
+        self.daily = Budget(math.inf)
+        self.arena = Budget(math.inf)
         self.client = (
             AsyncOpenAI(
                 api_key=api_key,
@@ -192,6 +226,39 @@ class NebiusLLM:
         self.connected = True
         return True
 
+    def price(self, model: str) -> tuple[float, float]:
+        """What a limit counts: dollars per million tokens. An unknown price counts as the dearer listed one."""
+        known = token_prices(model)
+        if known:
+            return known
+        return self.prices if any(self.prices) else (PRICES.super_in.usd, PRICES.super_out.usd)
+
+    async def load_spending(self, session: AsyncSession) -> None:
+        """What today's calls cost before a restart."""
+
+        def cost(call: dict[str, Any]) -> float:
+            sent, answered = self.price(call.get("model", ""))
+            return (call.get("prompt_tokens", 0) * sent + call.get("completion_tokens", 0) * answered) / 1e6
+
+        await self.daily.load(session, lambda call: 0 if call.get("feature") == OWN_AI else cost(call))
+        await self.arena.load(session, lambda call: cost(call) if call.get("feature") == ARENA else 0)
+
+    def _budgets(self, feature: str | None) -> list[Budget]:
+        if feature == OWN_AI:
+            return []
+        return [self.daily, self.arena] if feature == ARENA else [self.daily]
+
+    def _reserve(self, model: str, tokens: float, max_tokens: int, feature: str | None) -> float:
+        """Holds the dearest cost of one call against today's limits, or raises `LlmSpent`."""
+        sent, answered = self.price(model)
+        worst = (tokens * sent + max_tokens * answered) / 1e6
+        budgets = self._budgets(feature)
+        if any(budget.spent() + worst > budget.limit_usd for budget in budgets):
+            raise LlmSpent
+        for budget in budgets:
+            budget.add(worst)
+        return worst
+
     def health(self) -> TokenFactoryHealth:
         return TokenFactoryHealth(
             connected=self.connected,
@@ -202,10 +269,7 @@ class NebiusLLM:
 
     def model(self, role: Role) -> str:
         if not self.connected or self.models[role] is None:
-            raise LlmUnavailable(
-                "Nebius Token Factory is not connected, so this feature is off. Set NEBIUS_API_KEY in .env and "
-                f"restart the API; GET /api/v1/health then shows the {role} model that was picked."
-            )
+            raise LlmUnavailable("Not connected: this needs Nebius Token Factory.")
         return self.models[role]
 
     async def chat(
@@ -237,6 +301,9 @@ class NebiusLLM:
                 "type": "json_schema",
                 "json_schema": {"name": name, "schema": schema, "strict": True},
             }
+        worst = self._reserve(
+            request["model"], prompt_tokens(messages, tools), request["max_tokens"], feature
+        )
         with recorder.step("ai_call", part="ai") as step:
             step.set(model=request["model"], role=role)
             if feature:
@@ -251,13 +318,12 @@ class NebiusLLM:
                     completion = await self.client.chat.completions.create(**request)
             except OpenAIError as error:
                 status = getattr(error, "status_code", "no status")
-                raise LlmUnavailable(
-                    f"The Token Factory call failed ({type(error).__name__}): {error}",
-                    for_record=f"{type(error).__name__} ({status})",
-                ) from error
+                # The error's own text may repeat the prompt, so only its kind is logged.
+                logger.warning("A Token Factory call failed: %s (%s)", type(error).__name__, status)
+                raise LlmUnavailable(UNANSWERED, for_record=f"{type(error).__name__} ({status})") from error
             usage.calls += 1
             step.set(finish_reason=completion.choices[0].finish_reason)
-            self._count(step, usage, request["model"], completion.usage)
+            self._count(step, usage, request["model"], completion.usage, worst, feature)
         message = completion.choices[0].message
         return Reply(
             text=reply_text(message.content),
@@ -273,6 +339,7 @@ class NebiusLLM:
         """The reply's text as it arrives, without <think> blocks. Closing the iterator stops the call; its
         tokens are then not known."""
         model = self.model(role)
+        worst = self._reserve(model, prompt_tokens(messages), max_tokens, None)
         with recorder.step("ai_call", part="ai") as step:
             step.set(model=model, role=role)
             try:
@@ -289,7 +356,7 @@ class NebiusLLM:
                 held, thinking = "", False
                 async with chunks:
                     async for chunk in chunks:
-                        self._count(step, usage, model, chunk.usage)
+                        self._count(step, usage, model, chunk.usage, worst, None)
                         if not chunk.choices:
                             continue
                         if reason := chunk.choices[0].finish_reason:
@@ -302,12 +369,13 @@ class NebiusLLM:
                     yield held
             # ValueError: a chunk the SDK cannot decode.
             except (OpenAIError, httpx.HTTPError, ValueError) as error:
-                raise LlmUnavailable(
-                    f"The Token Factory call failed ({type(error).__name__}): {error}",
-                    for_record=type(error).__name__,
-                ) from error
+                logger.warning("A Token Factory call failed: %s", type(error).__name__)
+                raise LlmUnavailable(UNANSWERED, for_record=type(error).__name__) from error
 
-    def _count(self, step: Any, usage: LlmUsage, model: str, reported: Any) -> None:
+    def _count(
+        self, step: Any, usage: LlmUsage, model: str, reported: Any, worst: float, feature: str | None
+    ) -> None:
+        """Stores the tokens on the step and replaces what was reserved by what the call cost."""
         if not reported:
             return
         sent = reported.prompt_tokens or 0
@@ -315,6 +383,10 @@ class NebiusLLM:
         usage.prompt_tokens += sent
         usage.completion_tokens += answered
         step.set(prompt_tokens=sent, completion_tokens=answered)
+        if sent or answered:
+            price_in, price_out = self.price(model)
+            for budget in self._budgets(feature):
+                budget.add((sent * price_in + answered * price_out) / 1e6 - worst)
         cost = token_cost(token_prices(model) or self.prices, sent, answered)
         if cost is not None:
             step.set(cost_usd=cost)

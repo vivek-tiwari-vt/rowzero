@@ -9,6 +9,7 @@ from app.models.entities import (
     AnchorRow,
     ArenaRun,
     Base,
+    DemoSeed,
     OwnAi,
     OwnExample,
     OwnModel,
@@ -35,7 +36,10 @@ from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
-RECENT_ARENA_RUNS = 20
+# Kept per number of examples, so that no point of the curve by examples can disappear.
+RECENT_ARENA_RUNS = 5
+# Versions of a business's rules kept beside those that something stored still names.
+KEPT_POLICIES = 50
 NO_ACTION = "no_action"
 WAITING = "awaiting_approval"
 EXECUTED = ("auto_executed", "approved")
@@ -56,7 +60,7 @@ class Rejected(ValueError):
 async def get_workspace(session: AsyncSession, slug: str, viewer: Viewer) -> Workspace:
     workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
     if workspace is None or not can_see(workspace, viewer):
-        raise NotFound(f"No workspace has the slug {slug!r}. GET /api/v1/workspaces lists them.")
+        raise NotFound(f"No workspace has the slug {slug!r}.")
     return workspace
 
 
@@ -71,6 +75,26 @@ async def active_policy(session: AsyncSession, workspace: Workspace) -> Policy:
     if policy is None:  # only when the business was removed after it was loaded
         raise NotFound(f"The business {workspace.slug!r} was removed.")
     return policy
+
+
+async def prune_policies(session: AsyncSession, workspace: Workspace) -> None:
+    """Removes old versions of the rules: all but the newest 50, the first, the one in force, and each one
+    that a stored order or the demo's seed names."""
+    seeded = await session.scalar(select(DemoSeed.state).where(DemoSeed.workspace_id == workspace.id))
+    mine = Policy.workspace_id == workspace.id
+    newest = select(Policy.id).where(mine).order_by(Policy.version.desc()).limit(KEPT_POLICIES)
+    await session.execute(
+        delete(Policy).where(
+            mine,
+            ~Policy.is_active,
+            # A demo that was never laid out is put back to its first version.
+            Policy.version.not_in((1, (seeded or {}).get("policy_version", 1))),
+            Policy.id.not_in(newest),
+            Policy.id.not_in(
+                select(StreamDecision.policy_id).where(StreamDecision.workspace_id == workspace.id)
+            ),
+        )
+    )
 
 
 async def enabled_anchors(session: AsyncSession, workspace: Workspace) -> list[AnchorRow]:
@@ -233,11 +257,17 @@ async def decision_page(
 
 
 async def recent_arena_runs(session: AsyncSession, workspace: Workspace) -> list[ArenaRunRecord]:
+    newest = (
+        func.row_number()
+        .over(partition_by=ArenaRun.anchor_count, order_by=(ArenaRun.created_at.desc(), ArenaRun.id))
+        .label("newest")
+    )
+    ranked = select(ArenaRun.id, newest).where(ArenaRun.workspace_id == workspace.id).subquery()
     runs = await session.scalars(
         select(ArenaRun)
-        .where(ArenaRun.workspace_id == workspace.id)
+        .join(ranked, ranked.c.id == ArenaRun.id)
+        .where(ranked.c.newest <= RECENT_ARENA_RUNS)
         .order_by(ArenaRun.created_at.desc(), ArenaRun.id)
-        .limit(RECENT_ARENA_RUNS)
     )
     return [
         ArenaRunRecord(

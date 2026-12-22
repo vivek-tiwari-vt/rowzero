@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -36,20 +37,22 @@ from app.routes import (
     workshop,
     workspaces,
 )
-from app.routes.deps import RateLimited, SameOrigin
+from app.routes.deps import BodyLimit, RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
+from app.services.budget import Budget
 from app.services.connectors import outside
 from app.services.counterfactual import ConstraintError
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.health import Health
 from app.services.heartbeat import Heartbeat
-from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
+from app.services.idle_businesses import remove_idle
+from app.services.nebius_llm import OWN_AI, LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.own_ai import ready_made
 from app.services.own_ai.bucket import Bucket
-from app.services.own_ai.instructions import Budget, Lm
+from app.services.own_ai.instructions import Lm
 from app.services.own_ai.rentals import Cloud
 from app.services.own_ai.rentals import connect as connect_rentals
 from app.services.own_ai.store import Own
@@ -65,6 +68,7 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 SCREENS_PER_15M = 20
+logger = logging.getLogger(__name__)
 STATUS = {
     SignInFailed: 401,
     Forbidden: 403,
@@ -98,6 +102,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logs.setup()
+        if config.public_demo_mode and config.trusted_proxy_hops == 0:
+            logger.warning(
+                "TRUSTED_PROXY_HOPS is 0: behind a proxy every visitor then shares one rate limit. Set it to "
+                "the number of proxies in front of the web server (1 behind ngrok)."
+            )
         engine = make_engine(config.database_url)
         await init_db(engine)
         state = app.state
@@ -105,7 +114,10 @@ def create_app(
         async with state.sessions() as session:
             await seed_if_empty(session, config.datasets_dir, config.pii_hash_secret.encode())
         state.gpu = gpu or gpu_client_from_urls(
-            config.gpu_worker_url, config.gpu_worker_fallback_url, config.gpu_timeout_s
+            config.gpu_worker_url,
+            config.gpu_worker_fallback_url,
+            config.gpu_timeout_s,
+            config.worker_token.get_secret_value(),
         )
         state.llm = llm or NebiusLLM(
             config.nebius_api_key,
@@ -115,6 +127,10 @@ def create_app(
         )
         await state.llm.connect()
         state.llm.prices = (config.llm_input_usd_per_mtok, config.llm_output_usd_per_mtok)
+        state.llm.daily.limit_usd = config.llm_spend_limit_usd_per_day
+        state.llm.arena.limit_usd = config.arena_spend_limit_usd_per_day
+        async with state.sessions() as session:
+            await state.llm.load_spending(session)
         state.sender = Sender(state.sessions)
         state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
         activity.announce_on(state.sessions, state.streams)
@@ -145,7 +161,9 @@ def create_app(
         )
         state.workflows.own = state.own
         async with state.sessions() as session:
-            await state.own.lm.budget.load(session)
+            await state.own.lm.budget.load(
+                session, lambda call: call.get("cost_usd", 0) if call.get("feature") == OWN_AI else 0
+            )
         await rentals.reconcile(datetime.now(UTC))
         if seed_own_ai:
             await ready_made.seed(state.own)
@@ -171,6 +189,9 @@ def create_app(
         async def restore_idle_demos(now: datetime) -> None:
             await restore_idle(state.sessions, config.datasets_dir, now, state.workflows)
 
+        async def remove_idle_businesses(now: datetime) -> None:
+            await remove_idle(state.own, state.workflows, state.gpu, end_work, now)
+
         async def business_slugs() -> set[str]:
             async with state.sessions() as session:
                 return set(await session.scalars(select(Workspace.slug)))
@@ -181,6 +202,7 @@ def create_app(
         state.heartbeat.jobs += [
             expire_demo_teams,
             restore_idle_demos,
+            remove_idle_businesses,
             state.workflows.due,
             state.own.rentals.beat,
             state.sender.beat,
@@ -212,6 +234,7 @@ def create_app(
     app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
     app.state.ask_limiter = SlidingWindowLimiter(60, window_s=3600)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
+    app.add_middleware(BodyLimit)
     app.add_middleware(SameOrigin, allowed=origins)
     app.add_middleware(
         CORSMiddleware,

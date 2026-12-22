@@ -1203,7 +1203,7 @@ export interface paths {
         };
         /**
          * Arena Runs
-         * @description The 20 most recent finished Arena runs of the workspace, newest first.
+         * @description The newest finished Arena runs of the workspace at each number of examples, at most 5 of each, newest first.
          */
         get: operations["arena_runs_api_v1_workspaces__slug__arena_runs_get"];
         put?: never;
@@ -4414,12 +4414,32 @@ export interface components {
          * @description `limit_usd` is the owner's ceiling for all rented GPUs together; 0 means renting is off.
          */
         Spending: {
+            /**
+             * Arena Per Day Usd
+             * @default 0
+             */
+            arena_per_day_usd: number;
+            /**
+             * Arena Today Usd
+             * @default 0
+             */
+            arena_today_usd: number;
             /** Has Run On Nebius */
             has_run_on_nebius: boolean;
             /** Is Connected */
             is_connected: boolean;
             /** Limit Usd */
             limit_usd: number;
+            /**
+             * Llm Per Day Usd
+             * @default 0
+             */
+            llm_per_day_usd: number;
+            /**
+             * Llm Today Usd
+             * @default 0
+             */
+            llm_today_usd: number;
             /** Past */
             past: components["schemas"]["RentalOut"][];
             /** Region */

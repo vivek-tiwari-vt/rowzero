@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     nebius_reasoning_model_id: str = ""
     gpu_worker_url: str = "http://localhost:8090"
     gpu_worker_fallback_url: str = ""
+    worker_token: SecretStr = SecretStr("")
     gpu_timeout_s: float = 3.0
     rate_limit_scores_per_15m: int = 300
     rate_limit_forensics_per_15m: int = 30
@@ -39,6 +40,7 @@ class Settings(BaseSettings):
     allow_external_db_uri: bool = False
     auto_start_ceiling_usd: float = 500.0
     trusted_proxy_hops: int = 0
+    public_demo_mode: bool = True
     heartbeat_s: float = 60.0
     cors_origins: str = "http://localhost:3000"
     worker_hourly_usd: float = 0.0
@@ -58,6 +60,8 @@ class Settings(BaseSettings):
     nebius_s3_secret: SecretStr = SecretStr("")
     gpu_spend_limit_usd: float = 0.0
     token_spend_limit_usd_per_day: float = 2.0
+    llm_spend_limit_usd_per_day: float = 1.0
+    arena_spend_limit_usd_per_day: float = 0.25
     secrets_key: SecretStr = SecretStr("")
     composio_api_key: SecretStr = SecretStr("")
     order_sheet_id: str = ""
