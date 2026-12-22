@@ -5,10 +5,12 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
-export type ButtonVariant = "primary" | "ghost" | "outline-warn" | "danger";
+export type ButtonVariant = "primary" | "quiet" | "ghost" | "outline-warn" | "danger";
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-contrast hover:opacity-90 disabled:bg-subtle disabled:text-muted disabled:opacity-100",
+  primary:
+    "bg-action font-semibold text-action-contrast ring-1 ring-inset ring-action-edge hover:brightness-95 disabled:bg-subtle disabled:text-muted disabled:ring-0 disabled:hover:brightness-100",
+  quiet: "border border-strong text-primary hover:bg-subtle disabled:text-muted disabled:hover:bg-transparent",
   ghost: "text-secondary hover:bg-subtle hover:text-primary disabled:text-muted disabled:hover:bg-transparent",
   "outline-warn": "border border-warn text-warn hover:bg-warn-bg disabled:border-strong disabled:text-muted disabled:hover:bg-transparent",
   danger: "text-critical hover:bg-critical-bg disabled:text-muted disabled:hover:bg-transparent",

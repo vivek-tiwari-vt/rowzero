@@ -138,7 +138,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 | Account | Team and roles | `/app/team` | Who can do what? |
 | | Your account | `/app/account` | My details, sessions, notifications |
 
-- Phone (under 768 px): bottom bar with Home, Needs your OK, Results, Behind the scenes, More. Panels open as full sheets.
+- Phone (under 768 px): bottom bar with Home, Your OK, Orders, Results, More: names that fit on one line. Panels open as full sheets.
 - Top bar: business switcher, search (`⌘K`, jumps to any page, order or action), live state, notifications, account menu (or "Sign in"). When everything is stopped a `warn` strip says so on every page, with "Start again".
 
 ### 3.2 The public site

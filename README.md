@@ -103,7 +103,7 @@ To show RowZero to someone on another device, fill a demo profile and share one 
 
 1. `make infra-up`
 2. Start the API (`make api`) and the worker (`make worker-kumo`).
-3. Build the web app and start it. In `apps/web`, run `NEXT_PUBLIC_API_BASE_URL=/api/v1 API_PROXY_TARGET=http://localhost:8000 npm run build`, then `API_PROXY_TARGET=http://localhost:8000 npm run start`. The web server now serves the API under its own address, so one public link is enough.
+3. Build the web app and start it. In `apps/web`, run `npm run build`, then `npm run start` (set `API_PROXY_TARGET` for the build when the API is not at `http://localhost:8000`). The web server now serves the API under its own address, so one public link is enough.
 4. `make demo-seed`. It drives the real API: it streams rows, approves some actions and stores Arena runs at 4, 8, 16 and 32 anchors for every workspace. A second run only tops up. It takes a few minutes, mostly the Arena runs. `SEED_ARGS` passes options, for example `make demo-seed SEED_ARGS="--rows 60 --skip-arena"`.
 5. `ngrok http 3000`
 

@@ -1,5 +1,5 @@
 import { createSseParser } from "../sse.ts";
-import { ApiError } from "./errors.ts";
+import { ApiError, isUnreached } from "./errors.ts";
 import { API_BASE } from "./url.ts";
 import type {
   AnchorUpdated,
@@ -21,6 +21,14 @@ import type {
   WhatIfRequest,
   WhatIfResponse,
   Decision,
+  InviteCreated,
+  InvitePreview,
+  Me,
+  NotificationList,
+  Part,
+  Role,
+  Session,
+  Team,
   WorkspaceCreateConfig,
   WorkspaceCreated,
   WorkspaceDetail,
@@ -28,6 +36,8 @@ import type {
 } from "./types.ts";
 
 export { ApiError };
+
+const UNREACHABLE = "Check your connection, then try again.";
 
 /** FastAPI sends `detail` as a string, or as a list of `{loc, msg}` for 422 validation errors. */
 function readableDetail(body: unknown, fallback: string): string {
@@ -55,6 +65,7 @@ async function failure(response: Response): Promise<ApiError> {
   } catch {
     body = null;
   }
+  if (isUnreached(response.status, body)) return new ApiError(0, UNREACHABLE);
   const fallback = text.trim() || `${response.status} ${response.statusText}`.trim();
   return new ApiError(response.status, readableDetail(body, fallback), Number.isFinite(retry) && retry > 0 ? retry : null);
 }
@@ -79,7 +90,7 @@ async function open(method: string, path: string, options: Options = {}): Promis
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiError(0, `Cannot reach the API at ${API_BASE}. Is it running?`);
+    throw new ApiError(0, UNREACHABLE);
   }
   if (!response.ok) throw await failure(response);
   return response;
@@ -147,6 +158,36 @@ export const runForensics = (id: string) => call<ForensicBrief>("POST", `/decisi
 export const simulatePreemption = () => call<PreemptionDrill>("POST", "/finops/simulate-preemption");
 
 export const listArenaRuns = (slug: string, signal?: AbortSignal) => call<ArenaRunRecord[]>("GET", `/workspaces/${seg(slug)}/arena/runs`, { signal });
+
+// Accounts and teams
+export const getMe = (signal?: AbortSignal) => call<Me>("GET", "/me", { signal });
+export const signUp = (body: { name: string; team_name: string; email: string; password: string }) => call<Me>("POST", "/auth/sign-up", { json: body });
+export const signIn = (body: { email: string; password: string }) => call<Me>("POST", "/auth/sign-in", { json: body });
+export const joinTeam = (body: { token: string; name: string; email: string; password: string }) => call<Me>("POST", "/auth/join", { json: body });
+export const tryTeam = () => call<Me>("POST", "/auth/try-team");
+export const switchMember = (memberId: string) => call<Me>("POST", "/auth/switch", { json: { member_id: memberId } });
+export const signOut = () => call<Me>("POST", "/auth/sign-out");
+export const updateProfile = (body: { name?: string; muted_kinds?: string[] }) => call<Me>("PATCH", "/me", { json: body });
+export const changePassword = (body: { current_password: string; new_password: string }) => call<Me>("POST", "/me/password", { json: body });
+export const deleteAccount = (password: string) => call<Me>("DELETE", "/me", { json: { password } });
+export const listSessions = (signal?: AbortSignal) => call<Session[]>("GET", "/me/sessions", { signal });
+export const endSession = (id: string) => call<Session[]>("DELETE", `/me/sessions/${seg(id)}`);
+export const endOtherSessions = () => call<Session[]>("DELETE", "/me/sessions");
+export const getTeam = (signal?: AbortSignal) => call<Team>("GET", "/team", { signal });
+export const renameTeam = (name: string) => call<Team>("PATCH", "/team", { json: { name } });
+export const createInvite = (role: Role) => call<InviteCreated>("POST", "/team/invites", { json: { role } });
+export const withdrawInvite = (id: string) => call<Team>("DELETE", `/team/invites/${seg(id)}`);
+export const changeRole = (memberId: string, role: Role) => call<Team>("PATCH", `/team/members/${seg(memberId)}`, { json: { role } });
+export const removeMember = (memberId: string) => call<Team>("DELETE", `/team/members/${seg(memberId)}`);
+export const getInvite = (token: string, signal?: AbortSignal) => call<InvitePreview>("GET", `/invites/${seg(token)}`, { signal });
+
+// Notifications, parts and the stop switch
+export const listNotifications = (since: string | null, signal?: AbortSignal) =>
+  call<NotificationList>("GET", since ? `/notifications?since=${seg(since)}` : "/notifications", { signal });
+export const markNotificationsSeen = () => call<NotificationList>("POST", "/notifications/seen");
+export const listParts = (signal?: AbortSignal) => call<Part[]>("GET", "/parts", { signal });
+/** docs/09 section 4; not in openapi.json yet. */
+export const setStop = (slug: string, isStopped: boolean) => call<unknown>("PUT", `/workspaces/${seg(slug)}/stop`, { json: { is_stopped: isStopped } });
 
 const ARENA_EVENTS: ReadonlySet<string> = new Set<keyof ArenaEventMap>(["arena_progress", "arena_summary", "arena_error"]);
 

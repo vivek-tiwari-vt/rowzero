@@ -1,9 +1,14 @@
 "use client";
 
-import { MotionConfig } from "motion/react";
+import { MotionConfig, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 
-/** Under `prefers-reduced-motion` every motion component skips transform and layout animation (docs/03 2.6). */
+/** Under `prefers-reduced-motion` everything is instant (docs/03 6): `reducedMotion` alone would still fade. */
 export function MotionRoot({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  const reduced = useReducedMotion();
+  return (
+    <MotionConfig reducedMotion="user" skipAnimations={reduced ?? false}>
+      {children}
+    </MotionConfig>
+  );
 }

@@ -71,7 +71,7 @@ Run with `make test-e2e` (`cd apps/web && npx playwright test`). Chromium only, 
 **Stack.** The `chromium` project starts three processes in order, none reused (`reuseExistingServer: false`), after `e2e/global-setup.ts` has deleted the old throwaway database:
 1. The GPU worker on 8090, started as `make worker` starts it but without `--env-file`, with `S3_ENDPOINT_URL` emptied so `store_from_env` returns the in-memory checkpoint store and `GPU_EXECUTION_BACKEND=auto`. It never touches the `rowzero-checkpoints` bucket.
 2. The API on 8000 (`uv run --python 3.12 --extra dev uvicorn app.main:app`) with `DATABASE_URL` set to a fresh SQLite file `rowzero-e2e.db` in the OS temp directory, `GPU_WORKER_URL=http://localhost:8090`, an empty `GPU_WORKER_FALLBACK_URL`, and `NEBIUS_API_KEY` and both model ids emptied, so the suite exercises the designed Token Factory-not-connected states. The API has no Redis; its rate limiter is in process.
-3. The web app on 3000 as a production server (`npm run build && npm run start`, `NODE_ENV=production`) with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1`, which `next build` bakes in.
+3. The web app on 3000 as a production server (`npm run build && npm run start`, `NODE_ENV=production`) with `API_PROXY_TARGET=http://localhost:8000`, which `next build` writes into the rewrite of `/api/v1`.
 
 With `E2E_BASE_URL` set the suite starts nothing and tests the stack at that address (how the compose stack is checked); `E2E_API_URL` (default `http://localhost:8000/api/v1`) tells the specs where the API is for their direct calls. The first run is slow: `uv` resolves the environments and `next build` runs.
 

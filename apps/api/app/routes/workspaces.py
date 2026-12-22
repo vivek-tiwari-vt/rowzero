@@ -80,6 +80,8 @@ from app.services.workspaces import (
     workspace_kpis,
 )
 
+# A proxy that compresses would hold small events back until the stream ends.
+LIVE = {"Cache-Control": "no-cache, no-transform"}
 router = APIRouter(prefix="/workspaces")
 SAMPLE_ROWS = 5
 # How long a stream may go on after its viewer lost the right to see it.
@@ -417,7 +419,7 @@ async def stream(slug: str, request: Request, who: Who) -> EventSourceResponse:
         finally:
             streams.unsubscribe(slug, queue)
 
-    return EventSourceResponse(events())
+    return EventSourceResponse(events(), headers=LIVE)
 
 
 @router.post("/{slug}/arena/run")
@@ -440,7 +442,7 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
             except (Rejected, WorkerUnavailable, WorkerRejected) as error:
                 yield {"event": "arena_error", "data": ArenaError(message=str(error)).model_dump_json()}
 
-    return EventSourceResponse(events())
+    return EventSourceResponse(events(), headers=LIVE)
 
 
 @router.get("/{slug}/arena/runs")
