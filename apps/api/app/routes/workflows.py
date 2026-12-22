@@ -3,8 +3,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import WorkflowRun
+from app.models.entities import OwnAi, WorkflowRun, Workspace
 from app.routes.deps import Who, limit_forensics
 from app.schemas.workflows import (
     WorkflowAnswer,
@@ -14,11 +15,23 @@ from app.schemas.workflows import (
     WorkflowStart,
     WorkflowUpdate,
 )
-from app.services.access import require
+from app.services.access import Viewer, is_owner, is_public, require
 from app.services.workflows import REGISTRY
-from app.services.workspaces import get_owned, get_workspace
+from app.services.workspaces import NotFound, get_owned, get_workspace
 
 router = APIRouter()
+
+
+async def visible_run(
+    session: AsyncSession, run_id: UUID, who: Viewer, answering: bool = False
+) -> tuple[WorkflowRun, Workspace]:
+    """A run of an own AI must pass on the AI's owner too; a ready-made one can only be looked at."""
+    row, workspace = await get_owned(session, WorkflowRun, run_id, who)
+    if row.own_ai_id:
+        own = await session.get(OwnAi, row.own_ai_id)
+        if own is None or not (is_owner(own, who) or (is_public(own) and not answering)):
+            raise NotFound(f"Nothing has the id {run_id}.")
+    return row, workspace
 
 
 @router.get("/workspaces/{slug}/workflows")
@@ -66,7 +79,7 @@ async def list_runs(slug: str, request: Request, who: Who) -> list[WorkflowRunOu
 @router.get("/workflow-runs/{run_id}")
 async def get_run(run_id: UUID, request: Request, who: Who) -> WorkflowRunOut:
     async with request.app.state.sessions() as session:
-        row, workspace = await get_owned(session, WorkflowRun, run_id, who)
+        row, workspace = await visible_run(session, run_id, who)
         return (await request.app.state.workflows.outputs(session, workspace, [row], who))[0]
 
 
@@ -74,7 +87,7 @@ async def get_run(run_id: UUID, request: Request, who: Who) -> WorkflowRunOut:
 async def answer_run(run_id: UUID, body: WorkflowAnswer, request: Request, who: Who) -> WorkflowRunOut:
     engine = request.app.state.workflows
     async with request.app.state.sessions() as session:
-        row, workspace = await get_owned(session, WorkflowRun, run_id, who)
+        row, workspace = await visible_run(session, run_id, who, answering=True)
         if row.kind not in REGISTRY:
             require(who, "train_models")
         else:

@@ -43,6 +43,8 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 UNFINISHED = ("running", "needs_you")
 PROGRESS_EVERY_S = 0.25
 RESTARTED = "The server restarted."
+NOT_SAVED = "The run could not be saved."
+SAVE_TRIES = 3
 logger = logging.getLogger(__name__)
 
 Step = Callable[["Context"], Awaitable[dict[str, Any]]]
@@ -96,6 +98,8 @@ class Context:
     state: dict[str, Any]
     steps: list[WorkflowStep]
     memory: dict[str, Any] = field(default_factory=dict)
+    shared: bool = True
+    """Whether everyone watching the business may see the run; a run of an own AI is its owner's."""
     step: WorkflowStep | None = None
     published: float = 0.0
     stopped: bool = False
@@ -163,6 +167,28 @@ def run_out(row: WorkflowRun, slug: str, viewer: Viewer, name: str | None = None
     )
 
 
+def skip_waiting(steps: list[WorkflowStep]) -> None:
+    for step in steps:
+        if step.status == "waiting":
+            step.status = "skipped"
+
+
+def end_run(row: WorkflowRun, status: str, reason: str | None = None) -> None:
+    """Ends a run from outside its steps: what is unfinished is skipped.
+
+    A `reason` fails the step the run was at, else the first one it had not reached."""
+    steps = [WorkflowStep.model_validate(step) for step in row.steps]
+    left = [step for step in steps if step.status in ("running", "needs_you", "waiting")]
+    if reason and left:
+        at = next((step for step in left if step.status != "waiting"), left[0])
+        at.status, at.error = "failed", reason
+    for step in left:
+        if step.status != "failed":
+            step.status = "skipped"
+    row.steps = [step.model_dump(mode="json") for step in steps]
+    row.status, row.finished_at = status, datetime.now(UTC)
+
+
 class Engine:
     """Every run of this process. One run per business at a time, and one training in the whole process."""
 
@@ -184,6 +210,8 @@ class Engine:
         self.training = asyncio.Semaphore(1)
         self.claiming = asyncio.Lock()
         self.tasks: dict[uuid.UUID, asyncio.Task] = {}
+        # Runs whose failure could not be written; the heartbeat writes it.
+        self.lost: set[uuid.UUID] = set()
         # The steps of runs at work, which are ahead of their rows while a step reports progress.
         self.working: dict[uuid.UUID, Context] = {}
 
@@ -365,25 +393,41 @@ class Engine:
             args=row.settings["args"],
             state=dict(row.settings["state"]),
             steps=[WorkflowStep.model_validate(step) for step in row.steps],
+            shared=row.own_ai_id is None,
         )
+
+    def publish(self, row: WorkflowRun, slug: str) -> None:
+        if row.own_ai_id is None:
+            self.streams.publish(slug, "workflow_step", run_out(row, slug, SYSTEM))
 
     def show_progress(self, context: Context) -> None:
         """Publishes the run as last saved, with the running step's figures of this moment."""
         out = context.memory["out"]
         out.steps = [step.model_copy() for step in context.steps]
-        self.streams.publish(context.slug, "workflow_step", out)
+        if context.shared:
+            self.streams.publish(context.slug, "workflow_step", out)
 
     async def save(self, context: Context, status: str = "running", line: str | None = None) -> None:
         """Writes the run, with a record line in the same transaction, then publishes it."""
         async with self.sessions() as session:
             row = await session.get(WorkflowRun, context.run_id)
-            if row is None or row.status != "running":
+            if row is None:
                 raise Stopped
-            row.steps = [step.model_dump(mode="json") for step in context.steps]
-            row.settings = row.settings | {"state": dict(context.state)}
-            row.status = status
-            if status not in UNFINISHED:
-                row.finished_at = datetime.now(UTC)
+            # One conditional write: a "no" that arrives meanwhile is never overwritten.
+            written = await session.execute(
+                update(WorkflowRun)
+                .where(WorkflowRun.id == context.run_id, WorkflowRun.status == "running")
+                .values(
+                    steps=[step.model_dump(mode="json") for step in context.steps],
+                    settings=row.settings | {"state": dict(context.state)},
+                    status=status,
+                    finished_at=None if status in UNFINISHED else datetime.now(UTC),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if not written.rowcount:
+                raise Stopped
+            await session.refresh(row)
             if line:
                 workspace = await context.workspace(session)
                 record(
@@ -396,17 +440,57 @@ class Engine:
                 )
             await session.commit()
             context.memory["out"] = run_out(row, context.slug, SYSTEM)
-        self.streams.publish(context.slug, "workflow_step", context.memory["out"])
+        if context.shared:
+            self.streams.publish(context.slug, "workflow_step", context.memory["out"])
+
+    async def keep_facts(self, context: Context) -> None:
+        """What the step at work had done when the run was stopped, added to the stopped run."""
+        if context.step is None or not context.step.facts:
+            return
+        async with self.sessions() as session:
+            row = await session.get(WorkflowRun, context.run_id)
+            if row is None or row.status != "stopped":
+                return
+            row.steps = [
+                step | {"facts": context.step.facts} if step["name"] == context.step.name else step
+                for step in row.steps
+            ]
+            await session.commit()
+            self.publish(row, context.slug)
+
+    async def abandon(self, run_id: uuid.UUID, actor: Viewer) -> bool:
+        """Fails a run that nothing works on any more. False when that could not be written either."""
+        try:
+            async with self.sessions() as session:
+                claimed = await session.execute(
+                    update(WorkflowRun)
+                    .where(WorkflowRun.id == run_id, WorkflowRun.status == "running")
+                    .values(status="failed")
+                    .execution_options(synchronize_session=False)
+                )
+                if not claimed.rowcount:
+                    return True
+                row = await session.get(WorkflowRun, run_id)
+                workspace = await session.get(Workspace, row.workspace_id)
+                end_run(row, "failed", NOT_SAVED)
+                record(session, "workflow_failed", actor, workspace, trace_id=row.trace_id, workflow=row.kind)
+                await session.commit()
+                self.publish(row, workspace.slug)
+            return True
+        except Exception:
+            logger.exception("A failed workflow run could not be stored")
+            return False
 
     async def execute(self, run_id: uuid.UUID, actor: Viewer) -> None:
-        async with self.sessions() as session:
-            row = await session.get(WorkflowRun, run_id)
-            if row is None:
-                return
-            context = await self.context(session, row, actor)
-            trace_id = row.trace_id
-        self.working[run_id] = context
+        context = None
         try:
+            async with self.sessions() as session:
+                row = await session.get(WorkflowRun, run_id)
+                if row is None:
+                    return
+                context = await self.context(session, row, actor)
+                trace_id = row.trace_id
+            self.working[run_id] = context
             with recorder.run("workflow", part="api", workspace_id=context.workspace_id) as run:
                 run.trace.id = trace_id
                 run.set(workflow=context.kind)
@@ -415,8 +499,15 @@ class Engine:
                 await self.follow(context.workspace_id, then)
         except Stopped:
             logger.info("A workflow run was stopped from outside")
+            await self.keep_facts(context)
         except Exception:
             logger.exception("A workflow run could not be stored")
+            for attempt in range(SAVE_TRIES):
+                await asyncio.sleep(0.05 * attempt)
+                if await self.abandon(run_id, actor):
+                    break
+            else:
+                self.lost.add(run_id)
 
     async def steps(self, context: Context) -> bool:
         kind = REGISTRY[context.kind]
@@ -487,25 +578,52 @@ class Engine:
             raise Conflict("This run is not waiting for an answer.")
         await session.refresh(row)
         steps = [WorkflowStep.model_validate(step) for step in row.steps]
-        asking = next((step for step in steps if step.status in ("needs_you", "running")), None)
         state = row.settings["state"] | {"answer": body.model_dump()}
         if body.go:
+            asking = next(step for step in steps if step.status in ("needs_you", "running"))
             asking.status = "waiting"
             state["approved"] = asking.name
+            row.steps = [step.model_dump(mode="json") for step in steps]
         else:
-            if context := self.working.get(row.id):
-                context.stopped = True
-            if asking:
-                asking.status = "skipped"
-            skip_waiting(steps)
-            row.status, row.finished_at = "stopped", datetime.now(UTC)
-            record(session, "workflow_finished", actor, workspace, workflow=row.kind, stopped=True)
-        row.steps = [step.model_dump(mode="json") for step in steps]
+            self.stop(session, actor, workspace, row)
         row.settings = row.settings | {"state": state}
         await session.commit()
-        self.streams.publish(workspace.slug, "workflow_step", run_out(row, workspace.slug, SYSTEM))
         if body.go:
+            self.publish(row, workspace.slug)
             self.launch(row.id, actor)
+        else:
+            self.stopped(row, workspace.slug)
+
+    def stop(self, session: AsyncSession, actor: Viewer, workspace: Workspace, row: WorkflowRun) -> None:
+        """Ends a claimed run as stopped. The caller commits, then calls `stopped`."""
+        end_run(row, "stopped")
+        record(session, "workflow_finished", actor, workspace, workflow=row.kind, stopped=True)
+
+    def stopped(self, row: WorkflowRun, slug: str) -> None:
+        """Tells the task at work, if any, and whoever watches."""
+        if context := self.working.get(row.id):
+            context.stopped = True
+        self.publish(row, slug)
+
+    async def stop_open(self, session: AsyncSession, workspace: Workspace) -> list[WorkflowRun]:
+        """Stops every unfinished run of the business itself, not those of own AIs.
+
+        The caller commits, then calls `stopped` for each."""
+        rows = list(
+            await session.scalars(
+                select(WorkflowRun).where(
+                    WorkflowRun.workspace_id == workspace.id,
+                    WorkflowRun.own_ai_id.is_(None),
+                    WorkflowRun.status.in_(UNFINISHED),
+                )
+            )
+        )
+        for row in rows:
+            await session.refresh(row, with_for_update=True)
+        rows = [row for row in rows if row.status in UNFINISHED]
+        for row in rows:
+            self.stop(session, SYSTEM, workspace, row)
+        return rows
 
     async def recover(self) -> None:
         """At start-up: a run that was at work is failed, unless its step can be picked up again."""
@@ -519,11 +637,7 @@ class Engine:
                 if kind and at and at.name in kind.resumable and at.facts:
                     again.append(row.id)
                     continue
-                if at:
-                    at.status, at.error = "failed", RESTARTED
-                skip_waiting(steps)
-                row.steps = [step.model_dump(mode="json") for step in steps]
-                row.status, row.finished_at = "failed", datetime.now(UTC)
+                end_run(row, "failed", RESTARTED)
                 workspace = await session.get(Workspace, row.workspace_id)
                 record(session, "workflow_failed", SYSTEM, workspace, workflow=row.kind, restarted=True)
             await session.commit()
@@ -532,6 +646,9 @@ class Engine:
 
     async def due(self, now: datetime) -> None:
         """For the heartbeat: starts the workflows whose corrections, orders or hours have come."""
+        for run_id in list(self.lost):
+            if await self.abandon(run_id, SYSTEM):
+                self.lost.discard(run_id)
         async with self.sessions() as session:
             workspaces = list(await session.scalars(select(Workspace).order_by(Workspace.slug)))
         for workspace in workspaces:
@@ -571,9 +688,3 @@ class Engine:
             if last is None or (now - utc(last.created_at)).total_seconds() >= hours * 3600:
                 return "schedule"
         return None
-
-
-def skip_waiting(steps: list[WorkflowStep]) -> None:
-    for step in steps:
-        if step.status == "waiting":
-            step.status = "skipped"

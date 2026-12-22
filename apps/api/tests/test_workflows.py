@@ -1,17 +1,24 @@
 """Whole runs through the app: the models kept fresh, the waiting list, the health round, and the starts."""
 
 import asyncio
+import csv
+import io
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 
-from app.models.entities import StreamDecision, TrainedModel, WorkflowRun
+from app.models.entities import OwnAi, StreamDecision, TrainedModel, WorkflowRun, Workspace
 from app.services.gpu_client import GpuClient
 from app.services.workflows import REGISTRY, Context, Kind
+from app.services.workshop import live
+from app.services.workshop.pool import collect
+from app.services.workspaces import active_policy
 from tests.conftest import Api, running
+from worker import Worker
 
 V1 = "/api/v1"
 HOSPITAL = "clinical_readmission"
@@ -37,6 +44,24 @@ async def answer(api: Api, run: dict[str, Any], go: bool) -> dict[str, Any]:
     return await finished(api, run["id"])
 
 
+async def watch_until(queue: asyncio.Queue, step: str) -> list[dict[str, Any]]:
+    """The run events up to the first that shows this step at work."""
+    events = []
+    while True:
+        event, data = await queue.get()
+        if event == "workflow_step":
+            events.append(data)
+            if any(s["name"] == step and s["status"] == "running" for s in data["steps"]):
+                return events
+
+
+async def approved_orders(api: Api) -> int:
+    async with api.app.state.sessions() as session:
+        return await session.scalar(
+            select(func.count()).select_from(StreamDecision).where(StreamDecision.acted_at.is_not(None))
+        )
+
+
 def facts(run: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {step["name"]: step["facts"] for step in run["steps"]}
 
@@ -51,19 +76,23 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     for _ in range(5):
         await next_order(api)
     queue = api.app.state.streams.subscribe(HOSPITAL)
-    run = await start(api, "improve_models")
+    made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
+    events = await watch_until(queue, "train_models")
+    await next_order(api)  # arrives while the models train, so none of them has learned from it
+    run = await finished(api, made.json()["id"])
     assert run["status"] == "needs_you", run
     found = facts(run)
     assert found["collect_rows"]["exam"] == 150
     assert found["make_rows"]["used"] in (True, False)
     assert found["train_models"]["done"] == found["train_models"]["total"] > 0
     assert "nvidia_tabular" not in found["train_models"]["families"]
-    assert found["trial_run"]["orders"] == 5
+    # The five orders answered before the run are learned from, so only the later one is tried.
+    trial = found["trial_run"]
+    assert trial["orders"] == 1 and trial["right_after"] == trial["right_before"] == 1
     offered = {(o["job"], o["target"]) for o in found["go_live"]["live"]}
     assert offered and len(offered) + len(found["go_live"]["kept"]) == len(found["compare_models"]["picked"])
 
     # Every step was seen starting and ending, in order.
-    events = []
     while not queue.empty():
         event, data = queue.get_nowait()
         if event == "workflow_step":
@@ -98,7 +127,9 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     assert model["family"] != "stand_in"
     assert order.engine_used == f"trained:{model['family']}:v{model['number']}"
     lines = (await api.client.get(f"{V1}/activity", params={"kind": "model_went_live"})).json()["items"]
-    assert lines and not any("refit_differs" in line["details"] for line in lines)
+    assert lines
+    differs = await api.client.get(f"{V1}/activity", params={"kind": "model_refit_differs"})
+    assert differs.json()["items"] == []
 
     row = order.masked_payload
     said = await api.client.post(f"{V1}/models/{model['id']}/predict", json={"row": row})
@@ -107,16 +138,22 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
 
     data = (await api.client.get(f"{BASE}/data")).json()
     [version] = data["versions"]
-    assert (
-        version["kept"] == found["clean_rows"]["kept"] and data["new_since_last"] == 1
-    )  # the order checked since
+    # One order checked while the models trained, one since.
+    assert version["kept"] == found["clean_rows"]["kept"] and data["new_since_last"] == 2
     table = await api.client.get(f"{V1}/data-versions/{version['id']}.csv")
-    assert table.status_code == 200 and len(table.text.splitlines()) > version["kept"]
+    assert table.status_code == 200
+    assert len(list(csv.reader(io.StringIO(table.text)))) == version["kept"] + 1
+
+    # Scored on the exam rows, which the model never learned from, and compared with no other model's round.
+    with_trained = facts(await start(api, "health_round"))["check_score"]
+    assert with_trained["score"] == pytest.approx(model["exam"]["score"])
 
     back = await api.client.post(
         f"{BASE}/models/live", json={"job": "problem", "target": problem["target"], "model_id": None}
     )
     assert back.status_code == 200 and back.json()["boards"][0]["live_id"] is None
+    built_in = facts(await start(api, "health_round"))["check_score"]
+    assert built_in["last_score"] is None and built_in["change"] is None
     assert (await next_order(api)).engine_used == "cpu-dev-fallback"
 
 
@@ -146,7 +183,15 @@ async def test_trained_models_score_while_the_worker_is_down_and_corrections_wai
     assert reply.status_code == 200, reply.text
     assert models["problem"]["family"] != "stand_in"
     assert reply.json()["applies"] == "next_run"
-    assert reply.json()["f1_before"] == reply.json()["f1_after"]
+    assert reply.json()["f1_before"] == reply.json()["f1_after"] < 1
+
+    # A second run holds the new model against the live one, not against the built-in one.
+    settings = {"is_on": True, "settings": {"made_up_per_problem": 0}}
+    await api.client.put(f"{BASE}/workflows/improve_models", json=settings)
+    second = await start(api, "improve_models", job="problem")
+    assert facts(second)["make_rows"]["rows"] == 0
+    [judged] = facts(second)["final_exam"]["results"]
+    assert judged["live"] == pytest.approx(models["problem"]["exam"]["score"])
     # A blend with a reading member still asks the worker for that member.
     async with api.app.state.sessions() as session:
         stored = await session.get(TrainedModel, uuid.UUID(models["problem"]["id"]))
@@ -157,6 +202,10 @@ async def test_trained_models_score_while_the_worker_is_down_and_corrections_wai
     assert down.status_code == 200, down.text
     assert down.json()["baseline"] == first["baseline"]
     assert down.json()["telemetry"]["tier"] == "trained"
+    scored = await api.client.post(f"{BASE}/score", json={"rows": [order.masked_payload]})
+    assert scored.status_code == 200, scored.text
+    why = await api.client.post(f"{BASE}/why", json={"row": order.masked_payload})
+    assert why.status_code == 200, why.text
 
 
 async def test_two_starts_at_once_give_one_run_and_one_refusal(api: Api) -> None:
@@ -273,14 +322,19 @@ def own_business() -> dict[str, Any]:
     }
 
 
-async def test_a_restart_fails_the_run_that_was_at_work(api: Api, settings, gpu) -> None:
+@pytest.mark.parametrize("at", ["train_models", None])
+async def test_a_restart_fails_the_run_that_was_at_work(api: Api, settings, gpu, at: str | None) -> None:
+    queue = api.app.state.streams.subscribe(HOSPITAL)
     reply = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
     run_id = reply.json()["id"]
+    if at:  # else the run is cut before its first step
+        await watch_until(queue, at)
     await api.app.state.workflows.close()
     async with running(settings, gpu) as again:
         run = (await again.client.get(f"{V1}/workflow-runs/{run_id}")).json()
-    assert run["status"] == "failed", run
-    assert [s["error"] for s in run["steps"] if s["status"] == "failed"] in ([], ["The server restarted."])
+    assert run["status"] == "failed" and run["finished_at"], run
+    [failed] = [s for s in run["steps"] if s["status"] == "failed"]
+    assert failed["error"] == "The server restarted." and failed["name"] == (at or "collect_rows")
     assert {s["status"] for s in run["steps"]} <= {"done", "failed", "skipped"}
 
 
@@ -326,35 +380,77 @@ async def test_a_run_that_may_finish_alone_puts_only_better_models_live(api: Api
     assert [o["job"] for o in went["live"]] == ["problem"]
     assert went["kept"] == [{"job": "new_kind", "target": "ground_truth_label", "reason": "no_exam"}]
     assert facts(run)["final_exam"]["results"][0]["outcome"] == "better"
+    assert facts(run)["trial_run"]["orders"] == 0
 
 
-async def test_a_live_reading_model_reads_its_data_version_and_a_broken_one_steps_down(api: Api) -> None:
+async def rewrite(api: Api, model_id: str, **changes: Any) -> None:
+    """Changes a stored model, to reach a state the test machines cannot train."""
+    async with api.app.state.sessions() as session:
+        model = await session.get(TrainedModel, uuid.UUID(model_id))
+        model.family = changes.pop("family", model.family)
+        model.recipe = model.recipe | changes
+        await session.commit()
+
+
+async def test_a_live_reading_model_reads_its_data_version_and_a_broken_one_steps_down(
+    api: Api, worker: Worker
+) -> None:
+    order = await next_order(api)  # before the run, so the version holds it
     run = await start(api, "improve_models", job="problem")
     await answer(api, run, go=False)
-    order = await next_order(api)
-
-    async def rewrite(model_id: str, **changes: Any) -> None:
-        async with api.app.state.sessions() as session:
-            model = await session.get(TrainedModel, uuid.UUID(model_id))
-            model.family = changes.pop("family", model.family)
-            model.recipe = model.recipe | changes
-            await session.commit()
 
     # The stand-in wins no contest here, so the stored winner is renamed to one.
     boards = (await api.client.get(f"{BASE}/models")).json()["boards"]
     model_id = boards[0]["models"][0]["id"]
-    await rewrite(model_id, family="stand_in", made_up=True)
+    await rewrite(api, model_id, family="stand_in", made_up=False)
     await put_live(api, "problem")
     assert (await next_order(api)).engine_used == "cpu-dev-fallback"
-    reply = await api.client.post(
-        f"{V1}/decisions/{order.id}/feedback", json={"corrected_label": order.predicted_class}
+    said = next(
+        name
+        for name in boards[0]["models"][0]["exam"]["found_by_problem"]
+        if name != order.ground_truth_label and name != order.predicted_class
     )
+    reply = await api.client.post(f"{V1}/decisions/{order.id}/feedback", json={"corrected_label": said})
     assert reply.status_code == 200 and reply.json()["applies"] == "now", reply.text
 
-    await rewrite(model_id, family="logistic", classes=["gone"])
+    # The version's rows, with the corrected order's old answer replaced.
+    async with api.app.state.sessions() as session:
+        stored = await session.get(TrainedModel, uuid.UUID(model_id))
+    bundle = worker.contexts[HOSPITAL].bundle
+    assert len(bundle.anchors) == len(stored.recipe["kept"]) > 32
+    mine = {name: value for name, value in order.masked_payload.items() if name in bundle.column_kinds}
+    assert [a.label for a in bundle.anchors if mine.items() >= a.row_data.items() >= mine.items()] == [said]
+
+    await rewrite(api, model_id, family="logistic", classes=["gone"])
     assert (await next_order(api)).engine_used == "cpu-dev-fallback"
     boards = (await api.client.get(f"{BASE}/models")).json()["boards"]
     assert boards[0]["live_id"] is None
+
+
+async def test_a_refit_that_answers_differently_is_written_once_the_model_is_live(api: Api) -> None:
+    run = await start(api, "improve_models", job="problem")
+    await answer(api, run, go=False)
+    model = (await api.client.get(f"{BASE}/models")).json()["boards"][0]["models"][0]
+    async with api.app.state.sessions() as session:
+        stored = await session.get(TrainedModel, uuid.UUID(model["id"]))
+        stored.fingerprint = "another library's answers"
+        await session.commit()
+    live._fitted.clear()  # as after a restart
+
+    async def lines() -> list[str]:
+        found = (await api.client.get(f"{V1}/activity")).json()["items"]
+        return [line["kind"] for line in found if line["kind"] in ("model_went_live", "model_refit_differs")]
+
+    row = (await next_order(api)).masked_payload
+    tried = await api.client.post(f"{V1}/models/{model['id']}/predict", json={"row": row})
+    assert tried.status_code == 200 and await lines() == []
+
+    await put_live(api, "problem")
+    await next_order(api)
+    await next_order(api)
+    assert await lines() == ["model_refit_differs", "model_went_live"]
+    told = (await api.client.get(f"{V1}/notifications")).json()["items"]
+    assert "model_refit_differs" not in [line["kind"] for line in told]
 
 
 async def test_the_amount_and_a_picked_column_are_learned_and_answer(api: Api) -> None:
@@ -379,8 +475,36 @@ async def test_the_amount_and_a_picked_column_are_learned_and_answer(api: Api) -
 
     columns = (await api.client.get(f"{base}/models")).json()["learnable_columns"]
     column = await made("column", columns[0])
+    async with api.app.state.sessions() as session:
+        stored = await session.get(TrainedModel, uuid.UUID(column["id"]))
+    assert stored.results["exam"] and stored.results["verdict"] is None
+    last = (await api.client.get(f"{base}/workflow-runs")).json()[0]
+    assert facts(last)["final_exam"]["results"][0]["outcome"] == "nothing_live"
     reply = await api.client.post(f"{V1}/models/{column['id']}/predict", json={"row": created.masked_payload})
     assert reply.status_code == 200, reply.text
+
+    # One set of rows for the reading model: a column model leaves it alone, another version does not.
+    problem = await made("problem", detail["policy"]["target_column"])
+    for model in (amount, problem, column):
+        await rewrite(api, model["id"], family="stand_in", made_up=False)
+
+    async def live_after(model: dict[str, Any]) -> dict[str, str]:
+        body = {"job": model["job"], "target": model["target"], "model_id": model["id"]}
+        reply = await api.client.post(f"{base}/models/live", json=body)
+        assert reply.status_code == 200, reply.text
+        return {b["job"]: b["live_id"] for b in reply.json()["boards"] if b["live_id"]}
+
+    assert await live_after(problem) == {"problem": problem["id"]}
+    assert await live_after(column) == {"problem": problem["id"], "column": column["id"]}
+    assert await live_after(amount) == {"amount": amount["id"], "column": column["id"]}
+    lines = (await api.client.get(f"{V1}/activity", params={"kind": "model_went_live"})).json()["items"]
+    down = [
+        (line["details"]["job"], line["details"]["stepped_down"])
+        for line in reversed(lines)
+        if "stepped_down" in line["details"]
+    ]
+    # "How much" gave way to "which problem", then the other way round; the column model moved neither.
+    assert down == [("amount", amount["number"]), ("problem", problem["number"])]
 
 
 async def test_a_score_that_fell_starts_the_models_being_kept_fresh(api: Api) -> None:
@@ -401,10 +525,11 @@ async def test_a_score_that_fell_starts_the_models_being_kept_fresh(api: Api) ->
     restored = await api.client.post(f"{BASE}/restore")
     assert restored.status_code == 200
     listed = (await api.client.get(f"{BASE}/workflow-runs")).json()
-    assert listed[0]["status"] == "stopped"
+    assert listed[0]["status"] == "stopped" and listed[0]["finished_at"]
+    assert {s["status"] for s in listed[0]["steps"]} == {"done", "skipped"}
 
 
-async def test_a_blend_steps_down_when_another_engine_answers_for_a_member(api: Api) -> None:
+async def test_a_blend_is_left_out_while_another_engine_answers_for_a_member(api: Api) -> None:
     run = await start(api, "improve_models", job="problem")
     await answer(api, run, go=False)
     model = await put_live(api, "problem")
@@ -414,8 +539,13 @@ async def test_a_blend_steps_down_when_another_engine_answers_for_a_member(api: 
         stored.family = "blend"
         stored.recipe = stored.recipe | {"family": "blend", "members": ["logistic", "nvidia_tabular"]}
         await session.commit()
-    assert (await next_order(api)).engine_used == "cpu-dev-fallback"
-    assert (await api.client.get(f"{BASE}/models")).json()["boards"][0]["live_id"] is None
+    order = await next_order(api)
+    assert order.engine_used == "cpu-dev-fallback"
+    reply = await api.client.post(
+        f"{V1}/decisions/{order.id}/feedback", json={"corrected_label": order.predicted_class}
+    )
+    assert reply.json()["applies"] == "now", reply.text
+    assert (await api.client.get(f"{BASE}/models")).json()["boards"][0]["live_id"] == model["id"]
 
 
 async def test_a_run_stopped_while_it_trains_stores_nothing(api: Api) -> None:
@@ -435,3 +565,157 @@ async def test_a_run_stopped_while_it_trains_stores_nothing(api: Api) -> None:
     assert (await api.client.get(f"{BASE}/data")).json()["versions"] == []
     again = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
     assert again.status_code == 202, again.text
+
+
+async def test_what_was_started_stays_counted_through_a_no_a_stop_and_an_error(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(40):
+        await next_order(api)
+    engine = api.app.state.workflows
+    send = engine.sender.send
+
+    async def after_first_fix(then: Any) -> dict[str, Any]:
+        """A run of clear_queue in which `then` happens while the first fix is being sent."""
+        run = await start(api, "clear_queue")
+        assert len(facts(run)["plan_fixes"]["chosen"]) > 1
+
+        async def interrupted(deliveries: Any) -> None:
+            monkeypatch.setattr(engine.sender, "send", send)
+            await send(deliveries)
+            await then(run)
+
+        monkeypatch.setattr(engine.sender, "send", interrupted)
+        return await answer(api, run, go=True)
+
+    async def press_stop(run: dict[str, Any]) -> None:
+        await api.client.put(f"{BASE}/stop", json={"is_stopped": True})
+
+    async def say_no(run: dict[str, Any]) -> None:
+        await api.client.post(f"{V1}/workflow-runs/{run['id']}/answer", json={"go": False})
+
+    async def fail(run: dict[str, Any]) -> None:
+        raise OSError("the app is gone")
+
+    for then, status in ((say_no, "stopped"), (fail, "failed")):
+        before = await approved_orders(api)
+        run = await after_first_fix(then)
+        assert run["status"] == status, run
+        assert facts(run)["start_fixes"]["started"] == await approved_orders(api) - before == 1
+
+    before = await approved_orders(api)
+    run = await after_first_fix(press_stop)
+    assert run["status"] == "needs_you", run
+    assert facts(run)["start_fixes"]["started"] == 1
+    await api.client.put(f"{BASE}/stop", json={"is_stopped": False})
+    run = await answer(api, run, go=True)
+    assert run["status"] == "done", run
+    done = facts(run)["start_fixes"]
+    assert done["started"] == await approved_orders(api) - before == len(facts(run)["plan_fixes"]["chosen"])
+    assert done["skipped"] == 0
+
+
+async def test_by_itself_a_run_starts_nothing_above_the_ceiling(api: Api) -> None:
+    for _ in range(12):
+        await next_order(api)
+    api.app.state.workflows.ceiling_usd = -1
+    run = await start(api, "clear_queue", finish_alone=True)
+    chosen = facts(run)["plan_fixes"]["chosen"]
+    assert run["status"] == "done" and chosen, run
+    assert facts(run)["start_fixes"] == {"started": 0, "skipped": len(chosen), "cost_usd": 0, "worth_usd": 0}
+    assert await approved_orders(api) == 0
+
+
+async def test_no_model_goes_live_while_stopped(api: Api) -> None:
+    await api.client.put(f"{BASE}/stop", json={"is_stopped": True})
+    run = await start(api, "improve_models", job="problem", finish_alone=True)
+    assert run["status"] == "needs_you", run
+    boards = (await api.client.get(f"{BASE}/models")).json()["boards"]
+    assert all(board["live_id"] is None for board in boards)
+
+
+async def test_one_training_at_a_time_in_the_process(api: Api) -> None:
+    queue = api.app.state.streams.subscribe(HOSPITAL)
+    async with api.app.state.workflows.training:  # another business is training
+        made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={"job": "problem"})
+        await watch_until(queue, "train_models")
+        await asyncio.sleep(0.19)
+        run = (await api.client.get(f"{V1}/workflow-runs/{made.json()['id']}")).json()
+        assert run["status"] == "running" and facts(run)["train_models"] == {}
+    assert (await finished(api, made.json()["id"]))["status"] == "needs_you"
+
+
+async def test_a_run_that_could_not_be_saved_fails_and_frees_the_business(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = api.app.state.workflows
+    save = engine.save
+    calls = 0
+
+    async def broken_once(*args: Any, **kwargs: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 5:
+            raise OperationalError("update", {}, Exception("lost connection"))
+        await save(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "save", broken_once)
+    run = await start(api, "health_round")
+    assert run["status"] == "failed" and run["finished_at"], run
+    [failed] = [s for s in run["steps"] if s["status"] == "failed"]
+    assert failed["error"] == "The run could not be saved."
+    assert (await start(api, "health_round"))["status"] == "done"
+
+
+async def test_a_run_of_an_own_ai_is_its_owners(api: Api) -> None:
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == HOSPITAL))
+        own = OwnAi(
+            workspace_id=workspace.id,
+            owner_guest_hash="another browser",
+            slug="theirs",
+            name="Theirs",
+            kind="sort",
+            goal="sort",
+        )
+        session.add(own)
+        await session.flush()
+        run = WorkflowRun(
+            workspace_id=workspace.id,
+            own_ai_id=own.id,
+            kind="train_own_ai",
+            trigger="button",
+            actor_kind="guest",
+            status="needs_you",
+            settings={},
+            steps=[{"name": "agree_cost", "status": "needs_you", "facts": {"cost_usd": 4.2}}],
+            trace_id=uuid.uuid4().hex,
+        )
+        session.add(run)
+        await session.commit()
+    path = f"{V1}/workflow-runs/{run.id}"
+    assert (await api.client.get(path)).status_code == 404
+    assert (await api.client.post(f"{path}/answer", json={"go": False})).status_code == 404
+    queue = api.app.state.streams.subscribe(HOSPITAL)
+    assert (await api.client.post(f"{BASE}/restore")).status_code == 200
+    assert "workflow_step" not in [queue.get_nowait()[0] for _ in range(queue.qsize())]
+    async with api.app.state.sessions() as session:
+        assert (await session.get(WorkflowRun, run.id)).status == "needs_you"
+
+
+async def test_a_corrected_order_keeps_its_known_amount(api: Api) -> None:
+    slug = "supply_chain_tariff"
+    created = await api.app.state.streams.step(slug)
+
+    async def pool_amounts() -> dict[str, float | None]:
+        async with api.app.state.sessions() as session:
+            workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+            pool = await collect(session, workspace, await active_policy(session, workspace))
+        return {row.origin: row.amount for row in reversed(pool.rows)}
+
+    known = (await pool_amounts())["known_outcome"]
+    reply = await api.client.post(
+        f"{V1}/decisions/{created.id}/feedback", json={"corrected_label": created.predicted_class}
+    )
+    assert reply.status_code == 200, reply.text
+    assert known is not None and (await pool_amounts())["correction"] == known

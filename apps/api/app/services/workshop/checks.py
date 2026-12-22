@@ -166,7 +166,9 @@ async def checked(
         folds = list(splitter.split(rows, answers))
         families = list(NAME_FAMILIES)
     plan = [(family, len(folds)) for family in families] + [("nvidia_tabular", first_round)]
-    total = sum(count for _, count in plan) * (2 if most else 1)
+    # A live reading model has no made-up rows for "how much", so none are tried on it.
+    real_only = {"nvidia_tabular"} if task.job == "amount" else set()
+    total = sum(count * (2 if most and family not in real_only else 1) for family, count in plan)
     done = 0
     engines: set[str] = set()
     out: dict[tuple[Family, bool], list[np.ndarray]] = {}
@@ -197,6 +199,8 @@ async def checked(
             if fold >= count:
                 continue
             for with_made_up, batch in batches.items():
+                if with_made_up and family in real_only:
+                    continue
                 model = await build(family, task, gpu, *batch)
                 judge((family, with_made_up), fold, await model.answers(ask))
                 engines |= engines_of(model)
@@ -205,7 +209,7 @@ async def checked(
                     progress(done, total, family, task.job)
 
     def result(family: Family) -> FamilyResult:
-        with_made_up = summed(scores[family, True]) if most else None
+        with_made_up = summed(scores[family, True]) if (family, True) in scores else None
         return FamilyResult(family, summed(scores[family, False]), with_made_up)
 
     name = reader_name(engines)
@@ -333,7 +337,7 @@ async def train_job(
         more, more_answers = await asyncio.to_thread(
             made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task), most
         )
-        if more:
+        if more and winner.with_made_up:
             report = await asyncio.to_thread(
                 made_up.report,
                 task.trained_kinds,

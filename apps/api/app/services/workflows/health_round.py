@@ -6,15 +6,16 @@ from typing import Any
 from sqlalchemy import select
 
 from app.models.entities import WorkflowRun
-from app.schemas.api import PreemptionDrill
 from app.schemas.workflows import WorkflowSettings
 from app.services.access import SYSTEM
 from app.services.active_learning import macro_f1
 from app.services.activity import record
+from app.services.health import recovery_drill
 from app.services.scoring import Meter
 from app.services.workflows.engine import Context, Kind
 from app.services.workshop.live import scorer_for
-from app.services.workspaces import active_policy, rows_of
+from app.services.workshop.pool import exam_rows
+from app.services.workspaces import active_policy
 
 DROP = 5.0
 
@@ -25,27 +26,32 @@ async def check_parts(context: Context) -> dict[str, Any]:
 
 
 async def check_score(context: Context) -> dict[str, Any]:
-    """Macro-F1 (0 to 100) of the model at work on the checking rows, against the last round's."""
+    """Macro-F1 (0 to 100) of the model at work on rows it did not learn from, against the last round's.
+
+    The two are compared only when the same model answered both."""
     async with context.engine.sessions() as session:
         workspace = await context.workspace(session)
         policy = await active_policy(session, workspace)
         scorer, bundle = await scorer_for(session, workspace, policy, context.engine.gpu)
-        labelled = [r for r in await rows_of(session, workspace, "validation") if r.ground_truth_label]
-        score = await macro_f1(scorer, bundle, labelled, Meter())
-        earlier = await session.scalars(
-            select(WorkflowRun.steps)
+        meter = Meter()
+        score = await macro_f1(scorer, bundle, await exam_rows(session, workspace), meter)
+        scored_by = meter.last.engine_used if meter.last else None
+        earlier = await session.execute(
+            select(WorkflowRun.steps, WorkflowRun.settings)
             .where(WorkflowRun.workspace_id == workspace.id, WorkflowRun.kind == "health_round")
             .order_by(WorkflowRun.created_at.desc())
         )
         last = next(
             (
-                step["facts"]["score"]
-                for steps in earlier
+                (step["facts"]["score"], settings["state"].get("scored_by"))
+                for steps, settings in earlier
                 for step in steps
                 if step["name"] == "check_score" and step["facts"].get("score") is not None
             ),
             None,
         )
+        context.state["scored_by"] = scored_by
+        last = last[0] if last and last[1] == scored_by else None
         score = None if score is None else 100 * score
         change = None if score is None or last is None else score - last
         if change is not None and change <= -DROP:
@@ -56,17 +62,8 @@ async def check_score(context: Context) -> dict[str, Any]:
 
 
 async def test_recovery(context: Context) -> dict[str, Any]:
-    drill, tier = await context.engine.gpu.simulate_preemption()
-    report = PreemptionDrill(tier=tier, **drill)
-    context.engine.streams.publish(None, "spot_failover_recovered", report)
     async with context.engine.sessions() as session:
-        record(
-            session,
-            "recovery_drill",
-            context.actor,
-            recovery_ms=report.recovery_ms,
-            zero_loss=report.zero_loss,
-        )
+        report = await recovery_drill(context.engine.gpu, context.engine.streams, session, context.actor)
         await session.commit()
     return {"recovery_ms": report.recovery_ms, "zero_loss": report.zero_loss}
 

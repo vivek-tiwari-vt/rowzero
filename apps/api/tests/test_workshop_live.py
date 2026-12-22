@@ -1,6 +1,7 @@
 """Who answered, which model is live, and what orders are scored by."""
 
 import uuid
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -9,7 +10,7 @@ from hypothesis import strategies as st
 from sqlalchemy.exc import IntegrityError
 
 from adapters.fallback_engine import CalibratedHybridFallbackEngine
-from app.models.entities import DataVersion, TrainedModel, Workspace
+from app.models.entities import DataVersion, TrainedModel, Workspace, WorkspaceRow
 from app.services.gpu_client import GpuClient
 from app.services.workshop.checks import train_job
 from app.services.workshop.live import odd_score
@@ -64,6 +65,20 @@ async def test_a_family_is_named_after_who_really_answered(
     else:
         assert "nvidia_tabular" not in result.recipe.get("members", [])
         assert result.family not in ("nvidia_tabular", "stand_in")
+
+
+async def test_a_reading_model_is_examined_for_how_much_without_made_up_rows(worker: Worker) -> None:
+    rows = separable(40)
+    pool = make_pool(rows, separable(12, seed=2))
+    pool.policy.regression_column = "hours"
+    pool.rows = [replace(row, amount=float(i % 7)) for i, row in enumerate(pool.rows)]
+    pool.exam[:] = [
+        WorkspaceRow(masked_payload=row.masked_payload, ground_truth_amount=float(i % 7))
+        for i, row in enumerate(pool.exam)
+    ]
+    result = await train_job(pool, "amount", "hours", failing_over(worker, 10_000))
+    tried = {f.family: f.with_made_up is not None for f in result.families}
+    assert not tried.pop("nvidia_tabular") and all(tried.values())
 
 
 def test_a_mixed_or_silent_reader_has_no_name() -> None:

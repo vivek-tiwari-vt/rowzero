@@ -245,6 +245,9 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
     approver = await member(api, admin, "approver")
     invite = (await admin.post(f"{V1}/team/invites", json={"role": "viewer"})).json()["id"]
     myself = (await viewer.get(f"{V1}/me")).json()["user"]["id"]
+    run = (await admin.post(f"{path}/workflows/clear_queue/run", json={})).json()["id"]
+    await asyncio.gather(*api.app.state.workflows.tasks.values())
+    live = {"job": "problem", "target": "x", "model_id": None}
     changes = {
         "approver": [
             ("POST", f"{V1}/decisions/{decision}/approve", {}),
@@ -253,8 +256,15 @@ async def test_each_role_is_refused_what_it_may_not_do(api: Api, templates: list
                 f"{V1}/decisions/{decision}/feedback",
                 {"corrected_label": source.safe_classes[0], "rationale": "Known"},
             ),
+            ("POST", f"{path}/fix-plan", {"budget_usd": 1}),
+            ("POST", f"{path}/workflows/clear_queue/run", {}),
+            ("POST", f"{V1}/workflow-runs/{run}/answer", {"go": False}),
         ],
         "admin": [
+            ("POST", f"{path}/models/live", live),
+            ("PUT", f"{path}/workflows/clear_queue", {"is_on": False, "settings": {}}),
+            ("POST", f"{path}/workflows/improve_models/run", {}),
+            ("POST", f"{path}/workflows/health_round/run", {}),
             ("PUT", f"{path}/policy", {"risk_threshold": 0.5}),
             ("PATCH", f"{path}/anchors/{detail['anchors'][0]['id']}", {"is_enabled": False}),
             ("POST", f"{path}/stream/control", {"action": "pause"}),

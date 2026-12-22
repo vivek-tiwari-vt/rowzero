@@ -8,9 +8,10 @@ from typing import Any
 import numpy as np
 from sqlalchemy import select
 
-from app.models.entities import StreamDecision, TrainedModel, WorkspaceRow
+from app.models.entities import DataVersion, StreamDecision, TrainedModel, WorkspaceRow
 from app.schemas.workflows import WorkflowSettings
 from app.schemas.workshop import GoLive, TrialChange
+from app.services.context_bundle import feature_kinds
 from app.services.scoring import Meter, score_features
 from app.services.workflows.engine import Context, Kind, NeedsYou
 from app.services.workshop import made_up, store
@@ -24,7 +25,7 @@ from app.services.workshop.exam import (
     sitting,
 )
 from app.services.workshop.live import live_models, refit, scorer_for
-from app.services.workshop.pool import Pool, Task, collect, prepare
+from app.services.workshop.pool import Pool, Task, collect, key, prepare
 from app.services.workspaces import Rejected, active_policy
 
 TRIAL_ORDERS = 200
@@ -86,7 +87,7 @@ async def make_rows(context: Context) -> dict[str, Any]:
 
 
 async def live_answers(context: Context, pool: Pool, task: Task) -> list[Any] | None:
-    """What the model at work now says on the exam rows; None leaves it to the built-in model."""
+    """What answers this job now, on the exam rows: the live model, else the built-in one. None for nothing."""
     if not pool.exam or task.job == "new_kind":
         return None
     async with context.engine.sessions() as session:
@@ -100,7 +101,7 @@ async def live_answers(context: Context, pool: Pool, task: Task) -> list[Any] | 
             found, _, _ = await refit(session, pool, current, context.engine.gpu)
             return answered(found.task, await found.model.answers(rows))
         if not live:
-            return None
+            return await built_in_answers(context.engine.gpu, pool, task.numeric)
         scorer, bundle = await scorer_for(session, workspace, pool.policy, context.engine.gpu)
     # A name of its own: trying the live model must not replace what the worker holds for live orders.
     bundle = bundle.model_copy(update={"workspace_id": f"workshop:{workspace.slug}"})
@@ -108,7 +109,7 @@ async def live_answers(context: Context, pool: Pool, task: Task) -> list[Any] | 
     if not task.numeric:
         return [score.predicted_class for score in scores]
     if any(score.quantiles is None for score in scores):
-        return None
+        return await built_in_answers(context.engine.gpu, pool, task.numeric)
     return [score.quantiles["p50"] for score in scores]
 
 
@@ -184,15 +185,17 @@ def live_score(pool: Pool, result: JobResult, said: list[Any] | None) -> float |
     return max(0.0, float(100 * (1 - miss / usual))) if usual else 0.0
 
 
+def unjudged(exam: Any) -> str:
+    """Why a model has no verdict: it sat no exam, or nothing is at work to hold it against."""
+    return "nothing_live" if exam else "no_exam"
+
+
 async def final_exam(context: Context) -> dict[str, Any]:
     """Shows each new model beside the live one, and stores them all as tested."""
     pool = context.memory["pool"]
     facts = []
     for result in context.memory["results"]:
         said = context.memory["live"][result.job, result.target]
-        if said is None and result.verdict is not None:
-            numeric = result.exam.average_miss is not None
-            said = await built_in_answers(context.engine.gpu, pool, numeric)
         judged = result.verdict
         facts.append(
             {
@@ -200,7 +203,7 @@ async def final_exam(context: Context) -> dict[str, Any]:
                 "target": result.target,
                 "new": result.exam.score if result.exam else None,
                 "live": live_score(pool, result, said),
-                "outcome": judged.outcome if judged else "no_exam",
+                "outcome": judged.outcome if judged else unjudged(result.exam),
                 "chance_better": judged.chance_better if judged else None,
             }
         )
@@ -220,12 +223,15 @@ async def new_models(context: Context, session: Any) -> list[TrainedModel]:
 
 
 async def trial_run(context: Context) -> dict[str, Any]:
-    """The new models on orders already answered, against what was answered then."""
+    """The new models on orders already answered that they did not learn from, against what was answered then.
+
+    A model is not tried on a row it was trained on: it would be right about nearly every one."""
     facts: dict[str, Any] = {"orders": 0, "same": 0, "changed": [], "right_before": 0, "right_after": 0}
     async with context.engine.sessions() as session:
         workspace = await context.workspace(session)
         models = await new_models(context, session)
-        if not any(m.job == "problem" for m in models):
+        problem = next((m for m in models if m.job == "problem"), None)
+        if problem is None:
             return facts
         decisions = list(
             await session.scalars(
@@ -235,9 +241,13 @@ async def trial_run(context: Context) -> dict[str, Any]:
                 .limit(TRIAL_ORDERS)
             )
         )
+        policy = await active_policy(session, workspace)
+        kinds = feature_kinds(workspace, policy)
+        data = await session.get(DataVersion, problem.data_version_id)
+        learned = {key(data.rows[i]["values"], kinds) for i in problem.recipe["kept"]}
+        decisions = [d for d in decisions if key(d.masked_payload, kinds) not in learned]
         if not decisions:
             return facts
-        policy = await active_policy(session, workspace)
         outcomes = dict(
             (
                 await session.execute(
@@ -278,7 +288,7 @@ async def go_live(context: Context) -> dict[str, Any]:
     """
     async with context.engine.sessions() as session:
         workspace = await context.workspace(session)
-        offered, kept, judged = [], [], []
+        offered, kept, judged, unsure = [], [], [], {}
         for model in await new_models(context, session):
             verdict = model.results["verdict"]
             entry = {"job": model.job, "target": model.target}
@@ -288,6 +298,7 @@ async def go_live(context: Context) -> dict[str, Any]:
                 continue
             offer = entry | {"model_id": str(model.id), "family": model.family, "number": model.number}
             offered.append(offer)
+            unsure[offer["model_id"]] = unjudged(model.results["exam"])
             if model.results["verdict"]:
                 judged.append((offer, store.model_out(model, 0).verdict))
         if not offered:
@@ -300,7 +311,7 @@ async def go_live(context: Context) -> dict[str, Any]:
             if not (context.settings.finish_alone and better and len(better) == len(judged)):
                 raise ask
             kept += [
-                {"job": o["job"], "target": o["target"], "reason": "no_exam"}
+                {"job": o["job"], "target": o["target"], "reason": unsure[o["model_id"]]}
                 for o in offered
                 if o not in better
             ]

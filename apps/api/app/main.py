@@ -108,7 +108,7 @@ def create_app(
                     await state.gpu.drop(slug)
 
         async def restore_idle_demos(now: datetime) -> None:
-            await restore_idle(state.sessions, config.datasets_dir, now)
+            await restore_idle(state.sessions, config.datasets_dir, now, state.workflows)
 
         async def business_slugs() -> set[str]:
             async with state.sessions() as session:

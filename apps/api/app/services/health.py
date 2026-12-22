@@ -5,14 +5,16 @@ import logging
 from collections.abc import Awaitable
 from datetime import datetime, timedelta
 from time import perf_counter
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import HealthSample
+from app.schemas.api import PreemptionDrill
 from app.schemas.record import PartOut, UptimeBar
-from app.services.activity import utc
+from app.services.access import Viewer
+from app.services.activity import record, utc
 from app.services.gpu_client import GpuClient
 from app.services.nebius_llm import NebiusLLM
 
@@ -164,3 +166,15 @@ def bars(samples: list[HealthSample], now: datetime) -> list[UptimeBar]:
             )
         )
     return out
+
+
+async def recovery_drill(
+    gpu: GpuClient, streams: Any, session: AsyncSession, actor: Viewer
+) -> PreemptionDrill:
+    """Has the answering worker write its checkpoints, drop its state and reload it; tells every open
+    stream and adds a line. The caller commits."""
+    drill, tier = await gpu.simulate_preemption()
+    report = PreemptionDrill(tier=tier, **drill)
+    streams.publish(None, "spot_failover_recovered", report)
+    record(session, "recovery_drill", actor, recovery_ms=report.recovery_ms, zero_loss=report.zero_loss)
+    return report

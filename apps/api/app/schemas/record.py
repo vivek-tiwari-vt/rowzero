@@ -54,6 +54,7 @@ ActivityKind = Literal[
     "workflow_failed",
     "workflow_needs_you",
     "model_went_live",
+    "model_refit_differs",
     "score_dropped",
     "own_ai_added",
     "own_ai_removed",

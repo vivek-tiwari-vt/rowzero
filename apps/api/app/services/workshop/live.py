@@ -3,8 +3,10 @@
 A model is never read from a file: it is fitted from its data version and its recipe, and kept in memory.
 """
 
+import copy
 import logging
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -15,15 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import AnchorRow, DataVersion, Policy, TrainedModel, Workspace
 from app.schemas.gpu import GPUBatchScoreResponse, GPUContextBundle, GPURowScore
-from app.services.access import SYSTEM
+from app.services.access import SYSTEM, Viewer
 from app.services.activity import record
-from app.services.context_bundle import build_bundle
-from app.services.gpu_client import HEALTH_TIMEOUT_S, GpuClient, WorkerRejected, WorkerUnavailable
+from app.services.context_bundle import build_bundle, feature_kinds
+from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.tracing import recorder
 from app.services.workshop.checks import enlarged, fit_model
 from app.services.workshop.exam import answered, fingerprint
-from app.services.workshop.models import READERS, Model, engines_of, reader_name
-from app.services.workshop.pool import CORRECTIONS, Pool, Row, Task, collect, prepare
+from app.services.workshop.models import READERS, Blend, Model, Nvidia, engines_of, reader_name
+from app.services.workshop.pool import CORRECTIONS, Pool, Row, Task, collect, key, prepare
 from app.services.workspaces import enabled_anchors, live_bundle
 
 ORDER_JOBS = ("problem", "amount", "new_kind")
@@ -39,6 +41,8 @@ class Fitted:
     task: Task
     model: Model
     recipe: dict[str, Any]
+    differs: bool = False
+    """The refit answered the exam differently; written to the record once the model is live."""
 
     @property
     def readers(self) -> set[str]:
@@ -86,10 +90,26 @@ async def refit(
     return Fitted(row.family, row.number, task, model, row.recipe), kept, answers
 
 
+def unasked(model: Model) -> Model:
+    """The model with no memory of who answered it before, to see who answers this time."""
+    if isinstance(model, Blend):
+        return Blend([unasked(member) for member in model.members])
+    if isinstance(model, Nvidia):
+        model = copy.copy(model)
+        model.engines = set()
+    return model
+
+
+def another_engine(model: Fitted, asked: Model) -> bool:
+    """Whether a member of a blend was answered by another engine than the one its contest was held with."""
+    engines = engines_of(asked)
+    return bool(engines) and {reader_name(engines)} != model.readers
+
+
 async def fitted(
     session: AsyncSession, workspace: Workspace, policy: Policy, row: TrainedModel, gpu: GpuClient
 ) -> Fitted:
-    """From memory, else fitted now; a refit that no longer answers as at its exam is written down."""
+    """From memory, else fitted now and held against its exam answers. Stores nothing."""
     if found := _fitted.get(row.id):
         return found
     pool = await collect(session, workspace, policy)
@@ -97,19 +117,9 @@ async def fitted(
     if pool.exam:
         output = await found.model.answers([exam.masked_payload for exam in pool.exam])
         said = output.tolist() if row.job == "new_kind" else answered(found.task, output)
-        if fingerprint(said) != row.fingerprint:
-            record(
-                session,
-                "model_went_live",
-                SYSTEM,
-                workspace,
-                job=row.job,
-                target=row.target,
-                family=row.family,
-                number=row.number,
-                refit_differs=True,
-            )
-            await session.commit()
+        found.differs = fingerprint(said) != row.fingerprint and not another_engine(found, found.model)
+        if found.differs:
+            logger.warning("A refitted model answers differently: job %s", row.job)
     _fitted[row.id] = found
     return found
 
@@ -117,47 +127,55 @@ async def fitted(
 async def reader_bundle(
     session: AsyncSession, workspace: Workspace, policy: Policy, row: TrainedModel
 ) -> GPUContextBundle:
-    """What a live NVIDIA model reads: its data version's rows, plus corrections made since."""
+    """What a live NVIDIA model reads: its data version's rows, plus corrections made since.
+
+    A correction replaces the version's row of the same values, and keeps that row's amount."""
     data = await session.get(DataVersion, row.data_version_id)
     every = stored_rows(data)
     kept = [every[i] for i in row.recipe["kept"]]
     column = policy.regression_column
-    anchors = [
-        AnchorRow(
-            row_payload=r.values | ({column: r.amount} if column and r.amount is not None else {}),
-            assigned_label=r.label,
-            is_enabled=True,
+    kinds = feature_kinds(workspace, policy)
+    known = {r.source_id for r in every}
+    newer = [
+        a
+        for a in await enabled_anchors(session, workspace)
+        if a.source in CORRECTIONS and str(a.id) not in known
+    ]
+    amounts = {key(r.values, kinds): r.amount for r in kept if column and r.amount is not None}
+    replaced = {key(a.row_payload, kinds) for a in newer}
+    kept = [r for r in kept if key(r.values, kinds) not in replaced]
+
+    def anchor(values: dict[str, Any], label: str, rationale: str | None = None) -> AnchorRow:
+        return AnchorRow(
+            row_payload=values, assigned_label=label, operator_rationale=rationale, is_enabled=True
         )
+
+    def with_amount(values: dict[str, Any], amount: float | None) -> dict[str, Any]:
+        return values if amount is None else values | {column: amount}
+
+    anchors = [
+        anchor(with_amount(r.values, r.amount if column else None), r.label)
         for r in kept
         if r.label is not None
     ]
-    # shortcut: made-up rows join only a "which problem" set; they have no amount for an amount-only one.
-    if row.job == "problem" and row.recipe.get("made_up"):
+    if row.recipe.get("made_up"):
         pool = replace(await collect(session, workspace, policy), rows=kept)
         task = prepare(pool, row.job, row.target)
         real = [r.values for r in kept]
         more, labels = enlarged(task, real, task.answers, row.recipe["most"])
         anchors += [
-            AnchorRow(row_payload=values, assigned_label=label, is_enabled=True)
+            anchor(values, label)
             for values, label in zip(more[len(real) :], labels[len(real) :], strict=True)
         ]
-    known = {r.source_id for r in every}
     anchors += [
-        a
-        for a in await enabled_anchors(session, workspace)
-        if a.source in CORRECTIONS and str(a.id) not in known
+        anchor(
+            with_amount(a.row_payload, amounts.get(key(a.row_payload, kinds))),
+            a.assigned_label,
+            a.operator_rationale,
+        )
+        for a in newer
     ]
     return build_bundle(workspace, policy, anchors)
-
-
-async def check_readers(gpu: GpuClient, model: Fitted) -> None:
-    """A blend built on a reading model is only itself while the same engine answers for it."""
-    if not model.readers:
-        return
-    # A worker that does not answer is left to fail when it is asked for its rows.
-    health = await gpu.probe(HEALTH_TIMEOUT_S)
-    if health and {reader_name({health["engine_used"]})} != model.readers:
-        raise ValueError("another engine now answers for one of its members")
 
 
 class LiveScorer:
@@ -169,25 +187,36 @@ class LiveScorer:
     def __init__(self, gpu: GpuClient, policy: Policy, trained: dict[str, Fitted]) -> None:
         self.gpu, self.policy, self.trained = gpu, policy, trained
 
+    def _needs(self, answered_jobs: Iterable[str]) -> bool:
+        jobs = [job for job in ORDER_JOBS if job != "amount" or self.policy.regression_column]
+        return any(job not in answered_jobs for job in jobs)
+
     @property
     def needs_worker(self) -> bool:
-        jobs = [job for job in ORDER_JOBS if job != "amount" or self.policy.regression_column]
-        return any(job not in self.trained for job in jobs)
+        return self._needs(self.trained)
 
     async def score(
         self, bundle: GPUContextBundle, rows: list[dict[str, Any]], persist: bool = True
     ) -> tuple[GPUBatchScoreResponse, str]:
+        """A blend whose member another engine now answers for is left out, for this call only."""
         started = time.perf_counter()
-        worker, tier = await self.gpu.score(bundle, rows, persist) if self.needs_worker else (None, "trained")
-        scores = [s.model_dump() for s in worker.scores] if worker else [{} for _ in rows]
+        said: dict[str, np.ndarray] = {}
         for job, live in self.trained.items():
             part = time.perf_counter()
-            output = await live.model.answers(rows)
-            self._apply(job, live, output, scores)
+            model = unasked(live.model)
+            output = await model.answers(rows)
+            if another_engine(live, model):
+                logger.warning("Another engine answers for a member of a blend: job %s", job)
+                continue
+            said[job] = output
             ms = (time.perf_counter() - part) * 1000
-            answered_by = sorted(engines_of(live.model))
+            answered_by = sorted(engines_of(model))
             recorder.add_step("model_compute", "model", ms, engine=live.label, answered_by=answered_by)
-        problem = self.trained.get("problem")
+        worker, tier = await self.gpu.score(bundle, rows, persist) if self._needs(said) else (None, "trained")
+        scores = [s.model_dump() for s in worker.scores] if worker else [{} for _ in rows]
+        for job, output in said.items():
+            self._apply(job, self.trained[job], output, scores)
+        problem = self.trained["problem"] if "problem" in said else None
         response = GPUBatchScoreResponse(
             scores=[GPURowScore(**score) for score in scores],
             gpu_inference_ms=(time.perf_counter() - started) * 1000,
@@ -224,19 +253,20 @@ async def live_models(session: AsyncSession, workspace: Workspace) -> list[Train
     )
 
 
-def step_down(session: AsyncSession, workspace: Workspace, row: TrainedModel) -> None:
-    """Gives the job back to the built-in model, with a line in the record."""
-    row.status = "past"
+def record_step_down(
+    session: AsyncSession, actor: Viewer, workspace: Workspace, job: str, target: str, number: int
+) -> None:
+    """The line for a job given back to the built-in model."""
     record(
         session,
         "model_went_live",
-        SYSTEM,
+        actor,
         workspace,
-        job=row.job,
-        target=row.target,
+        job=job,
+        target=target,
         family=None,
         number=None,
-        stepped_down=row.number,
+        stepped_down=number,
     )
 
 
@@ -266,14 +296,27 @@ async def scorer_for(
                     reader = row
             else:
                 model = await fitted(session, workspace, policy, row, gpu)
-                await check_readers(gpu, model)
                 trained[job] = model
+                if model.differs and row.status == "live":
+                    model.differs = False
+                    record(
+                        session,
+                        "model_refit_differs",
+                        SYSTEM,
+                        workspace,
+                        job=row.job,
+                        target=row.target,
+                        family=row.family,
+                        number=row.number,
+                    )
+                    await session.commit()
         except (WorkerUnavailable, WorkerRejected, SQLAlchemyError):
             raise
         except Exception:
             logger.warning("A live model stepped down: job %s", job, exc_info=True)
             if row not in trial:
-                step_down(session, workspace, row)
+                row.status = "past"
+                record_step_down(session, SYSTEM, workspace, row.job, row.target, row.number)
                 await session.commit()
     if reader is not None:
         bundle = await reader_bundle(session, workspace, policy, reader)

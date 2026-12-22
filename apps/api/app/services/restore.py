@@ -23,16 +23,20 @@ from app.schemas.seed import SeedTemplate
 from app.services.access import SYSTEM
 from app.services.activity import record, utc
 from app.services.seeder import load_templates
+from app.services.workflows import Engine
 from app.services.workspaces import Conflict, active_policy
 
 IDLE = timedelta(minutes=60)
 
 
-async def restore(session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate]) -> bool:
+async def restore(
+    session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate], engine: Engine
+) -> tuple[bool, list[WorkflowRun]]:
     """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples and corrections.
 
     A fix that Stop was holding is not sent by releasing it here: it fails, and a person can send it again.
-    Returns whether anything differed. The caller commits.
+    Returns whether anything differed, and the runs it stopped. The caller commits, then calls
+    `engine.stopped` for each of them.
     """
     template = next((t for t in templates if t.slug == workspace.industry_template), None)
     if template is None:
@@ -52,9 +56,6 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
         delete(AutomationRule).where(AutomationRule.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
         delete(Workflow).where(Workflow.workspace_id == mine),
-        update(WorkflowRun)
-        .where(WorkflowRun.workspace_id == mine, WorkflowRun.status.in_(("running", "needs_you")))
-        .values(status="stopped"),
         update(TrainedModel)
         .where(TrainedModel.workspace_id == mine, TrainedModel.status == "live")
         .values(status="past"),
@@ -68,6 +69,8 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
         .values(ground_truth_label=None),
     ):
         changed += (await session.execute(statement)).rowcount
+    runs = await engine.stop_open(session, workspace)
+    changed += len(runs)
 
     # Version 1 is the seed: a change adds a version and never edits one.
     seed = await session.scalar(select(Policy).where(Policy.workspace_id == mine, Policy.version == 1))
@@ -86,10 +89,12 @@ async def restore(session: AsyncSession, workspace: Workspace, templates: list[S
         workspace.controllable_levers = levers
         workspace.is_stopped = False
         changed += 1
-    return changed > 0
+    return changed > 0, runs
 
 
-async def restore_idle(sessions: async_sessionmaker[AsyncSession], datasets_dir: Path, now: datetime) -> None:
+async def restore_idle(
+    sessions: async_sessionmaker[AsyncSession], datasets_dir: Path, now: datetime, engine: Engine
+) -> None:
     """For the heartbeat: a public demo nobody has changed for 60 minutes goes back to its seed."""
     templates = load_templates(datasets_dir)
     async with sessions() as session:
@@ -108,6 +113,11 @@ async def restore_idle(sessions: async_sessionmaker[AsyncSession], datasets_dir:
             )
             if last is None:
                 continue
-            if now - utc(last) >= IDLE and await restore(session, workspace, templates):
+            if now - utc(last) < IDLE:
+                continue
+            changed, runs = await restore(session, workspace, templates, engine)
+            if changed:
                 record(session, "rules_changed", SYSTEM, workspace, restored=True)
                 await session.commit()
+                for run in runs:
+                    engine.stopped(run, workspace.slug)

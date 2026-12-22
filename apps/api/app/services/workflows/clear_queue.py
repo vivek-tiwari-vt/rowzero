@@ -1,5 +1,6 @@
 """ "Work through the waiting list": the fixes worth the most within the budget, started after a yes."""
 
+import asyncio
 from typing import Any
 from uuid import UUID
 
@@ -34,21 +35,19 @@ async def waiting(session: AsyncSession, workspace: Workspace) -> list[StreamDec
 
 
 async def planned(session: AsyncSession, workspace: Workspace, budget_usd: float):
-    """The best set of waiting fixes within the budget."""
-    return fix_plan.plan(
-        [
-            fix_plan.Waiting(
-                d.id,
-                d.external_row_id,
-                [
-                    fix_plan.Fix(a["changes"], a["total_cost_usd"], a["delta_ev_usd"] + a["total_cost_usd"])
-                    for a in actions_of(d)
-                ],
-            )
-            for d in await waiting(session, workspace)
-        ],
-        budget_usd,
-    )
+    """The best set of waiting fixes within the budget. Solved off the event loop."""
+    orders = [
+        fix_plan.Waiting(
+            d.id,
+            d.external_row_id,
+            [
+                fix_plan.Fix(a["changes"], a["total_cost_usd"], a["delta_ev_usd"] + a["total_cost_usd"])
+                for a in actions_of(d)
+            ],
+        )
+        for d in await waiting(session, workspace)
+    ]
+    return await asyncio.to_thread(fix_plan.plan, orders, budget_usd)
 
 
 async def find_waiting(context: Context) -> dict[str, Any]:
@@ -65,33 +64,48 @@ async def plan_fixes(context: Context) -> dict[str, Any]:
 
 
 async def start_fixes(context: Context) -> dict[str, Any]:
-    """Approves the planned fixes. By itself it starts none above the ceiling."""
-    chosen = context.facts("plan_fixes")["chosen"]
-    facts = {"started": 0, "skipped": 0, "cost_usd": 0.0, "worth_usd": 0.0}
-    if not chosen:
-        return facts
-    ask = NeedsYou(
-        facts
-        | {
-            "cost_usd": context.facts("plan_fixes")["cost_usd"],
-            "worth_usd": context.facts("plan_fixes")["worth_usd"],
+    """Approves the planned fixes. By itself it starts none above the ceiling.
+
+    What was started stays counted through a stop, a no and a second yes."""
+    plan = context.facts("plan_fixes")
+    chosen = plan["chosen"]
+    # decision id -> "started" or "skipped"; a fix over the ceiling stays open to a person's yes.
+    handled: dict[str, str] = context.state.setdefault("fixes", {})
+    too_dear = 0
+
+    def tally() -> dict[str, Any]:
+        started = [fix for fix in chosen if handled.get(fix["decision_id"]) == "started"]
+        return {
+            "started": len(started),
+            "skipped": too_dear + list(handled.values()).count("skipped"),
+            "cost_usd": round(sum(fix["cost_usd"] for fix in started), 2),
+            "worth_usd": round(sum(fix["worth_usd"] for fix in started), 2),
         }
-    )
+
+    def ask() -> NeedsYou:
+        """Before anything has started, the figures are what a yes would do."""
+        facts = tally()
+        if not facts["started"]:
+            facts |= {"cost_usd": plan["cost_usd"], "worth_usd": plan["worth_usd"]}
+        return NeedsYou(facts)
+
+    if not chosen:
+        return tally()
     by_itself = not context.approved()
     if by_itself and not context.settings.finish_alone:
-        raise ask
+        raise ask()
     actor = SYSTEM if by_itself else context.actor
     engine = context.engine
     for fix in chosen:
+        if fix["decision_id"] in handled:
+            continue
         context.check_stopped()
         async with engine.sessions() as session:
             workspace = await context.workspace(session)
             if workspace.is_stopped:
-                if facts["started"]:
-                    break
-                raise ask
+                raise ask()
             if by_itself and fix["cost_usd"] > engine.ceiling_usd:
-                facts["skipped"] += 1
+                too_dear += 1
                 continue
             decision = await session.get(StreamDecision, UUID(fix["decision_id"]))
             index = next(
@@ -107,17 +121,18 @@ async def start_fixes(context: Context) -> dict[str, Any]:
                     raise NotFound("The planned fix is gone.")
                 deliveries = await answer(session, actor, decision, workspace, index)
             except (Conflict, NotFound):
-                facts["skipped"] += 1
+                handled[fix["decision_id"]] = "skipped"
                 continue
+            handled[fix["decision_id"]] = "started"
+            # Counted before anything else can fail: a run that fails here still says what it sent.
+            context.step.facts = tally()
             out = decision_out(decision, workspace)
             kpis = await workspace_kpis(session, workspace)
         await engine.sender.send(deliveries)
         engine.streams.publish(context.slug, "decision_updated", out)
         engine.streams.publish(context.slug, "workspace_kpis", kpis)
-        facts["started"] += 1
-        facts["cost_usd"] = round(facts["cost_usd"] + fix["cost_usd"], 2)
-        facts["worth_usd"] = round(facts["worth_usd"] + fix["worth_usd"], 2)
-    return facts
+        await context.save(tally())
+    return tally()
 
 
 async def report(context: Context) -> dict[str, Any]:

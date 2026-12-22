@@ -11,6 +11,7 @@ from app.schemas.profile import LeverValue
 from app.schemas.workshop import BudgetPoint, FixPlan, PlannedFix
 
 CURVE_POINTS = 12
+SOLVE_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,8 @@ def best(options: list[tuple[int, Fix]], budget: int) -> list[tuple[int, Fix]]:
         constraints=[LinearConstraint(one_each, ub=1), LinearConstraint(costs[None, :], ub=budget)],
         integrality=np.ones(len(options)),
         bounds=Bounds(0, 1),
-        options={"mip_rel_gap": 0},
+        # Past the limit the best set found so far is used, never less than arrival order.
+        options={"mip_rel_gap": 0, "time_limit": SOLVE_S},
     )
     chosen = [] if solved.x is None else [o for o, x in zip(options, solved.x, strict=True) if x > 0.5]
     arrival = in_order(options, budget)

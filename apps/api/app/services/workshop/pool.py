@@ -3,7 +3,7 @@
 import json
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import select
@@ -93,6 +93,15 @@ def key(values: dict[str, Any], kinds: dict[str, str]) -> tuple:
     return tuple(plain(values.get(name), kind) for name, kind in kinds.items())
 
 
+async def labelled(session: AsyncSession, workspace: Workspace, split: str) -> list[WorkspaceRow]:
+    return [r for r in await rows_of(session, workspace, split) if r.ground_truth_label]
+
+
+async def exam_rows(session: AsyncSession, workspace: Workspace) -> list[WorkspaceRow]:
+    """The labelled rows no model learns from: the holdout, else the checking rows."""
+    return await labelled(session, workspace, "holdout") or await labelled(session, workspace, "validation")
+
+
 async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -> Pool:
     """Examples, corrections and orders whose outcome is known, at most 400, and the exam rows."""
     kinds = feature_kinds(workspace, policy)
@@ -126,9 +135,19 @@ async def collect(session: AsyncSession, workspace: Workspace, policy: Policy) -
     rows = [example(a, "correction") for a in corrected]
     rows += [example(a, "example") for a in seeded]
 
-    holdout = [r for r in await rows_of(session, workspace, "holdout") if r.ground_truth_label]
-    checking = [r for r in await rows_of(session, workspace, "validation") if r.ground_truth_label]
+    holdout = await labelled(session, workspace, "holdout")
+    checking = await labelled(session, workspace, "validation")
     replayed = {r.external_row_id: r for r in await rows_of(session, workspace, "stream")}
+    # A correction carries no amount; the order it corrects may have a known one.
+    amounts = {
+        key(r.masked_payload, kinds): number(r.ground_truth_amount)
+        for r in replayed.values()
+        if r.ground_truth_amount is not None
+    }
+    rows[: len(corrected)] = [
+        c if c.amount is not None else replace(c, amount=amounts.get(key(c.values, kinds)))
+        for c in rows[: len(corrected)]
+    ]
     decisions = await session.execute(
         select(StreamDecision.external_row_id, StreamDecision.ground_truth_label)
         .where(StreamDecision.workspace_id == workspace.id)

@@ -58,6 +58,7 @@ async def save_run(
         removed=sum(f.rows for f in first.findings if f.action == "removed"),
         report={
             "kept": len(first.rows),
+            "kept_rows": [positions[id(row)] for row in first.rows],
             "by_origin": Counter(row.origin for row in first.rows),
             "by_problem": by_problem,
             "findings": [f.model_dump(mode="json") for f in first.findings],
@@ -138,8 +139,9 @@ async def go_live(session: AsyncSession, actor: Viewer, workspace: Workspace, bo
             await session.rollback()
             raise Conflict("Another model went live for this job just now.") from None
         changed += promoted.rowcount
-        if chosen.family in READERS:
-            await session.execute(
+        # A column model never answers orders, so what it reads is nobody else's concern.
+        if chosen.family in READERS and chosen.job in ("problem", "amount"):
+            others = await session.execute(
                 update(TrainedModel)
                 .where(
                     TrainedModel.workspace_id == workspace.id,
@@ -149,7 +151,10 @@ async def go_live(session: AsyncSession, actor: Viewer, workspace: Workspace, bo
                     TrainedModel.data_version_id != chosen.data_version_id,
                 )
                 .values(status="past")
+                .returning(TrainedModel.job, TrainedModel.target, TrainedModel.number)
             )
+            for other in others.all():
+                live.record_step_down(session, actor, workspace, *other)
     if changed:
         record(
             session,
@@ -227,7 +232,11 @@ async def data_out(session: AsyncSession, workspace: Workspace) -> DataOut:
         new_since_last=sum(row.source_id not in seen for row in pool.rows),
         versions=[
             DataVersionOut(
-                id=v.id, number=v.number, created_at=utc(v.created_at), removed=v.removed, **v.report
+                id=v.id,
+                number=v.number,
+                created_at=utc(v.created_at),
+                removed=v.removed,
+                **{name: value for name, value in v.report.items() if name != "kept_rows"},
             )
             for v in versions
         ],
@@ -235,12 +244,14 @@ async def data_out(session: AsyncSession, workspace: Workspace) -> DataOut:
 
 
 def data_csv(data: DataVersion) -> str:
-    """The rows a version learned from, as they are stored: personal details were replaced on the way in."""
-    columns = list(dict.fromkeys(name for row in data.rows for name in row["values"]))
+    """The rows a version learned from, without those its checks removed, as they are stored: personal
+    details were replaced on the way in."""
+    rows = [data.rows[i] for i in data.report["kept_rows"]]
+    columns = list(dict.fromkeys(name for row in rows for name in row["values"]))
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([_cell(name) for name in columns] + ["problem", "amount", "origin"])
-    for row in data.rows:
+    for row in rows:
         cells = [row["values"].get(name) for name in columns]
         cells += [row["label"], row["amount"], row["origin"]]
         writer.writerow([c if isinstance(c, int | float) else _cell(c) for c in cells])

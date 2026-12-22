@@ -2,7 +2,7 @@ from fastapi import APIRouter, Request
 
 from app.routes.deps import Who, limit_forensics
 from app.schemas.api import GpuWorkerHealth, HealthResponse, PreemptionDrill
-from app.services.activity import record
+from app.services.health import recovery_drill
 
 router = APIRouter()
 
@@ -24,10 +24,7 @@ async def simulate_preemption(request: Request, who: Who) -> PreemptionDrill:
     """Has the answering worker write its checkpoints, drop its state and reload it from the object store."""
     limit_forensics(request)
     state = request.app.state
-    drill, tier = await state.gpu.simulate_preemption()
-    report = PreemptionDrill(tier=tier, **drill)
-    state.streams.publish(None, "spot_failover_recovered", report)
     async with state.sessions() as session:
-        record(session, "recovery_drill", who, recovery_ms=report.recovery_ms, zero_loss=report.zero_loss)
+        report = await recovery_drill(state.gpu, state.streams, session, who)
         await session.commit()
     return report
