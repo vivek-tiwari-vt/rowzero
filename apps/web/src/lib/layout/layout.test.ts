@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FlowEdge, FlowNode, GraphNode, StepBar } from "../charts.ts";
 import { inBox, shownBubbles, toggled } from "./bubbles.ts";
-import { sharedFigures, slopeWords } from "./figures.ts";
+import { formatAs } from "../format.ts";
+import { changeWord, sharedFigures, slopeWords } from "./figures.ts";
 import { flowColumns, flowLayout, through } from "./flow.ts";
 import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups } from "./graph.ts";
-import { clipBands, lanes, minuteTicks, stackDots, utcTime } from "./lanes.ts";
+import { clipBands, fitsBand, lanes, minuteTicks, stackDots, utcTime } from "./lanes.ts";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit } from "./limit.ts";
-import { spread } from "./spread.ts";
+import { block } from "./path.ts";
+import { namePlace, spread } from "./spread.ts";
 import { timeline } from "./timeline.ts";
-import { squarify } from "./treemap.ts";
+import { boxWords, squarify } from "./treemap.ts";
 import { barState, uptimeSlots } from "./uptime.ts";
 import { waterfall, waterfallFigures } from "./waterfall.ts";
 
@@ -166,7 +168,7 @@ test("loop: printed waterfall steps add up to the printed total", () => {
     { id: "c", label: "", value: 0, kind: "take" },
     { id: "t", label: "", value: 0, kind: "total" },
   ]);
-  assert.deepEqual(waterfallFigures(same.bars, "usd"), ["+$100", "+$101", "−$0", "= $201"]);
+  assert.deepEqual(waterfallFigures(same.bars, "usd"), ["+$100", "+$101", "$0", "= $201"]);
 });
 
 test("before and after in words: one side missing, money falls, changes that round away", () => {
@@ -270,4 +272,72 @@ test("the narrow grid lists, joins only what is linked and keeps a column's step
   assert.ok(graphLayout(nodes, 900)!.boxes.every((box) => box.x >= 0 && box.x + box.width <= 900 + 1e-6));
   const groups = listGroups(nodes, [{ source: "a", target: "b", isBusy: true }, { source: "a", target: "c" }]);
   assert.deepEqual(groups.map((group) => [group.nodes.map((n) => n.id), group.joined, group.busy]), [[["a"], false, false], [["d", "b"], true, true], [["c"], false, false]]);
+});
+
+test("loop: no treemap box is thinner than asked where equal boxes would not be", () => {
+  for (let run = 0; run < 300; run += 1) {
+    const items = many(1 + Math.floor(random() * 12), (i) => ({ id: `${i}`, value: 1 + random() * 10 ** (random() * 5) }));
+    const box = { x: 0, y: 0, width: 120 + random() * 800, height: 60 + random() * 300 };
+    const rects = squarify(items, box, 8);
+    assert.ok(rects.every((rect) => Math.min(rect.width, rect.height) >= 8 - 1e-6 && items.includes(rect.item)), JSON.stringify({ items, box }));
+    assert.ok(near(rects.reduce((sum, rect) => sum + rect.width * rect.height, 0), box.width * box.height));
+  }
+});
+
+test("loop: a box's words fit 8 px inside it, the name first", () => {
+  assert.deepEqual(boxWords(138, 36, "Fake accounts", "A very long name for a fix nobody could shorten", "$520"), { title: true, fix: false, figure: false });
+  assert.deepEqual(boxWords(138, 52, "Fake accounts", "Ring", "$520"), { title: true, fix: false, figure: true });
+  const long = "A very long name for a fix nobody could shorten";
+  assert.deepEqual(boxWords(96, 52, long, long, "$1"), { title: false, fix: true, figure: true });
+  assert.deepEqual(boxWords(95, 52, long, long, "$1"), { title: false, fix: false, figure: false });
+  for (let run = 0; run < 500; run += 1) {
+    const [width, height] = [random() * 300, random() * 120];
+    const texts = { title: "g".repeat(1 + Math.floor(random() * 30)), fix: "f".repeat(1 + Math.floor(random() * 30)), figure: "$".repeat(1 + Math.floor(random() * 8)) };
+    const shown = boxWords(width, height, random() < 0.5 ? texts.title : null, texts.fix, texts.figure);
+    const lines = (["title", "fix", "figure"] as const).filter((key) => shown[key]);
+    const first = shown.title ? "title" : "fix";
+    assert.ok(lines.every((key) => texts[key].length * 7 + 16 <= width || (key === first && width >= 96)));
+    assert.ok(!lines.length || lines.length * 16 + 16 <= height);
+    assert.ok(!lines.length || shown.title || shown.fix);
+  }
+});
+
+test("loop: a group's name stays inside the plot and off the dots of a small group", () => {
+  for (let run = 0; run < 500; run += 1) {
+    const [width, height] = [200 + random() * 400, 160 + random() * 200];
+    const dots = many(1 + Math.floor(random() * 3), () => ({ x: 12 + random() * (width - 24), y: 12 + random() * (height - 24) }));
+    const word = 20 + random() * (width - 20);
+    const at = namePlace(dots, word, width, height);
+    assert.ok(at.x - word / 2 >= -1e-6 && at.x + word / 2 <= width + 1e-6 && at.y >= 0 && at.y <= height);
+    // Beside, above or below, no dot is under the word (a dot is 8 px, the word 19 px high).
+    assert.ok(dots.every((dot) => Math.abs(dot.x - at.x) >= word / 2 + 4 - 1e-6 || Math.abs(dot.y - at.y) >= 13.5 - 1e-6), JSON.stringify({ dots, word, width, height, at }));
+  }
+});
+
+test("a change says which way in words, without a sign", () => {
+  assert.equal(changeWord(2020, "$2,020"), "Up $2,020");
+  assert.equal(changeWord(-310, "$310"), "Down $310");
+  assert.equal(changeWord(0, "$0"), "No change");
+  for (const format of ["usd", "usd_change", "count", "score", "percent", "ms", "decimal", "hours"] as const) {
+    const said = (value: number) => changeWord(value, formatAs(format, Math.abs(value)));
+    for (const dust of [5.55e-17, -1.11e-16]) assert.equal(said(dust), "No change", format);
+    assert.match(said(3), /^Up /, format);
+    assert.match(said(-3), /^Down /, format);
+  }
+  assert.equal(changeWord(0.004, "$0.00"), "No change");
+  assert.equal(changeWord(0.0003, "0.0%"), "No change");
+  assert.equal(changeWord(0.01, "$0.01"), "Up $0.01");
+});
+
+test("a band shows its word only where it fits whole", () => {
+  assert.equal(fitsBand("Stopped", 57), true);
+  assert.equal(fitsBand("Stopped", 56), false);
+});
+
+const pairs = (text: string) => text.split(" ").map((pair) => pair.split(",").map(Number));
+test("a block's three faces share its near corner and fill its outline", () => {
+  const { left, right, top } = block(-36, -36, 0, 72, 72, 18);
+  for (const face of [left, right, top]) assert.ok(pairs(face).some(([x, y]) => x === 0 && y === 36));
+  const all = [left, right, top].flatMap(pairs);
+  assert.deepEqual([Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], [-62.4, 62.4, -36, 54]);
 });

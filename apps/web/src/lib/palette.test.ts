@@ -130,6 +130,9 @@ test("every pair of the docs/03 token table holds its stated contrast, in both t
       ["rail-text", "rail-raised", 8.2],
       ["accent-text", "bg-panel", 8.1],
       ["accent-text", "bg-canvas", 8.1],
+      ["text-primary", "bg-canvas", 4.5],
+      ["text-secondary", "bg-canvas", 4.5],
+      ["text-muted", "bg-canvas", 4.5],
     ];
     if (theme === "light") pairs.push(["action-edge", "bg-panel", 3.7]);
     for (const [ink, ground, least] of pairs) {
@@ -137,6 +140,18 @@ test("every pair of the docs/03 token table holds its stated contrast, in both t
       const ratio = (hi + 0.05) / (lo + 0.05);
       // The table states one decimal.
       assert.ok(Math.round(ratio * 10) / 10 >= least, `${theme}: ${ink} on ${ground} is ${ratio.toFixed(2)}, under ${least}`);
+    }
+  }
+});
+
+// The light canvas is nearly white: a loading block or a hover shape in `subtle` must still be seen on it.
+test("subtle is seen on the canvas and the panel, and words on it still read", () => {
+  const dark = tokens(":root");
+  const light = { ...dark, ...tokens(".light") };
+  for (const [theme, of] of [["light", light], ["dark", dark]] as const) {
+    for (const [ink, ground, least] of [["bg-subtle", "bg-canvas", 1.09], ["bg-subtle", "bg-panel", 1.13], ["text-muted", "bg-subtle", 4.5], ["accent-text", "bg-subtle", 4.5]] as const) {
+      const [hi, lo] = [luminance(of[ink]!), luminance(of[ground]!)].sort((x, y) => y - x) as [number, number];
+      assert.ok((hi + 0.05) / (lo + 0.05) >= least, `${theme}: ${ink} on ${ground} is ${((hi + 0.05) / (lo + 0.05)).toFixed(3)}, under ${least}`);
     }
   }
 });

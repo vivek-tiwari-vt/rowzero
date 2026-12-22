@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 
 export type BarTone = "neutral" | "warn" | "critical" | "safe";
-const FILL: Record<BarTone, string> = { neutral: "bg-secondary", warn: "bg-warn", critical: "bg-critical", safe: "bg-safe" };
+const FILL: Record<BarTone, string> = { neutral: "bg-accent-text", warn: "bg-warn", critical: "bg-critical", safe: "bg-safe" };
 
 /** 4 px bar. `value` is a fraction from 0 to 1; the figure next to it is the caller's job (use Num). */
 export function ProgressBar({ value, tone = "neutral", label, className }: { value: number; tone?: BarTone; label: string; className?: string }) {

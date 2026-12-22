@@ -9,6 +9,8 @@ const ramp = (name: string, from: number, to: number) =>
 // spacing steps of docs/03 exist. A class outside this vocabulary is not generated.
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
+  // A finger leaves no hover behind.
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     colors: {
       transparent: "transparent",
@@ -74,17 +76,18 @@ const config: Config = {
       warn: token("status-warn"),
       safe: token("status-safe"),
     },
+    // Tracking is part of the size; a tracking class does not exist (docs/03 2).
     fontSize: {
-      micro: ["12px", "16px"],
-      dense: ["13px", "18px"],
-      base: ["14px", "21px"],
-      title: ["16px", "23px"],
-      lede: ["18px", "28px"],
-      figure: ["22px", "28px"],
-      hero: ["30px", "36px"],
-      display: ["46px", "50px"],
+      micro: ["12px", { lineHeight: "16px", letterSpacing: "0" }],
+      dense: ["13px", { lineHeight: "19px", letterSpacing: "0" }],
+      base: ["15px", { lineHeight: "23px", letterSpacing: "0" }],
+      title: ["17px", { lineHeight: "24px", letterSpacing: "-0.006em" }],
+      lede: ["18px", { lineHeight: "28px", letterSpacing: "-0.006em" }],
+      figure: ["26px", { lineHeight: "32px", letterSpacing: "-0.015em" }],
+      hero: ["30px", { lineHeight: "38px", letterSpacing: "-0.018em" }],
+      display: ["52px", { lineHeight: "56px", letterSpacing: "-0.025em" }],
     },
-    fontWeight: { normal: "400", medium: "500", semibold: "600" },
+    fontWeight: { normal: "400", medium: "500", semibold: "550" },
     fontFamily: {
       sans: ['"IBM Plex Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
       mono: ['"JetBrains Mono Variable"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
@@ -103,6 +106,7 @@ const config: Config = {
       8: "32px",
       12: "48px",
       18: "72px",
+      card: token("card-pad"),
     },
     transitionDuration: {
       DEFAULT: token("dur-fast"),
@@ -117,7 +121,7 @@ const config: Config = {
       // Fixed sizes of the shell and controls (docs/03 2.3).
       height: {
         pill: "20px",
-        control: "32px",
+        control: token("control"),
         row: "36px",
         toolbar: "44px",
         bar: "52px",
@@ -126,11 +130,13 @@ const config: Config = {
         dvh: "100dvh",
         track: "4px",
       },
-      maxHeight: { notify: "480px" },
-      minHeight: { control: "32px", row: "36px", touch: "44px", dvh: "100dvh" },
+      // 96 px is only ever a top margin; `search` is the window less that and 16 px below.
+      margin: { 24: "96px" },
+      maxHeight: { notify: "480px", search: "calc(100dvh - 112px)" },
+      minHeight: { control: token("control"), row: "36px", touch: "44px", dvh: "100dvh" },
       width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px", guide: "380px" },
-      minWidth: { control: "32px", touch: "44px" },
-      maxWidth: { prose: "68ch", menu: "280px", modal: "480px", form: "400px", page: "1180px", site: "1120px", full: "100%" },
+      minWidth: { control: token("control"), touch: "44px" },
+      maxWidth: { prose: "68ch", menu: "280px", modal: "480px", search: "560px", narrow: "1056px", layer: "calc(100vw - 32px)", form: "400px", page: "1180px", site: "1120px", full: "100%" },
       size: { dot: "6px" },
       scale: { press: "0.97" },
       borderWidth: { 3: "3px" },

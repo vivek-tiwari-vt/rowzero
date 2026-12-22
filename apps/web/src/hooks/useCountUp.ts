@@ -1,28 +1,38 @@
 import { animate, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { EASE_OUT } from "@/lib/motion";
+import { useLayoutEffect, useRef } from "react";
+import { EASE_OUT, MOVE } from "@/lib/motion";
 
-/** A figure that counts from what it showed to the new value in 500 ms. */
-export function useCountUp(value: number | null): number | null {
-  const [shown, setShown] = useState(value);
+/**
+ * Counts the element given the ref from the figure it showed to the new one, without rendering React. The caller renders
+ * `format(value)` in it as one string, which is what stays.
+ */
+export function useCountUp<T extends HTMLElement>(value: number | null, format: (value: number) => string) {
+  const node = useRef<T>(null);
   const current = useRef(value);
+  const write = useRef(format);
   const reduced = useReducedMotion();
-  useEffect(() => {
+  useLayoutEffect(() => {
+    write.current = format;
+  });
+  useLayoutEffect(() => {
     const from = current.current;
-    if (value === null || from === null || from === value || reduced) {
-      current.current = value;
-      setShown(value);
-      return;
-    }
-    const controls = animate(from, value, {
-      duration: 0.5,
-      ease: EASE_OUT,
-      onUpdate: (next) => {
-        current.current = next;
-        setShown(next);
-      },
-    });
-    return () => controls.stop();
+    current.current = value;
+    const element = node.current;
+    if (!element || value === null) return;
+    // `stop()` runs one last tick, which would write over what React has just rendered.
+    let isLive = true;
+    const show = (next: number) => {
+      if (!isLive) return;
+      current.current = next;
+      element.textContent = write.current(next);
+    };
+    if (from === null || from === value || reduced) return show(value);
+    show(from);
+    const run = animate(from, value, { duration: MOVE / 1000, ease: EASE_OUT, onUpdate: show, onComplete: () => show(value) });
+    return () => {
+      isLive = false;
+      run.stop();
+    };
   }, [value, reduced]);
-  return shown;
+  return node;
 }

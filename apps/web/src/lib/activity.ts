@@ -1,6 +1,7 @@
 /** Lines of the record turned into sentences, and what the bell counts. */
 
 import type { ActivityKind, ActivityLine, NotificationList } from "./api/types.ts";
+import { appInfo } from "./apps/apps.ts";
 import { usd } from "./format.ts";
 
 export type Tone = "warn" | "critical" | "safe" | "muted";
@@ -33,6 +34,21 @@ export const NOTIFY_KINDS = [
   "gpu_stopped",
   "gpu_limit_reached",
 ] as const satisfies readonly ActivityKind[];
+
+/** The account page's five names for them. Every kind that rings is in exactly one. */
+export const NOTIFY_GROUPS: ReadonlyArray<{ name: string; kinds: ReadonlyArray<(typeof NOTIFY_KINDS)[number]> }> = [
+  { name: "Orders and fixes", kinds: ["approval_needed", "fix_started", "correction_learned", "delivery_failed", "business_added", "workflow_finished", "workflow_failed", "workflow_needs_you"] },
+  { name: "Models", kinds: ["model_went_live", "score_dropped", "benchmark_run"] },
+  { name: "Your own AI", kinds: ["own_ai_opened", "own_ai_blocked"] },
+  { name: "Money", kinds: ["gpu_started", "gpu_stopped", "gpu_limit_reached"] },
+  { name: "People and safety", kinds: ["member_joined", "role_changed", "sign_in_failed", "limit_changed", "stop_pressed", "stop_released", "recovery_drill", "part_down", "part_up"] },
+];
+
+/** The muted kinds after `kinds` were all ticked or all unticked. */
+export const setMuted = (muted: readonly string[], kinds: readonly string[], wanted: boolean): string[] => {
+  const others = muted.filter((kind) => !kinds.includes(kind));
+  return wanted ? others : [...others, ...kinds];
+};
 
 export const PART_NAMES: Record<string, string> = {
   api: "The service",
@@ -71,7 +87,7 @@ interface Words {
 const costing = (facts: Facts) => (facts.cost ? `, costing ${facts.cost}` : "");
 
 const KINDS: Record<ActivityKind, Words> = {
-  order_checked: { name: "An order was checked", tone: "muted", page: "/app/orders", say: (f) => `${f.a.charAt(0).toUpperCase()}${f.a.slice(1)} was checked` },
+  order_checked: { name: "An order was checked", tone: "muted", page: "/app/orders", say: (f) => `${f.a.charAt(0).toUpperCase()}${f.a.slice(1)} was checked${f.problem ? `: ${f.problem}` : ""}${f.atStake && f.atStake !== "$0" ? `, ${f.atStake} at stake` : ""}` },
   approval_needed: {
     name: "Something needs your OK",
     tone: "warn",
@@ -136,7 +152,11 @@ const KINDS: Record<ActivityKind, Words> = {
   hub_disconnected: { name: "Hugging Face was disconnected", tone: "muted", page: "/app/own-ai", say: (f) => `${f.who} disconnected Hugging Face` },
 };
 
+/** A newer server may send a kind this build has no words for. */
+export const isKnownKind = (kind: string): boolean => Object.hasOwn(KINDS, kind);
 export const kindName = (kind: ActivityKind): string => KINDS[kind].name;
+/** An error: its toast stays until closed, so no limit on newer lines may push it out. */
+export const isCritical = (kind: ActivityKind): boolean => Object.hasOwn(KINDS, kind) && KINDS[kind].tone === "critical";
 
 export interface Notice {
   id: string;
@@ -150,7 +170,6 @@ export interface Notice {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 const money = (value: unknown): string | null => (typeof value === "number" && Number.isFinite(value) ? usd(value) : null);
-const plain = (value: string) => value.replaceAll("_", " ");
 
 export function actorName({ actor }: Pick<ActivityLine, "actor">): string {
   if (actor.is_you) return "You";
@@ -172,7 +191,7 @@ export function notice(line: ActivityLine, problemName: (slug: string | null, ke
     cost: money(details.cost_usd),
     role: text(details.role),
     part: (part && PART_NAMES[part]) || "A part",
-    app: app ? plain(app) : "an app",
+    app: app ? appInfo(app).name : "an app",
     a: `${/^[aeiou]/i.test(noun.one) ? "an" : "a"} ${noun.one}`,
     one: noun.one,
     many: noun.many,
@@ -199,11 +218,18 @@ export function unreadCount(list: NotificationList | null, merged: readonly Acti
   return list.unread + merged.filter((line) => !stored.has(line.id)).length;
 }
 
-/** The newest three that arrived, less the dismissed. One pushed out of the three never comes back. */
+/** The first `limit` lines that are not errors, and every error, in the order given. */
+export function capLines(lines: readonly ActivityLine[], limit: number): ActivityLine[] {
+  let others = 0;
+  return lines.filter((line) => isCritical(line.kind) || (others += 1) <= limit);
+}
+
+/** What arrived, newest first, less the dismissed: three show and the rest wait behind. At most 20 wait, errors aside. */
 export const toastLines = (live: readonly ActivityLine[], muted: readonly string[], dismissed: ReadonlySet<string>): ActivityLine[] =>
-  mergeLines([], live, muted)
-    .slice(0, 3)
-    .filter((line) => !dismissed.has(line.id));
+  capLines(
+    mergeLines([], live, muted).filter((line) => !dismissed.has(line.id)),
+    20,
+  );
 
 /**
  * Marks everything as seen by the server's clock, which stamps the lines; the browser's may run ahead or behind.

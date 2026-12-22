@@ -1,6 +1,6 @@
 import { createSseParser } from "../sse.ts";
 import { ApiError, isUnreached } from "./errors.ts";
-import { API_BASE } from "./url.ts";
+import { activityQuery, API_BASE } from "./url.ts";
 import type {
   AnchorUpdated,
   ArenaEvent,
@@ -11,6 +11,15 @@ import type {
   FeedbackResponse,
   ForensicBrief,
   Health,
+  Insights,
+  Message,
+  Run,
+  ActivityPage,
+  Observability,
+  ConnectedApp,
+  Delivery,
+  PracticeOrder,
+  Why,
   IngestResponse,
   PolicyUpdate,
   PolicyUpdated,
@@ -21,6 +30,7 @@ import type {
   WhatIfRequest,
   WhatIfResponse,
   Decision,
+  DecisionPage,
   InviteCreated,
   InvitePreview,
   Me,
@@ -150,6 +160,19 @@ export const controlStream = (slug: string, body: StreamControl) =>
 export const approveDecision = (id: string, actionIndex = 0) =>
   call<Decision>("POST", `/decisions/${seg(id)}/approve`, { json: { action_index: actionIndex } });
 
+export const declineDecision = (id: string) => call<Decision>("POST", `/decisions/${seg(id)}/decline`);
+
+export const getMessages = (id: string, signal?: AbortSignal) => call<Message[]>("GET", `/decisions/${seg(id)}/messages`, { signal });
+
+export const getDecisionRun = (id: string, signal?: AbortSignal) => call<Run>("GET", `/decisions/${seg(id)}/run`, { signal });
+
+/** The newest orders that wait for a person, however old, and how many wait in all. */
+export const listWaiting = (slug: string) => call<DecisionPage>("GET", `/workspaces/${seg(slug)}/decisions?waiting=true&limit=100`);
+
+export const getInsights = (slug: string, signal?: AbortSignal) => call<Insights>("GET", `/workspaces/${seg(slug)}/insights`, { signal });
+
+export const getWhy = (slug: string, row: Record<string, unknown>) => call<Why>("POST", `/workspaces/${seg(slug)}/why`, { json: { row } });
+
 export const submitFeedback = (id: string, body: FeedbackRequest) =>
   call<FeedbackResponse>("POST", `/decisions/${seg(id)}/feedback`, { json: body });
 
@@ -188,6 +211,20 @@ export const markNotificationsSeen = () => call<NotificationList>("POST", "/noti
 export const listParts = (signal?: AbortSignal) => call<Part[]>("GET", "/parts", { signal });
 /** docs/09 section 4; not in openapi.json yet. */
 export const setStop = (slug: string, isStopped: boolean) => call<unknown>("PUT", `/workspaces/${seg(slug)}/stop`, { json: { is_stopped: isStopped } });
+
+// Behind the scenes
+export const listActivity = (workspace: string | null, kinds: readonly string[], before?: string, signal?: AbortSignal) =>
+  call<ActivityPage>("GET", `/activity${activityQuery(workspace, kinds, before ? { limit: "30", before } : { limit: "30" })}`, { signal });
+export const getObservability = (hours: number, workspace: string | null, signal?: AbortSignal) =>
+  call<Observability>("GET", `/observability?hours=${hours}${workspace ? `&workspace=${seg(workspace)}` : ""}`, { signal });
+export const getRun = (traceId: string, signal?: AbortSignal) => call<Run>("GET", `/runs/${seg(traceId)}`, { signal });
+
+// Connected apps
+export const listApps = (slug: string, signal?: AbortSignal) => call<ConnectedApp[]>("GET", `/workspaces/${seg(slug)}/apps`, { signal });
+export const switchApp = (slug: string, app: string, isOn: boolean) => call<ConnectedApp>("PUT", `/workspaces/${seg(slug)}/apps/${seg(app)}`, { json: { is_on: isOn } });
+export const listDeliveries = (slug: string, signal?: AbortSignal) => call<Delivery[]>("GET", `/workspaces/${seg(slug)}/deliveries`, { signal });
+export const retryDelivery = (id: string) => call<Delivery>("POST", `/deliveries/${seg(id)}/retry`);
+export const listPracticeOrders = (slug: string, signal?: AbortSignal) => call<PracticeOrder[]>("GET", `/workspaces/${seg(slug)}/practice-orders`, { signal });
 
 const ARENA_EVENTS: ReadonlySet<string> = new Set<keyof ArenaEventMap>(["arena_progress", "arena_summary", "arena_error"]);
 

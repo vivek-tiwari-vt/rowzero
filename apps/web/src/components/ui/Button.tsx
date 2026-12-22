@@ -5,15 +5,16 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
+// ghost is the quiet button (words only), quiet the hairline second choice beside a main one, danger a quiet one that
+// turns red only when pointed at. Confirming what cannot be undone is `primary` (docs/03 2).
 export type ButtonVariant = "primary" | "quiet" | "ghost" | "outline-warn" | "danger";
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary:
-    "bg-action font-semibold text-action-contrast ring-1 ring-inset ring-action-edge hover:brightness-95 disabled:bg-subtle disabled:text-muted disabled:ring-0 disabled:hover:brightness-100",
+  primary: "main-button bg-action font-semibold text-action-contrast hover:brightness-95 disabled:bg-subtle disabled:text-muted disabled:hover:brightness-100",
   quiet: "border border-strong text-primary hover:bg-subtle disabled:text-muted disabled:hover:bg-transparent",
   ghost: "text-secondary hover:bg-subtle hover:text-primary disabled:text-muted disabled:hover:bg-transparent",
   "outline-warn": "border border-warn text-warn hover:bg-warn-bg disabled:border-strong disabled:text-muted disabled:hover:bg-transparent",
-  danger: "text-critical hover:bg-critical-bg disabled:text-muted disabled:hover:bg-transparent",
+  danger: "text-secondary hover:bg-critical-bg hover:text-critical disabled:text-muted disabled:hover:bg-transparent disabled:hover:text-muted",
 };
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -34,11 +35,19 @@ export function Button({ variant = "ghost", pending = false, icon, className, ch
       className={cn(
         "press hit inline-flex h-control shrink-0 whitespace-nowrap min-w-control select-none items-center justify-center gap-2 rounded-md px-3 text-base font-medium disabled:cursor-not-allowed",
         VARIANT[variant],
+        pending && !icon && "words-away",
         className,
       )}
       {...rest}
     >
-      {pending ? <span className="spinner" aria-hidden /> : icon ? <Icon as={icon} /> : null}
+      {/* The width never changes: the spinner takes the icon's 16 px, or lies over the hidden words. */}
+      {icon ? (
+        pending ? <span className="spinner size-4" aria-hidden /> : <Icon as={icon} />
+      ) : pending ? (
+        <span className="absolute inset-0 flex items-center justify-center" aria-hidden>
+          <span className="spinner" />
+        </span>
+      ) : null}
       {children}
     </button>
   );

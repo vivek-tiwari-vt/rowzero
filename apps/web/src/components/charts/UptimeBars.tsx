@@ -43,6 +43,7 @@ export function UptimeBars({ rows }: { rows: readonly UptimeRow[] }) {
                         count={count}
                         content={{ label: `${row.label}, ${utcStamp(bar.at)}`, rows: [{ value: said, color: tone ?? undefined }, ...(bar.share !== null && bar.share > 0 && bar.share < 1 ? [{ label: "Checks passed", value: formatAs("percent", bar.share) }] : [])] }}
                         tips={tips}
+                        isInk
                         className={cn("min-w-0 flex-1 rounded-sm", tone === null && "border border-muted")}
                         style={{ background: tone === null ? undefined : cssVar(tone) }}
                       />

@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
+import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useSessions } from "@/hooks/useSessions";
 import { dayTime } from "@/lib/when";
@@ -9,14 +10,13 @@ import { dayTime } from "@/lib/when";
 export function Sessions() {
   const sessions = useSessions();
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-title font-medium text-primary">Where you are signed in</h2>
+    <Section title="Where you are signed in">
       {sessions.error ? <ErrorNote error={sessions.error} /> : null}
       {sessions.end.error ? <ErrorNote error={sessions.end.error} /> : null}
       {!sessions.data && sessions.loading ? <Skeleton className="h-toast" /> : null}
       <ul>
         {sessions.data?.map((session) => (
-          <li key={session.id} className="flex flex-wrap items-center gap-4 border-t py-2">
+          <li key={session.id} className="flex flex-wrap items-center gap-4 border-t py-2 first:border-t-0">
             <div className="min-w-0 flex-1">
               <p className="break-words text-base text-primary">
                 {session.device}
@@ -37,6 +37,6 @@ export function Sessions() {
           Sign out everywhere else
         </Button>
       ) : null}
-    </section>
+    </Section>
   );
 }

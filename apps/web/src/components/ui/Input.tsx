@@ -6,7 +6,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
   return (
     <input
       className={cn(
-        "h-control w-full rounded-md border bg-subtle px-3 text-base text-primary placeholder:text-muted hover:border-strong disabled:cursor-not-allowed disabled:text-muted",
+        "field h-control w-full rounded-md px-3 text-base text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:text-muted",
         className,
       )}
       {...rest}

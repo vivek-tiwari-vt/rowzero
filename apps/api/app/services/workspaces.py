@@ -1,6 +1,8 @@
+import base64
 import uuid
+from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import (
@@ -17,6 +19,7 @@ from app.schemas.api import (
     AnchorOut,
     ArenaRunRecord,
     DecisionOut,
+    DecisionPage,
     LaneMetrics,
     PolicyOut,
     WorkspaceKpis,
@@ -137,14 +140,65 @@ async def delete_workspace(session: AsyncSession, workspace: Workspace) -> None:
     await session.execute(delete(Workspace).where(Workspace.id == workspace.id))
 
 
-async def recent_decisions(session: AsyncSession, workspace: Workspace) -> list[StreamDecision]:
+def _orders(workspace: Workspace, waiting: bool = False) -> list[ColumnElement[bool]]:
+    """The conditions for a business's orders, or for only those a person must decide."""
+    wanted = [StreamDecision.workspace_id == workspace.id]
+    if waiting:
+        wanted.append(StreamDecision.execution_status == WAITING)
+    return wanted
+
+
+async def _newest(session: AsyncSession, limit: int, *wanted: ColumnElement[bool]) -> list[StreamDecision]:
     return list(
         await session.scalars(
             select(StreamDecision)
-            .where(StreamDecision.workspace_id == workspace.id)
+            .where(*wanted)
             .order_by(StreamDecision.created_at.desc(), StreamDecision.id)
-            .limit(RECENT_DECISIONS)
+            .limit(limit)
         )
+    )
+
+
+async def _count(session: AsyncSession, *wanted: ColumnElement[bool]) -> int:
+    return await session.scalar(select(func.count()).select_from(StreamDecision).where(*wanted))
+
+
+def page_mark(created_at: datetime, decision_id: uuid.UUID) -> str:
+    """Where a page ended, as text the caller only hands back."""
+    return base64.urlsafe_b64encode(f"{utc(created_at).isoformat()}|{decision_id.hex}".encode()).decode()
+
+
+def read_page_mark(mark: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        moment, decision_id = base64.urlsafe_b64decode(mark).decode().split("|")
+        return utc(datetime.fromisoformat(moment)), uuid.UUID(decision_id)
+    except (ValueError, OverflowError) as error:
+        raise Rejected("The value of 'after' is not one that 'next' gave. Start again without it.") from error
+
+
+async def recent_decisions(session: AsyncSession, workspace: Workspace) -> list[StreamDecision]:
+    return await _newest(session, RECENT_DECISIONS, *_orders(workspace))
+
+
+async def decision_page(
+    session: AsyncSession, workspace: Workspace, waiting: bool, after: str | None, limit: int
+) -> DecisionPage:
+    """Newest first, from the order after the one `after` marks."""
+    matching = _orders(workspace, waiting)
+    older = []
+    if after is not None:
+        moment, decision_id = read_page_mark(after)
+        # The first condition alone bounds the index scan; the second steps over orders already given.
+        older = [
+            StreamDecision.created_at <= moment,
+            or_(StreamDecision.created_at < moment, StreamDecision.id > decision_id),
+        ]
+    rows = await _newest(session, limit + 1, *matching, *older)
+    last = rows[limit - 1] if len(rows) > limit else None
+    return DecisionPage(
+        decisions=[decision_out(row, workspace) for row in rows[:limit]],
+        total=await _count(session, *matching),
+        next=page_mark(last.created_at, last.id) if last else None,
     )
 
 
@@ -222,11 +276,6 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         .select_from(AnchorRow)
         .where(AnchorRow.workspace_id == workspace.id, AnchorRow.is_enabled)
     )
-    waiting = await session.scalar(
-        select(func.count())
-        .select_from(StreamDecision)
-        .where(StreamDecision.workspace_id == workspace.id, StreamDecision.execution_status == WAITING)
-    )
     return WorkspaceSummary(
         slug=workspace.slug,
         name=workspace.name,
@@ -237,5 +286,5 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         policy_version=policy.version,
         is_yours=is_yours,
         is_stopped=workspace.is_stopped,
-        waiting=waiting,
+        waiting=await _count(session, *_orders(workspace, waiting=True)),
     )

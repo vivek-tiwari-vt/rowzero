@@ -1,4 +1,4 @@
-import { NOTIFY_KINDS } from "./activity.ts";
+import { capLines, NOTIFY_KINDS } from "./activity.ts";
 import type {
   ActiveLearningLift,
   ActivityLine,
@@ -25,6 +25,7 @@ export const STREAM_EVENT_NAMES = [
   "spot_failover_recovered",
   "stream_error",
   "activity_added",
+  "decision_updated",
 ] as const satisfies readonly StreamEvent["event"][];
 
 /** Turns one SSE message into a typed event; null for an unknown name or unparseable JSON. */
@@ -52,8 +53,12 @@ export interface StreamViewState {
   fresh: readonly string[];
   /** True when `decisions` holds everything stored, so counting in it is right. */
   complete: boolean;
+  /** The connection was lost and the orders have not been read again: what came in or changed meanwhile is missing. */
+  missed: boolean;
   /** Lines of the record that ring the bell and arrived while connected, newest first. */
   activity: ActivityLine[];
+  /** Id of the newest line of any kind: screens that show the record reload on it. */
+  latest: string;
 }
 
 /** What the stream layer tells the notification layer. */
@@ -85,7 +90,9 @@ export const initialStreamState: StreamViewState = {
   error: null,
   fresh: [],
   complete: false,
+  missed: false,
   activity: [],
+  latest: "",
 };
 
 function upsert(decisions: Decision[], decision: Decision): Decision[] {
@@ -109,6 +116,9 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       };
     case "decision_created":
       return { ...state, decisions: upsert(state.decisions, event.data), fresh: [event.data.id] };
+    case "decision_updated":
+      // Replaced by id, never added: an answer to an order that is not loaded brings no second line.
+      return { ...state, decisions: state.decisions.map((d) => (d.id === event.data.id ? event.data : d)) };
     case "finops_telemetry":
       return { ...state, telemetry: event.data };
     case "workspace_kpis":
@@ -121,8 +131,9 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       return { ...state, error: event.data.message };
     case "activity_added":
       // Only lines that ring are kept: a busy stream of checked orders must not push them out.
-      if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return state;
-      return { ...state, activity: [event.data, ...state.activity].slice(0, MAX_ACTIVITY) };
+      if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return { ...state, latest: event.data.id };
+      // shortcut: errors are never dropped, so a long storm of them grows this list; bound it if one does.
+      return { ...state, latest: event.data.id, activity: capLines([event.data, ...state.activity], MAX_ACTIVITY) };
   }
 }
 
@@ -131,16 +142,22 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
     case "event":
       return apply(state, action.event);
     case "connection":
-      return { ...state, connection: action.connection };
+      // The server never sends again what was missed.
+      return action.connection === "reconnecting"
+        ? { ...state, connection: action.connection, complete: false, missed: true }
+        : { ...state, connection: action.connection };
     case "seed": {
-      const known = new Set(state.decisions.map((d) => d.id));
-      const older = action.decisions.filter((d) => !known.has(d.id));
-      return {
-        ...state,
-        decisions: [...state.decisions, ...older].slice(0, MAX_DECISIONS),
-        kpis: state.kpis ?? action.kpis ?? null,
-        complete: action.decisions.length < RECENT_DECISIONS,
-      };
+      const complete = action.decisions.length < RECENT_DECISIONS;
+      const known = new Set((state.missed ? action.decisions : state.decisions).map((d) => d.id));
+      const other = (state.missed ? state.decisions : action.decisions).filter((d) => !known.has(d.id));
+      let decisions = [...state.decisions, ...other];
+      if (state.missed) {
+        // What was read just now wins. Held orders stay around it: newer ones, and older ones it did not reach back to.
+        const newest = action.decisions[0]?.created_at ?? "";
+        const oldest = action.decisions.at(-1)?.created_at ?? "";
+        decisions = [...other.filter((d) => d.created_at >= newest), ...action.decisions, ...(complete ? [] : other.filter((d) => d.created_at < oldest))];
+      }
+      return { ...state, decisions: decisions.slice(0, MAX_DECISIONS), kpis: state.kpis ?? action.kpis ?? null, complete, missed: false };
     }
     case "replace":
       return { ...state, decisions: state.decisions.map((d) => (d.id === action.decision.id ? action.decision : d)) };
@@ -149,9 +166,9 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
   }
 }
 
-/** How many wait for a person; null when older ones may not be loaded, because no number beats a wrong one. */
-export const waitingCount = ({ complete, decisions }: StreamViewState): number | null =>
-  complete ? decisions.filter((decision) => decision.execution_status === "awaiting_approval").length : null;
+/** Whether how many wait may have changed; `WorkspaceSummary.waiting` is then asked for again. */
+export const staleWaiting = (signal: StreamSignal): boolean =>
+  signal.type === "event" && (signal.event.event === "decision_created" || signal.event.event === "decision_updated");
 
 /** Whether the businesses, and with them the stop switch, have to be asked for again. */
 export const staleBusinesses = (signal: StreamSignal): boolean =>

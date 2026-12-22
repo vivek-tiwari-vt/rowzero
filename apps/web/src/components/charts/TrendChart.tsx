@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChartBase, Reference, Series } from "@/lib/charts";
+import { CHART_HEIGHT, type ChartBase, type Reference, type Series } from "@/lib/charts";
 import type { TrendData } from "@/lib/trendLayout";
 import { Plot } from "./Plot";
 import { TrendLegend } from "./TrendLegend";
@@ -16,7 +16,7 @@ export interface TrendProps extends ChartBase {
 
 /** The one drawing behind LineTrend, AreaTrend and StackedAreas. */
 export function TrendChart(props: TrendProps & Pick<TrendData, "kind" | "range">) {
-  const height = props.height ?? 220;
+  const height = props.height ?? CHART_HEIGHT.mid;
   return (
     <Plot>
       {(width) => (
@@ -24,7 +24,7 @@ export function TrendChart(props: TrendProps & Pick<TrendData, "kind" | "range">
           <div className="relative" style={{ height }}>
             <TrendSurface {...props} width={width} height={height} />
           </div>
-          <TrendLegend {...props} height={height} />
+          <TrendLegend {...props} />
         </div>
       )}
     </Plot>

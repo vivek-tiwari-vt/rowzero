@@ -27,3 +27,9 @@ test("the display size, the band and toast heights and the notification panel si
   assert.equal(cn("w-full", "w-notify"), "w-notify");
   assert.equal(cn("max-h-full", "max-h-notify"), "max-h-notify");
 });
+
+test("the card padding and the new widths replace their stock counterparts", () => {
+  assert.equal(cn("text-lede", "text-secondary"), "text-lede text-secondary");
+  assert.equal(cn("p-3", "p-card"), "p-card");
+  assert.equal(cn("max-w-page", "max-w-narrow"), "max-w-narrow");
+});

@@ -29,7 +29,7 @@ export function Bell() {
       onClose={() => setOpen(false)}
       align="right"
       rootClassName="static md:relative"
-      className="flex max-h-notify w-notify flex-col max-md:max-w-full p-0"
+      className="flex max-h-notify w-notify flex-col overflow-hidden p-0 max-md:right-4"
       trigger={
         <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className="max-md:min-h-touch max-md:min-w-touch" onClick={toggle}>
           <span className="relative inline-flex">
@@ -49,7 +49,7 @@ export function Bell() {
       <div ref={panel} tabIndex={-1} role="dialog" aria-label="Notifications" className="flex min-h-0 flex-1 flex-col">
         <header className="flex h-toolbar shrink-0 items-center justify-between gap-2 border-b px-3">
           <h2 className="text-base font-semibold text-primary">Notifications</h2>
-          <Link href="/app/account" onClick={() => setOpen(false)} className="text-dense text-accent-text hover:underline">
+          <Link href="/app/account" onClick={() => setOpen(false)} className="lone-link text-dense">
             Choose what rings
           </Link>
         </header>

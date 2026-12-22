@@ -12,12 +12,12 @@ interface Props {
   onPick?: (id: string) => void;
 }
 
-/** A line, with small blocks travelling along it while it is busy. */
+/** A line, with small dots travelling along it while it is busy. */
 function Wire({ d, busy }: { d: string; busy?: boolean }) {
   return (
     <g fill="none">
       <path d={d} stroke="var(--border-strong)" strokeWidth={2} />
-      {busy ? <path d={d} stroke="var(--accent-text)" strokeWidth={4} className="travel" /> : null}
+      {busy ? <path d={d} stroke="var(--accent-text)" strokeWidth={4} strokeLinecap="round" className="travel" /> : null}
     </g>
   );
 }

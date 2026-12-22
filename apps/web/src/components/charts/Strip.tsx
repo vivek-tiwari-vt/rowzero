@@ -1,13 +1,13 @@
 "use client";
 
-import type { Format, Reference, StripMark } from "@/lib/charts";
+import { CHAR, type Format, type Reference, type StripMark } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
+import { drawWave, EACH_MAX } from "@/lib/motion";
 import { clampCenter, linear } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const CHAR = 7;
 /** Room for half of the strong dot at either end. */
 const PAD = 8;
 
@@ -25,13 +25,14 @@ interface Props {
 export function Strip({ marks, domain, line, zones, format = "decimal", onPick }: Props) {
   // Room above for the strong mark's name and, on its own line, the limit's.
   const middle = 52;
+  const each = marks.length <= EACH_MAX;
 
   return (
     <Plot>
       {(width, tips) => {
         const scale = linear(domain, [PAD, width - PAD]);
         const x = (value: number) => Math.min(width - PAD, Math.max(PAD, scale(value)));
-        const inside = (text: string, center: number) => clampCenter(center, Math.min(text.length * CHAR, width), 0, width);
+        const inside = (text: string, center: number) => clampCenter(center, Math.min(text.length * CHAR.dense, width), 0, width);
         return (
           <div className="text-dense">
             <div className="relative" style={{ height: middle + 16 }}>
@@ -45,6 +46,7 @@ export function Strip({ marks, domain, line, zones, format = "decimal", onPick }
                       </span>
                     </span>
                   ) : null}
+                  <div className={cn("absolute inset-0", !each && "draw-x")}>
                   {marks.map((mark, index) => {
                     const figure = formatAs(format, mark.value);
                     const name = `${mark.label} ${figure}`;
@@ -56,8 +58,8 @@ export function Strip({ marks, domain, line, zones, format = "decimal", onPick }
                         content={{ label: mark.label, rows: [{ value: figure }] }}
                         tips={tips}
                         onPick={onPick && (() => onPick(mark.id))}
-                        className={cn("draw-x absolute -translate-x-1/2", mark.emphasis && "z-10")}
-                        style={{ left: x(mark.value), top: middle - 12, width: mark.emphasis ? 16 : 8, height: 24 }}
+                        className={cn("absolute -translate-x-1/2", each && "draw-pop", mark.emphasis && "z-10")}
+                        style={{ left: x(mark.value), top: middle - 12, width: mark.emphasis ? 16 : 8, height: 24, ...(each && drawWave(x(mark.value) / width)) }}
                       >
                         {mark.emphasis ? (
                           <>
@@ -72,6 +74,7 @@ export function Strip({ marks, domain, line, zones, format = "decimal", onPick }
                       </Mark>
                     );
                   })}
+                  </div>
                 </>
               ) : null}
             </div>

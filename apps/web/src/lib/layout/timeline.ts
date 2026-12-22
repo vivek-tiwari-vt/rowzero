@@ -1,4 +1,13 @@
 import type { StepBar } from "../charts.ts";
+import { formatAs } from "../format.ts";
+
+/** A step's time in the one unit that suits the whole run, so a column can be compared and fits its 64 px. */
+export function stepTime(ms: number, totalMs: number): string {
+  if (totalMs < 10_000) return formatAs("ms", ms);
+  const [size, unit] = totalMs < 600_000 ? [1000, "s"] : totalMs < 36_000_000 ? [60_000, "min"] : [3_600_000, "h"];
+  const whole = Math.round(ms / size);
+  return ms > 0 && whole === 0 ? `<\u00a01\u00a0${unit}` : `${whole.toLocaleString("en-US")}\u00a0${unit}`;
+}
 
 /** Each step's start and length in percent of the whole run, kept inside it, and the slowest step that has no steps under it. */
 export function timeline(steps: readonly StepBar[], totalMs: number) {

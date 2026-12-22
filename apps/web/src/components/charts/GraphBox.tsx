@@ -31,7 +31,7 @@ export function GraphBox({ node, index, count, tips, onPick, style }: Props) {
     <Mark
       index={index}
       count={count}
-      content={{ label: node.label, rows: [{ value: word }, ...(node.note ? [{ value: node.note }] : [])] }}
+      content={{ label: node.label, rows: [{ value: word, isNote: true }, ...(node.note ? [{ value: node.note, isNote: true }] : [])] }}
       tips={tips}
       onPick={onPick && (() => onPick(node.id))}
       className={cn("flex flex-col justify-center overflow-hidden rounded-md border bg-panel px-2 text-left", edge, onPick && "press hover:bg-subtle")}

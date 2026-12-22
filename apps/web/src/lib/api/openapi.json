@@ -1552,6 +1552,41 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "DecisionPage": {
+        "additionalProperties": false,
+        "description": "Orders newest first. `total` counts all that match; `next` goes back as `after` for the older ones.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOut"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decisions",
+          "total",
+          "next"
+        ],
+        "title": "DecisionPage",
+        "type": "object"
+      },
       "DeliveryOut": {
         "additionalProperties": false,
         "properties": {
@@ -5839,6 +5874,46 @@
         "summary": "Change Rule"
       }
     },
+    "/api/v1/decisions/{decision_id}": {
+      "get": {
+        "operationId": "decision_api_v1_decisions__decision_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision"
+      }
+    },
     "/api/v1/decisions/{decision_id}/approve": {
       "post": {
         "description": "Marks the recommended action (index 0) or an alternative (1, 2) as executed and sends it to the apps\nthat are on. The action's delta_ev_usd is the expected recovery that is logged.",
@@ -7398,6 +7473,84 @@
           }
         },
         "summary": "Try Rule"
+      }
+    },
+    "/api/v1/workspaces/{slug}/decisions": {
+      "get": {
+        "description": "The business's orders, newest first; with `waiting`, only those a person must decide.",
+        "operationId": "decisions_api_v1_workspaces__slug__decisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "waiting",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Waiting",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decisions"
       }
     },
     "/api/v1/workspaces/{slug}/deliveries": {

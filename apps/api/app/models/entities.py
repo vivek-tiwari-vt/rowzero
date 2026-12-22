@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -68,7 +68,8 @@ class Row(Base):
     __abstract__ = True
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Set here too: SQLite's own default has no fraction, and compares as text before the same time with one.
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC), server_default=func.now())
 
 
 class Team(Row):
@@ -212,6 +213,22 @@ class StreamDecision(Row):
     decided_by: Mapped[dict[str, Any] | None]
     acted_at: Mapped[datetime | None]
     trace_id: Mapped[str | None] = mapped_column(index=True)
+
+
+# The pages of a business's orders, newest first: all of them, and only those with one status.
+Index(
+    "ix_stream_decisions_newest",
+    StreamDecision.workspace_id,
+    StreamDecision.created_at.desc(),
+    StreamDecision.id,
+)
+Index(
+    "ix_stream_decisions_status_newest",
+    StreamDecision.workspace_id,
+    StreamDecision.execution_status,
+    StreamDecision.created_at.desc(),
+    StreamDecision.id,
+)
 
 
 class ArenaRun(Row):

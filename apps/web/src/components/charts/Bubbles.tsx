@@ -1,17 +1,18 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import type { Bubble, Format } from "@/lib/charts";
+import { CHART_HEIGHT, edgeOf, type Bubble, type Format } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { formatAs, formatTicks } from "@/lib/format";
 import { inBox, shownBubbles, toggled } from "@/lib/layout/bubbles";
+import { drawWave, EACH_MAX } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { fitLabels, linear, niceScale, squareRoot } from "@/lib/scale";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
-const TOP = 24;
-const BOTTOM = 40;
+/** A row of words the dots never reach, added above and below the plot when its corners are named. */
+const CORNER_ROW = 16;
 const RIGHT = 12;
 const CHAR = 7;
 const MOST_RADIUS = 16;
@@ -45,8 +46,12 @@ const spotIn = (event: PointerEvent<HTMLElement>): Spot => {
 };
 
 /** One dot per thing: two measures for its place, a third for its area. At most 300, the largest ones. */
-export function Bubbles({ points, xLabel, yLabel, sizeLabel, sizeFormat, xFormat, yFormat, xLine, yLine, corners, height = 300, onPick, onBox, chosen }: Props) {
+export function Bubbles({ points, xLabel, yLabel, sizeLabel, sizeFormat, xFormat, yFormat, xLine, yLine, corners, height = CHART_HEIGHT.high, onPick, onBox, chosen }: Props) {
   const shown = shownBubbles(points);
+  const each = shown.length <= EACH_MAX;
+  const named = corners && (xLine !== undefined || yLine !== undefined) ? corners : null;
+  const TOP = named ? 24 + CORNER_ROW : 24;
+  const BOTTOM = named ? 40 + CORNER_ROW : 40;
   const xs = niceScale([...shown.map((point) => point.x), xLine], { zero: true });
   const ys = niceScale([...shown.map((point) => point.y), yLine], { zero: true });
   const xTexts = formatTicks(xFormat, xs.ticks);
@@ -107,15 +112,15 @@ export function Bubbles({ points, xLabel, yLabel, sizeLabel, sizeFormat, xFormat
             }}
           >
             {ys.ticks.map((tick, index) => (
-              <div key={tick} aria-hidden className="absolute inset-x-0" style={{ top: y(tick) }}>
+              <div key={tick} aria-hidden className={cn("absolute inset-x-0", each && "move")} style={{ top: y(tick) }}>
                 <span className="absolute -translate-y-1/2 text-right" style={{ width: left - 12 }}>
                   {yTexts[index]}
                 </span>
-                <span className="absolute border-t border-dotted border-strong" style={{ left, right: RIGHT }} />
+                <span className={cn("absolute border-t", tick === 0 && "border-strong")} style={{ left, right: RIGHT }} />
               </div>
             ))}
             {fitLabels(xs.ticks.map(x), xTexts.map((text) => text.length * CHAR), left, width).map(({ index, at }) => (
-              <span key={index} aria-hidden className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: at, top: height - BOTTOM + 4 }}>
+              <span key={xs.ticks[index]} aria-hidden className={cn("absolute -translate-x-1/2 whitespace-nowrap", each && "move")} style={{ left: at, top: height - BOTTOM + 4 }}>
                 {xTexts[index]}
               </span>
             ))}
@@ -125,21 +130,19 @@ export function Bubbles({ points, xLabel, yLabel, sizeLabel, sizeFormat, xFormat
             <span aria-hidden className="absolute bottom-0 right-0 text-secondary">
               {xLabel}
             </span>
-            {xLine === undefined ? null : <span aria-hidden className="absolute border-l border-dashed border-muted" style={{ left: x(xLine), top: TOP, bottom: BOTTOM }} />}
-            {yLine === undefined ? null : <span aria-hidden className="absolute border-t border-dashed border-muted" style={{ top: y(yLine), left, right: RIGHT }} />}
-            {corners && (xLine !== undefined || yLine !== undefined)
-              ? corners.map((word, index) => (
-                  <span
-                    key={word}
-                    aria-hidden
-                    className="pointer-events-none absolute z-10 line-clamp-2 rounded-sm bg-panel px-1 text-secondary"
-                    style={{ maxWidth: "40%", ...(index === 0 || index === 3 ? { left: left + 4 } : { right: RIGHT + 4, textAlign: "right" as const }), ...(index < 2 ? { top: TOP } : { bottom: BOTTOM + 4 }) }}
-                  >
-                    {word}
-                  </span>
-                ))
-              : null}
-            <div className="draw-x absolute inset-0">
+            {xLine === undefined ? null : <span aria-hidden className={cn("absolute border-l border-dashed border-muted", each && "move")} style={{ left: x(xLine), top: TOP, bottom: BOTTOM }} />}
+            {yLine === undefined ? null : <span aria-hidden className={cn("absolute border-t border-dashed border-muted", each && "move")} style={{ top: y(yLine), left, right: RIGHT }} />}
+            {named?.map((word, index) => (
+              <span
+                key={word}
+                aria-hidden
+                className="pointer-events-none absolute truncate text-secondary"
+                style={{ maxWidth: (width - left - RIGHT) / 2 - 4, ...(index === 0 || index === 3 ? { left } : { right: RIGHT }), top: index < 2 ? TOP - CORNER_ROW : height - BOTTOM + 20 }}
+              >
+                {word}
+              </span>
+            ))}
+            <div className={cn("absolute inset-0", !each && "draw-x")}>
               {marks.map((mark, index) => {
                 const r = Math.max(4, radius(mark.at.size));
                 return (
@@ -153,13 +156,15 @@ export function Bubbles({ points, xLabel, yLabel, sizeLabel, sizeFormat, xFormat
                         { label: xLabel, value: formatAs(xFormat, mark.at.x) },
                         { label: yLabel, value: formatAs(yFormat, mark.at.y), color: mark.color },
                         { label: sizeLabel, value: formatAs(sizeFormat, mark.at.size) },
-                        ...(chosen?.has(mark.id) ? [{ value: "Chosen" }] : []),
+                        ...(chosen?.has(mark.id) ? [{ value: "Chosen", isNote: true }] : []),
                       ],
                     }}
                     tips={tips}
                     onPick={onPick && (() => onPick(mark.id))}
-                    className={cn("hit-dot move absolute -translate-x-1/2 -translate-y-1/2 rounded-full", chosen && !chosen.has(mark.id) && "opacity-30")}
-                    style={{ left: mark.x, top: mark.y, width: 2 * r, height: 2 * r, background: cssVar(mark.color), boxShadow: "0 0 0 2px var(--bg-panel)" }}
+                    // `chosen` has its own dimming, which pointing must not undo.
+                    isInk={!chosen}
+                    className={cn("hit-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full", each && "draw-pop move", chosen && !chosen.has(mark.id) && "opacity-30")}
+                    style={{ left: mark.x, top: mark.y, width: 2 * r, height: 2 * r, background: `color-mix(in oklab, ${cssVar(mark.color)} 70%, transparent)`, border: `2px solid ${edgeOf(mark.color)}`, boxShadow: "0 0 0 2px var(--bg-panel)", ...(each && drawWave(mark.x / width)) }}
                   />
                 );
               })}

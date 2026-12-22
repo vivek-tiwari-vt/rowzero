@@ -42,3 +42,9 @@ export function slopeWords({ before, after }: Pick<SlopeRow, "before" | "after">
   const end = after === null ? "not measured" : `${written(after)}, ${change ?? "new"}`;
   return { before: written(before), after: written(after), change, end };
 }
+
+/** A printed amount with no digit but zero: it rounds to nothing, whatever its decimals. */
+export const printsAsZero = (size: string) => !/[1-9]/.test(size);
+
+/** How a figure moved, `size` without a sign: the word says which way. A change that rounds to zero is no change. */
+export const changeWord = (value: number, size: string) => (value === 0 || printsAsZero(size) ? "No change" : value > 0 ? `Up ${size}` : `Down ${size}`);

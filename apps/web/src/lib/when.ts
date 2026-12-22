@@ -6,3 +6,6 @@ export function dayTime(iso: string): string {
   const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   return `${day}, ${time} UTC`;
 }
+
+/** "14:05:12", in UTC. Whoever shows it says so beside it. */
+export const clock = (at: Date) => at.toISOString().slice(11, 19);

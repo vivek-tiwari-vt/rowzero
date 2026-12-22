@@ -32,46 +32,29 @@ export function niceScale(values: readonly (number | null | undefined)[], { zero
   return { domain: ends, ticks: ends };
 }
 
-/**
- * Which labels to print so that no two touch: every n-th index, for the smallest n that works, left to right.
- * `centers` must rise.
- */
-export function thinLabels(centers: readonly number[], widths: readonly number[], gap = 8): number[] {
-  const last = centers.length - 1;
-  if (last < 0) return [];
-  const clear = (a: number, b: number) => centers[b] - widths[b] / 2 >= centers[a] + widths[a] / 2 + gap;
-  let kept: number[] = [];
-  for (let step = 1; step === 1 || kept.some((at, i) => i && !clear(kept[i - 1], at)); step += 1) {
-    kept = [];
-    for (let at = 0; at <= last; at += step) kept.push(at);
-  }
-  // The last label says where the axis ends: it takes the place of any that crowd it, but never the first.
-  if (last > 0 && !kept.includes(last) && clear(0, last)) {
-    while (!clear(kept[kept.length - 1], last)) kept.pop();
-    kept.push(last);
-  }
-  return kept;
-}
-
 /** The centre nearest to `center` at which a label `width` wide stays between `from` and `to`. */
 export const clampCenter = (center: number, width: number, from: number, to: number) => Math.max(from + width / 2, Math.min(center, to - width / 2));
 
-/** The labels to print and where: each pushed inside `from` to `to`, then thinned. */
-export function fitLabels(centers: readonly number[], widths: readonly number[], from: number, to: number, gap = 8) {
-  const inside = centers.map((center, index) => clampCenter(center, widths[index], from, to));
-  return thinLabels(inside, widths, gap).map((index) => ({ index, at: inside[index] }));
+/** How far a label may be pushed off its mark before the steps would look uneven. */
+const NUDGE = 4;
+
+/**
+ * Which labels to print and where: every n-th index, for the smallest n that leaves `gap` between neighbours and at
+ * most `most` of them. The first is always shown. A later one that would have to move to stay inside is left out only
+ * at the end; anywhere else it sends on to the next n, so the steps stay equal. `centers` must rise.
+ */
+export function fitLabels(centers: readonly number[], widths: readonly number[], from: number, to: number, gap = 12, most = 6) {
+  const all = centers.map((center, index) => ({ index, at: clampCenter(center, widths[index], from, to) }));
+  for (let step = 1; ; step += 1) {
+    const kept = all.filter(({ index, at }) => index % step === 0 && (index === 0 || Math.abs(at - centers[index]) <= NUDGE));
+    const clear = kept.every(({ index, at }, i) => !i || at - widths[index] / 2 >= kept[i - 1].at + widths[kept[i - 1].index] / 2 + gap - 1e-9);
+    const even = kept.every(({ index }, i) => index === i * step);
+    if (clear && even && kept.length <= most) return kept;
+  }
 }
 
 /** The index of the point nearest `x`, for `count` points spread evenly from `left` to `right`. */
 export function nearestIndex(x: number, left: number, right: number, count: number): number {
   const step = count > 1 ? (right - left) / (count - 1) : 1;
   return Math.min(count - 1, Math.max(0, Math.round((x - left) / step) || 0));
-}
-
-/** Where a tooltip of `tip` size goes beside the point: right of and below it, flipped or pushed to stay in `box`. */
-export function placeTip(point: { x: number; y: number }, tip: { width: number; height: number }, box: { width: number; height: number }) {
-  const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
-  const left = point.x + 12 + tip.width <= box.width ? point.x + 12 : point.x - 12 - tip.width;
-  const top = point.y + 12 + tip.height <= box.height ? point.y + 12 : point.y - 12 - tip.height;
-  return { left: clamp(left, box.width - tip.width), top: clamp(top, box.height - tip.height) };
 }

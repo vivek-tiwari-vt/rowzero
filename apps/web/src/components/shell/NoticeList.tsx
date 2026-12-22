@@ -29,10 +29,10 @@ export function NoticeList({ onOpen }: { onOpen: () => void }) {
     );
   }
   return (
-    <ul className="min-h-0 flex-1 overflow-auto">
+    <ul className="gutter min-h-0 flex-1 overflow-auto">
       <AnimatePresence initial={false}>
         {lines.map(toNotice).map((said) => (
-          <motion.li key={said.id} {...LIST_ITEM} className="border-t">
+          <motion.li key={said.id} {...LIST_ITEM} className="border-t first:border-t-0">
             <Link href={withBusiness(said.page, said.slug)} onClick={onOpen} className="flex gap-3 px-3 py-3 hover:bg-subtle">
               <NotificationIcon tone={said.tone} />
               <span className="flex min-w-0 flex-1 flex-col gap-1">

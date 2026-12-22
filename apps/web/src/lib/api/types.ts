@@ -12,6 +12,7 @@ export type PolicyUpdated = Schemas["PolicyUpdated"];
 export type Anchor = Schemas["AnchorOut"];
 export type AnchorUpdated = Schemas["AnchorUpdated"];
 export type Decision = Schemas["DecisionOut"];
+export type DecisionPage = Schemas["DecisionPage"];
 export type RescueAction = Schemas["RescueAction"];
 export type RowScore = Schemas["RowScore"];
 export type ScoreResponse = Schemas["ScoreResponse"];
@@ -52,6 +53,15 @@ export type ActivityLine = Schemas["ActivityOut"];
 export type ActivityKind = ActivityLine["kind"];
 export type NotificationList = Schemas["NotificationList"];
 export type Part = Schemas["PartOut"];
+export type Insights = Schemas["Insights"];
+export type Why = Schemas["Why"];
+export type Message = Schemas["Message"];
+export type Run = Schemas["RunOut"];
+export type ActivityPage = Schemas["ActivityPage"];
+export type Observability = Schemas["ObservabilityOverview"];
+export type ConnectedApp = Schemas["AppOut"];
+export type Delivery = Schemas["DeliveryOut"];
+export type PracticeOrder = Schemas["PracticeOrderOut"];
 
 /** Event name -> payload, for GET /workspaces/{slug}/stream (openapi `x-sse-events`). */
 export interface StreamEventMap {
@@ -63,6 +73,7 @@ export interface StreamEventMap {
   spot_failover_recovered: PreemptionDrill;
   stream_error: Schemas["StreamError"];
   activity_added: ActivityLine;
+  decision_updated: Decision;
 }
 export type StreamEvent = { [K in keyof StreamEventMap]: { event: K; data: StreamEventMap[K] } }[keyof StreamEventMap];
 

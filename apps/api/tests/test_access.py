@@ -179,6 +179,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
             assert reply.status_code == 404, f"{method} {path}: {reply.status_code} {reply.text}"
         walked.add(path)
     assert f"{V1}/workspaces/{{slug}}/stream" in walked and f"{V1}/team/members/{{member_id}}" in walked
+    assert {f"{V1}/decisions/{{decision_id}}", f"{V1}/workspaces/{{slug}}/decisions"} <= walked
     for path in ("activity", "activity.csv", "observability"):
         assert (await other_admin.get(f"{V1}/{path}", params={"workspace": slug})).status_code == 404
 

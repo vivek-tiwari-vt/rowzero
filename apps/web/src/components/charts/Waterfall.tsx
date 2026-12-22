@@ -1,8 +1,9 @@
 "use client";
 
-import type { ChartBase, WaterfallStep } from "@/lib/charts";
+import { CHAR, type ChartBase, type WaterfallStep } from "@/lib/charts";
 import { cn } from "@/lib/cn";
 import { waterfall, waterfallFigures } from "@/lib/layout/waterfall";
+import { drawAt } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { linear } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -16,8 +17,8 @@ export function Waterfall({ steps, format, height, onPick }: ChartBase & { steps
   const x = linear(domain, [0, 100]);
   const at = (value: number) => (domain[0] === domain[1] ? 0 : x(value));
   const figures = waterfallFigures(bars, format);
-  const labelWidth = Math.ceil(7 * Math.max(0, ...steps.map((step) => step.label.length)));
-  const figureWidth = Math.ceil(7.5 * Math.max(1, ...figures.map((figure) => figure.length)));
+  const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...steps.map((step) => step.label.length)));
+  const figureWidth = Math.ceil((CHAR.dense + 1) * Math.max(1, ...figures.map((figure) => figure.length)));
   const rowHeight = height ? Math.min(56, Math.max(32, Math.floor(height / Math.max(1, steps.length)))) : 32;
 
   return (
@@ -29,7 +30,7 @@ export function Waterfall({ steps, format, height, onPick }: ChartBase & { steps
               key={step.id}
               index={index}
               count={bars.length}
-              content={{ label: step.label, rows: [{ label: step.kind === "add" ? "Gain" : step.kind === "take" ? "Cost" : "Total", value: figures[index], color: COLOR[step.kind] }, ...(step.note ? [{ value: step.note }] : [])] }}
+              content={{ label: step.label, rows: [{ label: step.kind === "add" ? "Gain" : step.kind === "take" ? "Cost" : "Total", value: figures[index], color: COLOR[step.kind] }, ...(step.note ? [{ value: step.note, isNote: true }] : [])] }}
               tips={tips}
               onPick={onPick && (() => onPick(step.id))}
               className={cn("flex items-stretch gap-3 rounded-sm px-1 text-left text-dense hover:bg-subtle", step.kind === "total" && "font-medium")}
@@ -39,13 +40,13 @@ export function Waterfall({ steps, format, height, onPick }: ChartBase & { steps
                 {step.label}
               </span>
               <span className="relative min-w-0 flex-1">
-                <span className="draw-x absolute inset-0">
-                  <span
-                    className="move absolute rounded-sm"
-                    style={{ left: `${at(Math.min(from, to))}%`, width: `${Math.abs(at(to) - at(from))}%`, minWidth: 2, top: "calc(50% - 8px)", height: 16, background: cssVar(COLOR[step.kind]) }}
-                  />
-                </span>
-                {index < bars.length - 1 ? <span className="move absolute border-l border-muted" style={{ left: `${at(to)}%`, top: "calc(50% + 8px)", height: rowHeight - 16 }} /> : null}
+                <span
+                  className="move grow-x absolute rounded-sm"
+                  style={{ left: `${at(Math.min(from, to))}%`, width: `${Math.abs(at(to) - at(from))}%`, minWidth: 2, top: "calc(50% - 6px)", height: 12, background: cssVar(COLOR[step.kind]), transformOrigin: to < from ? "right" : "left", ...drawAt(index, bars.length) }}
+                />
+                {/* The join is drawn in two halves, each tied to its own row: rows of wrapped names are taller. */}
+                {index > 0 ? <span className="move draw-pop absolute border-l border-muted" style={{ left: `${at(bars[index - 1].to)}%`, top: 0, height: "calc(50% - 6px)", ...drawAt(index, bars.length) }} /> : null}
+                {index < bars.length - 1 ? <span className="move draw-pop absolute bottom-0 border-l border-muted" style={{ left: `${at(to)}%`, top: "calc(50% + 6px)", ...drawAt(index + 1, bars.length) }} /> : null}
               </span>
               <span className="shrink-0 self-center text-right font-medium" style={{ width: figureWidth }}>
                 {figures[index]}

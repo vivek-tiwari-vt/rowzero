@@ -13,11 +13,11 @@ interface Props<T extends string | number> {
   disabled?: boolean;
 }
 
-/** Radio group drawn as segments; the thumb slides to the chosen one. Inner radius = outer radius minus the 2 px padding. */
+/** Radio group drawn as segments; the thumb slides to the chosen one. Concentric: the outer 8 px radius less the 4 px padding is the inner 4 px. */
 export function SegmentedControl<T extends string | number>({ options, value, onChange, label, disabled }: Props<T>) {
   const thumb = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 whitespace-nowrap rounded-md border p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex h-control shrink-0 whitespace-nowrap rounded-md border p-1">
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -29,11 +29,11 @@ export function SegmentedControl<T extends string | number>({ options, value, on
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "press relative inline-flex h-6 items-center rounded-sm px-3 text-base font-medium disabled:cursor-not-allowed disabled:text-muted",
-              active ? "text-primary" : "text-secondary hover:text-primary",
+              "press hit inline-flex h-full items-center rounded-sm px-3 text-base font-medium disabled:cursor-not-allowed disabled:text-muted",
+              active ? "text-accent-text" : "text-secondary hover:text-primary",
             )}
           >
-            {active ? <motion.span layoutId={thumb} transition={SLIDE} aria-hidden className="absolute inset-0 rounded-sm bg-subtle" /> : null}
+            {active ? <motion.span layoutId={thumb} transition={SLIDE} aria-hidden className="absolute inset-0 rounded-sm bg-accent-soft" /> : null}
             <span className="relative">{option.label}</span>
           </button>
         );

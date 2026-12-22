@@ -5,12 +5,13 @@ import { extendTailwindMerge } from "tailwind-merge";
 const merge = extendTailwindMerge({
   extend: {
     classGroups: {
-      "font-size": [{ text: ["micro", "dense", "base", "title", "figure", "hero", "display"] }],
+      "font-size": [{ text: ["micro", "dense", "base", "title", "lede", "figure", "hero", "display"] }],
       // Without these, `w-full w-badge` both stay and the wider one wins.
       w: [{ w: ["rail", "inspector", "menu", "switcher", "badge", "notify", "guide"] }],
       h: [{ h: ["pill", "control", "row", "toolbar", "bar", "band", "toast", "dvh", "track"] }],
-      "max-h": [{ "max-h": ["notify"] }],
-      "max-w": [{ "max-w": ["prose", "menu", "modal"] }],
+      "max-h": [{ "max-h": ["notify", "search"] }],
+      "max-w": [{ "max-w": ["prose", "menu", "modal", "search", "narrow", "layer", "form", "page", "site"] }],
+      p: [{ p: ["card"] }],
       size: [{ size: ["dot"] }],
     },
   },

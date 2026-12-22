@@ -93,9 +93,19 @@
   --ramp-ink-high: oklch(0.15 0.011 267); /* text on ramp steps 5 to 7 and on div steps ±3 */
 
   --shadow-float: 0 0 0 1px var(--border-strong), 0 12px 32px oklch(0 0 0 / 0.5);
-  --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --shadow-tile: inset 0 1px 0 oklch(1 0 0 / 0.07);
+
+  --control: 36px;     /* buttons, inputs, selects; 44 on a phone */
+  --card-pad: 24px;    /* inside a card; 16 on a phone */
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-draw: cubic-bezier(0.4, 0, 0.2, 1); /* only the wipes of charts */
+  /* The clock of every chart, repeated from lib/motion.ts */
+  --draw: 500ms;
+  --draw-mark: 300ms;
+  --draw-pop: 200ms;
+  --draw-end: 100ms;
+  --move: 250ms;
   --dur-fast: 120ms;   /* hover, press, colour */
   --dur-base: 200ms;   /* popover, expand, tab content */
   --dur-slow: 280ms;   /* modal, check draw; nothing is slower than 300 ms but the loops */
@@ -104,10 +114,10 @@
 }
 
 .light {
-  --bg-canvas: oklch(0.984 0.003 247);
+  --bg-canvas: oklch(0.972 0.006 255);
   --bg-panel: oklch(1 0 0);
   --bg-elevated: oklch(1 0 0);
-  --bg-subtle: oklch(0.955 0.008 250);
+  --bg-subtle: oklch(0.94 0.010 252);
   --scrim: oklch(0.21 0.04 265 / 0.4);
 
   --border-subtle: oklch(0 0 0 / 0.08);
@@ -175,9 +185,16 @@
 
   --shadow-float: 0 0 0 1px var(--border-subtle), 0 1px 1px oklch(0 0 0 / 0.04),
     0 4px 8px oklch(0 0 0 / 0.05), 0 16px 32px oklch(0 0 0 / 0.07);
-  --shadow-tile: 0 1px 2px oklch(0 0 0 / 0.04);
+  --shadow-tile: 0 1px 2px oklch(0.27 0.062 264 / 0.06), 0 4px 12px oklch(0.27 0.062 264 / 0.05);
 
   color-scheme: light;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --control: 44px;
+    --card-pad: 16px;
+  }
 }
 
 @layer base {
@@ -190,8 +207,8 @@
     background: var(--bg-canvas);
     color: var(--text-primary);
     font-family: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
-    font-size: 14px;
-    line-height: 21px;
+    font-size: 15px;
+    line-height: 23px;
     font-weight: 400;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -201,6 +218,10 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   ::selection {
@@ -234,14 +255,19 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Extends the hit area to 32 px around a 28 px control without changing layout. */
+  /* A target of 32 px, 44 on a phone, without changing layout. */
   .hit {
     position: relative;
   }
   .hit::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: min(0px, calc(50% - 16px));
+  }
+  @media (max-width: 767px) {
+    .hit::after {
+      inset: min(0px, calc(50% - 22px));
+    }
   }
 
   /* The part of the screen a tour step is explaining. */
@@ -261,6 +287,66 @@
   /* Scroll containers that overflow sideways fade their edges instead of a hard cut. */
   .fade-x {
     mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+  }
+
+  /* Inputs stand on the panel with a strong hairline: grey reads as switched off (docs/03 11.4). */
+  .field {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-panel);
+  }
+  /* `:where` keeps hover weaker than focus and wrong; focus comes last so it always turns the hairline navy. */
+  .field:where(:hover:not(:disabled):not([readonly])) {
+    border-color: var(--text-muted);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--status-critical);
+  }
+  .field:disabled {
+    border-color: var(--border-subtle);
+    background: var(--bg-subtle);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--accent-text);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .field[aria-invalid="true"]:focus-visible {
+    box-shadow: 0 0 0 3px var(--status-critical-bg);
+  }
+
+  /* The main button: its edge, and a lit top edge that goes when it is pressed. */
+  .main-button {
+    box-shadow: inset 0 0 0 1px var(--action-edge), inset 0 2px 0 oklch(1 0 0 / 0.35);
+  }
+  .main-button:active {
+    box-shadow: inset 0 0 0 1px var(--action-edge);
+  }
+  .main-button:disabled {
+    box-shadow: none;
+  }
+
+  /* A link that is a line of its own needs a target of a control's height. */
+  .lone-link {
+    display: inline-flex;
+    min-height: var(--control);
+    align-items: center;
+    color: var(--accent-text);
+  }
+  .lone-link:hover {
+    text-decoration: underline;
+  }
+
+  /* The top bar and a sticky table head take their hairline once something has scrolled under them. */
+  .edge {
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .edge[data-under="true"] {
+    border-bottom-color: var(--border-subtle);
+  }
+  [data-under="true"] .edge-cell {
+    background: var(--bg-panel);
+    box-shadow: 0 1px 0 var(--border-subtle);
   }
 
   /* Pending: the spinner fades in only if the call passes 150 ms. */
@@ -295,11 +381,6 @@
     transition-delay: 0s;
   }
 
-  /* Menus and popovers scale from 0.96 at their trigger. */
-  .layer-pop {
-    animation: pop var(--dur-base) var(--ease-out);
-  }
-
   /* Modals fade and rise 8 px over a flat scrim. */
   dialog.layer-modal[open] {
     animation: rise var(--dur-slow) var(--ease-out);
@@ -308,13 +389,14 @@
     background: var(--scrim);
   }
 
-  /* A toast holds for 5 s, then fades; hovering the stack pauses every toast's clock. */
+  /* A toast holds for --toast-hold, then fades; the pointer over the stack pauses every toast's clock. */
   .toast-life {
-    animation: toast-out var(--dur-base) var(--ease-out) 5s forwards;
+    animation: toast-out var(--dur-base) var(--ease-out) var(--toast-hold, 5s) forwards;
   }
   .toast-stack:hover .toast-life,
   .toast-stack:focus-within .toast-life {
-    animation-play-state: paused;
+    /* Important: the reduced-motion shorthand below would set it running again. */
+    animation-play-state: paused !important;
   }
 
   /* Fresh-row wash: the row that arrived in the latest stream event fades from accent-soft over 900 ms. */
@@ -365,26 +447,142 @@
     filter: blur(4px);
   }
 
+  /* Before .press and .move, which must win on the nodes they share. */
+  [data-color],
+  [data-ink],
+  .trend-label {
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
   .press {
     transition:
       transform var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
   }
   .press:active:not(:disabled):not([aria-disabled="true"]) {
     transform: scale(0.97);
+  }
+
+  /* A waiting button keeps its words for its width and name, and hides them when the spinner comes. */
+  .press.words-away {
+    color: transparent !important;
+    transition: color 0s linear 150ms;
+  }
+
+  /* A scroll area keeps room for its scrollbar, so nothing shifts when one appears. */
+  .gutter {
+    scrollbar-gutter: stable;
+  }
+
+  /* docs/03 2: icons are heavier beside medium or heavier words. */
+  :is(.font-medium, .font-semibold) .lucide {
+    stroke-width: 1.75;
   }
 
   .ring-critical {
     box-shadow: 0 0 0 2px var(--status-critical-bg);
   }
 
-  /* Charts: marks glide from their old place to their new one. */
+  /* Charts: marks glide from their old place to their new one. Paths glide by MorphPath. */
   .move {
-    transition-property: left, top, width, height, x, y, cx, cy, d, stroke-dasharray, stroke-dashoffset;
-    transition-duration: 250ms;
-    transition-timing-function: var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out), left var(--move) var(--ease-out), top var(--move) var(--ease-out),
+      width var(--move) var(--ease-out), height var(--move) var(--ease-out), x var(--move) var(--ease-out), y var(--move) var(--ease-out),
+      cx var(--move) var(--ease-out), cy var(--move) var(--ease-out),
+      stroke-dasharray var(--move) var(--ease-out), stroke-dashoffset var(--move) var(--ease-out);
   }
+}
+
+.glide {
+  transition: transform var(--move) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.cell {
+  transition: background-color var(--move) var(--ease-out), color var(--move) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+/* The chart is being resized (hooks/useSize.ts). Stays after the three it switches off. */
+[data-still] :is(.move, .glide, .cell) {
+  transition: none;
+}
+
+/* One mark is pointed at: the shapes of the others go quiet, never their words. */
+[data-marks]:has([data-on]) [data-ink]:not([data-on], [data-on] *) {
+  opacity: 0.45;
+}
+
+/* The pointer on a time chart: a hairline and a ringed point on each line. */
+.crosshair {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  background: var(--text-muted);
+}
+.trend-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--bg-panel);
+  animation: dot-in var(--dur-fast) var(--ease-out) backwards;
+}
+/* Fades only: `scale` would also shrink the translate motion writes, and the dot would fly in from the corner. */
+@keyframes dot-in {
+  from { opacity: 0; }
+}
+/* A point dot of a series that got longer or shorter waits for its line to arrive (TrendSurface). */
+@media (prefers-reduced-motion: no-preference) {
+  .dot-late { animation: appear var(--dur-fast) var(--ease-out) var(--move) backwards; }
+}
+/* Where there is a pointer the date stands in the pill on the axis; a hand on a touch screen covers it. */
+@media (hover: hover) {
+  .tip-touch-label {
+    display: none;
+  }
+}
+
+/* The live line slides through a window: what is old fades out at its left edge. */
+.live-window {
+  mask-image: linear-gradient(to right, transparent, black 16px);
+}
+/* One pulse from the dot for each point that arrives; between them, and under reduced motion, there is none. */
+.live-pulse {
+  opacity: 0;
+  animation: live-pulse 800ms var(--ease-out);
+}
+@keyframes live-pulse {
+  from { opacity: 0.5; transform: scale(1); }
+  to { opacity: 0; transform: scale(3.5); }
+}
+
+/* The path's blocks: flat faces, quiet or lit (docs/03 5.4). */
+.face-top { fill: color-mix(in oklab, var(--text-muted) 10%, var(--bg-panel)); }
+.face-left { fill: color-mix(in oklab, var(--text-muted) 26%, var(--bg-panel)); }
+.face-right { fill: color-mix(in oklab, var(--text-muted) 40%, var(--bg-panel)); }
+.face-line { fill: none; }
+.face-link { fill: none; stroke: color-mix(in oklab, var(--text-muted) 26%, var(--bg-panel)); }
+/* The outline carries the contrast, so it stays 1 px when the picture shrinks to a phone. */
+:is(.face-top, .face-left, .face-right) { stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+:is(.face-top, .face-left, .face-right, .face-line) {
+  stroke: color-mix(in oklab, var(--text-muted) 85%, var(--bg-panel));
+  transition: fill var(--dur-base) var(--ease-out), stroke var(--dur-base) var(--ease-out);
+}
+.is-on .face-top { fill: color-mix(in oklab, var(--accent-text) 22%, var(--bg-panel)); }
+.is-on .face-left { fill: color-mix(in oklab, var(--accent-text) 55%, var(--bg-panel)); }
+.is-on .face-right { fill: color-mix(in oklab, var(--accent-text) 75%, var(--bg-panel)); }
+.is-on :is(.face-top, .face-left, .face-right, .face-line) { stroke: var(--accent-text); }
+
+/* An order on its way to the next step. It rests half-way, and stays there under reduced motion. */
+.carry { transform: translateX(calc(var(--link) / 2)); }
+@media (prefers-reduced-motion: no-preference) {
+  .carry { animation: carry 2400ms linear infinite; }
+}
+@keyframes carry {
+  from { transform: none; }
+  to { transform: translateX(var(--link)); }
 }
 
 /* The handle between two panels: a hairline that darkens when held, hovered or focused. */
@@ -417,32 +615,40 @@
   }
 }
 
-/* Charts draw once when first seen: `.draw-x` from the left, `.draw-y` from the baseline. */
+/* Charts draw once when first seen, never in the full-size view and never on paper. `--draw-delay` is the chart's
+   place in reading order, `--at` a mark's place in its chart (lib/motion.ts). */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-draw="wait"]:not([data-grown] *) :is(.draw-x, .draw-y, .draw-round, .draw-pop, .draw-end, .grow-x, .grow-y) { opacity: 0; }
+  /* Draws nothing: its end says that the chart is done (hooks/useDrawOnce.ts). */
+  [data-draw="run"]:not([data-grown] *) { animation: drawn calc(var(--draw) + var(--draw-end)) linear var(--draw-delay, 0ms); }
+  [data-draw="run"]:not([data-grown] *) .draw-x { animation: draw-x var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-y { animation: draw-y var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-round { animation: draw-round var(--draw) var(--ease-draw) var(--draw-delay, 0ms) backwards; }
+  [data-draw="run"]:not([data-grown] *) .grow-x { animation: grow-x var(--draw-mark) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .grow-y { animation: grow-y var(--draw-mark) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-pop { animation: pop var(--draw-pop) var(--ease-out) calc(var(--draw-delay, 0ms) + var(--at, 0ms)) backwards; }
+  [data-draw="run"]:not([data-grown] *) .draw-end { animation: appear var(--draw-end) linear calc(var(--draw-delay, 0ms) + var(--draw)) backwards; }
+}
+@keyframes drawn { to { --drawn: 1; } }
+@keyframes draw-round { from { stroke-dasharray: 0 1; } }
+@keyframes grow-x { from { scale: 0 1; } }
+@keyframes grow-y { from { scale: 1 0; } }
+@keyframes pop { from { opacity: 0; scale: 0.86; } }
+
+/* Small dots travel along a line while something is really running. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-draw="wait"] :is(.draw-x, .draw-y) {
-    opacity: 0;
-  }
-  [data-draw="run"] .draw-x {
-    animation: draw-x 500ms var(--ease-out) backwards;
-  }
-  [data-draw="run"] .draw-y {
-    animation: draw-y 500ms var(--ease-out) backwards;
-  }
-  [data-draw="wait"] .draw-pop {
-    opacity: 0;
-  }
-  /* Squares fill one by one; each sets its own animation-delay. */
-  [data-draw="run"] .draw-pop {
-    animation-name: appear;
-    animation-duration: var(--dur-base);
-    animation-timing-function: var(--ease-out);
-    animation-fill-mode: backwards;
-  }
-  /* Small blocks travel along a line while something is really running. */
   .travel {
     animation: travel 800ms linear infinite;
   }
 }
+
+/* A chart's outline while its data is on the way: only after 150 ms, and it fades while the chart draws over it. */
+@media (prefers-reduced-motion: no-preference) {
+  .wait-in { animation: appear var(--dur-fast) var(--ease-out) 150ms backwards; }
+  .wait-out { animation: vanish 180ms linear forwards; }
+}
+@keyframes vanish { to { opacity: 0; } }
+
 @keyframes draw-x {
   from { clip-path: inset(-8px 100% -8px -8px); }
   to { clip-path: inset(-8px); }
@@ -452,6 +658,62 @@
   to { clip-path: inset(-8px); }
 }
 
+/* The chart card (docs/03 5.1). Full size is quiet until the card is used; on touch it is always there. */
+@media (hover: hover) {
+  .chart-full {
+    opacity: 0;
+  }
+  [data-chart]:is(:hover, :focus-within) .chart-full {
+    opacity: 1;
+  }
+}
+
+/* The card grows into its dialog and back (hooks/useGrow.ts). */
+[data-growing] dialog[open]:has([data-grown]) {
+  view-transition-name: chart-grow;
+}
+dialog[open]:has([data-grown="true"]),
+[data-growing] dialog[open]:has([data-grown]) {
+  animation: none;
+}
+
+/* Pointing at a name in a legend raises its marks and quiets the others. */
+[data-chart]:has([data-legend="series-1"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-1"]),
+[data-chart]:has([data-legend="series-2"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-2"]),
+[data-chart]:has([data-legend="series-3"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-3"]),
+[data-chart]:has([data-legend="series-4"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-4"]),
+[data-chart]:has([data-legend="series-5"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-5"]),
+[data-chart]:has([data-legend="series-6"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-6"]),
+[data-chart]:has([data-legend="series-none"]:is(:hover, :focus-visible)) [data-color]:not([data-color="series-none"]),
+[data-chart]:has([data-legend="status-safe"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-safe"]),
+[data-chart]:has([data-legend="status-warn"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-warn"]),
+[data-chart]:has([data-legend="status-critical"]:is(:hover, :focus-visible)) [data-color]:not([data-color="status-critical"]) {
+  opacity: 0.25;
+}
+
+/* Words over a ribbon or a line are outlined in the panel colour. */
+.halo {
+  -webkit-text-stroke: 4px var(--bg-panel);
+  paint-order: stroke fill;
+}
+
+/* The tooltip fades in once and waits a moment before it goes; springs move it (hooks/useTip.ts). */
+[data-tip-in] {
+  animation: appear 100ms var(--ease-out) backwards;
+}
+.tip-out {
+  animation: tip-out 100ms var(--ease-out) 80ms forwards;
+}
+@keyframes tip-out {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* It still has to leave, and onAnimationEnd still has to fire. */
+  .tip-out {
+    animation: tip-out 1ms linear 80ms forwards !important;
+  }
+}
+
 /* A small dot's pointer target, 24 px and more, without growing the dot. */
 .hit-dot::after {
   content: "";
@@ -459,9 +721,9 @@
   inset: -8px;
 }
 
-/* The dashes are the blocks; they stay, still, under reduced motion. */
+/* Dashes of no length with round ends are the dots; they stay, still, under reduced motion. */
 .travel {
-  stroke-dasharray: 4 12;
+  stroke-dasharray: 0 16;
 }
 @keyframes travel {
   to { stroke-dashoffset: -16; }
@@ -471,9 +733,6 @@
 }
 @keyframes appear {
   from { opacity: 0; }
-}
-@keyframes pop {
-  from { opacity: 0; transform: scale(0.96); }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(8px); }
@@ -506,6 +765,6 @@
 
   /* A toast still has to leave: it fades with no movement, and onAnimationEnd still fires. */
   .toast-life {
-    animation: toast-out 1ms linear 5s forwards !important;
+    animation: toast-out 1ms linear var(--toast-hold, 5s) forwards !important;
   }
 }

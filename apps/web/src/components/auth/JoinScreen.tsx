@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useInvitePreview, useJoin } from "@/hooks/useAuth";
+import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { formError } from "@/lib/fieldError";
 import { ROLE_MAY, ROLE_NAMES } from "@/lib/roles";
 import { AuthPage } from "./AuthPage";
@@ -16,6 +17,7 @@ export function JoinScreen({ token }: { token: string }) {
   const invite = useInvitePreview(token);
   const join = useJoin();
   const refused = formError(join.error, ["name", "email", "password"]);
+  const { errors, check, onInput } = useFieldErrors({ name: "name", email: "email", password: "newPassword" });
 
   if (!invite.data) {
     const dead = invite.error?.status === 404;
@@ -30,12 +32,31 @@ export function JoinScreen({ token }: { token: string }) {
                 Try again
               </Button>
             )}
-            <Link href="/app" className="text-base text-accent-text underline">
+            <Link href="/app" className="lone-link self-start text-base">
               Open the app
             </Link>
           </>
         ) : (
-          <Skeleton className="h-toast" />
+          // The shape of the form that is coming: three fields and the button.
+          <div className="flex flex-col gap-4">
+            {/* The space beside each block gives it the height of the line it stands for. */}
+            {["name", "email", "password"].map((field) => (
+              <div key={field} className="flex flex-col gap-1">
+                <div className="flex items-center text-base">
+                  <Skeleton className="w-badge" />
+                  &nbsp;
+                </div>
+                <Skeleton className="h-control" />
+                {field === "password" ? (
+                  <div className="flex items-center text-dense">
+                    <Skeleton className="w-badge" />
+                    &nbsp;
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            <Skeleton className="h-control" />
+          </div>
         )}
       </AuthPage>
     );
@@ -44,15 +65,16 @@ export function JoinScreen({ token }: { token: string }) {
   return (
     <AuthPage title={`Join ${team_name}`} lead={`You are invited as ${ROLE_NAMES[role]}: ${ROLE_MAY[role].toLowerCase()}.`}>
       <form
+        noValidate
+        onInput={onInput}
         className="flex flex-col gap-4"
         onSubmit={async (event) => {
           event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          const value = (name: string) => String(form.get(name));
-          if (await join.run({ token, name: value("name"), email: value("email"), password: value("password") })) router.push("/app");
+          const value = check(event.currentTarget);
+          if (value && (await join.run({ token, name: value("name"), email: value("email"), password: value("password") }))) router.push("/app");
         }}
       >
-        <PersonFields detail={join.error?.detail} />
+        <PersonFields detail={join.error?.detail} errors={errors} />
         {refused ? <ErrorNote error={refused} /> : null}
         <Button type="submit" variant="primary" pending={join.pending}>
           Join the team

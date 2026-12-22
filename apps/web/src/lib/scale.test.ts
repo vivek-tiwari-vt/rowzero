@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitLabels, linear, nearestIndex, niceScale, placeTip, squareRoot, thinLabels } from "./scale.ts";
+import { fitLabels, linear, nearestIndex, niceScale, squareRoot } from "./scale.ts";
 
 let seed = 7;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -33,39 +33,24 @@ test("linear and square-root scales", () => {
   assert.equal(squareRoot([-4, 4], [-2, 2])(-4), -2);
 });
 
-test("loop: kept labels never touch and the first is kept", () => {
-  for (let run = 0; run < 500; run += 1) {
+test("loop: labels step equally, sit 12 px apart, keep the first and never leave the plot", () => {
+  for (let run = 0; run < 2000; run += 1) {
     const count = 1 + Math.floor(random() * 200);
-    const step = 1 + random() * 40;
-    const centers = Array.from({ length: count }, (_, index) => index * step);
-    const widths = centers.map(() => 8 + random() * 60);
-    const kept = thinLabels(centers, widths);
-    assert.equal(kept[0], 0);
-    if (centers[count - 1] - widths[count - 1] / 2 >= centers[0] + widths[0] / 2 + 8) assert.equal(kept.at(-1), count - 1);
-    kept.forEach((at, index) => {
-      if (index) assert.ok(centers[at] - widths[at] / 2 >= centers[kept[index - 1]] + widths[kept[index - 1]] / 2 + 8);
+    const to = 200 + random() * 900;
+    const left = random() * 60;
+    const step = count > 1 ? (to - 8 - left) / (count - 1) : 0;
+    const centers = Array.from({ length: count }, (_, index) => left + index * step);
+    const widths = centers.map(() => Math.min(to, 8 + random() * (run % 3 ? 70 : 292)));
+    const kept = fitLabels(centers, widths, 0, to);
+    assert.equal(kept[0].index, 0);
+    assert.ok(kept.length <= 6);
+    assert.ok(new Set(kept.slice(1).map((label, i) => label.index - kept[i].index)).size <= 1);
+    kept.forEach(({ index, at }, i) => {
+      assert.ok(at - widths[index] / 2 >= -1e-9 && at + widths[index] / 2 <= to + 1e-9);
+      if (i) assert.ok(at - widths[index] / 2 >= kept[i - 1].at + widths[kept[i - 1].index] / 2 + 12 - 1e-9);
+      // Every label after the first stands on its mark, so what is seen is evenly spaced too.
+      if (i) assert.ok(Math.abs(at - centers[index]) <= 4);
     });
-  }
-});
-
-test("loop: a tooltip that fits the box stays inside it", () => {
-  for (let run = 0; run < 500; run += 1) {
-    const box = { width: 200 + random() * 400, height: 100 + random() * 300 };
-    const tip = { width: random() * 200, height: random() * 100 };
-    const { left, top } = placeTip({ x: random() * box.width, y: random() * box.height }, tip, box);
-    assert.ok(left >= 0 && top >= 0 && left + tip.width <= box.width + 1e-9 && top + tip.height <= box.height + 1e-9);
-  }
-});
-
-test("loop: kept labels are every n-th one, and stay inside their chart", () => {
-  for (let run = 0; run < 500; run += 1) {
-    const count = 2 + Math.floor(random() * 200);
-    const to = 200 + random() * 600;
-    const centers = Array.from({ length: count }, (_, index) => ((index + 0.5) * to) / count);
-    const widths = centers.map(() => 8 + random() * 80);
-    const gaps = thinLabels(centers, widths).map((at, i, kept) => at - kept[i - 1]).slice(1, -1);
-    assert.ok(new Set(gaps).size <= 1, `${gaps}`);
-    for (const { index, at } of fitLabels(centers, widths, 0, to)) assert.ok(at - widths[index] / 2 >= -1e-9 && at + widths[index] / 2 <= to + 1e-9);
   }
 });
 
@@ -74,4 +59,10 @@ test("the nearest point to a pointer", () => {
   assert.equal(nearestIndex(47, 10, 90, 5), 2);
   assert.equal(nearestIndex(500, 10, 90, 5), 4);
   assert.equal(nearestIndex(30, 10, 90, 1), 0);
+});
+
+test("a wide second label sends on to the next step instead of leaving a hole", () => {
+  const labels = ["Card", "Bank transfer from an account opened today", "Cash", "Other"];
+  const centers = labels.map((_, index) => 22 + (index + 0.5) * ((326 - 22) / 4));
+  assert.deepEqual(fitLabels(centers, labels.map((label) => label.length * 7), 0, 326).map((label) => label.index), [0, 2]);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import type { SquaresData } from "@/lib/charts";
+import { drawWave } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
 import { Mark } from "./Mark";
 import { Plot } from "./Plot";
@@ -21,8 +22,8 @@ export function Squares({ data }: { data: SquaresData }) {
             {Array.from({ length: 100 }, (_, index) => (
               <span
                 key={index}
-                className="draw-pop rounded-sm"
-                style={{ gridColumn: (index % 10) + 1, gridRow: 10 - Math.floor(index / 10), animationDelay: `${index * 5}ms`, background: index < filled ? cssVar(data.color) : "var(--bg-subtle)" }}
+                className="draw-pop cell rounded-sm"
+                style={{ gridColumn: (index % 10) + 1, gridRow: 10 - Math.floor(index / 10), background: index < filled ? cssVar(data.color) : "var(--bg-subtle)", ...drawWave(index / 99) }}
               />
             ))}
           </span>

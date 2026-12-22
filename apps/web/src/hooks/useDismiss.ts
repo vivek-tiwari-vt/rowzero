@@ -13,7 +13,8 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, onDismiss: () => 
       if (event.target instanceof Node && !ref.current?.contains(event.target)) latest.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") latest.current();
+      // A chart that used Escape for its tooltip has said so.
+      if (event.key === "Escape" && !event.defaultPrevented) latest.current();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
