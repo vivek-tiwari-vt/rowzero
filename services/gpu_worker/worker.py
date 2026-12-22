@@ -1,6 +1,8 @@
 import logging
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from adapters.context import ScoringContext, readable, typed
@@ -32,17 +34,34 @@ class StaleContext(LookupError):
     pass
 
 
+class Overdue(RuntimeError):
+    """The caller stopped waiting before the request's turn came; nothing was done."""
+
+
+@contextmanager
+def turn(lock: threading.Lock, give_up_at: float | None) -> Iterator[None]:
+    """Holds `lock`, unless `give_up_at` (`time.monotonic` seconds, None for never) passes first."""
+    wait = -1 if give_up_at is None else max(give_up_at - time.monotonic(), 0)
+    if not lock.acquire(timeout=wait):
+        raise Overdue
+    try:
+        if give_up_at is not None and time.monotonic() >= give_up_at:
+            raise Overdue
+        yield
+    finally:
+        lock.release()
+
+
 class Worker:
-    """Holds the context bundles and the one fitted engine. A model keeps a single fitted context,
-    so the engine is refitted when a request is for another workspace; the lock keeps fit and
-    predict of one request together."""
+    """Holds the context bundles and the engine. The engine keeps a few fitted businesses (one on a
+    GPU) and is fitted again for any other; the lock keeps fit and predict of one request together."""
 
     def __init__(self, engine: Engine, store: CheckpointStore) -> None:
         self.engine = engine
         self.store = store
         self.contexts: dict[str, ScoringContext] = {}
         self.unpersisted: set[str] = set()
-        self.fitted_key: str | None = None
+        self.live_key: str | None = None
         self.last_checkpoint_at: datetime | None = None
         self.last_restore_ms: float | None = None
         self.lock = threading.Lock()
@@ -55,13 +74,15 @@ class Worker:
     def _fit(self, context: ScoringContext) -> float:
         started = time.perf_counter()
         self.engine.fit(context)
-        self.fitted_key = context.key
+        self.live_key = context.key
         return elapsed_ms(started)
 
-    def sync(self, bundle: GPUContextBundle, persist: bool = True) -> ContextSyncResponse:
+    def sync(
+        self, bundle: GPUContextBundle, persist: bool = True, give_up_at: float | None = None
+    ) -> ContextSyncResponse:
         """`persist=False` serves the bundle from memory only (arena runs): no checkpoint, gone after a restart."""
         context = self._build(bundle)
-        with self.lock:
+        with turn(self.lock, give_up_at):
             fit_ms = self._fit(context)
             checkpoint_ms = 0.0
             # Kept first: the checkpoint is only a copy for recovery, and a store that is away must not
@@ -95,16 +116,17 @@ class Worker:
             checkpoint_ms=checkpoint_ms,
         )
 
-    def score(self, request: GPUBatchScoreRequest) -> GPUBatchScoreResponse:
-        with self.lock:
+    def score(self, request: GPUBatchScoreRequest, give_up_at: float | None = None) -> GPUBatchScoreResponse:
+        with turn(self.lock, give_up_at):
             context = self.contexts.get(request.workspace_id)
             if context is None:
                 raise UnknownWorkspace(request.workspace_id)
             if request.context_key is not None and request.context_key != context.key:
                 raise StaleContext(request.workspace_id)
             started = time.perf_counter()
-            if self.fitted_key != context.key:
+            if not self.engine.fitted(context):
                 self._fit(context)
+            self.live_key = context.key
             frame = context.frame(request.rows)
             probabilities, quantiles = self.engine.predict(context, frame)
             inference_ms = elapsed_ms(started)
@@ -118,10 +140,10 @@ class Worker:
             unobserved_classes=context.unobserved_classes,
         )
 
-    def fit_predict(self, request: FitPredictRequest) -> FitPredictResponse:
+    def fit_predict(self, request: FitPredictRequest, give_up_at: float | None = None) -> FitPredictResponse:
         """Learns and answers on a second engine under its own lock, and stores nothing. The engine holds the
         rows until the next check or until a workspace is dropped."""
-        with self.check_lock:
+        with turn(self.check_lock, give_up_at):
             if self.checker is None:
                 self.checker = self.engine.spare()
             started = time.perf_counter()
@@ -153,8 +175,8 @@ class Worker:
             mine = (workspace_id, f"arena:{workspace_id}:")
             names = [name for name in self.contexts if name == mine[0] or name.startswith(mine[1])]
             if names:
-                # The engine may still hold their rows, also from before the last fit.
-                self.fitted_key = None
+                # Any kept fit may hold their rows, also one of an older bundle.
+                self.live_key = None
                 self.engine.forget()
             # Only now: while a name is listed, the heartbeat asks again.
             for name in names:
@@ -166,12 +188,13 @@ class Worker:
                 self.checker.forget()
 
     def restore(self) -> int:
-        """Reload every bundle from the checkpoint store. Engines are fitted again on first use."""
+        """Reload every bundle from the checkpoint store. The engine forgets and is fitted again on first use."""
         with self.lock:
             started = time.perf_counter()
             self.contexts = {bundle.workspace_id: self._build(bundle) for bundle in self.store.load_all()}
             self.unpersisted.clear()
-            self.fitted_key = None
+            self.live_key = None
+            self.engine.forget()
             self.last_restore_ms = elapsed_ms(started)
             return len(self.contexts)
 
@@ -189,7 +212,7 @@ class Worker:
         before = {
             name: context.key for name, context in self.contexts.items() if name not in self.unpersisted
         }
-        live = next((name for name, context in self.contexts.items() if context.key == self.fitted_key), None)
+        live = next((name for name, context in self.contexts.items() if context.key == self.live_key), None)
         started = time.perf_counter()
         self.flush()
         flush_ms = elapsed_ms(started)

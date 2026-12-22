@@ -64,15 +64,14 @@ def test_flush_rewrites_a_checkpoint_that_went_missing(engine):
     assert Worker(engine, CheckpointStore(objects)).restore() == 1
 
 
-def test_a_failed_checkpoint_write_fails_the_sync(engine):
+def test_a_failed_checkpoint_write_is_reported_and_the_bundle_still_served(engine):
     class BrokenObjects(MemoryObjects):
         def put(self, key: str, body: bytes) -> None:
             raise OSError("store is down")
 
     worker = Worker(engine, CheckpointStore(BrokenObjects()))
-    with pytest.raises(OSError, match="store is down"):
-        worker.sync(bundle_for(SLUGS[0]))
-    assert worker.contexts == {}
+    assert worker.sync(bundle_for(SLUGS[0])).persisted is False
+    assert list(worker.contexts) == [SLUGS[0]]
 
 
 def s3_reachable() -> bool:

@@ -2,6 +2,7 @@ import hmac
 import logging
 import os
 import re
+import threading
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,10 +21,19 @@ from contracts import (
     GPUBatchScoreResponse,
     GPUContextBundle,
 )
-from worker import StaleContext, UnknownWorkspace, Worker
+from worker import Overdue, StaleContext, UnknownWorkspace, Worker
 
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
 logger = logging.getLogger("uvicorn.error")
+
+
+def give_up_at(request: Request) -> float | None:
+    """When the caller stops waiting (`time.monotonic` seconds), from `X-Wait-S`; None if it does not say."""
+    try:
+        wait = float(request.headers.get("x-wait-s", ""))
+    except ValueError:
+        return None
+    return time.monotonic() + wait if 0 < wait < threading.TIMEOUT_MAX else None
 
 
 def create_app(worker: Worker | None = None) -> FastAPI:
@@ -47,7 +57,11 @@ def create_app(worker: Worker | None = None) -> FastAPI:
     async def require_token(request: Request, call_next):
         """With WORKER_TOKEN set, every route but /health needs it."""
         sent = request.headers.get("authorization", "").encode()
-        if token and request.url.path != "/health" and not hmac.compare_digest(sent, f"Bearer {token}".encode()):
+        if (
+            token
+            and request.url.path != "/health"
+            and not hmac.compare_digest(sent, f"Bearer {token}".encode())
+        ):
             return JSONResponse({"detail": "The worker needs its token."}, status_code=401)
         return await call_next(request)
 
@@ -63,13 +77,20 @@ def create_app(worker: Worker | None = None) -> FastAPI:
             )
         return response
 
+    @app.exception_handler(Overdue)
+    async def overdue(request: Request, error: Overdue) -> JSONResponse:
+        return JSONResponse(
+            {"detail": "The worker was busy until the caller stopped waiting, so nothing was done."},
+            status_code=503,
+        )
+
     @app.get("/health")
     async def health(request: Request) -> dict:
         return request.app.state.worker.health()
 
     @app.post("/context/sync")
     async def sync(bundle: GPUContextBundle, request: Request, persist: bool = True) -> ContextSyncResponse:
-        return await run_in_threadpool(request.app.state.worker.sync, bundle, persist)
+        return await run_in_threadpool(request.app.state.worker.sync, bundle, persist, give_up_at(request))
 
     @app.get("/context")
     async def held(request: Request) -> list[str]:
@@ -82,7 +103,7 @@ def create_app(worker: Worker | None = None) -> FastAPI:
     @app.post("/score")
     async def score(batch: GPUBatchScoreRequest, request: Request) -> GPUBatchScoreResponse:
         try:
-            return await run_in_threadpool(request.app.state.worker.score, batch)
+            return await run_in_threadpool(request.app.state.worker.score, batch, give_up_at(request))
         except UnknownWorkspace as error:
             raise HTTPException(
                 status_code=404,
@@ -97,7 +118,7 @@ def create_app(worker: Worker | None = None) -> FastAPI:
 
     @app.post("/fit-predict")
     async def fit_predict(body: FitPredictRequest, request: Request) -> FitPredictResponse:
-        return await run_in_threadpool(request.app.state.worker.fit_predict, body)
+        return await run_in_threadpool(request.app.state.worker.fit_predict, body, give_up_at(request))
 
     @app.post("/preemption/simulate")
     async def simulate_preemption(request: Request) -> dict:

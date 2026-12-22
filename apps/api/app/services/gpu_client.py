@@ -46,7 +46,11 @@ class Tier:
     down_until: float = 0.0
 
 
-async def add_trace_id(request: httpx.Request) -> None:
+async def add_caller_headers(request: httpx.Request) -> None:
+    """The trace id, and how long the answer is waited for: the worker drops work nobody waits for."""
+    wait = request.extensions.get("timeout", {}).get("read")
+    if wait is not None:
+        request.headers["X-Wait-S"] = str(wait)
     trace_id = current_trace_id()
     if trace_id:
         request.headers["X-Trace-Id"] = trace_id
@@ -85,7 +89,7 @@ class GpuClient:
     ) -> None:
         self.tiers = tiers
         for tier in tiers:
-            tier.http.event_hooks["request"].append(add_trace_id)
+            tier.http.event_hooks["request"].append(add_caller_headers)
         self.score_timeout_s = score_timeout_s
         self.clock = clock
         # The engine that last answered for the orders; a workshop check never sets it.

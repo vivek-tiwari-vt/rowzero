@@ -98,7 +98,9 @@ RESULTS_MD = REPO_ROOT / "docs" / "BENCHMARK_RESULTS.md"
 PACKAGES = ("numpy", "pandas", "scikit-learn", "xgboost")
 WORKER_PACKAGES = ("structured-data-models", "torch")
 WORKER_DIR = REPO_ROOT / "services" / "gpu_worker"
-WORKER_UV = "uv run --python 3.12 --with-requirements requirements.txt --with structured-data-models".split()
+WORKER_UV = (
+    "uv run --python 3.12 --with-requirements requirements.txt --with structured-data-models==0.4.0".split()
+)
 BACKEND = {ENGINE_CPU: "auto", ENGINE_CUDA: "cuda"}
 READY_TIMEOUT_S = 1800.0
 IN_PROCESS, LOOPBACK = "in-process", "loopback-http"

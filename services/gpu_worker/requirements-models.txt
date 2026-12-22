@@ -1,5 +1,5 @@
 # NVIDIA structured-data-models (import sdm): KumoTabular and KumoLabsTLP.
-structured-data-models>=0.4
+structured-data-models==0.4.0
 # KumoLabsTLP extras, pinned as in NVIDIA's TLP guide.
 transformers>=5.15,<5.16
 accelerate>=0.30

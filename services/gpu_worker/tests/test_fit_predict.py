@@ -70,7 +70,7 @@ def test_nothing_is_kept_and_the_live_context_answers_as_before(client, worker):
     client.post("/context/sync", json=bundle_payload(SLUG))
     live = {"workspace_id": SLUG, "rows": rows_of(SLUG, "validation")[:6]}
     before = client.post("/score", json=live).json()["scores"]
-    checkpoints, fitted = dict(worker.store.objects.blobs), worker.fitted_key
+    checkpoints, fitted = dict(worker.store.objects.blobs), worker.live_key
 
     rows, labels, kinds = examples()
     shuffled = labels[::-1]
@@ -80,7 +80,7 @@ def test_nothing_is_kept_and_the_live_context_answers_as_before(client, worker):
     )
 
     assert worker.checker is not worker.engine
-    assert (worker.fitted_key, worker.store.objects.blobs, len(worker.contexts)) == (fitted, checkpoints, 1)
+    assert (worker.live_key, worker.store.objects.blobs, len(worker.contexts)) == (fitted, checkpoints, 1)
     assert client.post("/score", json=live).json()["scores"] == before
 
 
@@ -95,11 +95,20 @@ def test_a_request_outside_the_limits_is_refused(client, change):
     assert client.post("/fit-predict", json=body).status_code == 422
 
 
+def holds_rows(engine) -> bool:
+    # NVIDIA's tiers keep their rows in the models, the stand-in on itself.
+    if not hasattr(engine, "classifier"):
+        return bool(vars(engine))
+    return any(
+        model is not None and model._cache is not None for model in (engine.classifier, engine.regressor)
+    )
+
+
 def test_dropping_a_workspace_also_clears_the_engine_that_checks(client, worker):
     rows, labels, kinds = examples()
     client.post("/fit-predict", json=request_for("classification", labels, rows, kinds))
-    assert vars(worker.checker)
+    assert holds_rows(worker.checker)
     worker.drop(SLUG)
-    assert not vars(worker.checker)
+    assert not holds_rows(worker.checker)
     again = client.post("/fit-predict", json=request_for("classification", labels, rows, kinds))
     assert again.status_code == 200

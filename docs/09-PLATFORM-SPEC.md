@@ -454,7 +454,7 @@ The daily dollar limits start again at 00:00 UTC. A call reserves its dearest co
 No request or job holds a database connection while it waits for something outside, so a slow service slows only what needs it.
 
 - **Database.** Pages answer with an error until it is back. A running replay tries the failed order again after 1, 2, 4, 8 and 15 s, then stops and says so. Steps that cannot be written are dropped after a second try.
-- **Scoring engine.** Checking an order fails and says so; a replay tries again as above. Stop and "start again" work during a pause. `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
+- **Scoring engine.** Checking an order fails and says so; a replay tries again as above. Stop and "start again" work during a pause. A call still queued in the engine when its caller has given up is dropped there, so the queue empties. `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
 - **File store.** A running engine still checks orders: it keeps the examples in memory, answers `persisted: false` and logs the failure. An engine that restarts while the store is away comes back only when the store answers; the API then sends the examples again.
 - **Token Factory.** The site starts without it after at most 15 s. While it has not connected and a key is set, it is tried every minute. What needs a language model says it cannot run; everything else works.
 - **Hugging Face.** The ready-made AIs arrive later, tried again after 1, 3 and 10 minutes and then hourly. Examples that a person adds from it are refused with what to do.

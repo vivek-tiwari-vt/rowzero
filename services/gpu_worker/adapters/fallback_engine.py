@@ -29,8 +29,13 @@ class CalibratedHybridFallbackEngine:
     def forget(self) -> None:
         self.__dict__.clear()
 
+    def fitted(self, context: ScoringContext) -> bool:
+        return getattr(self, "key", None) == context.key
+
     def fit(self, context: ScoringContext) -> None:
+        self.forget()
         self._fit(context.kinds, context.features, context.labels, context.regression)
+        self.key = context.key
 
     def fit_predict(
         self, request: FitPredictRequest, kinds: dict[str, str], learn: pd.DataFrame, ask: pd.DataFrame

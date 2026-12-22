@@ -2,13 +2,15 @@
         test test-api test-api-pg test-gpu test-gpu-kumo test-scripts test-web test-e2e test-trainer allow-renting smoke-train check-apps bench bench-kumo lint lint-py lint-web podman-tune eval-llm measure-coverage gen-api-types demo-seed
 
 UV := uv run --python 3.12
+# Pinned: the worker leans on how a fit stores its context (ADR-008).
+SDM := structured-data-models==0.4.0
 BENCH_RUN = cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt
 COMPOSE ?= $(shell if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
 	elif command -v podman-compose >/dev/null 2>&1; then echo "podman-compose"; \
 	else echo "docker compose"; fi)
 
 verify-phase0:
-	$(UV) --with structured-data-models scripts/verify_phase0.py
+	$(UV) --with $(SDM) scripts/verify_phase0.py
 
 seed:
 	$(UV) --with matplotlib datasets/templates/generate_all.py
@@ -17,7 +19,7 @@ seed-check:
 	$(UV) --with matplotlib datasets/templates/generate_all.py --check
 
 smoke-kumo:
-	$(UV) --with structured-data-models --with pandas scripts/smoke_kumo_tabular_cpu.py
+	$(UV) --with $(SDM) --with pandas scripts/smoke_kumo_tabular_cpu.py
 
 infra-up:
 	$(COMPOSE) up -d postgres redis objectstore
@@ -35,7 +37,7 @@ worker:
 	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt uvicorn server:app --port 8090 --timeout-keep-alive 3600
 
 worker-kumo:
-	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt --with structured-data-models uvicorn server:app --port 8090 --timeout-keep-alive 3600
+	cd services/gpu_worker && $(UV) --env-file ../../.env --with-requirements requirements.txt --with $(SDM) uvicorn server:app --port 8090 --timeout-keep-alive 3600
 
 web:
 	cd apps/web && npm run dev
@@ -56,7 +58,7 @@ test-gpu:
 	cd services/gpu_worker && $(UV) --with-requirements requirements.txt pytest tests -v
 
 test-gpu-kumo:
-	cd services/gpu_worker && $(UV) --with-requirements requirements.txt --with structured-data-models pytest tests -v
+	cd services/gpu_worker && $(UV) --with-requirements requirements.txt --with $(SDM) pytest tests -v
 
 test-scripts:
 	$(BENCH_RUN) pytest ../../scripts/tests -v
@@ -81,7 +83,7 @@ eval-llm:
 	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev python -m evals.run
 
 measure-coverage:
-	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt --with structured-data-models python ../../scripts/measure_delta_ev_coverage.py
+	cd apps/api && PYTHONPATH=.:../../services/gpu_worker $(UV) --extra dev --with-requirements ../../services/gpu_worker/requirements.txt --with $(SDM) python ../../scripts/measure_delta_ev_coverage.py
 
 gen-api-types:
 	cd apps/api && UPDATE_OPENAPI=1 $(UV) --extra dev pytest tests/test_openapi_snapshot.py -q

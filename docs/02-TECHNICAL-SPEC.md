@@ -35,6 +35,8 @@ Boundaries enforced by lint (`ruff.toml`): `openai` is imported only in `service
 
 On the two CPU engines a parser turns thresholds, named category values and "mentions" phrases of the rules into 0/1 columns (`adapters/policy_predicates.py`); a sync reports the clauses it could not apply.
 
+`kumo-tabular-small-cpu` keeps the last eight fitted businesses; the other two engines keep one (ADR-008). A request says in `X-Wait-S` how many seconds its caller waits; if scoring, a sync or `fit-predict` has not had its turn by then, nothing is done and the answer is 503. A removal always happens.
+
 The contract is `services/gpu_worker/contracts.py`, with the API's copy in `apps/api/app/schemas/gpu.py` (a test compares them). Unknown keys are rejected.
 
 | Route | Does |

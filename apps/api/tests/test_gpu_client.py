@@ -230,3 +230,45 @@ async def test_an_nvidia_name_in_a_score_answer_is_kept(
     )
     await gpu.score(bundle_of(templates[0]), templates[0].validation[:2])
     assert gpu.engine == "kumo-tabular-small-cpu"
+
+
+async def test_every_call_says_how_long_its_answer_is_waited_for(templates: list[SeedTemplate]) -> None:
+    waits: dict[str, str | None] = {}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        waits[request.url.path] = request.headers.get("x-wait-s")
+        if request.url.path == "/context/sync":
+            synced = api_contracts.ContextSyncResponse(
+                workspace_id="w", policy_version=1, anchor_count=1, context_key="k", persisted=True,
+                engine_used="cpu-dev-fallback", policy_predicates=[], policy_clauses_not_applied=[],
+                unobserved_classes=[], fit_ms=1, checkpoint_ms=1,
+            )  # fmt: skip
+            return httpx.Response(200, content=synced.model_dump_json())
+        return httpx.Response(500)
+
+    client = GpuClient(
+        [Tier("primary", httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://w"))], 7.0
+    )
+    run = api_contracts.FitPredictRequest(
+        task="classification", column_kinds={"x": "numeric"}, rows=[{"x": 1}, {"x": 2}],
+        answers=["a", "b"], ask=[{"x": 1}], natural_language_policy="",
+    )  # fmt: skip
+    for call in (
+        client.score(bundle_of(templates[0]), templates[0].validation[:1]),
+        client.fit_predict(run),
+        client.simulate_preemption(),
+    ):
+        with pytest.raises(WorkerUnavailable):
+            await call
+    await client.health()
+    await client.drop("w")
+
+    assert waits == {
+        "/context/sync": "60.0",
+        "/score": "7.0",
+        "/fit-predict": "60.0",
+        "/preemption/simulate": "60.0",
+        "/health": "1.0",
+        "/context/w": "1.0",
+    }
+    await client.aclose()
