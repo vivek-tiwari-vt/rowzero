@@ -11,7 +11,14 @@ from fnmatch import fnmatch
 from typing import Any, Literal
 
 import httpx
-from openai import AsyncOpenAI, BadRequestError, OpenAIError
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AsyncOpenAI,
+    BadRequestError,
+    OpenAIError,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.api import LlmUsage, TokenFactoryHealth
@@ -259,6 +266,15 @@ class NebiusLLM:
             budget.add(worst)
         return worst
 
+    def _give_back(self, error: Exception, worst: float, feature: str | None) -> None:
+        """Returns a reservation when the error proves that nothing was generated: the call was refused, or
+        never got through. After a timeout or a server's error the cost is not known, so it stays."""
+        refused = isinstance(error, APIStatusError) and error.status_code < 500
+        unsent = isinstance(error, APIConnectionError) and not isinstance(error, APITimeoutError)
+        if refused or unsent:
+            for budget in self._budgets(feature):
+                budget.add(-worst)
+
     def health(self) -> TokenFactoryHealth:
         return TokenFactoryHealth(
             connected=self.connected,
@@ -317,6 +333,7 @@ class NebiusLLM:
                     request["response_format"] = {"type": "json_object"}
                     completion = await self.client.chat.completions.create(**request)
             except OpenAIError as error:
+                self._give_back(error, worst, feature)
                 status = getattr(error, "status_code", "no status")
                 # The error's own text may repeat the prompt, so only its kind is logged.
                 logger.warning("A Token Factory call failed: %s (%s)", type(error).__name__, status)
@@ -340,6 +357,7 @@ class NebiusLLM:
         tokens are then not known."""
         model = self.model(role)
         worst = self._reserve(model, prompt_tokens(messages), max_tokens, None)
+        started = False
         with recorder.step("ai_call", part="ai") as step:
             step.set(model=model, role=role)
             try:
@@ -352,6 +370,7 @@ class NebiusLLM:
                     stream=True,
                     stream_options={"include_usage": True},
                 )
+                started = True
                 usage.calls += 1
                 held, thinking = "", False
                 async with chunks:
@@ -369,6 +388,8 @@ class NebiusLLM:
                     yield held
             # ValueError: a chunk the SDK cannot decode.
             except (OpenAIError, httpx.HTTPError, ValueError) as error:
+                if not started:
+                    self._give_back(error, worst, None)
                 logger.warning("A Token Factory call failed: %s", type(error).__name__)
                 raise LlmUnavailable(UNANSWERED, for_record=type(error).__name__) from error
 

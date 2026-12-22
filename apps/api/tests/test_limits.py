@@ -26,15 +26,30 @@ from app.schemas.api import LlmUsage, WorkspaceCreate
 from app.schemas.profile import MAX_COLUMNS
 from app.services import profiler, workspace_builder
 from app.services.gpu_client import GpuClient, gpu_client_from_urls
-from app.services.nebius_llm import LlmSpent
-from conftest import Api, ScriptedTokenFactory, running
+from app.services.nebius_llm import LlmSpent, LlmUnavailable, NebiusLLM
+from app.services.own_ai.prices import PRICES
+from conftest import LISTED_MODELS, TOKEN_FACTORY, Api, ScriptedTokenFactory, running
 from server import create_app as create_worker_app
 from worker import Worker
 
-# Request fields that need no stated maximum, and why.
+# Request fields that need no stated maximum, and why. Path parameters are one exception too: they only name
+# a thing to look up, and an unknown name is a 404 whatever its length.
 UNBOUNDED: dict[str, str] = {
     "get /api/v1/activity?kind": "each value is one of a fixed list, and a longer list changes nothing",
     "get /api/v1/activity.csv?kind": "the same",
+    **dict.fromkeys(
+        ("Gather.dataset", "TrainChoices.base", "TrainStart.base"),
+        "the pattern HUB_NAME allows 193 characters",
+    ),
+    "WorkspaceCreate.slug": "the pattern allows 40 characters",
+    **dict.fromkeys(
+        (
+            "get /api/v1/activity?workspace",
+            "get /api/v1/activity.csv?workspace",
+            "get /api/v1/observability?workspace",
+        ),
+        "only looks a business up; routes/record.py is another branch's and gets its maximum there",
+    ),
 }
 BOUNDED_FORMATS = {"uuid", "date", "date-time"}
 
@@ -47,7 +62,7 @@ def unbounded(schema: dict[str, Any], schemas: dict[str, Any], at: str, seen: fr
     found = []
     kind = schema.get("type")
     limited = {"enum", "const"} & schema.keys() or schema.get("format") in BOUNDED_FORMATS
-    if kind == "string" and not limited and "maxLength" not in schema and "pattern" not in schema:
+    if kind == "string" and not limited and "maxLength" not in schema:
         found.append(at)
     if kind == "array" and "maxItems" not in schema:
         found.append(at)
@@ -467,6 +482,79 @@ async def test_a_guest_holds_ten_businesses_and_ten_own_ais(api: Api) -> None:
     for url, sent in ((path, body), (f"/api/v1/own-ai/{first.json()['id']}/copy", None)):
         refused = await api.client.post(url, json=sent)
         assert (refused.status_code, "Remove one" in refused.json()["detail"]) == (422, True)
+
+
+async def test_fixes_answers_and_rules_have_their_stated_sizes(api: Api) -> None:
+    option = {"value": 1, "direct_cost_usd": 0, "friction_rate": 0}
+    lever = {"column": "amount", "options": [option] * 2}
+    for change in (
+        {"controllable_levers": [{"column": "amount", "options": [option] * 9}]},
+        {"controllable_levers": [lever] * 9},
+        {"natural_language_rules": "x" * 4_001},
+    ):
+        reply = await api.client.put(f"{ROUTES}/fintech_checkout/policy", json=change)
+        assert reply.status_code == 422, list(change)
+    reply = await api.client.post(
+        ROUTES, json=business_body("long") | {"natural_language_policy": "x" * 4_001}
+    )
+    assert reply.status_code == 422
+
+
+async def test_a_table_that_adds_a_business_counts_against_the_address(api: Api) -> None:
+    api.app.state.score_limiter.limit = 1
+    body = business_body("mine")
+    config = json.dumps({name: value for name, value in body.items() if name != "rows"})
+    send = {"file": ("t.csv", pd.DataFrame(body["rows"]).to_csv(index=False).encode())}
+    assert (await api.client.post(ROUTES, data={"config": config}, files=send)).status_code == 201
+    assert (await api.client.post(ROUTES, data={"config": config}, files=send)).status_code == 429
+
+
+async def test_a_written_screen_stops_at_the_days_limit_and_an_unknown_price_is_the_dearer_one(
+    token_factory: ScriptedTokenFactory,
+) -> None:
+    llm = token_factory.llm()
+    await llm.connect()
+    assert llm.price("unknown/model") == (PRICES.super_in.usd, PRICES.super_out.usd)
+    llm.daily.limit_usd = 0
+    with pytest.raises(LlmSpent):
+        async for _ in llm.stream(
+            "fast", [{"role": "user", "content": "a screen"}], LlmUsage(), max_tokens=9
+        ):
+            pass
+    assert not token_factory.requests
+
+
+async def test_a_call_that_generated_nothing_gives_its_reservation_back() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={"object": "list", "data": [{"id": name, "object": "model"} for name in LISTED_MODELS]},
+            )
+        if isinstance(outcome, int):
+            return httpx.Response(outcome, json={"error": {"message": "no"}}, headers={"retry-after": "0"})
+        raise outcome("gone", request=request)
+
+    llm = NebiusLLM("k", TOKEN_FACTORY, http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    await llm.connect()
+    llm.client = llm.client.with_options(max_retries=0)
+    hello = [{"role": "user", "content": "hello"}]
+
+    async def spent_by_one() -> tuple[float, float]:
+        before = llm.daily.spent()
+        with pytest.raises(LlmUnavailable):
+            await llm.chat("fast", hello, LlmUsage())
+        after_chat = llm.daily.spent()
+        with pytest.raises(LlmUnavailable):
+            async for _ in llm.stream("fast", hello, LlmUsage(), max_tokens=100):
+                pass
+        return after_chat - before, llm.daily.spent() - after_chat
+
+    for outcome in (402, 429, httpx.ConnectError):
+        assert await spent_by_one() == pytest.approx((0, 0)), outcome
+    for outcome in (500, httpx.ReadTimeout):
+        chat, streamed = await spent_by_one()
+        assert chat > 0 and streamed > 0, outcome
 
 
 async def test_the_writes_without_a_limit_now_have_one(api: Api) -> None:

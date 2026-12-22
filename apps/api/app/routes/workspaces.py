@@ -62,7 +62,6 @@ from app.services.scoring import (
     demo_rows,
     evaluate,
     judged,
-    known_values,
     levers_of,
     masked,
     row_score,
@@ -86,8 +85,10 @@ from app.services.workspaces import (
     active_policy,
     all_anchors,
     anchor_out,
+    check_enough_examples,
     decision_out,
     decision_page,
+    enabled_anchors,
     get_workspace,
     live_bundle,
     policy_out,
@@ -225,8 +226,11 @@ async def toggle_anchor(
         changed = anchor.is_enabled != body.is_enabled
         anchor.is_enabled = body.is_enabled
         await session.flush()
+        policy = await active_policy(session, workspace)
+        if not body.is_enabled:
+            check_enough_examples(policy, await enabled_anchors(session, workspace))
         try:
-            bundle = await live_bundle(session, workspace, await active_policy(session, workspace))
+            bundle = await live_bundle(session, workspace, policy)
             synced, tier = await state.gpu.sync(bundle)
         except ValidationError as error:
             raise Conflict(
@@ -362,10 +366,7 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 if is_public(workspace):
                     rows = await demo_rows(session, workspace, body.rows)
                 else:
-                    rows = [
-                        masked(known_values(row, workspace), workspace, policy, pii_key(request))
-                        for row in body.rows
-                    ]
+                    rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
                 step.set(rows=len(rows))
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)

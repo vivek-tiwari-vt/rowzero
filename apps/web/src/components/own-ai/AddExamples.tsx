@@ -33,6 +33,8 @@ export function AddExamples({ own, actions, words, isPrimary, why }: Props) {
       ? `Line ${long.slice(0, 5).join(", ")} is longer than 4,000 characters.`
     : rows.length > MOST
       ? `At most ${MOST} at a time.`
+      : new Blob([JSON.stringify({ rows })]).size > 1024 * 1024
+        ? "Together these are more than 1 MB: add them in parts."
       : null;
   return (
     <div ref={box} className="flex max-w-prose flex-col items-start gap-2">

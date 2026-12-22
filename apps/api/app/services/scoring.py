@@ -66,9 +66,9 @@ def value_at_risk(row: dict[str, Any], workspace: Workspace) -> float:
 
 
 def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
-    """The row without its outcome columns and with PII replaced, as it is stored and scored."""
+    """A sent row as it is stored and scored: the business's own columns, without the outcomes, PII replaced."""
     outcomes = {policy.target_column, policy.regression_column}
-    features = {name: value for name, value in row.items() if name not in outcomes}
+    features = {name: value for name, value in known_values(row, workspace).items() if name not in outcomes}
     return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
 
 

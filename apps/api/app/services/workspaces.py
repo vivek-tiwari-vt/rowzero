@@ -30,7 +30,7 @@ from app.schemas.api import (
     WorkspaceKpis,
     WorkspaceSummary,
 )
-from app.schemas.gpu import GPUContextBundle
+from app.schemas.gpu import MIN_ANCHORS, GPUContextBundle
 from app.services.access import Forbidden, Viewer, can_see, is_owner, is_public
 from app.services.activity import utc
 from app.services.context_bundle import build_bundle
@@ -115,6 +115,17 @@ async def all_anchors(session: AsyncSession, workspace: Workspace) -> list[Ancho
             .order_by(AnchorRow.created_at, AnchorRow.id)
         )
     )
+
+
+def check_enough_examples(policy: Policy, enabled: list[AnchorRow]) -> None:
+    """Raises Conflict, in words for a person, when the model could not learn from these examples."""
+    if len(enabled) < MIN_ANCHORS:
+        raise Conflict(f"The model needs at least {MIN_ANCHORS} examples. Switch another one on first.")
+    column = policy.regression_column
+    if column and sum(isinstance(a.row_payload.get(column), int | float) for a in enabled) < MIN_ANCHORS:
+        raise Conflict(
+            f"The model needs at least {MIN_ANCHORS} examples with an amount. Switch another one on first."
+        )
 
 
 async def live_bundle(session: AsyncSession, workspace: Workspace, policy: Policy) -> GPUContextBundle:

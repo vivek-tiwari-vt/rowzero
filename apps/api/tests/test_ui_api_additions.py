@@ -143,6 +143,21 @@ async def test_an_anchor_that_would_leave_too_few_is_refused_and_nothing_changes
     assert worker.contexts[FINTECH].key == key_before
 
 
+async def test_the_last_example_with_an_amount_stays_on(api: Api) -> None:
+    anchors = (await detail(api, TARIFF))["anchors"]
+    valued = [UUID(item["id"]) for item in anchors]
+    async with api.app.state.sessions() as session:
+        rows = list(await session.scalars(select(AnchorRow).where(AnchorRow.id.in_(valued))))
+        column = (await detail(api, TARIFF))["policy"]["regression_column"]
+        # Only the first two examples keep their amount.
+        for row in rows:
+            if row.id not in valued[:2]:
+                row.row_payload = {name: value for name, value in row.row_payload.items() if name != column}
+        await session.commit()
+    refused = await toggle(api, str(valued[0]), False, slug=TARIFF)
+    assert refused.status_code == 409 and "with an amount" in refused.json()["detail"], refused.text
+
+
 async def test_a_worker_that_refuses_the_bundle_leaves_the_anchor_as_it_was(api: Api) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         return httpx.Response(422, json={"detail": "too few regression values"})

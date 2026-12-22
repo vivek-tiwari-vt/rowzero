@@ -3962,7 +3962,7 @@ export interface components {
         PredictRequest: {
             /** Row */
             row: {
-                [key: string]: unknown;
+                [key: string]: string | boolean | number | null;
             };
         };
         /** PreemptionDrill */
@@ -4238,7 +4238,7 @@ export interface components {
         ScoreRequest: {
             /** Rows */
             rows: {
-                [key: string]: unknown;
+                [key: string]: string | boolean | number | null;
             }[];
         };
         /** ScoreResponse */
@@ -4794,7 +4794,7 @@ export interface components {
             };
             /** Row */
             row: {
-                [key: string]: unknown;
+                [key: string]: string | boolean | number | null;
             };
         };
         /** WhatIfResponse */
@@ -4823,7 +4823,7 @@ export interface components {
         WhyRequest: {
             /** Row */
             row: {
-                [key: string]: unknown;
+                [key: string]: string | boolean | number | null;
             };
         };
         /**
