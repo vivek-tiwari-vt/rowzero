@@ -80,7 +80,7 @@ Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm
 - [x] Implement and run `scripts/run_reproducible_benchmarks.py` across all 6 industry templates on `cpu-dev-fallback` (`make bench`) and `kumo-tabular-small-cpu` (`make bench-kumo`), generating `docs/BENCHMARK_RESULTS.md`
 - [ ] (live, needs `NEBIUS_API_KEY`) Benchmark rows for the CSV-in-prompt LLM lane and the forensic brief
 - [ ] (live, needs Nebius GPU) Benchmark run on `kumo-tlp+kumo-tabular-large-cuda`
-- [x] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000` (clone of `6dba0f2`, plain `make dev`, end-to-end suite pointed at it: 40 pass, 1 skipped)
+- [x] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000` (first edition: clone of `6dba0f2`; again on 2026-12-22 with today's code and NVIDIA's model: the site answers with its data on the first try, and all 40 journeys, desktop and phone, pass with the visitor limits raised for the test)
 - [x] Final audit of `README.md`, architecture diagram, and Devpost compliance checklist in `docs/04-TESTING-EVALS-AND-SUBMISSION.md` (the Devpost boxes themselves stay open until submission)
 
 ---
@@ -88,26 +88,25 @@ Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm
 The lists above are the first edition's plan, kept as they were ticked. Its screens (`/`, `/arena`, `/connect`, `/finops`) were replaced by the lists below.
 
 ## Platform build (2026-12-21 and 22, `docs/09`)
-A tick means built and tested with stand-ins. On the joined commit `c396085` (2026-12-22), SQLite and Postgres each had 1,021 server tests pass and the same 2 fail, and the 8 speed tests passed. Web screens are ticked for being built with their unit tests; their browser tests are open.
+A tick means built and tested with stand-ins. On 2026-12-22 all 1,064 server tests passed on Postgres; on SQLite 1,060 passed, and the 4 that need Postgres were left out. The 8 speed tests, 104 worker tests, 49 script tests, 477 web unit tests and 411 browser tests passed as well.
 
 - [x] Accounts, teams, roles, invites, sample teams
 - [x] The record: activity, notifications, runs and steps, health, logs
 - [x] Automations, rules, stop switch, approve and decline, practice order book, restore of a demo
 - [x] Figures behind the charts, "why" for one order
 - [x] Model workshop with NVIDIA KumoTabular on CPU among the contenders, go live, fix plan
-- [x] Workflows run step by step and ask before acting (all but the end-to-end case below)
-- [ ] "Keep my models fresh" from end to end (`test_workflows.py::test_the_models_are_kept_fresh_from_end_to_end` fails)
+- [x] Workflows run step by step and ask before acting
+- [x] "Keep my models fresh" from end to end
 - [x] Ask for a screen: chart builder, ready-made screens, check of written screens (writing tested with a scripted model)
 - [x] Train your own AI: examples, cost, simple way, referee, public page (language model and Nebius tested with stand-ins)
 - [x] Outside apps through Composio, Tavily search, Nebius tracing export (stand-ins only)
-- [x] Demo week, safety work, limits for a public link (all but the case below)
-- [ ] No database connection held while a new business's table is worked on (`test_limits.py::test_the_table_work_of_a_new_business_holds_no_database_connection` fails)
+- [x] Demo week, safety work, limits for a public link
+- [x] No database connection held while a new business's table is worked on, or while any outside service is asked
+- [x] The link stays up by itself: failed steps are tried again, an idle demo goes back to its set-up state, orders that waited wait again
+- [x] Several businesses can play at once on KumoTabular on CPU: the worker keeps eight fitted and drops work nobody waits for
 - [x] Public site and the fourteen app pages
 
 ## Open
-- [ ] Join `build/uptime` (the link stays up by itself) and `build/e2e` (Next.js 16, browser tests)
-- [ ] A clean run of all server tests: `test_limits.py::test_the_table_work_of_a_new_business_holds_no_database_connection` and `test_workflows.py::test_the_models_are_kept_fresh_from_end_to_end` fail on `c396085`
-- [ ] A complete passing run of the browser tests, desktop, phone, and the page-wide checks
 - [ ] (needs a Token Factory key) Model list and Nemotron calls: order report, picture to table, written screens, own AI by instructions, the language-model lane, `make eval-llm`
 - [ ] (needs Composio and Tavily keys) `make check-apps`: one real message to each app, one real search
 - [ ] (needs a Nebius tracing key) Steps arriving in Nebius Tracing

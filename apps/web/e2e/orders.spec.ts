@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { arrive, readyTeam } from "./support/app";
 
 test("filter the orders by a chart, open one, change a value and put it back", async ({ page }) => {
+  test.slow();
   const slug = await readyTeam(page);
   await arrive(page, slug, 1000);
   await page.goto(`/app/orders?ws=${slug}`);

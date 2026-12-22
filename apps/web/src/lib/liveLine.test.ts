@@ -57,6 +57,13 @@ test("the past is never redrawn: a new point moves every older one by one step a
   }
 });
 
+test("a line that is held still does not change when points arrive", () => {
+  const points = some(7, 90);
+  const layout = liveLayout(points.slice(0, 80), 80, "usd", 534);
+  const at = place(layout, layout.target, HEIGHT);
+  for (let more = 81; more <= 90; more += 1) assert.deepEqual(livePoints(points.slice(0, more), layout.target, at), livePoints(points.slice(0, 80), layout.target, at));
+});
+
 test("at rest every point is inside the plot and the dot is at the exact total", () => {
   for (let seed = 1; seed < 200; seed += 1) {
     const points = some(seed, 1 + (seed % 90), 10 ** (seed % 7));

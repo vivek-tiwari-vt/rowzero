@@ -135,7 +135,7 @@ Both have been tested against stand-ins only, never with a real key. [`docs/10`]
 - Anyone on a public link can change a demo business. After an hour with no change, its rules, settings, apps, examples and models are put back, and the orders that waited for a yes wait again. Orders that visitors added stay for about a day, or until somebody presses “Clear and start again”.
 - Rate limits and live replays live in one API process. Tables are created at start and there are no migrations.
 - A picture you add is sent to the model as it is: personal details in it cannot be hidden first.
-- The browser tests are written, but no complete passing run is recorded yet.
+- All tests use stand-ins for outside services, so they do not show how a real language model, a real app or a Nebius GPU behaves.
 
 ## Documents
 

@@ -100,10 +100,12 @@ export function place({ left, right, step, first }: Pick<LiveLayout, "left" | "r
   return { x, y, isWhole: (count: number) => x(count) - TIME / 2 >= from && x(count) + TIME / 2 <= right - TIME - APART };
 }
 
-/** The line: level until a point arrives, then one soft step to its total (`m: 0` makes every step start and end level). */
+/** The line: level until a point arrives, then one soft step to its total (`m: 0` makes every step start and end level).
+ * Past the edge it stays level, so points that arrive while it is held change nothing. */
 export function livePoints(points: readonly LivePoint[], frame: Frame, at: ReturnType<typeof place>): Point[] {
   const first = Math.floor(frame.edge) - SHOWN - 1;
-  return Array.from({ length: SHOWN + 3 }, (_, index) => ({ x: at.x(first + index), y: at.y(after(points, first + index)), m: 0 }));
+  const last = Math.ceil(frame.edge);
+  return Array.from({ length: SHOWN + 3 }, (_, index) => ({ x: at.x(first + index), y: at.y(after(points, Math.min(first + index, last))), m: 0 }));
 }
 
 /** The count of the point nearest to `x`, among those on screen. */

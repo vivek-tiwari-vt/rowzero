@@ -39,7 +39,7 @@ The web commands need Node and the packages on your machine, also if the app run
 
 Install the browser once: `cd apps/web && npm install && npx playwright install chromium`. Only these tests need it.
 
-`make test-e2e` (`cd apps/web && npx playwright test`). The suite described here is the one on branch `build/e2e`; no complete passing run of it is recorded yet.
+`make test-e2e` (`cd apps/web && npx playwright test`). On 2026-12-22 all of it passed against a filled week of sample orders: 21 journeys on desktop, 19 on phone, 345 page checks and 26 chart tests (`charts.spec.ts`, which needs the development server).
 
 - It starts its own worker (port 8190), API (8100, on a temporary SQLite file, with every key emptied) and production web build (3100). Set `E2E_BASE_URL` to test a running stack instead.
 - Projects: `walk` loads each page once in both themes and sizes, `judge` checks what it collected (`checks`, `axe`, `finish`, `density`), `desktop` (1440 by 900) and `phone` (390 by 844) run the journeys.

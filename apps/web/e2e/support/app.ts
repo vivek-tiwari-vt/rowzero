@@ -30,7 +30,8 @@ export async function arrive(page: Page, slug: string, rows: number) {
   const { position, total } = await streamOf(page, slug);
   const wanted = Math.min(total, position + rows);
   await control(page, slug, "start");
-  await expect.poll(async () => (await streamOf(page, slug)).position, { timeout: 90_000 }).toBeGreaterThanOrEqual(wanted);
+  // NVIDIA's model in a container on a laptop checks about two orders a second.
+  await expect.poll(async () => (await streamOf(page, slug)).position, { timeout: 240_000 }).toBeGreaterThanOrEqual(wanted);
   await control(page, slug, "pause");
 }
 

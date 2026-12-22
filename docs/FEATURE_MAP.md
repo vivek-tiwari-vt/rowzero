@@ -2,7 +2,7 @@
 
 Every screen, what a person can do on it, what serves it and what tests it. A row changes in the same commit as its screen. Names and addresses come from `apps/web/src/lib/pages.ts` and `lib/site.ts`.
 
-**Reading the test columns.** "Server" names files in `apps/api/tests/` without `test_` and `.py`. "Browser" names specs in `apps/web/e2e/` without `.spec.ts`. The browser specs are written (branch `build/e2e`); no complete passing run of them is recorded, so a browser entry is not proof. The specs `axe`, `checks`, `density` and `finish` also load the pages listed in `e2e/support/pages.ts` (not Ask this AI or Join) for accessibility, console errors, how full it is and its finish. Nothing has been checked against a real Token Factory key, Nebius project or GPU.
+**Reading the test columns.** "Server" names files in `apps/api/tests/` without `test_` and `.py`. "Browser" names specs in `apps/web/e2e/` without `.spec.ts`. All of them passed on 2026-12-22, with stand-ins for outside services. The specs `axe`, `checks`, `density` and `finish` also load the pages listed in `e2e/support/pages.ts` (not Ask this AI or Join) for accessibility, console errors, how full it is and its finish. Nothing has been checked against a real Token Factory key, Nebius project or GPU.
 
 Routes are under `/api/v1`. `{ws}` means `/workspaces/{slug}`.
 
