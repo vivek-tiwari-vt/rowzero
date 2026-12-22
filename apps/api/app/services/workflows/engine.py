@@ -396,7 +396,7 @@ class Engine:
             shared=row.own_ai_id is None,
         )
 
-    def publish(self, row: WorkflowRun, slug: str) -> None:
+    def share(self, row: WorkflowRun, slug: str) -> None:
         if row.own_ai_id is None:
             self.streams.publish(slug, "workflow_step", run_out(row, slug, SYSTEM))
 
@@ -456,7 +456,7 @@ class Engine:
                 for step in row.steps
             ]
             await session.commit()
-            self.publish(row, context.slug)
+            self.share(row, context.slug)
 
     async def abandon(self, run_id: uuid.UUID, actor: Viewer) -> bool:
         """Fails a run that nothing works on any more. False when that could not be written either."""
@@ -475,7 +475,7 @@ class Engine:
                 end_run(row, "failed", NOT_SAVED)
                 record(session, "workflow_failed", actor, workspace, trace_id=row.trace_id, workflow=row.kind)
                 await session.commit()
-                self.publish(row, workspace.slug)
+                self.share(row, workspace.slug)
             return True
         except Exception:
             logger.exception("A failed workflow run could not be stored")
@@ -589,7 +589,7 @@ class Engine:
         row.settings = row.settings | {"state": state}
         await session.commit()
         if body.go:
-            self.publish(row, workspace.slug)
+            self.share(row, workspace.slug)
             self.launch(row.id, actor)
         else:
             self.stopped(row, workspace.slug)
@@ -603,7 +603,7 @@ class Engine:
         """Tells the task at work, if any, and whoever watches."""
         if context := self.working.get(row.id):
             context.stopped = True
-        self.publish(row, slug)
+        self.share(row, slug)
 
     async def stop_open(self, session: AsyncSession, workspace: Workspace) -> list[WorkflowRun]:
         """Stops every unfinished run of the business itself, not those of own AIs.

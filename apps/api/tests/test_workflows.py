@@ -15,6 +15,7 @@ from app.models.entities import OwnAi, StreamDecision, TrainedModel, WorkflowRun
 from app.services.gpu_client import GpuClient
 from app.services.workflows import REGISTRY, Context, Kind
 from app.services.workshop import live
+from app.services.workshop.models import NAME_FAMILIES
 from app.services.workshop.pool import collect
 from app.services.workspaces import active_policy
 from tests.conftest import Api, running
@@ -190,6 +191,8 @@ async def test_trained_models_score_while_the_worker_is_down_and_corrections_wai
     await api.client.put(f"{BASE}/workflows/improve_models", json=settings)
     second = await start(api, "improve_models", job="problem")
     assert facts(second)["make_rows"]["rows"] == 0
+    # Five families and the reading model, checked once each way: none with made-up rows.
+    assert facts(second)["train_models"]["fits"] == 10 * len(NAME_FAMILIES) + 5
     [judged] = facts(second)["final_exam"]["results"]
     assert judged["live"] == pytest.approx(models["problem"]["exam"]["score"])
     # A blend with a reading member still asks the worker for that member.
@@ -639,7 +642,10 @@ async def test_one_training_at_a_time_in_the_process(api: Api) -> None:
     async with api.app.state.workflows.training:  # another business is training
         made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={"job": "problem"})
         await watch_until(queue, "train_models")
-        await asyncio.sleep(0.19)
+        # A training that is let through reports its first figures within this time.
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(3):
+                await watch_until(queue, "train_models")
         run = (await api.client.get(f"{V1}/workflow-runs/{made.json()['id']}")).json()
         assert run["status"] == "running" and facts(run)["train_models"] == {}
     assert (await finished(api, made.json()["id"]))["status"] == "needs_you"
