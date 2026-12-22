@@ -97,6 +97,7 @@ test("a ring's parts never share a colour, and the headline names a real group",
     const groups = [30, 25, 20, 15, 10].map((value, at) => ({ id: `${at}`, label: `G${at}`, value, color: colors[at] }));
     const parts = ringParts(groups);
     assert.equal(parts.length, 3);
+    assert.equal(parts[2].color, "series-none");
     assert.equal(new Set(parts.map((part) => part.color)).size, 3, parts.map((part) => part.color).join());
     assert.equal(shareFinding(groups, "orders", words), "G0 is 30% of all orders");
   }

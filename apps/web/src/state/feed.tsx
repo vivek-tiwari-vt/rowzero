@@ -2,11 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLoad } from "@/hooks/useLoad";
-import { useParts } from "@/hooks/useParts";
-import { markRead, mergeLines, toastLines, unreadCount, withoutLines } from "@/lib/activity";
+import { markRead, mergeLines, toastLines, unreadCount } from "@/lib/activity";
 import { listNotifications, markNotificationsSeen } from "@/lib/api/client";
 import type { ActivityLine } from "@/lib/api/types";
-import { isRealLine } from "@/lib/live";
 import { useAccount } from "./account";
 import { useStream } from "./stream";
 
@@ -57,12 +55,9 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
 
   const muted = me?.user?.muted_kinds;
-  const parts = useParts(state.activity.find((line) => line.kind === "part_down" || line.kind === "part_up")?.id ?? "").data;
-  const live = useMemo(() => state.activity.filter((line) => isRealLine(line, parts ?? [])), [state.activity, parts]);
-  const list = useMemo(() => stored.data && withoutLines(stored.data, (line) => isRealLine(line, parts ?? [])), [stored.data, parts]);
-  const lines = useMemo(() => mergeLines(list?.items ?? [], live, muted ?? []), [list, live, muted]);
-  const toasts = useMemo(() => toastLines(live, muted ?? [], dismissed), [live, muted, dismissed]);
-  const latest = useMemo(() => mergeLines([], live, muted ?? [])[0]?.id, [live, muted]);
+  const lines = useMemo(() => mergeLines(stored.data?.items ?? [], state.activity, muted ?? []), [stored.data, state.activity, muted]);
+  const toasts = useMemo(() => toastLines(state.activity, muted ?? [], dismissed), [state.activity, muted, dismissed]);
+  const latest = useMemo(() => mergeLines([], state.activity, muted ?? [])[0]?.id, [state.activity, muted]);
 
   const dismiss = useCallback((id: string) => setDismissed((previous) => new Set(previous).add(id)), []);
   const markSeen = useCallback(() => {
@@ -80,7 +75,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   }, [lines, me?.user]);
 
   // Until it is known who asks, a first visit counts nothing.
-  const unread = firstVisit && !me ? 0 : unreadCount(list, lines, seenAt ?? since);
+  const unread = firstVisit && !me ? 0 : unreadCount(stored.data, lines, seenAt ?? since);
   const value = useMemo(
     () => ({ lines, unread, toasts, latest, loading: stored.loading && !stored.data, failed: stored.error !== null, reload: stored.reload, markSeen, dismiss }),
     [lines, unread, toasts, latest, stored.loading, stored.data, stored.error, stored.reload, markSeen, dismiss],

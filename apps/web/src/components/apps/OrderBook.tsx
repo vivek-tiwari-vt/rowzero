@@ -4,6 +4,7 @@ import { memo, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { DataCell, DataRow, DataTable } from "@/components/ui/DataTable";
 import { LoadError } from "@/components/ui/LoadError";
+import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { ApiError } from "@/lib/api/errors";
 import type { PracticeOrder } from "@/lib/api/types";
@@ -24,36 +25,34 @@ export const OrderBook = memo(function OrderBook({ orders, error, words, onRetry
     }
   }
   return (
-    <Card>
-      <div className="flex flex-col gap-1">
-        <h3 className="text-title font-semibold">The practice order book</h3>
-        <p className="text-pretty text-dense text-secondary">An order system built into the demo. A started fix changes it here.</p>
-      </div>
-      {error && !orders ? <LoadError error={error} onRetry={onRetry} /> : null}
-      {!orders && !error ? <Skeleton className="h-band" /> : null}
-      {orders?.length === 0 ? <p className="text-dense text-muted">Nothing has been changed yet. Start the {words.noun.many}, or approve a fix, and it shows here.</p> : null}
-      {orders?.length ? (
-        <DataTable
-          caption="What the practice book has changed"
-          columns={[
-            { key: "order", label: words.noun.id },
-            { key: "change", label: "Changed" },
-            { key: "when", label: "When", align: "right" },
-          ]}
-        >
-          {orders.map((order) => (
-            <DataRow key={order.external_row_id} data-fresh={fresh.has(versionOf(order))}>
-              <DataCell title={order.external_row_id}>{rowName(words, order.external_row_id)}</DataCell>
-              <DataCell className="whitespace-normal">
-                {Object.entries(order.changes)
-                  .map(([column, value]) => fixOf(words, column, value).name)
-                  .join(", ")}
-              </DataCell>
-              <DataCell align="right">{dayTime(order.updated_at)}</DataCell>
-            </DataRow>
-          ))}
-        </DataTable>
-      ) : null}
-    </Card>
+    <Section title="The practice order book" line="An order system built into the demo. A started fix changes it here.">
+      <Card>
+        {error && !orders ? <LoadError error={error} onRetry={onRetry} /> : null}
+        {!orders && !error ? <Skeleton className="h-band" /> : null}
+        {orders?.length === 0 ? <p className="text-dense text-muted">Nothing has been changed yet. Start the {words.noun.many}, or approve a fix, and it shows here.</p> : null}
+        {orders?.length ? (
+          <DataTable
+            caption="What the practice book has changed"
+            columns={[
+              { key: "order", label: words.noun.id },
+              { key: "change", label: "Changed" },
+              { key: "when", label: "When", align: "right" },
+            ]}
+          >
+            {orders.map((order) => (
+              <DataRow key={order.external_row_id} data-fresh={fresh.has(versionOf(order))}>
+                <DataCell title={order.external_row_id}>{rowName(words, order.external_row_id)}</DataCell>
+                <DataCell className="whitespace-normal">
+                  {Object.entries(order.changes)
+                    .map(([column, value]) => fixOf(words, column, value).name)
+                    .join(", ")}
+                </DataCell>
+                <DataCell align="right">{dayTime(order.updated_at)}</DataCell>
+              </DataRow>
+            ))}
+          </DataTable>
+        ) : null}
+      </Card>
+    </Section>
   );
 });

@@ -248,13 +248,6 @@ export function unreadCount(list: NotificationList | null, merged: readonly Acti
   return list.unread + merged.filter((line) => !stored.has(line.id)).length;
 }
 
-/** The stored list without the lines that are not shown, which its unread count leaves out too. */
-export function withoutLines(list: NotificationList, isShown: (line: ActivityLine) => boolean): NotificationList {
-  const since = list.seen_at ? Date.parse(list.seen_at) : -Infinity;
-  const hidden = list.items.filter((line) => !isShown(line) && Date.parse(line.created_at) > since).length;
-  return { ...list, items: list.items.filter(isShown), unread: Math.max(0, list.unread - hidden) };
-}
-
 /** The first `limit` lines that are not errors, and every error, in the order given. */
 export function capLines(lines: readonly ActivityLine[], limit: number): ActivityLine[] {
   let others = 0;

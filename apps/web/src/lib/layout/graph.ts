@@ -4,6 +4,10 @@ export const BOX_HEIGHT = 80;
 export const BOX_MIN_WIDTH = 120;
 const GAP_X = 32;
 const GAP_Y = 16;
+/** A box's height and the space under it. */
+export const ROOMY = { box: BOX_HEIGHT, gap: GAP_Y };
+/** For steps that carry no note. */
+export const TIGHT = { box: 64, gap: 12 };
 
 export interface Box {
   node: GraphNode;
@@ -29,23 +33,23 @@ function blocked(a: Place, b: Place, nodes: readonly Place[]) {
 }
 
 /** The height of the grid, with room under the last row for a line that has to go round there. No width needed. */
-export function graphHeight(nodes: readonly GraphNode[], edges: readonly GraphEdge[]) {
+export function graphHeight(nodes: readonly GraphNode[], edges: readonly GraphEdge[], size = ROOMY) {
   const rows = Math.max(0, ...nodes.map((node) => node.row + 1));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const under = edges.some((edge) => {
     const [a, b] = [byId.get(edge.source), byId.get(edge.target)];
     return a && b && a.column !== b.column && !wraps(a, b) && Math.max(a.row, b.row) === rows - 1 && blocked(a, b, nodes);
   });
-  return Math.max(0, rows * (BOX_HEIGHT + GAP_Y) - (under ? 0 : GAP_Y));
+  return Math.max(0, rows * (size.box + size.gap) - (under ? 0 : size.gap));
 }
 
 /** Boxes on the grid the nodes ask for, or null when the width cannot hold the columns: then they are listed. */
-export function graphLayout(nodes: readonly GraphNode[], width: number) {
+export function graphLayout(nodes: readonly GraphNode[], width: number, size = ROOMY) {
   const columns = Math.max(0, ...nodes.map((node) => node.column + 1));
   const box = columns ? Math.min(200, (width - GAP_X * (columns - 1)) / columns) : 0;
   if (box < BOX_MIN_WIDTH) return null;
   const step = columns > 1 ? (width - box) / (columns - 1) : 0;
-  const boxes: Box[] = nodes.map((node) => ({ node, x: node.column * step, y: node.row * (BOX_HEIGHT + GAP_Y), width: box }));
+  const boxes: Box[] = nodes.map((node) => ({ node, x: node.column * step, y: node.row * (size.box + size.gap), width: box }));
   return { boxes };
 }
 
@@ -53,14 +57,14 @@ export function graphLayout(nodes: readonly GraphNode[], width: number) {
  * A smooth line from the right side of one box to the left side of another; top to bottom within a column. A line that
  * would pass behind a box goes round: along the gap under the lower of the two rows, or out to the side in a column.
  */
-export function graphPath(a: Box, b: Box, boxes: readonly Box[]): string {
+export function graphPath(a: Box, b: Box, boxes: readonly Box[], size = ROOMY): string {
   if (wraps(a.node, b.node)) {
     // Down into the gap under the row, along it, and down into the box.
-    const lane = a.y + BOX_HEIGHT + GAP_Y / 2;
-    return `M${a.x + a.width / 2} ${a.y + BOX_HEIGHT}L${a.x + a.width / 2} ${lane}L${b.x + b.width / 2} ${lane}L${b.x + b.width / 2} ${b.y}`;
+    const lane = a.y + size.box + size.gap / 2;
+    return `M${a.x + a.width / 2} ${a.y + size.box}L${a.x + a.width / 2} ${lane}L${b.x + b.width / 2} ${lane}L${b.x + b.width / 2} ${b.y}`;
   }
   const around = blocked(a.node, b.node, boxes.map((box) => box.node));
-  const [y1, y2] = [a.y + BOX_HEIGHT / 2, b.y + BOX_HEIGHT / 2];
+  const [y1, y2] = [a.y + size.box / 2, b.y + size.box / 2];
   if (a.node.column === b.node.column) {
     if (around) {
       const x = a.x + a.width;
@@ -68,11 +72,11 @@ export function graphPath(a: Box, b: Box, boxes: readonly Box[]): string {
     }
     const down = b.y > a.y;
     const x = a.x + a.width / 2;
-    return `M${x} ${a.y + (down ? BOX_HEIGHT : 0)}L${x} ${b.y + (down ? 0 : BOX_HEIGHT)}`;
+    return `M${x} ${a.y + (down ? size.box : 0)}L${x} ${b.y + (down ? 0 : size.box)}`;
   }
   const [x1, x2] = [a.x + a.width, b.x];
   if (around) {
-    const lane = Math.max(a.y, b.y) + BOX_HEIGHT + GAP_Y / 2;
+    const lane = Math.max(a.y, b.y) + size.box + size.gap / 2;
     const [out, back] = [x1 + GAP_X, x2 - GAP_X];
     return `M${x1} ${y1}C${x1 + GAP_X / 2} ${y1} ${out - GAP_X / 2} ${lane} ${out} ${lane}L${back} ${lane}C${back + GAP_X / 2} ${lane} ${x2 - GAP_X / 2} ${y2} ${x2} ${y2}`;
   }

@@ -21,7 +21,8 @@ Measured at 1440×900 on what is visible without scrolling. `e2e/density.spec.ts
 
 | Kind of screen | Words | Figures | Clickable | Charts visible |
 |---|---|---|---|---|
-| Overview: Home, Results, Behind the scenes, Model workshop, Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Overview: Home, Results, Behind the scenes, Model workshop | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Build: Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 1 to 3 |
 | Table: Orders | 160 to 360 | 40 to 120 | 45 or fewer | 2 to 4 |
 | Decision: Needs your OK, Automations, Watch it work | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
 | Public pages | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
@@ -323,6 +324,12 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 - API down: the shell stays, the page says so with "Try again".
 - Needs a key: a normal state. Say what the part would do, that it is not connected, and who can connect it.
 - Every list has loading, empty, error, one item, many items and very long names covered.
+- A figure tile writes money from $1,000,000 short ("$12.3M"), with every figure written under it.
+- Connected apps shows six cards, what is failing and then what is connected first, then one button ("Show all 14"). The order is set when the page opens: a switch never moves or hides its own card.
+- A part that needs a key never stands above what works without it: with no key, Ask shows the chart builder and the ready-made screens first.
+- The theme can be changed from the top bar, from "More" on a phone and from "Your account".
+- The daily limits of the language models are the last section of "Train your own AI". On one AI they show only when one is used up.
+- Exam answers show 6 at first, then up to 20 more per press; their heading counts the whole exam. With nothing asked before training there is no "Before training" column or filter.
 
 ## 8. Accessibility and widths
 
@@ -364,6 +371,7 @@ A card that opens something takes a stronger hairline on hover. It does not grow
 4. **Controls in one row are equally high.** Buttons, inputs and selects are 36 px, 44 on a phone.
 5. **Corners are concentric:** the inner radius is the outer one minus the padding between them.
 6. **No lonely last word.** Headings are balanced, paragraphs use `text-wrap: pretty`.
+   A name quoted inside a sentence stands in “ ”, never in straight quotes (lint).
 7. **Nothing moves by itself while loading.** Layout shift under 0.02; scroll areas keep room for their scrollbar.
 
 ### 11.3 Marks
@@ -374,12 +382,15 @@ A card that opens something takes a stronger hairline on hover. It does not grow
 4. **A grey track behind a bar means "out of the whole".** Without a whole there is no track, only the zero line.
 5. **Names at line ends** sit 8 px away on the height of their mark. When they would touch they are spread evenly and joined by a hairline. One dot per end, not two.
 6. **Axis labels are evenly spaced,** six at most. If they do not all fit, every second or third is shown, never an uneven rest.
+   A live line is the exception at its ends: the oldest and the newest order on screen are always timed, the times between only where they keep 12 px from both.
 7. **Words over a ribbon or a line** have an outline in the panel colour, so they are readable without a box.
 8. **Legends** sit under the plot and start at the card's left edge like everything else (11.2.2), say what low and high mean in words, and point at a name to raise its marks.
 9. **Tooltip:** the name small and quiet above, figures larger and right-aligned. It fades in once in 100 ms and then glides between marks. A time chart shows a hairline, a ringed point and a pill on the axis with the date.
 10. **A step worth zero** says "$0" without a sign.
 11. **Sparklines** use the colour of the thing they show, `series-1` when it has none.
 12. **A change** is a chip: arrow, word, amount. Its colour says whether the change is welcome, not whether it went up.
+13. **A box of a treemap** prints a name and its amount, or neither.
+14. **A flow of steps without notes** has boxes 64 px high, 12 px apart.
 
 ### 11.4 Controls
 
@@ -387,7 +398,7 @@ A card that opens something takes a stronger hairline on hover. It does not grow
 - **Quiet button:** words only, a soft shape on hover. **Second choice** beside a main one: hairline.
 - **Inputs** stand on the panel with a `border-control` edge, not on grey: grey reads as switched off. In focus the hairline turns navy with a 3 px soft ring. An error is under the field, in words, and the field keeps what was typed.
 - **Menus** grow from the button that opened them in 160 ms and close in 120. Their items are concentric with them, the chosen one has a check.
-- **Tables:** names of columns small and quiet, rows 44 px, one hairline between, none after the last. The header sticks and takes its hairline only once something has scrolled under it.
+- **Tables:** names of columns small and quiet, rows 44 px, one hairline between, none after the last (the list of models to start from closes its last row with one). The header sticks and takes its hairline only once something has scrolled under it.
 - **The top bar** is the page's colour and takes its hairline the same way.
 
 ### 11.5 Moments

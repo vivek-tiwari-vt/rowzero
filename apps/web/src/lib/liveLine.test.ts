@@ -110,15 +110,15 @@ test("a glide starts where the line is, never more than three points back, and a
   assert.deepEqual(startFrom(null, to), to);
 });
 
-test("times are whole, 12 px apart and at most six; pointing finds the nearest point", () => {
+test("the times between are whole, 12 px apart and at most four; pointing finds the nearest point", () => {
   for (const width of WIDTHS) {
     for (const most of [100, 100000]) {
       for (let count = 1; count <= 200; count += 1) {
         const points = some(3, count, most);
         const { layout, at } = rest(points, width);
         const centres = layout.times.filter((time) => at.isWhole(time.count)).map((time) => at.x(time.count));
-        // The narrowest plot has room for one whole time clear of the fade, the others for two.
-        assert.ok(centres.length <= 6 && (count <= SHOWN || centres.length >= (width === 326 ? 1 : 2)));
+        // Between the two at the ends; the narrowest plot may have none.
+        assert.ok(centres.length <= 4);
         assert.ok(centres.every((x) => x - (8 * 7) / 2 >= layout.left + 16 - 1e-9), "no time starts in the fade");
         centres.slice(1).forEach((x, index) => assert.ok(x - centres[index] >= 8 * 7 + 12 - 1e-9));
         const first = Math.max(1, count - SHOWN + 1);
@@ -126,6 +126,23 @@ test("times are whole, 12 px apart and at most six; pointing finds the nearest p
         assert.equal(countAt(-50, layout, count, count), first);
         assert.equal(countAt(5000, layout, count, count), count);
       }
+    }
+  }
+});
+
+test("the first and the newest on screen are timed at any count and width, and no two times overlap", () => {
+  const wide = 8 * 7;
+  for (const width of WIDTHS) {
+    for (let count = 1; count <= 130; count += 1) {
+      const points = some(count, count, 100);
+      const layout = liveLayout(points, count, "usd", width);
+      const at = place(layout, layout.target, HEIGHT);
+      assert.equal(layout.last, points[count - 1].at);
+      assert.equal(layout.first?.at, count > 1 ? points[Math.max(1, count - SHOWN + 1) - 1].at : undefined);
+      const inner = layout.times.filter((time) => at.isWhole(time.count)).map((time) => at.x(time.count) - wide / 2);
+      const starts = [...(layout.first ? [layout.first.x] : []), ...inner, layout.right - wide];
+      assert.ok(starts[0] >= layout.left || count === 1, `${count} at ${width}`);
+      starts.slice(1).forEach((x, i) => assert.ok(x - starts[i] >= wide + 12 - 1e-6, `${count} at ${width}: ${starts.join(", ")}`));
     }
   }
 });

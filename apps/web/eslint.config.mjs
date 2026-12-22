@@ -25,6 +25,9 @@ const HEX = [
   { selector: `TemplateElement[value.cooked=/${COLOUR}/]`, message: COLOUR_MESSAGE },
 ];
 
+// A sentence quotes a name with “ ”. A file whose quotes are code restates its rules without this one.
+const QUOTES = [{ selector: 'TemplateElement[tail=false][value.raw=/"$/]', message: "Quote a name a person reads with “ ”, not straight quotes." }];
+
 // Class-name bans (docs/03 10) over string and template literals. `B` is the boundary before a class name.
 const B = "(^|[\\s:!])";
 const E = "($|\\s)";
@@ -124,15 +127,16 @@ const screenPeers = (self) =>
   );
 
 const OPENUI = ban(["@openuidev/*"], "Only src/components/ask/openui may import OpenUI. Render a screen through its GeneratedScreen component.");
-const base = [FETCH, TIMERS, HEX];
+const base = [FETCH, TIMERS, HEX, QUOTES];
 
 const config = [
   { ignores: [".next/**", "node_modules/**", "src/lib/api/schema.d.ts"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   { linterOptions: { noInlineConfig: true } },
   { files: ["src/**/*.{ts,tsx}"], rules: { "no-restricted-syntax": syntax(...base) } },
-  { files: ["src/lib/api/client.ts"], rules: { "no-restricted-syntax": syntax(TIMERS, HEX) } },
-  { files: ["src/hooks/useWorkspaceStream.ts"], rules: { "no-restricted-syntax": syntax(FETCH, HEX) } },
+  { files: ["src/lib/api/client.ts"], rules: { "no-restricted-syntax": syntax(TIMERS, HEX, QUOTES) } },
+  { files: ["src/hooks/useWorkspaceStream.ts"], rules: { "no-restricted-syntax": syntax(FETCH, HEX, QUOTES) } },
+  { files: ["src/lib/screens/programs.ts", "src/**/*.test.ts"], rules: { "no-restricted-syntax": syntax(FETCH, TIMERS, HEX) } },
   {
     files: ["src/components/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
     rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES, GRADIENT, ACTION, TITLE, POPOVER) },

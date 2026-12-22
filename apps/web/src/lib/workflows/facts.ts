@@ -1,6 +1,7 @@
 /** What a step found, as sentences and at most one small chart. Unknown keys are ignored, missing ones say nothing. */
 import type { Part, WorkflowRun, WorkflowStep } from "../api/types.ts";
 import { PART_NAMES } from "../activity.ts";
+import { appInfo } from "../apps/apps.ts";
 import type { Datum, LadderRow, SlopeRow } from "../charts.ts";
 import { formatAs, integer, ms } from "../format.ts";
 import { stepTime } from "../layout/timeline.ts";
@@ -139,12 +140,16 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
     const after = num(f.right_after) ?? 0;
     const before = num(f.right_before) ?? 0;
     const changed = items(f.changed);
+    // Older runs did not count them.
+    const known = num(f.known);
     return {
       lines: [
         `Tried on ${count(orders, one, many)} it had not learned from: ${integer(num(f.same) ?? 0)} answered the same.`,
         // The API counts one with no known outcome as not right, so two zeros say nothing about either model.
-        after || before
-          ? `Among those whose outcome is known, the new one was right on ${integer(after)}, the live model on ${integer(before)}.`
+        (known ?? (after || before))
+          ? known === null
+            ? `Among those whose outcome is known, the new one was right on ${integer(after)}, the live model on ${integer(before)}.`
+            : `Where the outcome is known, the new one was right on ${integer(after)} of ${integer(known)}, the live model on ${integer(before)}.`
           : `What really happened with these ${many} is not known yet, so nobody can say which was right.`,
       ],
       links: changed.slice(0, 5).map((c) => ({
@@ -209,7 +214,9 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
     const bad = parts.filter(([, state]) => state === "slow" || state === "down");
     const running = parts.filter(([, state]) => state === "running").length;
     const answered = running > 1 ? `All ${integer(running)} connected parts answered.` : running ? "The one connected part answered." : "No part is connected.";
-    return { lines: bad.length ? bad.map(([part, state]) => `${PART_NAMES[part] ?? "A part"} is ${state === "slow" ? "slow" : "not answering"}.`) : [answered] };
+    const lines = bad.length ? bad.map(([part, state]) => `${PART_NAMES[part] ?? "A part"} is ${state === "slow" ? "slow" : "not answering"}.`) : [answered];
+    const setUp = Array.isArray(f.set_up) ? f.set_up.map((app) => appInfo(String(app)).name) : [];
+    return { lines: setUp.length ? [...lines, `Also set up, but not asked in this round: ${setUp.join(", ")}.`] : lines };
   },
   check_score: (f) => {
     const now = num(f.score);
@@ -240,7 +247,7 @@ export function readStep(step: WorkflowStep, words: IndustryWords): Reading {
   if (lines.length) return { ...read, lines };
   const name = stepName(step.name, words.noun);
   const said: Record<WorkflowStep["status"], string> = {
-    waiting: `"${name}" has not started yet.`,
+    waiting: `“${name}” has not started yet.`,
     running: "Working on it.",
     needs_you: "Waits for your answer.",
     skipped: "Skipped.",

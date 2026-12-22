@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Observability, Part } from "../api/types.ts";
 import { kindsOf, WRONG_KINDS } from "./kinds.ts";
-import { aiRows, BANDS, costText, errorKind, fitStretch, inKind, runName, slowRuns, slowSteps, speedBins, speedGrid, uptimeRows, needle, orderName } from "./shape.ts";
+import { aiRows, BANDS, costText, errorKind, fitStretch, inKind, slowRuns, slowSteps, speedBins, speedGrid, requestName, failedRuns, uptimeRows, needle, orderName } from "./shape.ts";
 
 let seed = 3;
 const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
 
-test("histogram and grid hold the same orders, and a missing cell is zero", () => {
+test("the grid holds every order, and a missing cell is zero", () => {
   for (let run = 0; run < 100; run++) {
     const buckets = Array.from({ length: 1 + random(48) }, (_, i) => ({ at: new Date(Date.UTC(2026, 11, 21, 0, i * 30)).toISOString() })) as Observability["buckets"];
     const speed = buckets.flatMap((bucket) => BANDS.flatMap((band) => (random(3) ? [] : [{ at: bucket.at, from_ms: band.from, to_ms: null, orders: 1 + random(9) }])));
     const total = speed.reduce((sum, cell) => sum + cell.orders, 0);
     const grid = speedGrid({ buckets, speed, hours: 24 });
-    assert.equal(speedBins(speed).reduce((sum, bin) => sum + bin.value, 0), total);
     assert.equal(grid.rows.flatMap((row) => row.cells).reduce((sum, cell) => sum + cell.value!, 0), total);
     assert.equal(grid.rows[0].cells.length, grid.columns.length);
   }
@@ -69,11 +68,21 @@ test("the stretch it starts with is the shortest that holds everything", () => {
 });
 
 test("a long request is named by what was asked, and left out without words", () => {
-  assert.equal(runName({ method: "GET", route: "/api/v1/workspaces/{slug}/insights" }), "Loading the figures of Results");
-  assert.equal(runName({ method: "GET", route: "/workspaces/{slug}/insights" }), "Loading the figures of Results");
-  assert.equal(runName({ method: "GET", route: "unmatched" }), undefined);
-  const runs = ["a", "b"].map((trace_id) => ({ trace_id, name: "api_request", started_at: "2026-12-21T10:05:00Z", duration_ms: 9, errors: 0 })) as Observability["slowest"];
-  assert.deepEqual(slowRuns(runs, 24, { b: "Signing in" }).map((run) => run.label), ["Signing in at 10:05"]);
+  assert.equal(requestName({ method: "GET", route: "/api/v1/workspaces/{slug}/insights" }), "Loading the figures of Results");
+  assert.equal(requestName({ method: "GET", route: "/workspaces/{slug}/insights" }), "Loading the figures of Results");
+  assert.equal(requestName({ method: "GET", route: "unmatched" }), undefined);
+  const runs = [null, "/auth/sign-in"].map((route, i) => ({ trace_id: String(i), name: "api_request", method: "POST", route, started_at: "2026-12-21T10:05:00Z", duration_ms: 9, errors: 0 })) as Observability["slowest"];
+  assert.deepEqual(slowRuns(runs, 24).map((run) => run.label), ["Signing in at 10:05"]);
+});
+
+test("a run that failed is listed even without words for it, with the step and what it said", () => {
+  const failed = [{ trace_id: "t", name: "api_request", route: null, started_at: "2026-12-21T10:05:00Z", failed_step: "save", error: "The database did not answer." }] as Observability["failed"];
+  assert.deepEqual(failedRuns(failed, 24), [{ id: "t", label: "A run at 10:05", said: "Save: The database did not answer." }]);
+});
+
+test("the histogram names the API's own bins", () => {
+  const bins = [[0, 5], [200, 400], [800, 2000], [2000, null]].map(([from_ms, to_ms]) => ({ from_ms: from_ms!, to_ms, orders: 1 }));
+  assert.deepEqual(speedBins(bins).map((bin) => bin.label), ["Under 5 ms", "200 to 400 ms", "800 ms to 2 s", "Over 2 s"]);
 });
 
 test("the errors are said by the step that failed, not by what held it", () => {
@@ -84,11 +93,10 @@ test("the errors are said by the step that failed, not by what held it", () => {
 });
 
 test("a list of times shares one unit, and a job is named by its workflow", () => {
-  const runs = [15_883, 8_055].map((duration_ms, i) => ({ trace_id: String(i), name: "workflow", started_at: "2026-12-21T10:05:00Z", duration_ms, errors: 0 })) as Observability["slowest"];
-  const named = runName({ workflow: "health_round" })!;
-  assert.equal(named, "Check that everything works");
-  assert.deepEqual(slowRuns(runs, 24, { 0: named, 1: named }).map((run) => run.figure), ["16\u00a0s", "8\u00a0s"]);
-  assert.equal(runName({ workflow: "new_kind" }), undefined);
+  const runs = [15_883, 8_055].map((duration_ms, i) => ({ trace_id: String(i), name: "workflow", workflow: "health_round", started_at: "2026-12-21T10:05:00Z", duration_ms, errors: 0 })) as Observability["slowest"];
+  assert.equal(requestName({ workflow: "health_round" }), "Check that everything works");
+  assert.deepEqual(slowRuns(runs, 24).map((run) => run.figure), ["16\u00a0s", "8\u00a0s"]);
+  assert.equal(requestName({ workflow: "new_kind" }), undefined);
 });
 
 test("a search for a line's own name is sent as what its id holds", () => {

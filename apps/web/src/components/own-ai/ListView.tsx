@@ -13,6 +13,7 @@ import { pageAt, withBusiness } from "@/lib/pages";
 import { refusal } from "@/lib/roles";
 import { useHealth } from "@/state/health";
 import { AiRow } from "./AiRow";
+import { DailyLimits } from "./DailyLimits";
 import { HowItGoes } from "./HowItGoes";
 import { Results } from "./Results";
 import { SpendingStrip } from "./SpendingStrip";
@@ -73,6 +74,12 @@ export function ListView({ slug, me }: { slug: string; me: Me | null }) {
             onCreate={(body) => void create.run(body).then((own) => own && router.push(href(own.id)))}
           />
         </>
+      ) : null}
+      {/* Last on the page, so it too waits for the list. */}
+      {(all || error) && (paid.spending || !paid.failed) ? (
+        <Section title="What it may cost a day">
+          <DailyLimits spending={paid.spending} />
+        </Section>
       ) : null}
     </PageColumn>
   );

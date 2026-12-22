@@ -18,7 +18,7 @@ import { bucketLabel, slowSteps, speedBins, speedGrid } from "@/lib/record/shape
 const ROW = CHART_HEIGHT.low + 32;
 
 export const Speed = memo(function Speed({ figures, noun }: { figures: Observability | null; noun: Noun }) {
-  const bins = speedBins(figures?.speed ?? []);
+  const bins = speedBins(figures?.speed_bins ?? []);
   const steps = slowSteps(figures?.steps ?? []);
   const grid = figures ? speedGrid(figures) : { columns: [], rows: [] };
   const hasOrders = (figures?.orders ?? 0) > 0;
@@ -77,7 +77,7 @@ export const Speed = memo(function Speed({ figures, noun }: { figures: Observabi
             finding: figures ? stepsFinding(steps) : "",
             shows: `The slowest of the steps that checking one ${noun.one} takes, by their slow end.`,
             howToRead: "A bar is the time that 95 in 100 runs of the step stayed under.",
-            source: "Every timed run of these steps in the chosen stretch. Training and comparing models also run “The model works it out”.",
+            source: `Every timed run of these steps while checking ${noun.many}, in the chosen stretch.`,
             table: { head: ["Step", "Slow end, ms"], rows: steps.map((step) => [step.label, Math.round(step.value * 100) / 100]) },
           }}
         >

@@ -11,7 +11,7 @@ import { useClaim } from "@/hooks/useOwnAi";
 import type { ClaimVerdict, OwnAiOut, WorkflowRun } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { shownModel } from "@/lib/own-ai/state";
-import { CHECK_OUTCOMES, CHECKS, checkSentence } from "@/lib/own-ai/words";
+import { CHECK_OUTCOMES, checkSentence, checkTitle } from "@/lib/own-ai/words";
 import { Step } from "./Step";
 
 const TITLE = "Can the score be trusted?";
@@ -38,7 +38,7 @@ export function RefereeStep({ own, run }: { own: OwnAiOut; run: WorkflowRun | nu
             return (
               <li key={check.check} className="flex flex-wrap items-start justify-between gap-2 border-b py-2 last:border-b-0">
                 <div className="min-w-0 flex-1 break-words">
-                  <p className="text-base">{CHECKS[check.check]}</p>
+                  <p className="text-base">{checkTitle(check)}</p>
                   <p className="num text-dense text-secondary">{checkSentence(check, model.exam?.rows ?? 0)}</p>
                 </div>
                 <Chip tone={tone}>{word}</Chip>

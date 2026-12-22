@@ -49,7 +49,7 @@ export function JobCard({ job, words, onChange, onRun, onOpen, asks, whyChange, 
       </div>
       <div className="flex flex-col items-start gap-2">
         <Select
-          label={`When "${name}" runs`}
+          label={`When “${name}” runs`}
           disabled={locked}
           options={(Object.keys(WHEN_WORDS) as When[]).map((value) => ({ value, label: whenText(value, 0, words.noun).label }))}
           value={when}

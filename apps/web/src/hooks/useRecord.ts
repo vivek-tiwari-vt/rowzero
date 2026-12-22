@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getDecisionRun, getObservability, getRun, listActivity } from "@/lib/api/client";
-import type { Observability } from "@/lib/api/types";
 import { kindsOf, WRONG_KINDS, type KindGroup } from "@/lib/record/kinds";
-import { fitStretch, isNamedByStep, needle, runName } from "@/lib/record/shape";
+import { fitStretch, needle } from "@/lib/record/shape";
 import { firstPage, mergePage, olderPage, type Held } from "@/lib/record/pages";
 import { useAction } from "./useAction";
 import { useLoad } from "./useLoad";
@@ -75,37 +74,6 @@ export function useObservability(chosen: number | null, workspace: string | null
   if (load.data?.key === key && fitted?.key !== key) setFitted({ key, hours: load.data.hours });
   useReloadOn(signal, load.reload, 30_000);
   return { figures: load.data?.key === key ? load.data.figures : null, hours: settled, error: load.error, reload: load.reload };
-}
-
-/**
- * The runs with what long jobs and requests among them were: the list does not carry it, so each of those is read,
- * once. Until all of a newer list are named, the older one stays, so no run is missing from it meanwhile.
- */
-export function useNamedRuns(runs: Observability["slowest"] | undefined) {
-  const known = useRef(new Map<string, string>());
-  const ids = (runs ?? []).filter(isNamedByStep).map((run) => run.trace_id);
-  const load = useLoad(async () => {
-    const found = await Promise.all(
-      ids.map(async (id) => {
-        let name = known.current.get(id);
-        if (name === undefined) {
-          const run = await getRun(id).catch(() => null);
-          name = runName(run?.spans.find((span) => !span.parent_id)?.attributes) ?? "";
-          // A run that could not be read is asked for again with the next list.
-          if (run) known.current.set(id, name);
-        }
-        return [id, name] as const;
-      }),
-    );
-    return Object.fromEntries(found);
-  }, ids.join(" "));
-  const [held, setHeld] = useState<{ runs: Observability["slowest"]; names: Record<string, string> } | null>(null);
-  if (!runs) {
-    if (held) setHeld(null);
-  } else if (held?.runs !== runs && ids.every((id) => load.data && id in load.data)) {
-    setHeld({ runs, names: load.data ?? {} });
-  }
-  return held;
 }
 
 export const useWrong = (workspace: string | null, signal: string) => {

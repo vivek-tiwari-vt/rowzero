@@ -58,7 +58,7 @@ function Home({ slug }: { slug: string }) {
       {context ? (
         <>
           <NeedsYou context={context} slug={slug} count={waiting} stream={stream} />
-          <Section title="What happened" line={`The money at stake, and when the ${context.words.noun.many} came in.`}>
+          <Section title="What happened" line={business?.is_sample ? `Sample ${context.words.noun.many} laid over the last seven days: when they came, and the money at stake.` : `The money at stake, and when the ${context.words.noun.many} came in.`}>
             {failed ? <LoadError error={error} onRetry={reload} /> : null}
             <Figures insights={figures} orders={orders} failed={failed} noun={context.words.noun} slug={slug} />
             <CardRow>

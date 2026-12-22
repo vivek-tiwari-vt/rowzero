@@ -1,5 +1,5 @@
 /** The cost step in words. Money is always shown with cents. */
-import type { Estimate, GpuChoice, OwnModelOut, TrainChoices } from "../api/types.ts";
+import type { Estimate, GpuChoice, OwnModelOut, TrainChoices, Spending } from "../api/types.ts";
 import { usd } from "../format.ts";
 import { centsDown } from "../layout/spend.ts";
 
@@ -73,4 +73,27 @@ export function wayPrice(way: OwnModelOut["way"], estimate: Pick<Estimate, "low_
   if (high === 0) return "Free";
   if (way === "instructions" && high < 0.1) return "A few cents";
   return low === high ? `About ${money(high)}` : `${money(low)} to ${money(high)}`;
+}
+
+export interface Daily {
+  name: string;
+  used: number;
+  limit: number;
+}
+
+/** Less than half a cent left buys nothing more. */
+export const isUsedUp = ({ used, limit }: Daily): boolean => limit > 0 && limit - used < 0.005;
+
+/** The language models' three daily limits. Which calls count where is in apps/api/app/services/nebius_llm.py `load` and own_ai/instructions.py. */
+export const dailyLimits = (spending: Spending): (Daily & { label: string; aside?: string })[] => [
+  { name: "Your own AIs", label: "Your own AIs", used: spending.tokens_today_usd, limit: spending.tokens_per_day_usd },
+  { name: "Other work", label: "Explanations, screens and other work", used: spending.llm_today_usd ?? 0, limit: spending.llm_per_day_usd ?? 0 },
+  { name: "Comparisons", label: "Comparisons", aside: "also counted above", used: spending.arena_today_usd ?? 0, limit: spending.arena_per_day_usd ?? 0 },
+];
+
+export function dailyFinding(all: readonly Daily[]): string {
+  const out = all.filter(isUsedUp).map((one) => one.name);
+  if (!out.length) return "No daily limit is used up today";
+  const last = out.pop()!;
+  return `Today's limit is used up: ${out.length ? `${out.join(", ")} and ${last}` : last}`;
 }

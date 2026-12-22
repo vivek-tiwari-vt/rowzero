@@ -1,18 +1,11 @@
-import { getMessages, listApps, listDeliveries, listParts, listPracticeOrders, retryDelivery, switchApp } from "@/lib/api/client";
-import { heardApps } from "@/lib/apps/apps";
+import { getMessages, listApps, listDeliveries, listPracticeOrders, retryDelivery, switchApp } from "@/lib/api/client";
 import { useAction } from "./useAction";
 import { useLoad } from "./useLoad";
 import { useReloadOn } from "./useRecord";
 
-/** Without the parts the apps are shown as the server says them. */
-const loadApps = async (slug: string) => {
-  const [apps, parts] = await Promise.all([listApps(slug), listParts().catch(() => [])]);
-  return heardApps(apps, parts);
-};
-
 /** The apps of one business, what was sent to them and the practice order book, asked again when `signal` changes. */
 export function useApps(slug: string, signal: string) {
-  const apps = useLoad(() => loadApps(slug), slug);
+  const apps = useLoad(() => listApps(slug), slug);
   const deliveries = useLoad(() => listDeliveries(slug), slug);
   const book = useLoad(() => listPracticeOrders(slug), slug);
   useReloadOn(signal, apps.reload, 2000);
@@ -37,4 +30,4 @@ export const useRetry = (reload: () => Promise<void>) =>
   });
 
 /** The apps alone, for a screen that only says whether anything is connected. */
-export const useConnected = (slug: string) => useLoad(() => loadApps(slug), slug);
+export const useConnected = (slug: string) => useLoad(() => listApps(slug), slug);

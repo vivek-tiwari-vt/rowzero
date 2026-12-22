@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useWords } from "@/components/shell/useWords";
 import { Button } from "@/components/ui/Button";
@@ -29,7 +29,7 @@ import { OpenScreen } from "./OpenScreen";
 import { PreparedScreens } from "./PreparedScreens";
 import { SavedScreens } from "./SavedScreens";
 
-const NO_KEY = "Writing a new screen needs a Nebius Token Factory key, which is not set. Whoever runs this RowZero can add it. The chart builder and the ready-made screens work without one.";
+const NO_KEY = "Writing a new screen is off until whoever runs this RowZero adds a Nebius Token Factory key.";
 
 /** Ask for a screen. Keyed by business, so nothing carries over. */
 export function AskScreen() {
@@ -40,6 +40,7 @@ export function AskScreen() {
 function Ask({ slug }: { slug: string }) {
   const page = pageAt("/app/ask");
   const router = useRouter();
+  const pathname = usePathname();
   const key = useSearchParams().get("screen");
   const words = useWords();
   const tools = useQueryTools(slug);
@@ -48,7 +49,8 @@ function Ask({ slug }: { slug: string }) {
   const { insights } = useInsights(slug);
   const { error: unopened } = useWorkspace();
   const { data: me } = useAccount();
-  const why = useHealth().health?.nebius_token_factory.connected === false ? NO_KEY : null;
+  const { health, loading: isAsking } = useHealth();
+  const why = health?.nebius_token_factory.connected === false ? NO_KEY : null;
   const whyKeep = refusal(me, "add_data");
   const columns = useMemo(() => (insights ? [...new Set(insights.values.map((value) => value.column))] : null), [insights]);
 
@@ -64,7 +66,9 @@ function Ask({ slug }: { slug: string }) {
     why: whyKeep,
     run: () =>
       void saved.save.run(screen).then((kept) => {
-        if (!kept) return;
+        // The person may have gone elsewhere while it was saved: then the page stays where they are.
+        const now = new URL(window.location.href);
+        if (!kept || now.pathname !== pathname || now.searchParams.get("screen") !== key) return;
         writer.close();
         // Saved, `?screen=new` is nothing: Back must not lead to it.
         router[key === "new" ? "replace" : "push"](hrefOf(kept.id));
@@ -161,16 +165,22 @@ function Ask({ slug }: { slug: string }) {
       );
     }
 
+    const box = <AskBox key="ask" label="What do you want to see?" action="Write the screen" placeholder="Which problems cost the most, and what would fix them?" why={why} onAsk={(question) => ask(question)} />;
     return (
       <PageColumn>
         <PageHeader title={page.name} question={page.question} />
         {unopened ? (
           <p className="text-base text-secondary">Nothing can be shown until this business can be opened.</p>
+        ) : isAsking ? (
+          // Where the box stands depends on the key, so nothing is placed before that is known.
+          <Skeleton className="h-band" />
         ) : (
           <div className="flex flex-col gap-12">
-            <AskBox label="What do you want to see?" action="Write the screen" placeholder="Which problems cost the most, and what would fix them?" why={why} onAsk={(question) => ask(question)} />
+            {/* What works without a key comes first when there is none. */}
+            {why ? null : box}
             <ChartBuilder tools={tools} columns={columns} hrefOf={hrefOf} />
             <PreparedScreens tools={tools} hrefOf={hrefOf} />
+            {why ? box : null}
             <SavedScreens saved={saved} why={whyKeep} hrefOf={hrefOf} />
           </div>
         )}

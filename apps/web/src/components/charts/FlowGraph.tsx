@@ -1,7 +1,7 @@
 "use client";
 
 import type { GraphEdge, GraphNode } from "@/lib/charts";
-import { BOX_HEIGHT, graphHeight, graphLayout, graphPath, listGroups, wrapNodes } from "@/lib/layout/graph";
+import { graphHeight, graphLayout, graphPath, listGroups, ROOMY, TIGHT, wrapNodes } from "@/lib/layout/graph";
 import { cn } from "@/lib/cn";
 import { GraphBox } from "./GraphBox";
 import { Plot } from "./Plot";
@@ -14,6 +14,8 @@ interface Props {
   chosen?: string;
   /** At most this many columns: a longer path goes on below. The narrow list is not changed. */
   wrap?: number;
+  /** Lower boxes, closer together: only for steps with no note. */
+  isTight?: boolean;
 }
 
 /** A line, with small dots travelling along it while it is busy. */
@@ -27,15 +29,16 @@ function Wire({ d, busy }: { d: string; busy?: boolean }) {
 }
 
 /** Steps joined by lines. Where the columns do not fit, a list, with steps of one column boxed together. */
-export function FlowGraph({ nodes, edges, onPick, chosen, wrap }: Props) {
+export function FlowGraph({ nodes, edges, onPick, chosen, wrap, isTight }: Props) {
   const placed = wrap ? wrapNodes(nodes, wrap) : nodes;
-  const height = graphHeight(placed, edges);
+  const size = isTight ? TIGHT : ROOMY;
+  const height = graphHeight(placed, edges, size);
 
   return (
     <Plot>
       {(width, tips) => {
         if (!width) return <div style={{ height }} />;
-        const layout = graphLayout(placed, width);
+        const layout = graphLayout(placed, width, size);
         const box = (node: GraphNode, index: number) => ({ node, index, count: nodes.length, tips, onPick, isChosen: node.id === chosen });
         if (layout) {
           const boxes = new Map(layout.boxes.map((item) => [item.node.id, item]));
@@ -45,11 +48,11 @@ export function FlowGraph({ nodes, edges, onPick, chosen, wrap }: Props) {
                 {edges.map((edge) => {
                   const from = boxes.get(edge.source);
                   const to = boxes.get(edge.target);
-                  return from && to ? <Wire key={`${edge.source} ${edge.target}`} d={graphPath(from, to, layout.boxes)} busy={edge.isBusy} /> : null;
+                  return from && to ? <Wire key={`${edge.source} ${edge.target}`} d={graphPath(from, to, layout.boxes, size)} busy={edge.isBusy} /> : null;
                 })}
               </svg>
               {layout.boxes.map(({ node, x, y, width: w }, index) => (
-                <GraphBox key={node.id} {...box(node, index)} style={{ position: "absolute", left: x, top: y, width: w, height: BOX_HEIGHT }} />
+                <GraphBox key={node.id} {...box(node, index)} style={{ position: "absolute", left: x, top: y, width: w, height: size.box }} />
               ))}
             </div>
           );
@@ -67,7 +70,7 @@ export function FlowGraph({ nodes, edges, onPick, chosen, wrap }: Props) {
                 ) : null}
                 <div className={cn("flex flex-col gap-2", group.nodes.length > 1 && "rounded-lg border border-dashed p-2", at > 0 && !group.joined && "mt-4")}>
                   {group.nodes.map((node) => (
-                    <GraphBox key={node.id} {...box(node, order.indexOf(node))} style={{ height: BOX_HEIGHT }} />
+                    <GraphBox key={node.id} {...box(node, order.indexOf(node))} style={{ height: size.box }} />
                   ))}
                 </div>
               </li>

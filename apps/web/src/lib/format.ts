@@ -48,6 +48,13 @@ export function integer(value: number): string {
   return `${sign(value)}${group(value, 0)}`;
 }
 
+/** A tile is narrow on a phone, so money from a million is short there: `$12.3M`. The tile writes every figure under it. */
+export function tileFigure(format: Format, value: number | null): string {
+  const isMoney = format === "usd" || format === "usd_change";
+  if (!isMoney || value === null || !Number.isFinite(value) || Math.abs(value) < 1_000_000) return formatAs(format, value);
+  return `${format === "usd_change" && value > 0 ? "+" : ""}${sign(value)}$${compact(Math.abs(value))}`;
+}
+
 /** Long ids (UUIDs, hashes) shortened to head…tail; short ids pass through. */
 export function compactId(id: string, head = 6, tail = 3): string {
   return id.length <= head + tail + 1 ? id : `${id.slice(0, head)}…${id.slice(-tail)}`;

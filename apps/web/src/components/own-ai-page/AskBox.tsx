@@ -11,7 +11,6 @@ import type { useAiCard } from "@/hooks/useAiCard";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import type { OwnAiCard } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { samplesOf } from "@/lib/own-ai/later";
 
 type Hook = ReturnType<typeof useAiCard>;
 
@@ -39,7 +38,6 @@ export function AskBox({ card, ask, thumbs }: { card: OwnAiCard; ask: Hook["ask"
     setRight("");
     void ask.run(text.trim());
   };
-  const samples = samplesOf(card);
 
   return (
     <div className="flex min-w-0 max-w-prose flex-col gap-6">
@@ -63,10 +61,10 @@ export function AskBox({ card, ask, thumbs }: { card: OwnAiCard; ask: Hook["ask"
           </p>
         ) : null}
       </form>
-      {samples.length ? (
+      {card.samples.length ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-base font-medium">Try one of these</p>
-          {samples.map((sample) => (
+          {card.samples.map((sample) => (
             <Button
               key={sample}
               variant="quiet"

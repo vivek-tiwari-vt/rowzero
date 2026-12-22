@@ -35,12 +35,13 @@ export function BottomBar() {
           const count = path === "/app/inbox" ? waiting : 0;
           const active = pathname === path;
           return (
-            <Link key={path} href={withBusiness(path, activeSlug)} aria-current={active ? "page" : undefined} aria-label={count > 0 ? `${name}, ${count} waiting` : name} className={cn(item, active ? "font-semibold text-rail-text" : "text-rail-quiet")}>
+            <Link key={path} href={withBusiness(path, activeSlug)} aria-current={active ? "page" : undefined} className={cn(item, active ? "font-semibold text-rail-text" : "text-rail-quiet")}>
               <span className={cn(pill, active && "bg-rail-raised")}>
                 <Icon as={PAGE_ICONS[path] ?? MenuIcon} />
                 <CountBadge count={count} className="absolute -top-1 left-8" />
               </span>
               <span className="max-w-full truncate">{page.short ?? name}</span>
+              {count > 0 ? <span className="sr-only">, {count} waiting</span> : null}
             </Link>
           );
         })}

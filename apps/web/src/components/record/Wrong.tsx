@@ -1,16 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
 import { useNotices } from "@/components/shell/useNotices";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { LoadError } from "@/components/ui/LoadError";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useNamedRuns, useWrong, type RunRef } from "@/hooks/useRecord";
+import { useWrong, type RunRef } from "@/hooks/useRecord";
 import { isKnownKind } from "@/lib/activity";
 import type { Observability } from "@/lib/api/types";
 import { formatAs } from "@/lib/format";
-import { failedSteps, inKind, slowRuns } from "@/lib/record/shape";
+import { failedRuns, failedSteps, inKind } from "@/lib/record/shape";
 import { useWorkspace } from "@/state/workspace";
 import { LogList } from "./LogList";
 
@@ -33,12 +32,11 @@ export function Wrong({ figures, workspace, signal, onPick }: Props) {
     .slice(0, 5)
     .map((line) => ({ line, notice: toNotice(line), business: "" }));
   const steps = failedSteps(figures?.steps ?? []);
-  const failed = useNamedRuns(useMemo(() => figures?.slowest.filter((run) => run.errors > 0), [figures]));
-  const runs = failed && figures ? slowRuns(failed.runs.map((run) => inKind(run, workspaces)), figures.hours, failed.names) : [];
+  const runs = figures ? failedRuns(figures.failed.map((run) => inKind(run, workspaces)), figures.hours) : [];
   return (
     <Card>
       <h3 id="went-wrong" className="text-title font-semibold">
-        What went wrong lately
+        What went wrong
       </h3>
       {/* First, what the tile above counts: its link lands here. */}
       {figures?.errors ? (
@@ -48,11 +46,14 @@ export function Wrong({ figures, workspace, signal, onPick }: Props) {
         </p>
       ) : null}
       {runs.length ? (
-        <ul className="-ml-3 flex flex-col items-start">
+        <ul aria-label="Runs that failed" className="-ml-3 flex max-h-notify flex-col items-start overflow-auto">
           {runs.map((run) => (
             <li key={run.id}>
               <Button className="h-auto min-h-control whitespace-normal py-1 text-left text-dense" onClick={() => onPick({ traceId: run.id })}>
-                {run.label}, {run.figure}
+                <span className="min-w-0 break-words">
+                  {run.label}
+                  <span className="block text-secondary">{run.said}</span>
+                </span>
               </Button>
             </li>
           ))}

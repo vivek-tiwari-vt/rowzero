@@ -2,7 +2,6 @@ import { useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { getHealth, getInsights, getWorkspace, listApps, listArenaRuns, listParts, listWorkflowRuns } from "@/lib/api/client";
 import type { Decision, Insights, WorkspaceDetail } from "@/lib/api/types";
-import { heardApps } from "@/lib/apps/apps";
 import { contestOf, lastStation, mayGoWrong, nextHero, proofFigures } from "@/lib/front";
 import { HERO_REST, HERO_STEP } from "@/lib/motion";
 import { INDUSTRY_SLUGS } from "@/lib/site";
@@ -17,8 +16,8 @@ export const useShowcase = (slug: string) => useLoad(async () => ({ detail: awai
 /** What each part and app says about itself. The health answer is optional: without it the engine is not named. */
 export const useBuiltWith = (slug: string) =>
   useLoad(async () => {
-    const [apps, parts, health] = await Promise.all([listApps(slug), listParts().catch(() => []), getHealth().catch(() => null)]);
-    return { apps: heardApps(apps, parts), health };
+    const [apps, health] = await Promise.all([listApps(slug), getHealth().catch(() => null)]);
+    return { apps, health };
   }, slug);
 
 export const useStatus = () => useLoad(listParts);

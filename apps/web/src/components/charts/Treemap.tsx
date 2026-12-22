@@ -16,8 +16,8 @@ const FADED = 6;
 const FADED_EDGE = 30;
 
 /**
- * Areas by size, grouped. Legends name the groups; a name is printed where it fits, and from 96 px on the
- * first line even when it has to be cut; the tooltip has everything.
+ * Areas by size, grouped. Legends name the groups; a box prints a name and its amount or neither (`boxWords`); the
+ * tooltip has everything.
  */
 export function Treemap({ groups, format, height = CHART_HEIGHT.mid, chosen, onPick }: ChartBase & { groups: readonly TreeGroup[]; chosen?: ReadonlySet<string> }) {
   return (

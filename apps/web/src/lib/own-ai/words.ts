@@ -133,7 +133,11 @@ export const CHECKS: Record<CheckResult["check"], string> = {
   second_ai: "The AI that judges passed its own test",
   enough_rows: "The exam is large enough",
   beats_start: "It is better than before training",
+  beats_guess: "It is better than guessing",
 };
+
+/** The name of a check as it came out: with nothing to compare with, "better than before" would read as a fault. */
+export const checkTitle = ({ check, found }: CheckResult): string => (check === "beats_start" && found === null ? "No score from before training" : CHECKS[check]);
 
 const ROUGH_ROWS = 100;
 
@@ -156,8 +160,10 @@ export function checkSentence({ check, outcome, expected, found }: CheckResult, 
       // The bar is lower for the rarest answer of a large sorting exam.
       return `${expected === ROUGH_ROWS ? `${figure(found)} exam questions` : `The rarest answer has ${figure(found)} exam questions`}; ${figure(expected)} are needed for a firm score.`;
     case "beats_start":
-      if (found === null) return "There is no score from before training to compare with.";
+      if (found === null) return "Nothing was asked before training, so there is nothing to compare with. That is no fault of the model.";
       return found === "better" ? "It is better than before training." : found === "worse" ? "It is worse than before training." : "It is too close to tell from before training.";
+    case "beats_guess":
+      return `The low end of its range is ${figure(found)}. Always giving the most common answer scores ${figure(expected)}.`;
   }
 }
 

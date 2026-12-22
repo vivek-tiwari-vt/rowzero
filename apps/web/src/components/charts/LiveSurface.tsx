@@ -136,7 +136,7 @@ export function LiveSurface({ points, format, names, color = "series-1", onPick,
             ))}
           </svg>
         </div>
-        <svg width={width} height={height} aria-hidden className="absolute inset-0 overflow-visible">
+        <svg width={width} height={height} aria-hidden className="absolute inset-0 overflow-visible text-micro">
           {/* Outside the window, which would fade it at the left and cut it in half at the newest point. */}
           {count === null ? null : (
             <g data-picked={count}>
@@ -144,6 +144,16 @@ export function LiveSurface({ points, format, names, color = "series-1", onPick,
               <circle r={4} fill={edgeOf(color)} stroke="var(--bg-panel)" strokeWidth={2} />
             </g>
           )}
+          <g fill="var(--text-muted)">
+            {layout.first ? (
+              <text x={layout.first.x} y={height - 6}>
+                {layout.first.at}
+              </text>
+            ) : null}
+            <text x={layout.right} y={height - 6} textAnchor="end">
+              {layout.last}
+            </text>
+          </g>
           <g data-tip>
             {/* A new circle for every point that arrives, so each one is answered with one pulse. */}
             {end === opened ? null : <circle key={end} r={4} fill={edgeOf(color)} className="live-pulse" />}

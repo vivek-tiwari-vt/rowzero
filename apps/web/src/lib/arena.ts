@@ -5,7 +5,7 @@ export type ArenaLane = ArenaProgress["lane"];
 
 /** In the order the API runs them. */
 export const LANES: readonly { id: ArenaLane; name: string; color: "series-1" | "series-2" | "series-3"; description: string }[] = [
-  { id: "rowzero_gpu", name: "RowZero", color: "series-1", description: "Reads the rules and the examples, and needs no training." },
+  { id: "rowzero_gpu", name: "RowZero", color: "series-1", description: "Gets the examples, and the rules it could turn into yes or no columns. Needs no training." },
   { id: "cold_start_xgboost", name: "Tree model", color: "series-2", description: "A tree model that needs training, here on the same few examples." },
   { id: "csv_prompt_llm", name: parts.readingAi, color: "series-3", description: "Given the examples as text." },
 ];

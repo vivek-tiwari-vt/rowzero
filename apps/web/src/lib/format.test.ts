@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Format } from "./charts.ts";
 import { niceScale } from "./scale.ts";
-import { compact, compactId, formatAs, formatTicks, integer, modelShort, ms, pct, usd, usdDelta, utcStamp } from "./format.ts";
+import { compact, compactId, formatAs, formatTicks, integer, modelShort, ms, pct, tileFigure, usd, usdDelta, utcStamp } from "./format.ts";
 
 test("usd and signed deltas", () => {
   assert.equal(usd(14200), "$14,200");
@@ -91,4 +91,13 @@ test("loop: tick texts of one axis say their own value, so they are distinct and
 test("a chance is written out of 100, on an axis too", () => {
   assert.equal(formatAs("chance", 0.666), "67 in 100");
   assert.deepEqual(formatTicks("chance", [0, 0.5, 1]), ["0", "50", "100"]);
+});
+
+test("money in a tile is short from a million, and nothing else changes", () => {
+  assert.equal(tileFigure("usd", 999_999), "$999,999");
+  assert.equal(tileFigure("usd", 12_345_678), "$12.3M");
+  assert.equal(tileFigure("usd", -1_000_000), "−$1M");
+  assert.equal(tileFigure("usd_change", 2_500_000), "+$2.5M");
+  assert.equal(tileFigure("count", 12_345_678), "12,345,678");
+  assert.equal(tileFigure("usd", null), "not measured");
 });

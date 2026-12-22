@@ -6,6 +6,7 @@ import { FlowGraph } from "@/components/charts/FlowGraph";
 import { Finds } from "@/components/data/Finds";
 import { SidePanel } from "@/components/shell/SidePanel";
 import { useWords } from "@/components/shell/useWords";
+import { Button } from "@/components/ui/Button";
 import { CardRow } from "@/components/ui/CardRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { PageColumn } from "@/components/ui/PageColumn";
@@ -14,7 +15,7 @@ import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useApps, useWouldSend } from "@/hooks/useApps";
 import { useNews } from "@/hooks/useNews";
-import { appInfo, GROUPS, orderGraph, sendFinding, STATE_WORDS } from "@/lib/apps/apps";
+import { appInfo, connectedFirst, FLOW_HEIGHT, GROUPS, inOrder, orderGraph, sendFinding, shownApps, STATE_WORDS } from "@/lib/apps/apps";
 import { rowName } from "@/lib/labels";
 import { pageAt } from "@/lib/pages";
 import { useAccount } from "@/state/account";
@@ -23,9 +24,6 @@ import { useWorkspace } from "@/state/workspace";
 import { AppCard } from "./AppCard";
 import { AppDetail } from "./AppDetail";
 import { OrderBook } from "./OrderBook";
-
-/** The flow with its five apps one under another, so the card waits at the height it will have. */
-const FLOW_HEIGHT = 464;
 
 /** Connected apps. Keyed by business, so nothing carries over. */
 export function AppsScreen() {
@@ -51,6 +49,7 @@ function Apps({ slug }: { slug: string }) {
   }, [reloadApps, reloadDeliveries, reloadBook, reloadWould]);
 
   const [opened, setOpened] = useState<string | null>(null);
+  const [isUnfolded, setUnfolded] = useState(false);
   const found = state.activity.find((line) => line.kind === "page_found" || line.kind === "suggestion_refused")?.id ?? "";
   const { news, answer } = useNews(slug, found);
   const maySwitch = me?.can.includes("connect_apps") ?? false;
@@ -67,11 +66,17 @@ function Apps({ slug }: { slug: string }) {
 
   const page = pageAt("/app/apps");
   const list = apps.data ?? [];
+  // Taken from the first answer and kept until the page is left.
+  const [order, setOrder] = useState<string[]>();
+  if (!order && apps.data) setOrder(connectedFirst(apps.data).map((app) => app.app));
+  const cards = shownApps(inOrder(list, order ?? []), isUnfolded);
+  const isFoldable = list.length > cards.length || isUnfolded;
   const running = state.stream?.running ?? false;
   const newest = state.decisions[0]?.execution_status;
   const graph = orderGraph(list, running, newest === "auto_executed" || newest === "approved", words.noun.many);
   const chosen = list.find((app) => app.app === opened);
   const isStandIn = list.some((app) => app.state === "stand_in");
+  const areCardsIn = apps.data !== null && !(news.loading && !news.data);
 
   return (
     <SidePanel
@@ -96,17 +101,16 @@ function Apps({ slug }: { slug: string }) {
                 table: { head: ["Part", "State"], rows: list.map((app) => [appInfo(app.app).name, STATE_WORDS[app.state]]) },
               }}
             >
-              {() => <FlowGraph nodes={graph.nodes} edges={graph.edges} />}
+              {() => <FlowGraph nodes={graph.nodes} edges={graph.edges} isTight />}
             </ChartCard>
           )}
-          <OrderBook orders={book.data} error={book.error} words={words} onRetry={book.reload} />
         </Section>
         {deliveries.error && !deliveries.data ? <LoadError error={deliveries.error} onRetry={deliveries.reload} /> : null}
         {would.error ? <LoadError error={would.error} onRetry={would.reload} /> : null}
         <Finds news={news} answer={answer} slug={slug} words={words} can={me?.can} />
-        {apps.data && !(news.loading && !news.data) ? (
+        {areCardsIn ? (
           GROUPS.map(({ group, title, line }) => {
-            const mine = list.filter((app) => app.group === group);
+            const mine = cards.filter((app) => app.group === group);
             return mine.length ? (
               <Section key={group} title={title} line={mine.some((app) => app.can_switch) ? [line, ...switching].filter(Boolean).join(" ") : line}>
                 <CardRow columns="2-3">
@@ -120,6 +124,13 @@ function Apps({ slug }: { slug: string }) {
         ) : apps.error ? null : (
           <Skeleton className="h-band" />
         )}
+        {isFoldable && apps.data ? (
+          <Button className="-ml-3 self-start" aria-expanded={isUnfolded} onClick={() => setUnfolded(!isUnfolded)}>
+            {isUnfolded ? "Show fewer" : `Show all ${list.length}`}
+          </Button>
+        ) : null}
+        {/* Below the app cards, so the flow and the first of them are read together; it waits for them, or they would push it down. */}
+        {areCardsIn || apps.error ? <OrderBook orders={book.data} error={book.error} words={words} onRetry={book.reload} /> : null}
       </PageColumn>
     </SidePanel>
   );

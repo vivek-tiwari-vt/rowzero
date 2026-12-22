@@ -1,8 +1,9 @@
 /** The titles of this feature's charts, computed from what is drawn (docs/03 5.1). */
+import type { LadderRow, Reference } from "../charts.ts";
 import { integer } from "../format.ts";
 import { money } from "./cost.ts";
 
-const count = (n: number, one: string, many = `${one}s`) => `${integer(n)} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) => `${integer(n)} ${n === 1 ? one : many}`;
 
 export function splitFinding(parts: { learn?: number; tune?: number; exam?: number }): string {
   const exam = parts.exam ?? 0;
@@ -27,7 +28,7 @@ export function sourceFinding(total: number, sources: number): string {
 
 export function problemsFinding(rows: readonly { label: string; value: number }[]): string {
   const top = rows.reduce<{ label: string; value: number } | null>((best, row) => (!best || row.value > best.value ? row : best), null);
-  return top ? `The clean-up found "${top.label.toLowerCase()}" most often, ${count(top.value, "time")}` : "The clean-up found nothing wrong";
+  return top ? `The clean-up found “${top.label.toLowerCase()}” most often, ${count(top.value, "time")}` : "The clean-up found nothing wrong";
 }
 
 export function costFinding(rows: readonly { label: string; high: number }[]): string {
@@ -72,10 +73,52 @@ export function lossFinding(loss: readonly (readonly [number, number, number | n
 
 export function scoresFinding(rows: readonly { label: string; value: number }[]): string {
   const top = rows.reduce<{ label: string; value: number } | null>((best, row) => (!best || row.value > best.value ? row : best), null);
-  return top ? `"${top.label}" scored highest, ${Math.round(top.value)} out of 100` : "No AI has sat an exam yet";
+  return top ? `“${top.label}” scored highest, ${Math.round(top.value)} out of 100` : "No AI has sat an exam yet";
 }
 
 export function byAnswerFinding(rows: readonly { label: string; value: number }[]): string {
   const low = rows.reduce<{ label: string; value: number } | null>((worst, row) => (!worst || row.value < worst.value ? row : worst), null);
-  return low ? `It does worst on "${low.label}", ${Math.round(low.value)} out of 100` : "No answer has a score of its own";
+  return low ? `It does worst on “${low.label}”, ${Math.round(low.value)} out of 100` : "No answer has a score of its own";
+}
+
+type Guessed = { guess_score: number | null };
+
+/** How many answers the by-answer chart draws; full size shows the rest. */
+export const BARS_SHOWN = 8;
+
+/** The line of what guessing alone would score, drawn only when everything on the chart has the same one. */
+export function guessLines(all: readonly Guessed[]): Reference[] {
+  const found = new Set(all.map((one) => one.guess_score));
+  const [only] = found;
+  return found.size === 1 && typeof only === "number" ? [{ value: only, label: "guessing" }] : [];
+}
+
+/** One attempt's own story, a row for each score that exists: guessing, before training, after it. Only the exam
+ * after training has a measured range; guessing is a figure, not a measurement, so it has none to miss. */
+export function storyRows(exam: { after: number; low: number; high: number; before: number | null }, model: Guessed, isLive: boolean): LadderRow[] {
+  const guess = guessLines([model])[0]?.value;
+  const rows: LadderRow[] = [];
+  if (guess !== undefined) rows.push({ id: "guessing", label: "Guessing", value: guess, low: guess, high: guess, color: "series-none" });
+  if (exam.before !== null) rows.push({ id: "before", label: "Before training", value: exam.before, low: NaN, high: NaN, color: "series-none" });
+  rows.push({ id: "after", label: exam.before === null ? "Its score" : "After training", value: exam.after, low: exam.low, high: exam.high, isLive });
+  return rows;
+}
+
+/** The height of each row that makes them stand as high as the bars beside them: at most `BARS_SHOWN` of 32 px. */
+export const storyHeight = (rows: number, bars: number): number | undefined => (bars ? Math.min(128, Math.max(40, Math.floor((Math.min(bars, BARS_SHOWN) * 32) / rows))) : undefined);
+
+/** The counts are of today's learning part. They are the model's only when it learned from all of it: not when it
+ * was shown a few (instructions), nor when the examples were split again since. */
+export function learnedBy(learned: Readonly<Record<string, number>> | undefined, model: { learned_from: number }): Readonly<Record<string, number>> {
+  // A server from before this field sends none, and must not take the page down.
+  const all = learned ?? {};
+  return Object.values(all).reduce((sum, n) => sum + n, 0) === model.learned_from ? all : {};
+}
+
+/** "It learned each answer from 150 to 210 examples.", or "" where nothing is known. */
+export function learnedLine(learned: Readonly<Record<string, number>>): string {
+  const all = Object.values(learned);
+  if (!all.length) return "";
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  return `It learned each answer from ${low === high ? count(low, "example") : `${integer(low)} to ${count(high, "example")}`}.`;
 }

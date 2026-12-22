@@ -11,6 +11,7 @@ import {
   getOwnAi,
   getSpending,
   getWorkflowRun,
+  listExamAnswers,
   listExamples,
   listOwnAi,
   openOwnAi,
@@ -21,6 +22,7 @@ import {
   trainOwnAi,
   wakeOwnAi,
 } from "@/lib/api/client";
+import { EXAM_MOST } from "@/lib/own-ai/exam";
 import type { ExampleChange, Gather, OwnAiCreate, OwnAiOut, TrainChoices, WorkflowRun } from "@/lib/api/types";
 import { useAction } from "./useAction";
 import { useLoad } from "./useLoad";
@@ -107,6 +109,12 @@ export function useExamples(id: string, limit: number, signal: string) {
   return { page: load.data?.id === id ? load.data.page : null, error: load.error, reload: load.reload };
 }
 
+/** What one model answered on the exam, all of it, so that what is said of it holds for the whole exam. */
+export function useExamAnswers(id: string, modelId: string) {
+  const load = useLoad(async () => ({ modelId, rows: await listExamAnswers(id, modelId, EXAM_MOST) }), modelId);
+  return { rows: load.data?.modelId === modelId ? load.data.rows : null, error: load.error, reload: load.reload };
+}
+
 /** What these choices would cost. `choices` null asks nothing; `signal` changes when the examples do.
  * The last amount stays while a new one is asked for, marked stale, so nothing jumps and nobody can press it. */
 export function useEstimate(id: string, choices: TrainChoices | null, signal: string) {
@@ -142,7 +150,7 @@ function useSpending(signal: string, isBusy: boolean, onStopped: () => Promise<v
       await onStopped();
     }
   });
-  return { spending: load.data, isPaying, reload: load.reload, stop };
+  return { spending: load.data, failed: load.error !== null, isPaying, reload: load.reload, stop };
 }
 
 export type Paid = ReturnType<typeof useSpending>;

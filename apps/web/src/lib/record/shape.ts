@@ -40,8 +40,17 @@ export const BANDS = [
   { from: 1600, label: "Over 1.6 s" },
 ] as const;
 
-export const speedBins = (speed: Observability["speed"]) =>
-  BANDS.map((band) => ({ label: band.label, value: speed.filter((cell) => cell.from_ms === band.from).reduce((sum, cell) => sum + cell.orders, 0) }));
+const span = (value: number) => (value >= 1000 ? `${value / 1000} s` : `${value} ms`);
+
+/** "Under 5 ms", "200 to 400 ms", "800 ms to 2 s", "Over 2 s". */
+function rangeName(from: number, to: number | null): string {
+  if (to === null) return `Over ${span(from)}`;
+  if (!from) return `Under ${span(to)}`;
+  return from < 1000 && to < 1000 ? `${from} to ${span(to)}` : `${span(from)} to ${span(to)}`;
+}
+
+/** "How many orders took how long": the API's own bins, from the first to the last that holds an order. */
+export const speedBins = (bins: Observability["speed_bins"]) => bins.map((bin) => ({ label: rangeName(bin.from_ms, bin.to_ms), value: bin.orders }));
 
 /** "14:30", with the day when the window holds more than one of each clock time. */
 export function bucketLabel(at: string, hours: number): string {
@@ -122,26 +131,35 @@ const REQUEST_WORDS: Record<string, string> = {
   "POST /auth/sign-up": "Creating an account",
 };
 
-/** The words for a whole job or an answered request, from the attributes of the run's first step. */
-export function runName(attributes: Record<string, unknown> | undefined): string | undefined {
-  const { method, route, workflow } = attributes ?? {};
+type Run = Pick<Observability["slowest"][number], "name" | "route" | "method" | "workflow" | "external_row_id" | "workspace_slug">;
+
+/** The words for a whole job or an answered request. */
+export function requestName({ method, route, workflow }: Partial<Pick<Run, "method" | "route" | "workflow">>): string | undefined {
   if (typeof workflow === "string") return Object.hasOwn(KIND_WORDS, workflow) ? KIND_WORDS[workflow as keyof typeof KIND_WORDS].name : undefined;
   return typeof route === "string" ? REQUEST_WORDS[`${method} ${route.replace(/^\/api\/v1/, "")}`] : undefined;
 }
 
-/** Runs whose words are only known from their first step. */
-export const isNamedByStep = (run: { name: string }): boolean => run.name === "api_request" || run.name === "workflow";
+/** A run by what it did; undefined for a request or a job there are no words for. */
+export const runName = (run: Run): string | undefined => (run.name === "api_request" || run.name === "workflow" ? requestName(run) : (orderName(run) ?? STEP_WORDS[run.name]));
 
-/** The longest runs, named by what they did. `names` holds those only the run itself knows, by trace id. */
-export const slowRuns = (runs: Observability["slowest"], hours: number, names: Readonly<Record<string, string>> = {}, most = 6) =>
+/** The longest runs, named by what they did. */
+export const slowRuns = (runs: Observability["slowest"], hours: number, most = 6) =>
   inOneUnit(runs
     .flatMap((run) => {
-      const name = isNamedByStep(run) ? names[run.trace_id] : (orderName(run) ?? STEP_WORDS[run.name]);
+      const name = runName(run);
       return name
         ? [{ id: run.trace_id, label: `${name} at ${bucketLabel(run.started_at, hours)}`, value: run.duration_ms, note: run.errors ? "It had an error" : undefined }]
         : [];
     })
     .slice(0, most));
+
+/** The newest runs that failed: what ran and when, then the step that failed and what it said. */
+export const failedRuns = (runs: Observability["failed"], hours: number) =>
+  runs.map((run) => ({
+    id: run.trace_id,
+    label: `${runName(run) ?? "A run"} at ${bucketLabel(run.started_at, hours)}`,
+    said: `${STEP_WORDS[run.failed_step] ?? run.failed_step}: ${run.error}`,
+  }));
 
 export const failedSteps = (steps: Observability["steps"]) =>
   steps.filter((step) => step.errors > 0).map((step) => ({ id: `${step.name} ${step.part}`, label: STEP_WORDS[step.name] ?? step.name, errors: step.errors, runs: step.runs }));

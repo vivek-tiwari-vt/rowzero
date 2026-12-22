@@ -16,7 +16,7 @@ import { useOwnAi, type Loaded, type OwnActions } from "@/hooks/useOwnAi";
 import type { Me, TrainChoices } from "@/lib/api/types";
 import type { IndustryWords } from "@/lib/labels";
 import { withBusiness } from "@/lib/pages";
-import { estimatedAndSpent, money } from "@/lib/own-ai/cost";
+import { dailyLimits, estimatedAndSpent, isUsedUp, money } from "@/lib/own-ai/cost";
 import { shownModel, stateOf } from "@/lib/own-ai/state";
 import { chosenLines } from "@/lib/own-ai/steps";
 import { SUGGESTED, WAYS } from "@/lib/own-ai/words";
@@ -25,6 +25,7 @@ import { questionOf } from "@/lib/workflows/facts";
 import { isOpen } from "@/lib/workflows/run";
 import { useHealth } from "@/state/health";
 import { CostStep } from "./CostStep";
+import { DailyLimits } from "./DailyLimits";
 import { ExamplesStep } from "./ExamplesStep";
 import { ExamStep } from "./ExamStep";
 import { GoalStep } from "./GoalStep";
@@ -44,8 +45,29 @@ interface Props {
   isStopped: boolean;
 }
 
-export function DetailView({ id, slug, ...rest }: Props) {
+/** What it was last trained with is the best guess of what is wanted again. */
+function firstChoices(own: Loaded["own"]): TrainChoices {
+  const trained = own.models.findLast((model) => model.way === "trained");
+  return { ways: [own.kind === "sort" ? "simple" : "instructions"], base: trained?.base ?? SUGGESTED[0], rounds: 3, written_examples: 0, gpu: null };
+}
+
+export function DetailView({ id, ...rest }: Props) {
   const actions = useOwnAi(id);
+  return (
+    <PageColumn>
+      {actions.data ? <Stale error={actions.error} /> : null}
+      <Path actions={actions} {...rest} />
+    </PageColumn>
+  );
+}
+
+/** Loading and loaded share their outer elements, so the back link stays the same one and keeps focus. */
+function Path({ actions, slug, words, me, isStopped }: Omit<Props, "id"> & { actions: OwnActions }) {
+  const router = useRouter();
+  const { health } = useHealth();
+  const hasKey = health?.nebius_token_factory.connected ?? null;
+  const [picked, setChoices] = useState<TrainChoices | null>(null);
+  const [page, focusSoon] = useFocusSoon<HTMLDivElement>();
   const back = (
     <Link className="hit self-start text-base text-accent-text underline" href={withBusiness("/app/own-ai", slug)}>
       All AIs of your own
@@ -53,37 +75,26 @@ export function DetailView({ id, slug, ...rest }: Props) {
   );
   if (!actions.data) {
     return (
-      <PageColumn>
-        {back}
-        {actions.error ? <LoadError error={actions.error} onRetry={actions.reload} /> : (
+      <div ref={page} className="contents">
+        <div className="flex flex-col items-start gap-3">
+          <div className="flex w-full flex-col gap-1">
+            {back}
+            {actions.error ? <LoadError error={actions.error} onRetry={actions.reload} /> : <Skeleton className="h-toast" />}
+          </div>
+        </div>
+        {actions.error ? null : (
           <>
-            <Skeleton className="h-toast" />
             <Skeleton className="h-band" />
             <Skeleton className="h-band" />
           </>
         )}
-      </PageColumn>
+      </div>
     );
   }
-  return (
-    <PageColumn>
-      {back}
-      <Stale error={actions.error} />
-      <Path {...actions.data} actions={actions} slug={slug} {...rest} />
-    </PageColumn>
-  );
-}
-
-function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id"> & Loaded & { actions: OwnActions }) {
-  const router = useRouter();
-  const { health } = useHealth();
-  const hasKey = health?.nebius_token_factory.connected ?? null;
-  const [choices, setChoices] = useState<TrainChoices>(() => {
-    // What it was last trained with is the best guess of what is wanted again.
-    const trained = own.models.findLast((model) => model.way === "trained");
-    return { ways: [own.kind === "sort" ? "simple" : "instructions"], base: trained?.base ?? SUGGESTED[0], rounds: 3, written_examples: 0, gpu: null };
-  });
-  const [page, focusSoon] = useFocusSoon<HTMLDivElement>();
+  const { own, run } = actions.data;
+  // Taken once, when it first arrives: a later model does not change what a person is looking at.
+  const choices = picked ?? firstChoices(own);
+  if (!picked) setChoices(choices);
   const { spending } = actions.paid;
   const state = stateOf(own, run, hasKey);
   const model = shownModel(own, run);
@@ -99,7 +110,10 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
   return (
     <div ref={page} className="contents">
       <div className="flex flex-col items-start gap-3">
-        <PageHeader title={own.name} question={own.goal} actions={<ExplainSwitch />} />
+        <div className="flex w-full flex-col gap-1">
+          {back}
+          <PageHeader title={own.name} question={own.goal} actions={<ExplainSwitch />} />
+        </div>
         {question ? (
           <div className="w-full">
             <Question
@@ -134,6 +148,7 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
         ) : null}
       </div>
       <SpendingStrip me={me} paid={actions.paid} />
+      {spending && dailyLimits(spending).some(isUsedUp) ? <DailyLimits spending={spending} /> : null}
       <GoalStep own={own} canRemove={canChange} why={refusal(me, "train_models")} remove={actions.remove} onRemoved={() => router.replace(withBusiness("/app/own-ai", slug))} />
       <ExamplesStep own={own} actions={actions} words={words} isPrimary={state.main === "add"} isLocked={isRunOn} canChange={canChange} why={whyKeep} />
       {canChange ? (

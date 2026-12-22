@@ -1,4 +1,4 @@
-import type { ConnectedApp, Delivery, Part } from "../api/types.ts";
+import type { ConnectedApp, Delivery } from "../api/types.ts";
 import type { GraphEdge, GraphNode } from "../charts.ts";
 import { capital, spaced } from "../labels/text.ts";
 
@@ -37,7 +37,25 @@ export const GROUPS: ReadonlyArray<{ group: ConnectedApp["group"]; title: string
   { group: "learn", title: "It learns with", line: "What helps it get better." },
 ];
 
+/** The flow card's plot: five apps in tight boxes (`lib/layout/graph.ts`), measured before the apps are known. */
+export const FLOW_HEIGHT = 368;
+
 export const STATE_WORDS = { ready: "Connected", off: "Switched off", needs_key: "Not connected", failing: "Failing", stand_in: "A stand-in is running" } as const;
+
+const CONNECTED_FIRST: readonly ConnectedApp["state"][] = ["failing", "ready", "off", "stand_in", "needs_key"];
+/** The page shows this many cards until it is opened. */
+const CARDS_SHOWN = 6;
+
+/** What is failing, then what is connected, comes first; within a state the server's order stays. */
+export const connectedFirst = (apps: readonly ConnectedApp[]): ConnectedApp[] => [...apps].sort((a, b) => CONNECTED_FIRST.indexOf(a.state) - CONNECTED_FIRST.indexOf(b.state));
+
+/** The order the page was opened with, so no card moves or folds away under a switch; a new app comes last. */
+export function inOrder(apps: readonly ConnectedApp[], ids: readonly string[]): ConnectedApp[] {
+  const at = (app: ConnectedApp) => (ids.includes(app.app) ? ids.indexOf(app.app) : ids.length);
+  return [...apps].sort((a, b) => at(a) - at(b));
+}
+
+export const shownApps = (apps: readonly ConnectedApp[], isOpen: boolean): ConnectedApp[] => apps.slice(0, isOpen ? undefined : CARDS_SHOWN);
 
 /** Steps for connecting help only where the server says that is what is missing. */
 export const offersConnect = (app: Pick<ConnectedApp, "app" | "state" | "detail">): boolean =>
@@ -101,17 +119,6 @@ export function sendFinding(apps: readonly ConnectedApp[]): string {
   const other = ready.length ? "other " : "";
   return `${reach}. ${NUMBERS[missing] ?? missing} ${other}${missing === 1 ? "app is" : "apps are"} not connected yet`;
 }
-
-/** The part of the health check behind each app that has one (CHECKED in apps/api/app/services/connectors/status.py). */
-const PART_OF: Record<string, Part["part"]> = { token_factory: "ai", object_store: "storage" };
-
-/** The server calls an app failing when its part is down; one whose part never answered is just not connected. */
-export const heardApps = (apps: readonly ConnectedApp[], parts: readonly Pick<Part, "part" | "state">[]): ConnectedApp[] =>
-  apps.map((app) =>
-    app.state === "failing" && parts.some((part) => part.part === PART_OF[app.app] && part.state === "not_connected")
-      ? { ...app, state: "needs_key", detail: "Not connected" }
-      : app,
-  );
 
 /** The icon of a box; its word is the app's own state. A stand-in never gets the tick of a connected part. */
 const NODE_STATE = { ready: "done", off: "skipped", needs_key: "waiting", failing: "failed", stand_in: "waiting" } as const;

@@ -29,6 +29,8 @@ export const TOP = 40;
 const BEHIND = 3;
 /** Room for "14:05:12" and the 12 px between two labels. */
 const TIME = 8 * CHAR.micro;
+/** The least space between two times. */
+const APART = 12;
 /** The line's window fades in over this much at its left edge (`.live-window`). */
 const FADE = 16;
 /** Room for "$99,999", so the plot does not move sideways each time the total gains a digit. */
@@ -70,9 +72,15 @@ export function liveLayout(points: readonly LivePoint[], end: number, format: Fo
   const left = 8 + CHAR.micro * (longest <= ROOM ? ROOM : Math.max(ROOM + 3, longest));
   const right = width - 8;
   const step = (right - left) / SHOWN;
-  const every = Math.max(10, 5 * Math.ceil((TIME + 12) / step / 5));
+  const every = Math.max(10, 5 * Math.ceil((TIME + APART) / step / 5));
   const times = points.slice(0, end).flatMap(({ at }, index) => ((index + 1) % every === 0 && index + 1 >= end - SHOWN - BEHIND ? [{ count: index + 1, at }] : []));
+  // The first and the newest on screen are always timed: these two stand still, the others ride between them.
+  const oldest = Math.max(1, end - SHOWN + 1);
+  const under = right - (end - oldest) * step - TIME / 2;
+  const first = end > oldest ? { x: Math.min(Math.max(left, under), right - 2 * TIME - APART), at: points[oldest - 1].at } : null;
   return {
+    first,
+    last: points[end - 1]?.at ?? "",
     target: { edge: end, low: scale.domain[0], high: scale.domain[1] } satisfies Frame,
     ticks: scale.ticks.map((value, index) => ({ value, text: texts[index] })),
     left,
@@ -85,10 +93,11 @@ export function liveLayout(points: readonly LivePoint[], end: number, format: Fo
 export type LiveLayout = ReturnType<typeof liveLayout>;
 
 /** Pixels for one frame. Points are named by their count: the first that arrived is 1. */
-export function place({ left, right, step }: Pick<LiveLayout, "left" | "right" | "step">, { edge, low, high }: Frame, height: number) {
+export function place({ left, right, step, first }: Pick<LiveLayout, "left" | "right" | "step" | "first">, { edge, low, high }: Frame, height: number) {
   const x = (count: number) => right - (edge - count) * step;
   const y = linear([low, high], [height - BOTTOM, TOP]);
-  return { x, y, isWhole: (count: number) => x(count) - TIME / 2 >= left + FADE && x(count) + TIME / 2 <= right };
+  const from = Math.max(left + FADE, first ? first.x + TIME + APART : 0);
+  return { x, y, isWhole: (count: number) => x(count) - TIME / 2 >= from && x(count) + TIME / 2 <= right - TIME - APART };
 }
 
 /** The line: level until a point arrives, then one soft step to its total (`m: 0` makes every step start and end level). */

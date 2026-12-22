@@ -92,7 +92,7 @@ function short(name: string): string {
 
 function ownProblem(key: string, description = "", safe = false): ProblemWords {
   const name = capital(spaced(key));
-  return { name, short: short(name), plain: description || `Looks like "${name}".`, safe };
+  return { name, short: short(name), plain: description || `Looks like “${name}”.`, safe };
 }
 
 /** Two problems must never share a short name: drop shared first words (keeping one for sense), and failing that keep the full name. */

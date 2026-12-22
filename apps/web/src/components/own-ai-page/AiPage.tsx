@@ -12,7 +12,7 @@ import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAiCard } from "@/hooks/useAiCard";
 import { useHubModel } from "@/hooks/useHub";
-import { guessLines } from "@/lib/own-ai/later";
+import { guessLines } from "@/lib/own-ai/findings";
 import { visitorNote } from "@/lib/own-ai/licence";
 import { makerOf, WAYS } from "@/lib/own-ai/words";
 import { Answers } from "./Answers";

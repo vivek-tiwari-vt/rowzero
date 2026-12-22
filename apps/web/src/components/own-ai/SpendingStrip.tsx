@@ -10,7 +10,7 @@ import { money, spentMoney } from "@/lib/own-ai/cost";
 import { GPUS } from "@/lib/own-ai/words";
 import { refusal } from "@/lib/roles";
 
-/** What is paid for, on top whenever a machine exists. */
+/** The rented machines, once one exists. */
 export function SpendingStrip({ me, paid: { spending, stop } }: { me: Me | null; paid: Paid }) {
   const [strip, focusSoon] = useFocusSoon<HTMLDivElement>();
   if (!spending || (!spending.running.length && !spending.past.length)) return null;

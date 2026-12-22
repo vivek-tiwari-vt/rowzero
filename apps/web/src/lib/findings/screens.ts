@@ -121,16 +121,18 @@ export function shareFinding(items: readonly Named[], measure: unknown, words: I
   return `${top.label} is ${share(top)} of ${of}`;
 }
 
-const SPARE = ["series-6", "series-5", "series-4", "series-3", "series-none"] as const;
+const SPARE = ["series-6", "series-5", "series-4", "series-3"] as const;
 
 /** A ring has three parts at most, the two largest and the rest, and no two in one colour. */
 export function ringParts(groups: readonly Datum[]): Datum[] {
   const sorted = [...groups].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   const rest: Datum = { id: "rest", label: "All others", value: sorted.slice(2).reduce((sum, group) => sum + (group.value ?? 0), 0) };
   const parts = sorted.length > 3 ? [...sorted.slice(0, 2), rest] : sorted;
-  const used = new Set<string>();
+  // Grey is the rest's alone, so it never takes a colour that means something.
+  const used = new Set<string>(sorted.length > 3 ? ["series-none"] : []);
   return parts.map((part, at) => {
-    const wanted = part.id === "rest" ? "series-none" : (part.color ?? (`series-${at + 1}` as Datum["color"] & string));
+    if (part === rest) return { ...part, color: "series-none" };
+    const wanted = part.color ?? (`series-${at + 1}` as Datum["color"] & string);
     const color = used.has(wanted) ? SPARE.find((spare) => !used.has(spare) && !parts.some((other) => other.color === spare))! : wanted;
     used.add(color);
     return { ...part, color };
@@ -180,7 +182,7 @@ export function gridOf(all: readonly Row[], words: IndustryWords) {
   const pairs = lines.flatMap((line) => line.cells.map((cell, at) => ({ value: cell.value, label: line.label, column: columns[at] })));
   const top = pairs.reduce((best, pair) => (pair.value > best.value ? pair : best), { value: 0, label: "", column: "" });
   const level = pairs.filter((pair) => pair.value === top.value);
-  const said = level.length === 1 ? `the commonest pair is ${top.label} and "${top.column}"` : `${level.length} pairs are level at ${formatAs("percent", top.value)}`;
+  const said = level.length === 1 ? `the commonest pair is ${top.label} and “${top.column}”` : `${level.length} pairs are level at ${formatAs("percent", top.value)}`;
   const finding = top.value ? `Among ${rowsAre(rows[0]?.sort)}, ${said}` : "";
   return { columns, lines, finding };
 }

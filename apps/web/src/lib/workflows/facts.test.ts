@@ -141,3 +141,10 @@ assert.equal(questionOf(training_run("sit_exam", { reason: "No answer.", scores:
 assert.equal(questionOf(training_run("open_to_users", { model_id: "m" }), words)!.yes, "Open it");
 assert.equal(questionOf(training_run("train_on_gpu", { reason: "The stop switch is on." }), words)!.lines[0], "The stop switch is on.");
 assert.equal(resultOf(run("12", [step("open_to_users")], { kind: "train_own_ai" })), "Finished; it is open to users");
+
+// How many had a known outcome, and the parts that are set up but were not asked.
+assert.equal(readStep(step("trial_run", { ...tried, known: 40, right_after: 38, right_before: 31 }), words).lines[1], "Where the outcome is known, the new one was right on 38 of 40, the live model on 31.");
+assert.equal(readStep(step("trial_run", { ...tried, known: 0 }), words).lines[1], "What really happened with these orders is not known yet, so nobody can say which was right.");
+assert.equal(readStep(step("trial_run", { ...tried, known: 3 }), words).lines[1], "Where the outcome is known, the new one was right on 0 of 3, the live model on 0.");
+assert.deepEqual(readStep(step("check_parts", { parts: { api: "running" }, set_up: ["web_research", "chat"] }), words).lines, ["The one connected part answered.", "Also set up, but not asked in this round: Web research with Tavily, Team chat."]);
+assert.equal(resultOf(run("9", [step("check_parts", { parts: { api: "running", ai: "not_connected", storage: "not_connected" } })], { kind: "health_round" })), "Checked");

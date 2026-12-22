@@ -16,6 +16,6 @@ export function useOpenedOrder(scroller: RefObject<HTMLElement | null>, openId: 
     closed.current = openId ? null : (was.current ?? closed.current);
     was.current = openId;
     if (!closed.current || document.activeElement !== document.body) return;
-    scroller.current?.querySelector<HTMLElement>(`[data-order="${CSS.escape(closed.current)}"] button`)?.focus({ preventScroll: true });
+    scroller.current?.querySelector<HTMLElement>(`[data-order='${CSS.escape(closed.current)}'] button`)?.focus({ preventScroll: true });
   }, [openId, narrow, scroller]);
 }

@@ -54,7 +54,7 @@ export function Menu({ folded = false, onSheet = false, onPick }: { folded?: boo
                 href={withBusiness(page.path, activeSlug)}
                 onClick={onPick}
                 aria-current={active ? "page" : undefined}
-                aria-label={label}
+                aria-label={folded ? label : undefined}
                 title={folded ? label : undefined}
                 className={cn(
                   "press relative flex min-h-control items-center gap-2 rounded-md px-2 text-base max-md:min-h-touch",
@@ -71,6 +71,7 @@ export function Menu({ folded = false, onSheet = false, onPick }: { folded?: boo
                 <Icon as={PAGE_ICONS[page.path] ?? Home} />
                 {folded ? null : <span className="min-w-0 flex-1 truncate">{name}</span>}
                 <CountBadge count={count} className={folded ? "absolute right-0 top-0" : undefined} />
+                {folded || count === 0 ? null : <span className="sr-only">, {count} waiting</span>}
               </Link>
             );
           })}

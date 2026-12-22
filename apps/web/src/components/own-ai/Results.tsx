@@ -6,8 +6,7 @@ import { Section } from "@/components/ui/Section";
 import type { Loaded } from "@/hooks/useOwnAi";
 import type { ColorKey, LadderRow } from "@/lib/charts";
 import { integer } from "@/lib/format";
-import { examFinding, scoresFinding, sourceFinding } from "@/lib/own-ai/findings";
-import { guessLines, storyHeight, storyRows } from "@/lib/own-ai/later";
+import { examFinding, learnedBy, scoresFinding, sourceFinding, guessLines, storyHeight, storyRows } from "@/lib/own-ai/findings";
 import { shownModel } from "@/lib/own-ai/state";
 import { SOURCES, WAYS } from "@/lib/own-ai/words";
 import { ByAnswerCard } from "./ByAnswerCard";
@@ -47,7 +46,7 @@ export function Results({ all }: { all: readonly Loaded[] }) {
           </ChartCard>
         ) : null}
         {byAnswer.length ? (
-          <ByAnswerCard rows={byAnswer} />
+          <ByAnswerCard rows={byAnswer} learned={only ? learnedBy(only.own.learned_by_answer, only.model) : {}} />
         ) : rows.length ? (
           <ChartCard
             legend={sources}

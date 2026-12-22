@@ -1,6 +1,7 @@
 "use client";
 
 import { GuestWhy } from "@/components/shell/GuestWhy";
+import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
@@ -35,6 +36,11 @@ export function AccountScreen() {
       ) : (
         <GuestWhy />
       )}
+      <Section title="Theme" line="Light or dark, remembered in this browser.">
+        <span className="-ml-3 self-start">
+          <ThemeToggle named />
+        </span>
+      </Section>
     </PageColumn>
   );
 }

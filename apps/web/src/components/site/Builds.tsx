@@ -30,13 +30,14 @@ export function Builds({ slug }: { slug: string }) {
   const contest = runs.data?.contest;
   return (
     <Section title="What it builds by itself" line="Two things that learn from your own data.">
+      {/* Shared rows, so both lists start on one line however the sentences above them wrap. */}
       <div className="grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-2 lg:col-span-5">
+        <div className="flex min-w-0 flex-col gap-2 lg:col-span-5 lg:row-span-3 lg:grid lg:grid-rows-subgrid">
           <h3 className="text-base font-semibold">An AI of your own, for one job</h3>
           <p className="text-dense text-secondary">A small AI trained on your examples, with the cost shown before anything is spent.</p>
           <Steps steps={OWN_STEPS} />
         </div>
-        <div className="flex min-w-0 flex-col gap-2 lg:col-span-7">
+        <div className="flex min-w-0 flex-col gap-2 lg:col-span-7 lg:row-span-3 lg:grid lg:grid-rows-subgrid">
           <h3 className="text-base font-semibold">A better model, from your examples</h3>
           <p className="text-dense text-secondary">New against the one before, on orders neither learned from.</p>
           {runs.error && !runs.data ? (
@@ -56,10 +57,10 @@ export function Builds({ slug }: { slug: string }) {
               {() => <ScoreLadder rows={contest.rows} domain={[0, 100]} />}
             </ChartCard>
           ) : (
-            <>
-              <p className="text-dense text-secondary">The demo shop has not run this yet. These are its steps.</p>
+            <div className="flex flex-col gap-2">
               <Steps steps={MODEL_STEPS} />
-            </>
+              <p className="text-dense text-secondary">The demo shop has not run this yet. These are its steps.</p>
+            </div>
           )}
         </div>
       </div>

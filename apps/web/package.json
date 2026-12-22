@@ -31,13 +31,13 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "^1.49.1",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.4.20",
+    "axe-core": "4.14.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.31",
     "openapi-typescript": "^7.13.0",

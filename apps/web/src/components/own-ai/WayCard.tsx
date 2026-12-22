@@ -1,4 +1,5 @@
 import { Card } from "@/components/ui/Card";
+import { Tick } from "@/components/ui/Tick";
 import { useEstimate } from "@/hooks/useOwnAi";
 import type { TrainChoices } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -26,7 +27,8 @@ export function WayCard({ way, ownId, choices, signal, why, onToggle }: Props) {
   return (
     <Card className={cn("relative h-full gap-2", checked && "border-accent bg-accent-soft")}>
       <label className={cn("flex items-center gap-2 text-base font-semibold after:absolute after:inset-0", why === null ? "cursor-pointer" : "cursor-not-allowed")}>
-        <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={checked} disabled={why !== null} onChange={(event) => onToggle(event.target.checked)} />
+        <input type="checkbox" className="peer sr-only" checked={checked} disabled={why !== null} onChange={(event) => onToggle(event.target.checked)} />
+        <Tick checked={checked} disabled={why !== null} />
         {WAYS[way].name}
       </label>
       <p className="text-dense text-secondary">{why ?? WAYS[way].does}</p>

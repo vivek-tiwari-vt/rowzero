@@ -1,4 +1,3 @@
-import { heard } from "../live.ts";
 import { createSseParser } from "../sse.ts";
 import { ApiError, isUnreached } from "./errors.ts";
 import { activityQuery, API_BASE } from "./url.ts";
@@ -72,6 +71,7 @@ import type {
   ClaimVerdict,
   OwnLiveOut,
   OwnAiCard,
+  ExamAnswer,
   AskOut,
   Thumbs,
   Spending,
@@ -280,7 +280,7 @@ export const getInvite = (token: string, signal?: AbortSignal) => call<InvitePre
 export const listNotifications = (since: string | null, signal?: AbortSignal) =>
   call<NotificationList>("GET", since ? `/notifications?since=${seg(since)}` : "/notifications", { signal });
 export const markNotificationsSeen = () => call<NotificationList>("POST", "/notifications/seen");
-export const listParts = async (signal?: AbortSignal) => heard(await call<Part[]>("GET", "/parts", { signal }));
+export const listParts = (signal?: AbortSignal) => call<Part[]>("GET", "/parts", { signal });
 /** docs/09 section 4; not in openapi.json yet. */
 export const setStop = (slug: string, isStopped: boolean) => call<unknown>("PUT", `/workspaces/${seg(slug)}/stop`, { json: { is_stopped: isStopped } });
 
@@ -310,6 +310,7 @@ export const getOwnAi = (id: string) => call<OwnAiOut>("GET", `/own-ai/${seg(id)
 export const copyOwnAi = (id: string) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/copy`);
 export const removeOwnAi = async (id: string) => void (await open("DELETE", `/own-ai/${seg(id)}`));
 export const listExamples = (id: string, offset: number, limit: number) => call<ExamplePage>("GET", `/own-ai/${seg(id)}/examples?offset=${offset}&limit=${limit}`);
+export const listExamAnswers = (id: string, modelId: string, limit: number) => call<ExamAnswer[]>("GET", `/own-ai/${seg(id)}/exam?model_id=${seg(modelId)}&limit=${limit}`);
 export const addExamples = (id: string, rows: { question: string; answer: string }[]) => call<ExamplePage>("POST", `/own-ai/${seg(id)}/examples`, { json: { rows } });
 export const gatherExamples = (id: string, body: Partial<Gather> & Pick<Gather, "source">) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/gather`, { json: body });
 export const changeExample = (id: string, body: ExampleChange) => call<ExamplePage>("PATCH", `/own-examples/${seg(id)}`, { json: body });

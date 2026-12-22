@@ -37,6 +37,8 @@ export function ExamplesStep({ own, actions, words, isPrimary, isLocked, canChan
     : (Object.keys(SOURCES) as (keyof typeof SOURCES)[]).flatMap((source) => (own.by_source[source] ? [{ label: SOURCES[source], value: own.by_source[source]! }] : []));
   const parts = entries.map((entry, index) => ({ ...entry, color: COLOURS[index % COLOURS.length] }));
   const problems = (Object.keys(FOUND) as (keyof typeof FOUND)[]).flatMap((check) => (own.by_check[check] ? [{ id: check, label: FOUND[check], value: own.by_check[check]! }] : []));
+  // One full bar of one colour says nothing.
+  const hasParts = parts.filter((part) => part.value > 0).length > 1;
   const title = split ? splitFinding(own.by_part) : sourceFinding(own.examples, parts.length);
   const answer = !own.examples ? "None yet." : own.examples < FEWEST ? `${integer(own.examples)} ${own.examples === 1 ? "example" : "examples"}, ${FEWEST} are needed.` : examplesLine(own.examples, split, parts);
 
@@ -46,7 +48,7 @@ export function ExamplesStep({ own, actions, words, isPrimary, isLocked, canChan
       answer={answer}
       isDone={own.examples >= FEWEST}
       folded={
-        own.examples ? (
+        hasParts ? (
           // shortcut: by group or source, not by answer: the API counts no examples per answer (OwnAiOut.by_answer would do it).
           <div aria-hidden title={parts.map((p) => `${p.label}: ${integer(p.value)}`).join(", ")} className="flex h-2 w-full max-w-prose gap-0.5">
             {parts.map((p) => (p.value ? <span key={p.label} className="min-w-1 rounded-sm" style={{ flexGrow: p.value, flexBasis: 0, background: cssVar(p.color) }} /> : null))}
@@ -58,19 +60,21 @@ export function ExamplesStep({ own, actions, words, isPrimary, isLocked, canChan
         {/* One under the other: a one-line bar beside a list of bars would leave a card half empty. */}
         {own.examples ? (
           <>
-            <ChartCard
-              height={96}
-              words={{
-                finding: title,
-                shows: split ? "The last training cut the examples into three groups. The exam group is sealed and never learned from." : "Where the examples came from.",
-                howToRead: "The longer the piece, the more examples it holds.",
-                source: `The ${integer(own.examples)} examples of this AI that were not removed.`,
-                table: { head: ["Group", "Examples"], rows: parts.map((p) => [p.label, p.value]) },
-              }}
-              legend={parts}
-            >
-              {() => <SplitBar rows={[{ id: "all", label: "Examples", parts }]} />}
-            </ChartCard>
+            {hasParts ? (
+              <ChartCard
+                height={96}
+                words={{
+                  finding: title,
+                  shows: split ? "The last training cut the examples into three groups. The exam group is sealed and never learned from." : "Where the examples came from.",
+                  howToRead: "The longer the piece, the more examples it holds.",
+                  source: `The ${integer(own.examples)} examples of this AI that were not removed.`,
+                  table: { head: ["Group", "Examples"], rows: parts.map((p) => [p.label, p.value]) },
+                }}
+                legend={parts}
+              >
+                {() => <SplitBar rows={[{ id: "all", label: "Examples", parts }]} />}
+              </ChartCard>
+            ) : null}
             {problems.length ? (
               <ChartCard
                 words={{

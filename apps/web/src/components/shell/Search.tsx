@@ -79,10 +79,10 @@ export function Search() {
 
   return (
     <>
-      <Button variant="ghost" aria-label="Search or jump to" aria-keyshortcuts="Meta+K Control+K" onClick={show} className="max-md:min-w-touch">
+      <Button variant="ghost" aria-keyshortcuts="Meta+K Control+K" onClick={show} className="max-md:min-w-touch">
         <Icon as={SearchIcon} />
-        <span className="hidden lg:inline">Search or jump to…</span>
-        <span className="hidden lg:inline">
+        <span className="max-lg:sr-only">Search or jump to…</span>
+        <span aria-hidden className="hidden lg:inline">
           <Kbd>⌘K</Kbd>
         </span>
       </Button>

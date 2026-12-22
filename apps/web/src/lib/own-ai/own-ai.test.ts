@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import type { CheckResult, Estimate, GpuChoice, OwnModelOut } from "../api/types.ts";
-import { compareGpu, costCaveat, costSentence, estimatedAndSpent, spentMoney, trainButton, wayPrice, withWays } from "./cost.ts";
+import { compareGpu, dailyFinding, isUsedUp, costCaveat, costSentence, estimatedAndSpent, spentMoney, trainButton, wayPrice, withWays } from "./cost.ts";
 import { listedAnswers, parsePasted } from "./examples.ts";
-import { byAnswerFinding, costFinding, examplesLine, examFinding, lossFinding, problemsFinding, scoresFinding, sizeCostFinding } from "./findings.ts";
+import { byAnswerFinding, learnedBy, costFinding, examplesLine, examFinding, lossFinding, problemsFinding, scoresFinding, sizeCostFinding, guessLines, learnedLine, storyHeight, storyRows } from "./findings.ts";
 import { blockedBy, licenceUse, sourceNote, visitorNote } from "./licence.ts";
-import { guessLines, samplesOf, storyHeight, storyRows } from "./later.ts";
 import { hourPrice, shownModel, stateOf, type StateKey } from "./state.ts";
 import { chosenLines, ownQuestion } from "./steps.ts";
-import { checkSentence, fitSentence, shownAnswers, sizeClass, sizeWords, waysLine } from "./words.ts";
+import { checkSentence, checkTitle, fitSentence, shownAnswers, sizeClass, sizeWords, waysLine } from "./words.ts";
 
 // Every state has a sentence, a next step and at most one main button.
 const model = (status: OwnModelOut["status"], outcome: "passed" | "blocked" = "passed") => ({ id: "m", status, referee: { outcome } }) as unknown as OwnModelOut;
@@ -88,7 +87,7 @@ assert.equal(examFinding("write", null, 70, "better"), "Its answer was preferred
 assert.equal(lossFinding([[10, 0.8, null], [20, 1.1, 1.2]]), "The error rose from 0.80 to 1.10 over 20 steps");
 assert.match(lossFinding([[10, 1.1, null], [20, 0.8, null]]), /fell from 1\.10 to 0\.80/);
 assert.match(lossFinding([[10, 0.8, null], [20, 0.801, null]]), /stayed at 0\.80/);
-assert.match(scoresFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /"b" scored highest, 90/);
+assert.match(scoresFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /“b” scored highest, 90/);
 
 // A ready-made writing job names the missing key only when it is missing.
 const closed = { ...own, kind: "write" as const, is_ready_made: true };
@@ -120,7 +119,7 @@ assert.doesNotMatch(checked("same_exam", "3fa9".repeat(16), "3fa9".repeat(16)), 
 assert.equal(checked("not_seen", 0, 0), "0 of 4 exam questions were among the examples.");
 assert.equal(checked("enough_rows", 100, 4, "caution"), "4 exam questions; 100 are needed for a firm score.");
 assert.match(checked("enough_rows", 30, 12, "caution"), /^The rarest answer has 12/);
-assert.equal(checked("beats_start", "better", null, "caution"), "There is no score from before training to compare with.");
+assert.equal(checked("beats_start", "better", null, "caution"), "Nothing was asked before training, so there is nothing to compare with. That is no fault of the model.");
 
 assert.equal(withWays({ ways: ["instructions"], rounds: 3, written_examples: 500 }, ["simple"]).written_examples, 0);
 assert.equal(withWays({ ways: ["simple"], rounds: 3, written_examples: 100 }, ["simple", "instructions"]).written_examples, 100);
@@ -130,7 +129,7 @@ assert.equal(estimatedAndSpent({ estimated_low_usd: null, estimated_high_usd: nu
 assert.equal(visitorNote(null), "Its source states no licence.");
 assert.equal(sizeClass(360e6), "Small, 360\u00a0million");
 assert.deepEqual(parsePasted(`${"x".repeat(4001)} | billing`), { rows: [], bad: [], long: [1] });
-assert.match(byAnswerFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /"a", 50/);
+assert.match(byAnswerFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /“a”, 50/);
 
 assert.equal(waysLine(["simple"], null), "Word counting.");
 assert.equal(waysLine(["simple", "trained"], null), "Word counting, and a model of your own (not chosen yet).");
@@ -148,13 +147,16 @@ const unpriced = { weights: 8e9, low: null, high: null };
 assert.equal(sizeCostFinding([priced(3e8, 1, 2), priced(4e9, 3, 4), unpriced]), "What training would cost from each model");
 assert.equal(sizeCostFinding([priced(3e8, 1, 2), priced(4e9, 3, 4), priced(null, 5, 6)]), "What training would cost from each model");
 
-// Fields the server adds later: nothing is shown until they are there.
-assert.deepEqual(guessLines([{}, { guess_score: null }]), []);
+// A guess line only when every score on the chart has the same one.
+assert.deepEqual(guessLines([{ guess_score: null }]), []);
 assert.deepEqual(guessLines([{ guess_score: 25 }, { guess_score: 25 }]), [{ value: 25, label: "guessing" }]);
 assert.deepEqual(guessLines([{ guess_score: 25 }, { guess_score: 50 }]), []);
-assert.deepEqual(guessLines([null]), []);
-assert.deepEqual(samplesOf({}), []);
-assert.deepEqual(samplesOf({ samples: ["a", 1, " ", "b", "c", "d"] }), ["a", "b", "c"]);
+assert.equal(learnedLine({}), "");
+assert.deepEqual(learnedBy({ a: 210, b: 150 }, { learned_from: 360 }), { a: 210, b: 150 });
+assert.deepEqual(learnedBy({ a: 210, b: 150 }, { learned_from: 10 }), {});
+assert.deepEqual(learnedBy(undefined, { learned_from: 10 }), {});
+assert.equal(learnedLine({ a: 210, b: 210 }), "It learned each answer from 210 examples.");
+assert.equal(learnedLine({ a: 210, b: 150 }), "It learned each answer from 150 to 210 examples.");
 
 assert.equal(wayPrice("simple", null, null), "Free");
 assert.equal(wayPrice("trained", null, null), "Price shown when you choose a model");
@@ -183,11 +185,24 @@ for (const given of [null, "not listed", ...names]) {
 
 const exam = { after: 97, low: 93, high: 99, before: 61 as number | null };
 assert.deepEqual(storyRows(exam, { guess_score: 17 }, true).map((row) => [row.id, row.value]), [["guessing", 17], ["before", 61], ["after", 97]]);
-assert.deepEqual(storyRows({ ...exam, before: null }, {}, false).map((row) => row.label), ["Its score"]);
+assert.deepEqual(storyRows({ ...exam, before: null }, { guess_score: null }, false).map((row) => row.label), ["Its score"]);
 assert.equal(storyHeight(2, 6), 96);
+assert.equal(storyHeight(2, 40), 128);
+assert.equal(storyHeight(3, 40), 85);
 assert.equal(storyHeight(3, 2), 40);
 assert.equal(storyHeight(2, 0), undefined);
 
 assert.equal(examplesLine(1000, true, [{ label: "", value: 600 }, { label: "", value: 200 }, { label: "", value: 200 }]), "1,000 examples: 600 to learn from, 200 to try out on, and 200 for the final exam.");
 assert.equal(examplesLine(40, false, [{ label: "Past orders", value: 40 }]), "40 examples.");
 assert.equal(examplesLine(1050, true, [{ label: "", value: 600 }, { label: "", value: 200 }, { label: "", value: 200 }]), "1,050 examples.");
+
+const daily = (used: number, limit: number) => ({ name: "Asking your own AIs", used, limit });
+assert.ok(!isUsedUp(daily(0, 0)), "a limit of nothing is switched off, not used up");
+assert.ok(isUsedUp(daily(2, 2)) && isUsedUp(daily(1.999, 2)) && !isUsedUp(daily(1.9, 2)));
+assert.equal(dailyFinding([daily(1, 2)]), "No daily limit is used up today");
+assert.equal(dailyFinding([daily(2, 2), { ...daily(1, 1), name: "Comparisons" }]), "Today's limit is used up: Asking your own AIs and Comparisons");
+
+const beats = (found: string | null) => ({ check: "beats_start" as const, outcome: "caution" as const, expected: "better", found });
+assert.equal(checkTitle(beats(null)), "No score from before training");
+assert.equal(checkTitle(beats("same")), "It is better than before training");
+assert.equal(checkSentence({ check: "beats_guess", outcome: "passed", expected: 17.5, found: 91.234 }, 40), "The low end of its range is 91.23. Always giving the most common answer scores 17.5.");

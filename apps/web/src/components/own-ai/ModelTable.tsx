@@ -47,7 +47,7 @@ export function ModelTable({ label, rows, estimates, isStale, max, base, onPick 
           const price = estimates?.[name];
           const isPriced = price?.chosen;
           return (
-            <li key={name} className="flex gap-3 border-b py-3 last:border-b-0">
+            <li key={name} className="flex gap-3 border-b py-3">
               <span className="shrink-0">
                 <Radio name="base-model" label={`Start from ${name}`} checked={name === base} disabled={model?.fit === "cannot"} onChange={() => onPick(name)} />
               </span>

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectedApp } from "../api/types.ts";
-import { answerFor, appInfo, cardDetail, offersConnect, panelLabel, isUnsettled, canRetry, heardApps, orderGraph, sendFinding, sentAnswer, webUrl } from "./apps.ts";
+import { graphHeight, TIGHT } from "../layout/graph.ts";
+import { answerFor, appInfo, cardDetail, FLOW_HEIGHT, offersConnect, panelLabel, isUnsettled, canRetry, connectedFirst, inOrder, shownApps, orderGraph, sendFinding, sentAnswer, webUrl } from "./apps.ts";
 
 const app = (name: string, state: ConnectedApp["state"], can_switch = true) => ({ app: name, state, can_switch }) as ConnectedApp;
 const STATES = ["ready", "off", "needs_key", "failing"] as const;
@@ -34,12 +35,6 @@ test("an app this build does not know still has a name, and a sent message is no
   assert.equal(appInfo("new_thing").name, "New thing");
   assert.equal(canRetry("sent"), false);
   assert.equal(canRetry("unsure"), true);
-});
-
-test("an app whose part never answered is not connected, not failing", () => {
-  const apps = [app("token_factory", "failing"), app("chat", "failing")];
-  assert.deepEqual(heardApps(apps, [{ part: "ai", state: "not_connected" }]).map((one) => one.state), ["needs_key", "failing"]);
-  assert.equal(heardApps(apps, [{ part: "ai", state: "down" }])[0]!.state, "failing");
 });
 
 test("an order's answer names the apps that were asked", () => {
@@ -81,4 +76,24 @@ test("a card says a thing once, and offers steps only for what they would fix", 
   assert.equal(panelLabel(off("Only the demo businesses send here."), true, false), "Last message");
   assert.equal(panelLabel(off("Not connected"), true, true), "Messages and set-up");
   assert.equal(panelLabel(off("Only the demo businesses send here."), false, false), null);
+});
+
+test("failing, then connected, comes first, and nothing is lost or doubled", () => {
+  const states = ["needs_key", "ready", "off", "stand_in", "failing", "ready"] as const;
+  const apps = states.map((state, i) => ({ app: String(i), state })) as unknown as Parameters<typeof connectedFirst>[0];
+  assert.deepEqual(connectedFirst(apps).map((one) => one.app), ["4", "1", "5", "2", "3", "0"]);
+  const many = [...apps, ...apps.map((one) => ({ ...one, app: `${one.app}b` }))];
+  assert.deepEqual(shownApps(connectedFirst(many), false).map((one) => one.app), ["4", "4b", "1", "5", "1b", "5b"]);
+  assert.equal(shownApps(many, true).length, 12);
+  // Switching one off leaves every card where it was.
+  const ids = connectedFirst(apps).map((one) => one.app);
+  const switched = apps.map((one) => (one.app === "1" ? { ...one, state: "off" as const } : one));
+  assert.deepEqual(inOrder(switched, ids).map((one) => one.app), ids);
+  assert.deepEqual(inOrder(apps, ids.slice(1)).map((one) => one.app), [...ids.slice(1), ids[0]]);
+});
+
+test("the flow card holds the height of five apps before they are known", () => {
+  const apps = [app("nvidia_tabular", "ready", false), ...Array.from({ length: 5 }, (_, i) => app(`app_${i}`, "ready"))];
+  const { nodes, edges } = orderGraph(apps, true, true, "orders");
+  assert.equal(graphHeight(nodes, edges, TIGHT), FLOW_HEIGHT);
 });

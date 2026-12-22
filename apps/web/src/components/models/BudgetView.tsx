@@ -127,7 +127,7 @@ export function BudgetView({ slug, words, saved, waiting, isAlone, onStart, isPr
               <p className="text-dense text-secondary">
                 {blocked ??
                   (planError ? `No plan could be made for ${money(budget)} yet.` : null) ??
-                  `Runs "Work through the waiting list"${needsSave ? ` and saves ${money(budget)} as its budget` : ""}. It plans again from what waits then${isAlone ? " and starts without asking." : ", and asks you before it starts anything."}`}
+                  `Runs “Work through the waiting list”${needsSave ? ` and saves ${money(budget)} as its budget` : ""}. It plans again from what waits then${isAlone ? " and starts without asking." : ", and asks you before it starts anything."}`}
               </p>
               {error ? <p role="alert" className="text-dense text-critical">{error}</p> : null}
             </div>

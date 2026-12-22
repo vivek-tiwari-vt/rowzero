@@ -5,7 +5,7 @@ import { inBox, shownBubbles, toggled } from "./bubbles.ts";
 import { formatAs } from "../format.ts";
 import { changeWord, sharedFigures, slopeWords } from "./figures.ts";
 import { flowColumns, flowLayout, through } from "./flow.ts";
-import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups, wrapNodes } from "./graph.ts";
+import { BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups, ROOMY, TIGHT, wrapNodes } from "./graph.ts";
 import { clipBands, fitsBand, lanes, minuteTicks, stackDots, timeLabels, utcTime } from "./lanes.ts";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit } from "./limit.ts";
 import { block } from "./path.ts";
@@ -246,20 +246,22 @@ function walk(d: string) {
 }
 
 test("loop: no line passes behind a box, and the grid makes room for it", () => {
-  for (let run = 0; run < 200; run += 1) {
-    const nodes = many(12, (i) => node(`${i}`, i % 4, Math.floor(i / 4))).filter(() => random() < 0.8);
-    const edges = nodes.flatMap((a) => nodes.filter((b) => b.column > a.column).map((b) => ({ source: a.id, target: b.id })));
-    const layout = graphLayout(nodes, 900);
-    if (!layout) continue;
-    const box = (id: string) => layout.boxes.find((item) => item.node.id === id)!;
-    for (const edge of edges) {
-      const [from, to] = [box(edge.source), box(edge.target)];
-      if (to.node.column - from.node.column < 2) continue;
-      for (const [x, y] of walk(graphPath(from, to, layout.boxes))) {
-        assert.ok(y <= graphHeight(nodes, edges));
-        for (const other of layout.boxes) {
-          const straightThrough = x > other.x && x < other.x + other.width && y > other.y && y < other.y + BOX_HEIGHT;
-          if (other !== from && other !== to && other.node.column > from.node.column && other.node.column < to.node.column) assert.ok(!straightThrough, `${edge.source} to ${edge.target} behind ${other.node.id}`);
+  for (const size of [ROOMY, TIGHT]) {
+    for (let run = 0; run < 200; run += 1) {
+      const nodes = many(12, (i) => node(`${i}`, i % 4, Math.floor(i / 4))).filter(() => random() < 0.8);
+      const edges = nodes.flatMap((a) => nodes.filter((b) => b.column > a.column).map((b) => ({ source: a.id, target: b.id })));
+      const layout = graphLayout(nodes, 900, size);
+      if (!layout) continue;
+      const box = (id: string) => layout.boxes.find((item) => item.node.id === id)!;
+      for (const edge of edges) {
+        const [from, to] = [box(edge.source), box(edge.target)];
+        if (to.node.column - from.node.column < 2) continue;
+        for (const [x, y] of walk(graphPath(from, to, layout.boxes, size))) {
+          assert.ok(y <= graphHeight(nodes, edges, size));
+          for (const other of layout.boxes) {
+            const straightThrough = x > other.x && x < other.x + other.width && y > other.y && y < other.y + size.box;
+            if (other !== from && other !== to && other.node.column > from.node.column && other.node.column < to.node.column) assert.ok(!straightThrough, `${edge.source} to ${edge.target} behind ${other.node.id}`);
+          }
         }
       }
     }
@@ -285,7 +287,7 @@ test("loop: no treemap box is thinner than asked where equal boxes would not be"
 });
 
 test("loop: a box's words fit 8 px inside it, the name first", () => {
-  assert.deepEqual(boxWords(138, 36, "Fake accounts", "A very long name for a fix nobody could shorten", "$520"), { title: true, fix: false, figure: false });
+  assert.deepEqual(boxWords(138, 36, "Fake accounts", "A very long name for a fix nobody could shorten", "$520"), { title: false, fix: false, figure: false });
   assert.deepEqual(boxWords(138, 52, "Fake accounts", "Ring", "$520"), { title: true, fix: false, figure: true });
   const long = "A very long name for a fix nobody could shorten";
   assert.deepEqual(boxWords(96, 52, long, long, "$1"), { title: false, fix: true, figure: true });
@@ -295,10 +297,10 @@ test("loop: a box's words fit 8 px inside it, the name first", () => {
     const texts = { title: "g".repeat(1 + Math.floor(random() * 30)), fix: "f".repeat(1 + Math.floor(random() * 30)), figure: "$".repeat(1 + Math.floor(random() * 8)) };
     const shown = boxWords(width, height, random() < 0.5 ? texts.title : null, texts.fix, texts.figure);
     const lines = (["title", "fix", "figure"] as const).filter((key) => shown[key]);
+    assert.equal(shown.figure, shown.title || shown.fix, "a name and its figure, or neither");
     const first = shown.title ? "title" : "fix";
     assert.ok(lines.every((key) => texts[key].length * 7 + 16 <= width || (key === first && width >= 96)));
     assert.ok(!lines.length || lines.length * 16 + 16 <= height);
-    assert.ok(!lines.length || shown.title || shown.fix);
   }
 });
 

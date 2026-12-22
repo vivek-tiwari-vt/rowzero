@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { CardRow } from "@/components/ui/CardRow";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Section } from "@/components/ui/Section";
-import { useNamedRuns, type RunRef } from "@/hooks/useRecord";
+import type { RunRef } from "@/hooks/useRecord";
 import type { Observability } from "@/lib/api/types";
 import { CHART_HEIGHT } from "@/lib/charts";
 import { runsFinding } from "@/lib/findings/record";
@@ -29,9 +29,8 @@ interface Props {
 /** One order step by step, beside the longest runs; choosing one of those opens its steps. */
 export const Runs = memo(function Runs({ figures, sample, isRun, line, none, onPick }: Props) {
   const { workspaces } = useWorkspace();
-  const named = useNamedRuns(figures?.slowest);
-  const runs = named ? slowRuns(named.runs.map((run) => inKind(run, workspaces)), figures?.hours ?? 24, named.names) : [];
-  const isWaiting = !figures || !named;
+  const runs = figures ? slowRuns(figures.slowest.map((run) => inKind(run, workspaces)), figures.hours) : [];
+  const isWaiting = !figures;
   return (
     <Section title="One run, step by step" line={line}>
       <CardRow>
@@ -44,7 +43,7 @@ export const Runs = memo(function Runs({ figures, sample, isRun, line, none, onP
           waiting={isWaiting ? { kind: "rows" } : null}
           empty={!isWaiting && runs.length === 0 ? "The longest runs appear here." : null}
           words={{
-            finding: isWaiting ? "" : runsFinding(runs, named.runs.length),
+            finding: isWaiting ? "" : runsFinding(runs, figures?.slowest.length),
             shows: "The longest runs. Choose one to see its steps.",
             howToRead: "A longer bar is a longer run. Times are in UTC.",
             source: "The longest runs of the chosen stretch that have a name.",

@@ -17,7 +17,7 @@ export function RunChart({ pick }: { pick: RunRef }) {
   const run = useRunOf(pick);
   const { workspaces } = useWorkspace();
   if (run.error)
-    return <Card>{run.error.status === 404 ? <EmptyState message="The steps of this one were not kept. They are kept for 7 days." /> : <ErrorNote error={run.error} />}</Card>;
+    return <Card>{run.error.status === 404 ? <EmptyState message="The steps of this one were not kept. They are kept for up to 7 days." /> : <ErrorNote error={run.error} />}</Card>;
   const steps = run.data ? stepsOf(run.data) : [];
   const total = run.data?.duration_ms ?? 0;
   const what = run.data?.name === "check_order" ? `Checking ${orderName(inKind(run.data, workspaces)) ?? "it"}` : "This run";

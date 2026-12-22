@@ -144,6 +144,7 @@ export type CheckResult = Schemas["CheckResult"];
 export type ClaimVerdict = Schemas["ClaimVerdict"];
 export type OwnLiveOut = Schemas["OwnLiveOut"];
 export type OwnAiCard = Schemas["OwnAiCard"];
+export type ExamAnswer = Schemas["ExamAnswer"];
 export type AskOut = Schemas["AskOut"];
 export type Thumbs = Schemas["Thumbs"];
 export type Spending = Schemas["Spending"];
