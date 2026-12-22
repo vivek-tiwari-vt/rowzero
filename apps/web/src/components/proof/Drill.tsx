@@ -5,7 +5,7 @@ import { ChartCard } from "@/components/charts/ChartCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorNote } from "@/components/ui/ErrorNote";
-import { useFinopsDrill } from "@/hooks/useFinopsDrill";
+import { useDrill } from "@/hooks/useDrill";
 import { formatAs } from "@/lib/format";
 
 /** Three rows of BarRows at their tallest, which holds a name of two lines, so the card is as tall before as after. */
@@ -13,7 +13,7 @@ const ROWS = 3 * 48;
 
 /** The recovery drill: the model worker saves what it holds, is emptied and builds it up again. */
 export function Drill() {
-  const drill = useFinopsDrill();
+  const drill = useDrill();
   const result = drill.data;
   const steps = result
     ? [

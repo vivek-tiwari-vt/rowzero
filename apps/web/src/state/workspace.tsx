@@ -4,8 +4,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, getWorkspace, listWorkspaces } from "@/lib/api/client";
 import type { WorkspaceDetail, WorkspaceSummary } from "@/lib/api/types";
-import { fromApiError } from "@/lib/notifications";
-import { useNotifications } from "./notifications";
 
 export const DEFAULT_WORKSPACE = "fintech_checkout";
 
@@ -33,7 +31,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const activeSlug = params.get("ws") ?? DEFAULT_WORKSPACE;
-  const { notify } = useNotifications();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [workspacesStatus, setWorkspacesStatus] = useState<LoadStatus>("loading");
@@ -45,11 +42,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       setWorkspaces(await listWorkspaces());
       setWorkspacesStatus("ready");
-    } catch (caught) {
+    } catch {
       setWorkspacesStatus("error");
-      notify(fromApiError(asApiError(caught)));
     }
-  }, [notify]);
+  }, []);
 
   const refresh = useCallback(async () => {
     const mine = ++sequence.current;
@@ -60,11 +56,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setFailed(null);
     } catch (caught) {
       if (mine !== sequence.current) return;
-      const error = asApiError(caught);
-      setFailed({ slug: activeSlug, error });
-      notify(fromApiError(error));
+      setFailed({ slug: activeSlug, error: asApiError(caught) });
     }
-  }, [activeSlug, notify]);
+  }, [activeSlug]);
 
   useEffect(() => {
     void refreshWorkspaces();

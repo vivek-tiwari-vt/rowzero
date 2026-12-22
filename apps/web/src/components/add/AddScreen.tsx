@@ -10,12 +10,10 @@ import { useConnectIngest } from "@/hooks/useConnectIngest";
 import { useConnectLaunch } from "@/hooks/useConnectLaunch";
 import { useStepFocus } from "@/hooks/useStepFocus";
 import { EMPTY, baseName, buildCreate, checkFile, checkSchema, errorHome, fromIngest, reduce } from "@/lib/connectDraft";
-import { fromLaunch } from "@/lib/notifications";
 import { withPreset, type SampleTable } from "@/lib/connectDraftSamples";
 import { pageAt } from "@/lib/pages";
 import { useAccount } from "@/state/account";
 import { useHealth } from "@/state/health";
-import { useNotifications } from "@/state/notifications";
 import { useWorkspace } from "@/state/workspace";
 import { ChangeCosts } from "./ChangeCosts";
 import { ColumnTable } from "./ColumnTable";
@@ -37,7 +35,6 @@ export function AddScreen() {
   const focus = useStepFocus(launch.created ? 4 : step);
   const { workspaces } = useWorkspace();
   const { data: me } = useAccount();
-  const { notify } = useNotifications();
   // Only a reader of pictures needs the key; unknown while health is on its way.
   const cannotSee = useHealth().health?.nebius_token_factory.connected === false;
   const page = pageAt("/app/add");
@@ -56,8 +53,7 @@ export function AddScreen() {
   };
   const start = async () => {
     const { config, file } = buildCreate(draft);
-    const created = await launch.run(config, file);
-    if (created) notify(fromLaunch(created));
+    await launch.run(config, file);
   };
 
   const missing = checkSchema(draft);

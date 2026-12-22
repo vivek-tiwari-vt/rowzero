@@ -19,7 +19,7 @@ export function Ready({ created, startError }: { created: WorkspaceCreated; star
       </p>
       {startError ? <ErrorNote error={startError} /> : null}
       <Button variant="primary" onClick={() => router.push(withBusiness("/app/orders", workspace.slug))}>
-        Open your orders
+        Open Orders
       </Button>
     </div>
   );

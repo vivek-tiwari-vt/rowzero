@@ -39,10 +39,10 @@ export function FileStep({ draft, cannotSee, reading, fileProblem, error, onFile
     <div className="flex flex-col gap-4">
       <FileDrop label="Drop a file here, or choose one" accept={cannotSee ? ".csv,.parquet" : ".csv,.parquet,image/png,image/jpeg,image/webp"} onFile={onFile} pending={pending}>
         <span className="break-words text-base text-secondary">
-          {pending ? `Reading ${reading}…` : `A CSV or Parquet table up to ${TABLE_LIMIT_MB} MB${cannotSee ? "" : `, or a picture of one up to ${IMAGE_LIMIT_MB} MB`}.`}
+          {pending ? `Reading ${reading}…` : `A CSV or Parquet table up to ${TABLE_LIMIT_MB} MB${cannotSee ? ". Pictures cannot be read yet." : `, or a picture of one up to ${IMAGE_LIMIT_MB} MB.`}`}
         </span>
       </FileDrop>
-      <p className="text-dense text-secondary">{cannotSee ? "" : "A picture is sent to the model as it is, with nothing hidden. "}In a table, personal details are hidden first.</p>
+      <p className="text-dense text-secondary">In a table, personal details are hidden first. A picture is sent to the model as it is.</p>
       {fileProblem ? (
         <Note tone="critical" title="This file cannot be used" role="alert">
           {fileProblem}

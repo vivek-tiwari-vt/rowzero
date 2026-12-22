@@ -45,7 +45,7 @@ export function homeFigures(points: readonly Point[] | null, noun: Noun, live: r
     { label: "At stake", format: "usd", path: "/app/orders", ...measured(orders, (some) => atRisk(some).atStake), note: "Could be lost" },
     { label: "May go wrong", format: "count", path: "/app/orders", ...measured(orders, (some) => atRisk(some).orders), note: orders ? `Of ${many(orders.length, noun)}` : undefined },
     { label: "Fixes started", format: "count", path: "/app/record", ...over((some) => started(some).length), note: points ? `${count(alone)} started alone` : undefined },
-    { label: "Expected to be saved", format: "usd", path: "/app/results", ...over((some) => sum(started(some).map((p) => p.worth_usd ?? 0))), note: "Not money received" },
+    { label: "Expected worth of fixes", format: "usd", path: "/app/results", ...over((some) => sum(started(some).map((p) => p.worth_usd ?? 0))), note: "Not money received" },
   ];
 }
 

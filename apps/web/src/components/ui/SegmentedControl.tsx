@@ -29,7 +29,7 @@ export function SegmentedControl<T extends string | number>({ options, value, on
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "press hit inline-flex h-full items-center rounded-sm px-3 text-base font-medium disabled:cursor-not-allowed disabled:text-muted",
+              "press hit inline-flex h-full items-center justify-center rounded-sm px-3 max-md:min-w-touch text-base font-medium disabled:cursor-not-allowed disabled:text-muted",
               active ? "text-accent-text" : "text-secondary hover:text-primary",
             )}
           >

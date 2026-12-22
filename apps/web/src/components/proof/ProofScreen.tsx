@@ -197,11 +197,14 @@ function Proof({ slug }: { slug: string }) {
       )}
 
       {/* /finops leads here. */}
-      <div id="recovery">
-        <Section title="Recovery drill" line="Can it lose its machine and carry on?">
-          <Drill />
-        </Section>
-      </div>
+      {/* After the runs are known: with none, this one would jump up the page. */}
+      {isLoading ? null : (
+        <div id="recovery">
+          <Section title="Recovery drill" line="Can it lose its machine and carry on?">
+            <Drill />
+          </Section>
+        </div>
+      )}
     </PageColumn>
   );
 }
