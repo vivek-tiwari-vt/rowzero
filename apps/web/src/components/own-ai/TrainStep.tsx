@@ -5,7 +5,6 @@ import { LineTrend } from "@/components/charts/LineTrend";
 import { SpendBar } from "@/components/charts/SpendBar";
 import { StepTimeline } from "@/components/charts/StepTimeline";
 import { Button } from "@/components/ui/Button";
-import { Question } from "@/components/workflows/Question";
 import { RunView } from "@/components/workflows/RunView";
 import type { OwnActions } from "@/hooks/useOwnAi";
 import type { Me, WorkflowRun } from "@/lib/api/types";
@@ -15,7 +14,6 @@ import { stepTime } from "@/lib/layout/timeline";
 import { money, spentMoney } from "@/lib/own-ai/cost";
 import { lossFinding } from "@/lib/own-ai/findings";
 import { refusal } from "@/lib/roles";
-import { questionOf } from "@/lib/workflows/facts";
 import { isOpen, resultOf, stepName } from "@/lib/workflows/run";
 import { Step } from "./Step";
 
@@ -24,14 +22,11 @@ interface Props {
   actions: OwnActions;
   words: IndustryWords;
   me: Me | null;
-  isStopped: boolean;
-  isPrimary: boolean;
   onAnswered: () => void;
 }
 
-export function TrainStep({ run, actions, words, me, isStopped, isPrimary, onAnswered }: Props) {
+export function TrainStep({ run, actions, words, me, onAnswered }: Props) {
   const { answer } = actions;
-  const question = questionOf(run, words);
   const why = refusal(me, "train_models");
   const facts = (name: string) => (run.steps.find((step) => step.name === name)?.facts ?? {}) as Record<string, unknown>;
   const gpu = facts("train_on_gpu") as { loss?: [number, number, number | null][]; spent_usd?: number };
@@ -44,28 +39,25 @@ export function TrainStep({ run, actions, words, me, isStopped, isPrimary, onAns
   }, []);
   const total = bars.reduce((sum, bar) => sum + bar.durationMs, 0);
   const slowest = bars.reduce<StepBar | null>((best, bar) => (best && best.durationMs >= bar.durationMs ? best : bar), null);
-  const give = (go: boolean) => void answer.run(run.id, go, go ? question?.limit : undefined).then((done) => done && onAnswered());
+  const waits = run.status === "needs_you";
+  const stop = () => void answer.run(run.id, false).then((done) => done && onAnswered());
 
   return (
     // The focus target stays when the finished step folds.
     <div id="the-training" tabIndex={-1}>
-      <Step title="Training" answer={`${resultOf(run)}.`} isDone={!isOpen(run)}>
+      <Step title="Training" answer={waits ? "Waits for your answer, at the top of this page." : `${resultOf(run)}.`} isDone={!isOpen(run)}>
         <div className="flex flex-col items-start gap-4">
-          {question ? (
-            <div className="w-full">
-              <Question job="Train your own AI" question={question} isPrimary={isPrimary} pending={answer.pending} why={why} yesWhy={isStopped ? "Start again first: nothing changes while everything is stopped." : null} error={answer.error?.detail ?? null} onAnswer={give} />
-            </div>
-          ) : null}
           {run.status === "running" ? (
             <>
-              <Button variant="outline-warn" pending={answer.pending} disabled={why !== null} onClick={() => give(false)}>
+              <Button variant="outline-warn" pending={answer.pending} disabled={why !== null} onClick={stop}>
                 Stop the training
               </Button>
               {why || answer.error ? <p className="text-dense text-secondary">{why ?? answer.error?.detail}</p> : null}
             </>
           ) : null}
           <div className="w-full">
-            <RunView key={run.id} run={run} words={words} />
+            {/* `asked` with nothing to show: the waiting step is read at the top of the page, not here again. */}
+            <RunView key={run.id} run={run} words={words} asked={waits} />
           </div>
           {gpu.spent_usd !== undefined && approved ? (
             <div className="w-full">
@@ -118,7 +110,7 @@ export function TrainStep({ run, actions, words, me, isStopped, isPrimary, onAns
                   table: { head: ["Step", "Took"], rows: bars.map((bar) => [bar.label, stepTime(bar.durationMs, total)]) },
                 }}
               >
-                {() => <StepTimeline steps={bars} totalMs={total} />}
+                {() => <StepTimeline steps={bars} totalMs={total} hideSlowest />}
               </ChartCard>
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { edgeOf, tintOf } from "@/lib/charts";
+import { cn } from "@/lib/cn";
 import { usd } from "@/lib/format";
 import { drawAt } from "@/lib/motion";
 import { linear } from "@/lib/scale";
@@ -14,9 +15,22 @@ export interface SpanRow {
   high: number;
 }
 
+/** One span of money on a scale that starts at nothing and ends at `max`. */
+export function SpanBar({ low, high, max, className, style }: { low: number; high: number; max: number; className?: string; style?: ReturnType<typeof drawAt> }) {
+  const x = linear([0, Math.max(0.01, max)], [0, 100]);
+  return (
+    <span className="relative block h-3 border-l border-strong">
+      <span
+        className={cn("move absolute inset-y-0 rounded-sm border-2", className)}
+        style={{ left: `min(${x(low)}%, calc(100% - 4px))`, width: `${x(high) - x(low)}%`, minWidth: 4, background: tintOf("series-1", 24), borderColor: edgeOf("series-1"), transformOrigin: "left", ...style }}
+      />
+    </span>
+  );
+}
+
 /** Money spans from low to high, all on one scale from nothing: the parts of a cost, which have no likely value. */
 export function SpanRows({ rows }: { rows: readonly SpanRow[] }) {
-  const x = linear([0, Math.max(0.01, ...rows.map((row) => row.high))], [0, 100]);
+  const max = Math.max(...rows.map((row) => row.high));
   return (
     <Plot>
       {(_, tips) => (
@@ -36,12 +50,7 @@ export function SpanRows({ rows }: { rows: readonly SpanRow[] }) {
                   <span className="text-secondary">{row.label}</span>
                   <span className="font-medium">{span}</span>
                 </span>
-                <span className="relative block h-3 border-l border-strong">
-                  <span
-                    className="move grow-x absolute inset-y-0 rounded-sm border-2"
-                    style={{ left: `min(${x(row.low)}%, calc(100% - 4px))`, width: `${x(row.high) - x(row.low)}%`, minWidth: 4, background: tintOf("series-1", 24), borderColor: edgeOf("series-1"), transformOrigin: "left", ...drawAt(index, rows.length) }}
-                  />
-                </span>
+                <SpanBar low={row.low} high={row.high} max={max} className="grow-x" style={drawAt(index, rows.length)} />
               </Mark>
             );
           })}

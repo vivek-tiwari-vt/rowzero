@@ -20,9 +20,11 @@ interface Props {
   /** The page's one main thing to press. */
   isPrimary: Main | null;
   canChange: boolean;
+  /** The run asks at the top of the page whether to open it, so it is not asked here too. */
+  isAsked: boolean;
 }
 
-export function OpenStep({ own, run, actions, me, isPrimary: main, canChange }: Props) {
+export function OpenStep({ own, run, actions, me, isPrimary: main, canChange, isAsked }: Props) {
   const { open, sleep, wake } = actions;
   const [box, focusSoon] = useFocusSoon<HTMLDivElement>();
   const live = own.models.find((model) => model.id === own.live_id);
@@ -58,7 +60,7 @@ export function OpenStep({ own, run, actions, me, isPrimary: main, canChange }: 
           ) : (
             <p className="max-w-prose text-base text-secondary">Opening gives it a page where anyone with the address can ask it, and an access key for programs.</p>
           )}
-          {canChange ? (
+          {canChange && !(isAsked && !live) ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant={!live && main === "open" ? "primary" : "quiet"} pending={open.pending} disabled={why !== null || forbidden !== undefined || isAsleep} onClick={() => press(() => open.run(model.id), false)}>
                 {live ? "Get a new access key" : `Open it to users${price(model)}`}

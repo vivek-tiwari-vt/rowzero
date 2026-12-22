@@ -12,6 +12,13 @@ export function useHubModel(name: string | null) {
   return { model: load.data?.name === name ? load.data.model : null, error: name ? load.error : null };
 }
 
+/** Several models at once, in the order asked for; one that could not be read is null. */
+export function useHubModels(names: readonly string[]) {
+  const key = names.join(" ");
+  const load = useLoad(async () => ({ key, models: await Promise.all(names.map((name) => readHubModel(name).catch(() => null))) }), key);
+  return load.data?.key === key ? load.data.models : null;
+}
+
 /** The team's own Hugging Face account. The token is sent once and never comes back. */
 export function useHubAccount() {
   const load = useLoad(getHubAccount);

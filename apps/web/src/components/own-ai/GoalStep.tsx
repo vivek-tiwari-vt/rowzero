@@ -31,7 +31,7 @@ export function GoalStep({ own, canRemove, why, remove, onRemoved }: Props) {
             ))}
           </ul>
         ) : (
-          <Chip>No fixed list of answers</Chip>
+          <Chip className="bg-subtle text-secondary">No fixed list of answers</Chip>
         )}
         {canRemove ? (
           <>

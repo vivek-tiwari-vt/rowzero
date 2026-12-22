@@ -94,6 +94,24 @@ export const OWN_READERS: Partial<Record<StepName, (facts: Facts) => Reading>> =
   },
 };
 
+/** The two folded answers while a run is open: only what its own steps say, never the form's default. */
+export function chosenLines(run: Pick<WorkflowRun, "steps">): { model: string; cost: string } {
+  const facts = (name: StepName) => (run.steps.find((step) => step.name === name)?.facts ?? {}) as Facts;
+  const agreed = facts("agree_cost");
+  const [base, approved, limit] = [text(agreed.base), num(agreed.approved_usd), num(agreed.limit_usd)];
+  const spent = num(facts("train_on_gpu").spent_usd);
+  const unknown = "Chosen when this training started.";
+  const cost =
+    approved === null
+      ? unknown
+      : spent !== null
+        ? `It has cost ${spentMoney(spent)} of the ${money(approved)} you agreed to.`
+        : limit !== null && limit > approved
+          ? `It could now cost up to ${money(limit)}; you agreed to ${money(approved)}.`
+          : `You agreed to at most ${money(approved)}.`;
+  return { model: base ? `With a model of your own, from ${base}.` : unknown, cost };
+}
+
 /** What a training run that waits is asking, from the facts of the asking step. */
 export function ownQuestion(name: StepName, asked: Facts, run: Pick<WorkflowRun, "steps">): Question | null {
   const reason = text(asked.reason);

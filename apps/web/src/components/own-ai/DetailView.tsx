@@ -10,6 +10,7 @@ import { LoadError } from "@/components/ui/LoadError";
 import { PageColumn } from "@/components/ui/PageColumn";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Question } from "@/components/workflows/Question";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import { useOwnAi, type Loaded, type OwnActions } from "@/hooks/useOwnAi";
 import type { Me, TrainChoices } from "@/lib/api/types";
@@ -17,8 +18,10 @@ import type { IndustryWords } from "@/lib/labels";
 import { withBusiness } from "@/lib/pages";
 import { estimatedAndSpent, money } from "@/lib/own-ai/cost";
 import { shownModel, stateOf } from "@/lib/own-ai/state";
-import { WAYS } from "@/lib/own-ai/words";
+import { chosenLines } from "@/lib/own-ai/steps";
+import { SUGGESTED, WAYS } from "@/lib/own-ai/words";
 import { refusal } from "@/lib/roles";
+import { questionOf } from "@/lib/workflows/facts";
 import { isOpen } from "@/lib/workflows/run";
 import { useHealth } from "@/state/health";
 import { CostStep } from "./CostStep";
@@ -52,7 +55,13 @@ export function DetailView({ id, slug, ...rest }: Props) {
     return (
       <PageColumn>
         {back}
-        {actions.error ? <LoadError error={actions.error} onRetry={actions.reload} /> : <Skeleton className="h-band" />}
+        {actions.error ? <LoadError error={actions.error} onRetry={actions.reload} /> : (
+          <>
+            <Skeleton className="h-toast" />
+            <Skeleton className="h-band" />
+            <Skeleton className="h-band" />
+          </>
+        )}
       </PageColumn>
     );
   }
@@ -72,27 +81,48 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
   const [choices, setChoices] = useState<TrainChoices>(() => {
     // What it was last trained with is the best guess of what is wanted again.
     const trained = own.models.findLast((model) => model.way === "trained");
-    return { ways: [own.kind === "sort" ? "simple" : "instructions"], base: trained?.base ?? null, rounds: 3, written_examples: 0, gpu: null };
+    return { ways: [own.kind === "sort" ? "simple" : "instructions"], base: trained?.base ?? SUGGESTED[0], rounds: 3, written_examples: 0, gpu: null };
   });
   const [page, focusSoon] = useFocusSoon<HTMLDivElement>();
   const { spending } = actions.paid;
   const state = stateOf(own, run, hasKey);
   const model = shownModel(own, run);
   const isRunOn = run ? isOpen(run) : false;
+  const running = run && isRunOn ? chosenLines(run) : null;
   const canChange = !own.is_ready_made;
   const copy = () => void actions.copy.run().then((made) => made && router.push(withBusiness(`/app/own-ai?ai=${made.id}`, slug)));
   const whyKeep = refusal(me, "add_data");
+  const question = run ? questionOf(run, words) : null;
+  const asked = question ? run?.steps.find((step) => step.status === "needs_you")?.name : undefined;
+  const give = (go: boolean) => run && void actions.answer.run(run.id, go, go ? question?.limit : undefined).then((done) => done && focusSoon("#the-training"));
 
   return (
     <div ref={page} className="contents">
       <div className="flex flex-col items-start gap-3">
         <PageHeader title={own.name} question={own.goal} actions={<ExplainSwitch />} />
-        <p className="flex flex-wrap items-center gap-2 text-base" role="status">
-          <Chip tone={state.tone}>{state.label}</Chip>
-          <span>
-            {state.sentence} {state.next}
-          </span>
-        </p>
+        {question ? (
+          <div className="w-full">
+            <Question
+              job="Train your own AI"
+              question={question}
+              isPrimary={state.main === "answer"}
+              pending={actions.answer.pending}
+              why={refusal(me, "train_models")}
+              yesWhy={isStopped ? "Start again first: nothing changes while everything is stopped." : null}
+              error={actions.answer.error?.detail ?? null}
+              onAnswer={give}
+            />
+          </div>
+        ) : (
+          <p className="flex flex-wrap items-center gap-2 text-base" role="status">
+            <Chip tone={state.tone} className={state.tone === "muted" ? "bg-subtle text-secondary" : undefined}>
+              {state.label}
+            </Chip>
+            <span>
+              {state.sentence} {state.next}
+            </span>
+          </p>
+        )}
         {state.main === "copy" ? (
           <>
             <Button variant="primary" pending={actions.copy.pending} disabled={whyKeep !== null} onClick={copy}>
@@ -108,8 +138,12 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
       <ExamplesStep own={own} actions={actions} words={words} isPrimary={state.main === "add"} isLocked={isRunOn} canChange={canChange} why={whyKeep} />
       {canChange ? (
         <>
-          <ModelStep own={own} choices={choices} onChange={setChoices} hasKey={hasKey} me={me} isDone={own.models.length > 0} />
+          {/* Keyed by the run: a new one folds both questions, and the end of one leaves what a person is doing there. */}
+          <ModelStep key={`model ${run?.id}`} running={running?.model ?? null} own={own} choices={choices} onChange={setChoices} hasKey={hasKey} me={me} isDone={own.models.length > 0 || isRunOn} />
           <CostStep
+            key={`cost ${run?.id}`}
+            running={running?.cost ?? null}
+            isRunOn={isRunOn}
             own={own}
             spent={own.models.findLast((one) => one.way === "trained" && one.spent_usd !== null) ?? null}
             choices={choices}
@@ -119,7 +153,7 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
             hasRun={spending?.has_run_on_nebius ?? null}
             isPrimary={state.main === "train"}
             isDone={(own.models.length > 0 && state.main !== "train") || isRunOn}
-            why={refusal(me, "train_models") ?? (isRunOn ? "A training is not finished. Let it finish, or answer it." : null)}
+            why={refusal(me, "train_models")}
             onStarted={() => focusSoon("#the-training")}
           />
         </>
@@ -130,10 +164,10 @@ function Path({ own, run, actions, slug, words, me, isStopped }: Omit<Props, "id
           isDone
         />
       )}
-      {run ? <TrainStep run={run} actions={actions} words={words} me={me} isStopped={isStopped} isPrimary={state.main === "answer"} onAnswered={() => focusSoon("#the-training")} /> : null}
+      {run ? <TrainStep run={run} actions={actions} words={words} me={me} onAnswered={() => focusSoon("#the-training")} /> : null}
       <ExamStep own={own} run={run} />
       <RefereeStep own={own} run={run} />
-      <OpenStep own={own} run={run} actions={actions} me={me} isPrimary={state.main} canChange={canChange} />
+      <OpenStep own={own} run={run} actions={actions} me={me} isPrimary={state.main} canChange={canChange} isAsked={asked === "open_to_users"} />
     </div>
   );
 }

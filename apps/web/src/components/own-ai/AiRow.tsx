@@ -16,7 +16,7 @@ export function AiRow({ own, run, href, hasKey }: Loaded & { href: string; hasKe
       <div className="flex min-w-0 flex-1 basis-full flex-col items-start gap-1 sm:basis-1/2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="min-w-0 break-words text-base font-semibold">{own.name}</h3>
-          <Chip tone={state.tone}>{state.label}</Chip>
+          <Chip tone={state.tone} className={state.tone === "muted" ? "bg-subtle text-secondary" : undefined}>{state.label}</Chip>
         </div>
         <p className="line-clamp-2 break-words text-base text-secondary" title={own.goal}>
           {own.goal}

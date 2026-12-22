@@ -1,23 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { ChartCard } from "@/components/charts/ChartCard";
 import { LoadError } from "@/components/ui/LoadError";
 import { PageColumn } from "@/components/ui/PageColumn";
+import { CardRow } from "@/components/ui/CardRow";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { useOwnList, type Loaded } from "@/hooks/useOwnAi";
 import type { Me } from "@/lib/api/types";
 import { pageAt, withBusiness } from "@/lib/pages";
 import { refusal } from "@/lib/roles";
 import { useHealth } from "@/state/health";
 import { AiRow } from "./AiRow";
+import { HowItGoes } from "./HowItGoes";
 import { Results } from "./Results";
 import { SpendingStrip } from "./SpendingStrip";
 import { Stale } from "./Stale";
 import { StartForm } from "./StartForm";
 
 const PAGE = pageAt("/app/own-ai");
+const COMING = { finding: "", howToRead: "", source: "", table: { head: [], rows: [] } };
 
 export function ListView({ slug, me }: { slug: string; me: Me | null }) {
   const router = useRouter();
@@ -37,9 +40,20 @@ export function ListView({ slug, me }: { slug: string; me: Me | null }) {
   return (
     <PageColumn>
       <PageHeader title={PAGE.name} question={PAGE.question} />
+      <HowItGoes />
       <SpendingStrip me={me} paid={paid} />
       {error ? all ? <Stale error={error} /> : <LoadError error={error} onRetry={reload} /> : null}
-      {!all && !error ? <Skeleton className="h-band" /> : null}
+      {!all && !error ? (
+        <Section title="How they did" line="Each AI's exam, and what it learns from.">
+          <CardRow columns={2}>
+            {["The score on a sealed exam, with the range it could have.", "How many examples each AI has, and where they came from."].map((shows) => (
+              <ChartCard key={shows} words={{ ...COMING, shows }} waiting={{ kind: "rows" }}>
+                {() => null}
+              </ChartCard>
+            ))}
+          </CardRow>
+        </Section>
+      ) : null}
       {all ? (
         <>
           <Results all={all} />

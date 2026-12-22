@@ -10,11 +10,13 @@ interface Props {
   /** Said under the name while open, when the content says the answer itself. */
   openLine?: string;
   isDone: boolean;
+  /** Kept in sight while folded. */
+  folded?: ReactNode;
   children?: ReactNode;
 }
 
 /** One question of the path. A finished one folds to a line that says its answer. */
-export function Step({ title, answer, openLine = answer, isDone, children }: Props) {
+export function Step({ title, answer, openLine = answer, isDone, folded, children }: Props) {
   // Folding is decided when the step first appears and after that by a press: a live change never closes it.
   const [isOpen, setOpen] = useState(!isDone);
   if (!isDone && !isOpen) setOpen(true);
@@ -30,7 +32,7 @@ export function Step({ title, answer, openLine = answer, isDone, children }: Pro
         ) : null
       }
     >
-      {isOpen ? children : null}
+      {isOpen ? children : folded}
     </Section>
   );
 }

@@ -25,7 +25,7 @@ const STATES: Record<StateKey, Omit<State, "key">> = {
   ready_open: { label: "Open to users", tone: "safe", sentence: "Anyone with its address can ask it. It is finished, and nobody can change it.", next: "Make a copy to work on.", main: "copy" },
   ready_closed: { label: "Not open", tone: "muted", sentence: "It is not open: it has no tested model. Its examples can be copied.", next: "Make a copy to work on.", main: "copy" },
   training: { label: "Training", tone: "accent", sentence: "It is being trained now.", next: "Follow the steps below, or stop it.", main: null },
-  asking: { label: "Waits for you", tone: "warn", sentence: "The training waits for your answer.", next: "Answer it under Training.", main: "answer" },
+  asking: { label: "Waits for you", tone: "warn", sentence: "The training waits for your answer.", next: "Open it and answer.", main: "answer" },
   asleep: { label: "Asleep", tone: "muted", sentence: "It is open to users, but its machine is asleep and costs nothing.", next: "Wake it when someone needs it.", main: "wake" },
   waking: { label: "Waking", tone: "accent", sentence: "Its machine is starting. This takes a few minutes and is paid for.", next: "Wait until it says open.", main: null },
   open: { label: "Open to users", tone: "safe", sentence: "Anyone with its address can ask it.", next: "Send people to its page.", main: null },

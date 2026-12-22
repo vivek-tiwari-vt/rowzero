@@ -1,12 +1,15 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Field } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
 import { useClaim } from "@/hooks/useOwnAi";
 import type { ClaimVerdict, OwnAiOut, WorkflowRun } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { shownModel } from "@/lib/own-ai/state";
 import { CHECK_OUTCOMES, CHECKS, checkSentence } from "@/lib/own-ai/words";
 import { Step } from "./Step";
@@ -45,6 +48,7 @@ export function RefereeStep({ own, run }: { own: OwnAiOut; run: WorkflowRun | nu
         </ul>
         <div>
           <Button className="-ml-3" aria-expanded={hasSeals} onClick={() => setSeals(!hasSeals)}>
+            <Icon as={ChevronRight} className={cn("transition-transform", hasSeals && "rotate-90")} />
             For engineers
           </Button>
           <Disclosure open={hasSeals}>
@@ -58,6 +62,7 @@ export function RefereeStep({ own, run }: { own: OwnAiOut; run: WorkflowRun | nu
             if (!claim.pending && text.trim()) void claim.run(model.id, text.trim());
           }}
         >
+          <p className="basis-full text-dense text-secondary">Type a score. The referee checks it against the stored answers.</p>
           <div className="min-w-0 flex-1">
             <Field label="Try to fool it: claim a score" value={text} maxLength={400} placeholder="This AI scores 97" onChange={(event) => setText(event.target.value)} />
           </div>

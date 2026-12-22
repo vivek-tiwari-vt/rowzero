@@ -30,12 +30,15 @@ interface Props {
   /** Whether a job has ever run at Nebius. */
   hasRun: boolean | null;
   isPrimary: boolean;
+  isRunOn: boolean;
+  /** What the run that is on has agreed to; null when none is. */
+  running: string | null;
   isDone: boolean;
   why: string | null;
   onStarted: () => void;
 }
 
-export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRun, isPrimary, isDone, why, onStarted }: Props) {
+export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRun, isPrimary, isRunOn, running, isDone, why, onStarted }: Props) {
   const trains = choices.ways.includes("trained");
   const needsModel = trains && !choices.base;
   const { estimate, isStale, error, reload } = useEstimate(own.id, needsModel ? null : choices, `${own.examples}`);
@@ -78,7 +81,7 @@ export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRu
   };
 
   return (
-    <Step title="What will it cost?" answer={`${(spent && estimatedAndSpent(spent)) ?? sentence}.`} openLine="Low and high, for all its parts together." isDone={isDone}>
+    <Step title="What will it cost?" answer={running ?? `${(spent && estimatedAndSpent(spent)) ?? sentence}.`} openLine="Low and high, for all its parts together." isDone={isDone}>
       <div ref={step} tabIndex={-1} aria-busy={isStale && !needsModel} className={cn("flex flex-col items-start gap-4", isStale && estimate && "opacity-60")}>
         <h3 className="text-figure font-medium">{sentence}</h3>
         {caveat ? <p className="text-dense text-warn">{caveat}</p> : null}
@@ -128,17 +131,22 @@ export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRu
           </Checkbox>
         ) : null}
         {cantRent ? <p className="text-base text-warn">{cantRent}</p> : null}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant={isPrimary ? "primary" : "quiet"} pending={train.pending} disabled={switchTo ? isStale : blocked !== null} onClick={() => (switchTo ? onChange(withWays(choices, switchTo)) : void start())}>
-            {button.label}
-          </Button>
-          {simpleOnly ? (
-            <Button variant="quiet" onClick={() => choose(withWays(choices, ["simple"]))}>
-              Use word counting only, for $0.00
-            </Button>
-          ) : null}
-        </div>
-        {blocked && !switchTo && blocked !== cantRent ? <p className="text-dense text-secondary">{blocked}</p> : null}
+        {/* While a run is on or waits there is nothing to start. */}
+        {isRunOn ? null : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant={isPrimary ? "primary" : "quiet"} pending={train.pending} disabled={switchTo ? isStale : blocked !== null} onClick={() => (switchTo ? onChange(withWays(choices, switchTo)) : void start())}>
+                {button.label}
+              </Button>
+              {simpleOnly ? (
+                <Button variant="quiet" onClick={() => choose(withWays(choices, ["simple"]))}>
+                  Use word counting only, for $0.00
+                </Button>
+              ) : null}
+            </div>
+            {blocked && !switchTo && blocked !== cantRent ? <p className="text-dense text-secondary">{blocked}</p> : null}
+          </>
+        )}
         {train.error ? (
           <p className="text-dense text-critical" role="alert">
             {train.error.detail}

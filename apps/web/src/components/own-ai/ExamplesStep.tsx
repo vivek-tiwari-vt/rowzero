@@ -7,8 +7,9 @@ import type { OwnActions } from "@/hooks/useOwnAi";
 import type { ColorKey } from "@/lib/charts";
 import type { OwnAiOut } from "@/lib/api/types";
 import { integer } from "@/lib/format";
+import { cssVar } from "@/lib/palette";
 import type { IndustryWords } from "@/lib/labels";
-import { problemsFinding, sourceFinding, splitFinding } from "@/lib/own-ai/findings";
+import { examplesLine, problemsFinding, sourceFinding, splitFinding } from "@/lib/own-ai/findings";
 import { FEWEST } from "@/lib/own-ai/state";
 import { FOUND, PARTS, SOURCES } from "@/lib/own-ai/words";
 import { AddExamples } from "./AddExamples";
@@ -37,10 +38,22 @@ export function ExamplesStep({ own, actions, words, isPrimary, isLocked, canChan
   const parts = entries.map((entry, index) => ({ ...entry, color: COLOURS[index % COLOURS.length] }));
   const problems = (Object.keys(FOUND) as (keyof typeof FOUND)[]).flatMap((check) => (own.by_check[check] ? [{ id: check, label: FOUND[check], value: own.by_check[check]! }] : []));
   const title = split ? splitFinding(own.by_part) : sourceFinding(own.examples, parts.length);
-  const answer = own.examples ? `${integer(own.examples)} ${own.examples === 1 ? "example" : "examples"}${own.examples < FEWEST ? `, ${FEWEST} are needed` : ""}.` : "None yet.";
+  const answer = !own.examples ? "None yet." : own.examples < FEWEST ? `${integer(own.examples)} ${own.examples === 1 ? "example" : "examples"}, ${FEWEST} are needed.` : examplesLine(own.examples, split, parts);
 
   return (
-    <Step title="What does it learn from?" answer={answer} isDone={own.examples >= FEWEST}>
+    <Step
+      title="What does it learn from?"
+      answer={answer}
+      isDone={own.examples >= FEWEST}
+      folded={
+        own.examples ? (
+          // shortcut: by group or source, not by answer: the API counts no examples per answer (OwnAiOut.by_answer would do it).
+          <div aria-hidden title={parts.map((p) => `${p.label}: ${integer(p.value)}`).join(", ")} className="flex h-2 w-full max-w-prose gap-0.5">
+            {parts.map((p) => (p.value ? <span key={p.label} className="min-w-1 rounded-sm" style={{ flexGrow: p.value, flexBasis: 0, background: cssVar(p.color) }} /> : null))}
+          </div>
+        ) : null
+      }
+    >
       <div className="flex flex-col gap-4">
         {/* One under the other: a one-line bar beside a list of bars would leave a card half empty. */}
         {own.examples ? (

@@ -62,3 +62,15 @@ export const costCaveat = (hasRun: boolean | null, estimate: Pick<Estimate, "hig
   if (hasRun !== true) return "Worked out from the price list, not yet run on Nebius.";
   return estimate.speed_basis === "worked_out" ? "Worked out, not yet measured on this graphics card." : null;
 };
+
+/** The price on one of the three ways' cards. `estimate` is for that way alone. */
+export function wayPrice(way: OwnModelOut["way"], estimate: Pick<Estimate, "low_usd" | "high_usd" | "chosen"> | null, base: string | null | undefined, failed = false): string {
+  if (way === "simple") return "Free";
+  if (way === "trained" && !base) return "Price shown when you choose a model";
+  if (!estimate) return failed ? "The price could not be read" : "Working out the price…";
+  const { low_usd: low, high_usd: high } = estimate;
+  if (way === "trained" && !estimate.chosen) return "No card here holds this model";
+  if (high === 0) return "Free";
+  if (way === "instructions" && high < 0.1) return "A few cents";
+  return low === high ? `About ${money(high)}` : `${money(low)} to ${money(high)}`;
+}

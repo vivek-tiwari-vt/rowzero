@@ -9,7 +9,7 @@ import { Mark } from "./Mark";
 import { Plot } from "./Plot";
 
 /** One row per step, drawn where it really started and for as long as it really took. */
-export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepBar[]; totalMs: number; onPick?: (id: string) => void }) {
+export function StepTimeline({ steps, totalMs, onPick, hideSlowest }: { steps: readonly StepBar[]; totalMs: number; onPick?: (id: string) => void; /** For a card whose title already says it. */ hideSlowest?: boolean }) {
   const { bars, slowest } = timeline(steps, totalMs);
 
   return (
@@ -39,13 +39,13 @@ export function StepTimeline({ steps, totalMs, onPick }: { steps: readonly StepB
                 <span className="relative h-2 min-w-0 flex-1">
                   <span className="move grow-x absolute inset-y-0 rounded-sm" style={{ left: `min(${left}%, calc(100% - 2px))`, width: `${width}%`, minWidth: 2, background: cssVar(color), transformOrigin: "left", ...drawAt(index, bars.length) }} />
                 </span>
-                <span className={cn("shrink-0 text-right", step.id === slowest?.id ? "font-medium text-primary" : "text-muted")} style={{ width: 64 }}>
+                <span className={cn("shrink-0 whitespace-nowrap text-right", step.id === slowest?.id ? "font-medium text-primary" : "text-muted")} style={{ width: 80 }}>
                   {time}
                 </span>
               </Mark>
             );
           })}
-          {slowest ? (
+          {slowest && !hideSlowest ? (
             <p className="px-1 pt-2 text-dense text-secondary">
               The slowest step was {slowest.label}: {stepTime(slowest.durationMs, totalMs)} of {stepTime(totalMs, totalMs)}.
             </p>

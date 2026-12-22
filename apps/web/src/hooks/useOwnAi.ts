@@ -115,6 +115,14 @@ export function useEstimate(id: string, choices: TrainChoices | null, signal: st
   return { estimate: choices ? (load.data?.estimate ?? null) : null, isStale: load.data?.key !== key, error: load.error, reload: load.reload };
 }
 
+/** What training from each of these models would cost, by name. The last answers stay, marked stale, while new ones are asked for. */
+export function useEstimates(id: string, bases: readonly string[], rounds: number, written: number, signal: string) {
+  const key = JSON.stringify([id, bases, rounds, written, signal]);
+  const one = (base: string) => estimateOwnAi(id, { ways: ["trained"], base, rounds, written_examples: written, gpu: null }).catch(() => null);
+  const load = useLoad(async () => ({ key, all: Object.fromEntries(await Promise.all(bases.map(async (base) => [base, await one(base)] as const))) }), key);
+  return { estimates: load.data?.all ?? null, isStale: load.data?.key !== key };
+}
+
 export function useClaim() {
   return useAction((modelId: string, text: string) => claimOwnModel(modelId, text));
 }

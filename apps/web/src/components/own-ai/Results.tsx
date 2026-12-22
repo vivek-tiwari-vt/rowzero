@@ -6,40 +6,49 @@ import { Section } from "@/components/ui/Section";
 import type { Loaded } from "@/hooks/useOwnAi";
 import type { ColorKey, LadderRow } from "@/lib/charts";
 import { integer } from "@/lib/format";
-import { scoresFinding, sourceFinding } from "@/lib/own-ai/findings";
+import { examFinding, scoresFinding, sourceFinding } from "@/lib/own-ai/findings";
+import { guessLines, storyHeight, storyRows } from "@/lib/own-ai/later";
 import { shownModel } from "@/lib/own-ai/state";
 import { SOURCES, WAYS } from "@/lib/own-ai/words";
+import { ByAnswerCard } from "./ByAnswerCard";
 
 const COLOURS: ColorKey[] = ["series-1", "series-2", "series-4", "series-5", "series-3", "series-6"];
 
-/** All the AIs side by side: how each did in its exam, and what it learns from. */
+/** How the trained AIs did. One alone is not ranked against itself: it shows its own exam, answer by answer. */
 export function Results({ all }: { all: readonly Loaded[] }) {
-  const scores = all.flatMap(({ own, run }): LadderRow[] => {
+  const sat = all.flatMap(({ own, run }) => {
     const model = shownModel(own, run);
-    return model?.exam ? [{ id: own.id, label: own.name, value: model.exam.after, low: model.exam.low, high: model.exam.high, note: WAYS[model.way].name }] : [];
+    return model?.exam ? [{ own, model, exam: model.exam }] : [];
   });
+  const scores: LadderRow[] = sat.map(({ own, model, exam }) => ({ id: own.id, label: own.name, value: exam.after, low: exam.low, high: exam.high, note: WAYS[model.way].name }));
   const used = (Object.keys(SOURCES) as (keyof typeof SOURCES)[]).filter((source) => all.some(({ own }) => own.by_source[source]));
   const sources = used.map((source, index) => ({ source, label: SOURCES[source], color: COLOURS[index % COLOURS.length] }));
   const rows = all.flatMap(({ own }) => (own.examples ? [{ id: own.id, label: own.name, parts: sources.map((one) => ({ label: one.label, color: one.color, value: own.by_source[one.source] ?? 0 })) }] : []));
   if (!scores.length && !rows.length) return null;
   const total = all.reduce((sum, { own }) => sum + own.examples, 0);
+  const only = sat.length === 1 ? sat[0] : null;
+  const byAnswer = only ? Object.entries(only.exam.by_answer).map(([label, value]) => ({ id: label, label, value })) : [];
+  // One alone: a row for each score it has, as high as the bars beside them.
+  const ladder = only ? storyRows(only.exam, only.model, false) : scores;
   return (
-    <Section title="How they did" line="Each AI's exam, and what it learns from.">
+    <Section title="How they did" line={only ? `${only.own.name} is the one AI here that has sat an exam.` : "Each AI's exam, and what it learns from."}>
       <CardRow columns={2}>
         {scores.length ? (
           <ChartCard
             words={{
-              finding: scoresFinding(scores),
-              shows: "Each AI's score on its own sealed exam, with the range it could have. For a writing job it is how often its answer was preferred.",
-              howToRead: "The dot is the score. The line is where it would lie in 95 of 100 such exams. The exams differ, so compare with care.",
+              finding: only ? examFinding(only.own.kind, only.exam.before, only.exam.after, only.exam.outcome) : scoresFinding(scores),
+              shows: "The score on a sealed exam, with the range it could have. For a writing job it is how often its answer was preferred.",
+              howToRead: only ? "Each dot is a score. The line is where the exam score would lie in 95 of 100 such exams." : "The dot is the score. The line is where it would lie in 95 of 100 such exams. The exams differ, so compare with care.",
               source: "The stored answers to each AI's exam examples.",
-              table: { head: ["AI", "Score", "Low", "High"], rows: scores.map((r) => [r.label, Math.round(r.value), Math.round(r.low), Math.round(r.high)]) },
+              table: { head: [only ? "Score of" : "AI", "Score", "Low", "High"], rows: ladder.map((r) => [r.label, Math.round(r.value), ...[r.low, r.high].map((end) => (Number.isFinite(end) ? Math.round(end) : "Not measured"))]) },
             }}
           >
-            {() => <ScoreLadder rows={scores} domain={[0, 100]} notes />}
+            {() => <ScoreLadder rows={ladder} domain={[0, 100]} notes lines={only ? [] : guessLines(sat.map((one) => one.model))} rowHeight={only ? storyHeight(ladder.length, byAnswer.length) : undefined} />}
           </ChartCard>
         ) : null}
-        {rows.length ? (
+        {byAnswer.length ? (
+          <ByAnswerCard rows={byAnswer} />
+        ) : rows.length ? (
           <ChartCard
             legend={sources}
             words={{

@@ -26,3 +26,21 @@ export function parsePasted(text: string): Pasted {
 
 /** The answers of a sorting job, one a line, each once. */
 export const listedAnswers = (text: string): string[] => [...new Set(text.split("\n").map((line) => line.trim()).filter(Boolean))];
+
+/** A finished form to look at, said on screen to be an example. */
+export const EXAMPLES = {
+  sort: {
+    name: "Shop message sorter",
+    goal: "Sort a customer's message into one of these topics.",
+    answers: ["Delivery", "Refund", "Account"],
+    message: "Where is my parcel? It was due on Monday.",
+    reply: "Delivery",
+  },
+  write: {
+    name: "Shop replies",
+    goal: "Write a short, polite reply to a customer's message.",
+    answers: [] as string[],
+    message: "Where is my parcel? It was due on Monday.",
+    reply: "I am sorry it is late. I will check where it is and write to you today.",
+  },
+} as const;

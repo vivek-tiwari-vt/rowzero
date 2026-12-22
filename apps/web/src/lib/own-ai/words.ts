@@ -78,22 +78,50 @@ const FIT: Record<HubModel["fit"], string> = {
   cannot: "Cannot be trained here",
 };
 
-export const LICENCE_USE: Record<HubModel["licence_use"], string> = {
-  open: "Free to use, for business too",
-  read_first: "Read the licence before you use it",
-  not_for_business: "Not for business: it can be tried, never opened to users",
-};
-
 /** "Cannot be trained here: it is private." */
 export const fitSentence = (model: Pick<HubModel, "fit" | "reasons">): string =>
   `${FIT[model.fit]}${model.reasons.length ? `: ${model.reasons.map((reason) => FIT_REASONS[reason]).join(", and ")}` : ""}.`;
 
+/** The names in services/own_ai/hub.py SUGGESTED, smallest first; the API marks them but has no list of them. */
+export const SUGGESTED = ["HuggingFaceTB/SmolLM2-360M-Instruct", "Qwen/Qwen3-1.7B", "Qwen/Qwen3-4B", "nvidia/Llama-3.1-Nemotron-Nano-8B-v1"];
+
+export const LICENCE_SHORT: Record<HubModel["licence_use"], string> = {
+  open: "Free, for business too",
+  read_first: "Read it first",
+  not_for_business: "Not for business",
+};
+
+/** "Word counting, and a model of your own (not chosen yet)." */
+export function waysLine(ways: readonly Way[], base: string | null | undefined): string {
+  const names = ways.map((way, index) => {
+    const name = index ? WAYS[way].name[0].toLowerCase() + WAYS[way].name.slice(1) : WAYS[way].name;
+    return way === "trained" ? `${name} (${base ? `from ${base}` : "not chosen yet"})` : name;
+  });
+  const last = names.pop() ?? "";
+  return names.length ? `${names.join(", ")}, and ${last}.` : `${last}.`;
+}
+
+/** The six steps from a job to an open AI: what it does and what you do. */
+export const HOW_STEPS = [
+  { id: "job", name: "Say the job", text: "You write what it should do. It sets the job up." },
+  { id: "examples", name: "Gather examples", text: "You add texts with their answers. It cleans them." },
+  { id: "price", name: "See the price", text: "Word counting is free. A model of your own needs a rented Nebius graphics card: you see the price before anything is rented." },
+  { id: "train", name: "Train", text: "You approve. It trains while you watch." },
+  { id: "exam", name: "Sit a sealed exam", text: "It answers examples it never saw. A referee checks the score." },
+  { id: "open", name: "Open it to users", text: "You open it. It gets a page where people ask it." },
+] as const;
+
 export const sizeWords = (weights: number | null): string =>
-  weights === null ? "size not stated" : weights >= 1e9 ? `${Number((weights / 1e9).toFixed(1))} billion` : `${integer(Math.round(weights / 1e6))} million`;
+  weights === null ? "size not stated" : weights >= 1e9 ? `${Number((weights / 1e9).toFixed(1))}\u00a0billion` : `${integer(Math.round(weights / 1e6))}\u00a0million`;
 
 /** A size a stranger can compare, above the model's own name. */
 export const sizeClass = (weights: number | null): string =>
   weights === null ? "Size not stated" : `${weights < 1e9 ? "Small" : weights < 5e9 ? "Middle-sized" : "Large"}, ${sizeWords(weights)}`;
+
+/** The first answers to show as chips. A given one past them takes the last place, so the list never grows. */
+export function shownAnswers(answers: readonly string[], given: string | null, most = 8): string[] {
+  return given === null || answers.indexOf(given) < most ? answers.slice(0, most) : [...answers.slice(0, most - 1), given];
+}
 
 export const makerOf = (name: string): string => name.split("/")[0];
 

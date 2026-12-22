@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import type { CheckResult, Estimate, GpuChoice, OwnModelOut } from "../api/types.ts";
-import { compareGpu, costCaveat, costSentence, estimatedAndSpent, spentMoney, trainButton, withWays } from "./cost.ts";
+import { compareGpu, costCaveat, costSentence, estimatedAndSpent, spentMoney, trainButton, wayPrice, withWays } from "./cost.ts";
 import { listedAnswers, parsePasted } from "./examples.ts";
-import { byAnswerFinding, costFinding, examFinding, lossFinding, problemsFinding, scoresFinding } from "./findings.ts";
+import { byAnswerFinding, costFinding, examplesLine, examFinding, lossFinding, problemsFinding, scoresFinding, sizeCostFinding } from "./findings.ts";
 import { blockedBy, licenceUse, sourceNote, visitorNote } from "./licence.ts";
+import { guessLines, samplesOf, storyHeight, storyRows } from "./later.ts";
 import { hourPrice, shownModel, stateOf, type StateKey } from "./state.ts";
-import { ownQuestion } from "./steps.ts";
-import { checkSentence, fitSentence, sizeClass, sizeWords } from "./words.ts";
+import { chosenLines, ownQuestion } from "./steps.ts";
+import { checkSentence, fitSentence, shownAnswers, sizeClass, sizeWords, waysLine } from "./words.ts";
 
 // Every state has a sentence, a next step and at most one main button.
 const model = (status: OwnModelOut["status"], outcome: "passed" | "blocked" = "passed") => ({ id: "m", status, referee: { outcome } }) as unknown as OwnModelOut;
@@ -73,14 +74,16 @@ assert.deepEqual(parsePasted("Where is my card? | card\n\nbad line\na | b | c\nx
 assert.deepEqual(listedAnswers(" a \nb\n\na"), ["a", "b"]);
 
 assert.equal(fitSentence({ fit: "cannot", reasons: ["too_large"] }), "Cannot be trained here: it is too large for one graphics card.");
-assert.equal(sizeWords(1.7e9), "1.7 billion");
-assert.equal(sizeWords(360e6), "360 million");
+assert.equal(sizeWords(1.7e9), "1.7\u00a0billion");
+assert.equal(sizeWords(360e6), "360\u00a0million");
 assert.equal(sizeWords(null), "size not stated");
 
 assert.equal(problemsFinding([]), "The clean-up found nothing wrong");
 assert.equal(costFinding([{ label: "Disk", high: 0 }]), "Nothing costs money");
-assert.equal(examFinding("sort", 40, 72, "better"), "It scored 72 out of 100, 32 above before (better)");
-assert.match(examFinding("sort", null, 72, "nothing_live"), /no score from before/);
+assert.equal(examFinding("sort", 40, 72, "better"), "It scored 72 out of 100, up from 40 before training");
+assert.equal(examFinding("sort", null, 72, "nothing_live"), "It scored 72 out of 100");
+assert.equal(examFinding("sort", 61, 97, "same"), "It scored 97 out of 100, up from 61 before training (too close to tell)");
+assert.equal(examFinding("sort", 80, 70, "worse"), "It scored 70 out of 100, down from 80 before training");
 assert.equal(examFinding("write", null, 70, "better"), "Its answer was preferred in 70 of 100, better than before training");
 assert.equal(lossFinding([[10, 0.8, null], [20, 1.1, 1.2]]), "The error rose from 0.80 to 1.10 over 20 steps");
 assert.match(lossFinding([[10, 1.1, null], [20, 0.8, null]]), /fell from 1\.10 to 0\.80/);
@@ -125,6 +128,66 @@ assert.equal(spentMoney(1.297), "$1.29");
 assert.equal(estimatedAndSpent({ estimated_low_usd: 0.4, estimated_high_usd: 1.25, spent_usd: 0.61 }), "Estimated $0.40 to $1.25, it cost $0.61");
 assert.equal(estimatedAndSpent({ estimated_low_usd: null, estimated_high_usd: null, spent_usd: 0 }), null);
 assert.equal(visitorNote(null), "Its source states no licence.");
-assert.equal(sizeClass(360e6), "Small, 360 million");
+assert.equal(sizeClass(360e6), "Small, 360\u00a0million");
 assert.deepEqual(parsePasted(`${"x".repeat(4001)} | billing`), { rows: [], bad: [], long: [1] });
 assert.match(byAnswerFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /"a", 50/);
+
+assert.equal(waysLine(["simple"], null), "Word counting.");
+assert.equal(waysLine(["simple", "trained"], null), "Word counting, and a model of your own (not chosen yet).");
+assert.equal(waysLine(["trained"], "a/b"), "A model of your own (from a/b).");
+assert.equal(waysLine(["simple", "instructions", "trained"], "a/b"), "Word counting, written instructions, and a model of your own (from a/b).");
+
+const priced = (weights: number | null, low: number, high: number) => ({ weights, low, high });
+assert.equal(sizeCostFinding([]), "What training would cost from each model");
+assert.equal(sizeCostFinding([priced(4e9, 1, 2), priced(null, 9, 9)]), "What training would cost from each model");
+assert.equal(sizeCostFinding([priced(4e9, 0.3, 0.9), priced(3e8, 0.16, 0.56)]), "The largest costs about $0.24 more to train than the smallest");
+assert.equal(sizeCostFinding([priced(3e8, 1, 2), priced(4e9, 1, 2)]), "The largest and the smallest cost about the same to train");
+assert.match(sizeCostFinding([priced(3e8, 2, 2), priced(4e9, 1, 1)]), /\$1\.00 less/);
+// The largest without a price, or unread, is never passed over for the next one.
+const unpriced = { weights: 8e9, low: null, high: null };
+assert.equal(sizeCostFinding([priced(3e8, 1, 2), priced(4e9, 3, 4), unpriced]), "What training would cost from each model");
+assert.equal(sizeCostFinding([priced(3e8, 1, 2), priced(4e9, 3, 4), priced(null, 5, 6)]), "What training would cost from each model");
+
+// Fields the server adds later: nothing is shown until they are there.
+assert.deepEqual(guessLines([{}, { guess_score: null }]), []);
+assert.deepEqual(guessLines([{ guess_score: 25 }, { guess_score: 25 }]), [{ value: 25, label: "guessing" }]);
+assert.deepEqual(guessLines([{ guess_score: 25 }, { guess_score: 50 }]), []);
+assert.deepEqual(guessLines([null]), []);
+assert.deepEqual(samplesOf({}), []);
+assert.deepEqual(samplesOf({ samples: ["a", 1, " ", "b", "c", "d"] }), ["a", "b", "c"]);
+
+assert.equal(wayPrice("simple", null, null), "Free");
+assert.equal(wayPrice("trained", null, null), "Price shown when you choose a model");
+assert.equal(wayPrice("trained", estimate({}), "a/b"), "$0.40 to $1.25");
+assert.equal(wayPrice("trained", estimate({ chosen: null }), "a/b"), "No card here holds this model");
+assert.equal(wayPrice("instructions", estimate({ low_usd: 0.01, high_usd: 0.04 }), null), "A few cents");
+assert.equal(wayPrice("instructions", estimate({}), null), "$0.40 to $1.25");
+assert.equal(wayPrice("instructions", null, null), "Working out the price…");
+assert.equal(wayPrice("instructions", null, null, true), "The price could not be read");
+
+// A run that is on is described from its own steps, never from the form.
+const unknown = "Chosen when this training started.";
+assert.deepEqual(chosenLines(ran(["agree_cost", {}])), { model: unknown, cost: unknown });
+const asking = chosenLines(ran(["agree_cost", { base: "a/b", approved_usd: 0.8, limit_usd: 1.3 }]));
+assert.equal(asking.model, "With a model of your own, from a/b.");
+assert.equal(asking.cost, "It could now cost up to $1.30; you agreed to $0.80.");
+assert.equal(chosenLines(ran(["agree_cost", { base: "a/b", approved_usd: 1.3, limit_usd: 1.3 }])).cost, "You agreed to at most $1.30.");
+assert.equal(chosenLines(ran(["agree_cost", { approved_usd: 1.3 }], ["train_on_gpu", { spent_usd: 0.44 }])).cost, "It has cost $0.44 of the $1.30 you agreed to.");
+
+const names = Array.from({ length: 12 }, (_, i) => `a${i}`);
+for (const given of [null, "not listed", ...names]) {
+  const shown = shownAnswers(names, given);
+  assert.equal(shown.length, 8);
+  if (given !== null && names.includes(given)) assert.ok(shown.includes(given), given);
+}
+
+const exam = { after: 97, low: 93, high: 99, before: 61 as number | null };
+assert.deepEqual(storyRows(exam, { guess_score: 17 }, true).map((row) => [row.id, row.value]), [["guessing", 17], ["before", 61], ["after", 97]]);
+assert.deepEqual(storyRows({ ...exam, before: null }, {}, false).map((row) => row.label), ["Its score"]);
+assert.equal(storyHeight(2, 6), 96);
+assert.equal(storyHeight(3, 2), 40);
+assert.equal(storyHeight(2, 0), undefined);
+
+assert.equal(examplesLine(1000, true, [{ label: "", value: 600 }, { label: "", value: 200 }, { label: "", value: 200 }]), "1,000 examples: 600 to learn from, 200 to try out on, and 200 for the final exam.");
+assert.equal(examplesLine(40, false, [{ label: "Past orders", value: 40 }]), "40 examples.");
+assert.equal(examplesLine(1050, true, [{ label: "", value: 600 }, { label: "", value: 200 }, { label: "", value: 200 }]), "1,050 examples.");

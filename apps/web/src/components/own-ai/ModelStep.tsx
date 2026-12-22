@@ -1,12 +1,12 @@
 "use client";
 
-import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Select";
 import type { Me, OwnAiOut, TrainChoices } from "@/lib/api/types";
 import { withWays } from "@/lib/own-ai/cost";
-import { WAYS, type Way } from "@/lib/own-ai/words";
+import { WAYS, waysLine, type Way } from "@/lib/own-ai/words";
 import { HubPicker } from "./HubPicker";
 import { Step } from "./Step";
+import { WayCard } from "./WayCard";
 
 interface Props {
   own: OwnAiOut;
@@ -16,12 +16,14 @@ interface Props {
   hasKey: boolean | null;
   me: Me | null;
   isDone: boolean;
+  /** What a run that is on was started with; null when none is, and the form says it. */
+  running: string | null;
 }
 
 const ROUNDS = ["1", "2", "3", "5", "10"].map((value) => ({ value, label: value }));
 const WRITTEN = ["0", "50", "100", "200", "500"].map((value) => ({ value, label: value === "0" ? "None" : value }));
 
-export function ModelStep({ own, choices, onChange, hasKey, me, isDone }: Props) {
+export function ModelStep({ own, choices, onChange, hasKey, me, isDone, running }: Props) {
   const why = (way: Way): string | null =>
     way === "simple" && own.kind === "write" ? "It only sorts, and this job writes." : way === "instructions" && hasKey === false ? "This needs a Token Factory key, which is not connected." : null;
   const toggle = (way: Way, isOn: boolean) => {
@@ -30,17 +32,13 @@ export function ModelStep({ own, choices, onChange, hasKey, me, isDone }: Props)
     if (ways.length) onChange({ ...withWays(choices, ways), gpu: choices.gpu });
   };
   return (
-    <Step title="Which model?" answer={choices.ways.map((way) => WAYS[way].name).join(", ") + (choices.ways.includes("trained") ? (choices.base ? `, from ${choices.base}` : ", not chosen yet") : "") + "."} isDone={isDone}>
+    <Step title="Which model?" answer={running ?? waysLine(choices.ways, choices.base)} isDone={isDone}>
       <div className="flex flex-col gap-4">
         <p className="max-w-prose text-base text-secondary">Choose one way or several. They all sit the same exam, so you see which is worth it.</p>
-        <ul className="flex flex-col gap-2">
+        <ul className="grid gap-4 lg:grid-cols-3">
           {(Object.keys(WAYS) as Way[]).map((way) => (
-            <li key={way} className="flex flex-col">
-              <Checkbox checked={choices.ways.includes(way)} disabled={why(way) !== null} onChange={(isOn) => toggle(way, isOn)}>
-                <span className="font-medium text-primary">{WAYS[way].name}</span>
-              </Checkbox>
-              <p className="pl-6 text-dense text-secondary">{why(way) ?? WAYS[way].does}</p>
-              <p className="pl-6 text-micro text-muted">{WAYS[way].real}</p>
+            <li key={way} className="min-w-0">
+              <WayCard way={way} ownId={own.id} choices={choices} signal={`${own.examples}`} why={why(way)} onToggle={(isOn) => toggle(way, isOn)} />
             </li>
           ))}
         </ul>
@@ -64,7 +62,7 @@ export function ModelStep({ own, choices, onChange, hasKey, me, isDone }: Props)
             ) : null}
           </div>
         ) : null}
-        {choices.ways.includes("trained") ? <HubPicker ownId={own.id} rounds={choices.rounds ?? 3} signal={`${own.examples}`} base={choices.base ?? null} me={me} onPick={(base) => onChange({ ...choices, base, gpu: null })} /> : null}
+        {choices.ways.includes("trained") ? <HubPicker ownId={own.id} rounds={choices.rounds ?? 3} written={choices.written_examples ?? 0} signal={`${own.examples}`} base={choices.base ?? null} me={me} onPick={(base) => onChange({ ...choices, base, gpu: null })} /> : null}
       </div>
     </Step>
   );
