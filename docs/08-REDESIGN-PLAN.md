@@ -1,3 +1,4 @@
+> Replaced: this is the plan as approved on 2026-12-21; what is built now is described in `docs/03-DESIGN-SYSTEM-AND-FRONTEND.md` and `docs/09-PLATFORM-SPEC.md`.
 # Redesign Plan: Calm Screens, Explained Charts, Real Automation, Nothing Hidden
 
 Status: **approved 2026-12-21 UTC, Stage A being built.** Mock-up: `docs/mockups/redesign.html`.

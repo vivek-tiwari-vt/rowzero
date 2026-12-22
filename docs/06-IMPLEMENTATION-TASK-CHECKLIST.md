@@ -82,3 +82,35 @@ Automated proof for every ticked line: `npm run typecheck`, `npm run lint`, `npm
 - [ ] (live, needs Nebius GPU) Benchmark run on `kumo-tlp+kumo-tabular-large-cuda`
 - [x] Verify `make dev` (compose up --build) boots cleanly from a fresh clone and serves zero-login judge mode on `http://localhost:3000` (clone of `6dba0f2`, plain `make dev`, end-to-end suite pointed at it: 40 pass, 1 skipped)
 - [x] Final audit of `README.md`, architecture diagram, and Devpost compliance checklist in `docs/04-TESTING-EVALS-AND-SUBMISSION.md` (the Devpost boxes themselves stay open until submission)
+
+---
+
+The lists above are the first edition's plan, kept as they were ticked. Its screens (`/`, `/arena`, `/connect`, `/finops`) were replaced by the lists below.
+
+## Platform build (2026-12-21 and 22, `docs/09`)
+A tick means built and tested with stand-ins. On the joined commit `c396085` (2026-12-22), SQLite and Postgres each had 1,021 server tests pass and the same 2 fail, and the 8 speed tests passed. Web screens are ticked for being built with their unit tests; their browser tests are open.
+
+- [x] Accounts, teams, roles, invites, sample teams
+- [x] The record: activity, notifications, runs and steps, health, logs
+- [x] Automations, rules, stop switch, approve and decline, practice order book, restore of a demo
+- [x] Figures behind the charts, "why" for one order
+- [x] Model workshop with NVIDIA KumoTabular on CPU among the contenders, go live, fix plan
+- [x] Workflows that run step by step and ask before acting
+- [x] Ask for a screen: chart builder, ready-made screens, check of written screens (writing tested with a scripted model)
+- [x] Train your own AI: examples, cost, simple way, referee, public page (language model and Nebius tested with stand-ins)
+- [x] Outside apps through Composio, Tavily search, Nebius tracing export (stand-ins only)
+- [x] Demo week, limits for a public link, safety work
+- [x] Public site and the fourteen app pages
+
+## Open
+- [ ] Join `build/uptime` (the link stays up by itself) and `build/e2e` (Next.js 16, browser tests)
+- [ ] A clean run of all server tests: `test_limits.py::test_the_table_work_of_a_new_business_holds_no_database_connection` and `test_workflows.py::test_the_models_are_kept_fresh_from_end_to_end` fail on `c396085`
+- [ ] A complete passing run of the browser tests, desktop, phone, and the page-wide checks
+- [ ] (needs a Token Factory key) Model list and Nemotron calls: order report, picture to table, written screens, own AI by instructions, the language-model lane, `make eval-llm`
+- [ ] (needs Composio and Tavily keys) `make check-apps`: one real message to each app, one real search
+- [ ] (needs a Nebius tracing key) Steps arriving in Nebius Tracing
+- [ ] (needs a Nebius GPU) The demo's scoring on a Nebius GPU: `cuda` tests, Kumo-Labs TLP, benchmark
+- [ ] (needs a Nebius project and a spending limit) A real training on Nebius: `make smoke-train`, then a run on each ready-made project
+- [ ] Public host that stays up through judging (to 9 April 2027)
+- [ ] Video under 3 minutes
+- [ ] Submission on Devpost (`docs/04` section 6)

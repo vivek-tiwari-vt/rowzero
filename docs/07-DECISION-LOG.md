@@ -519,6 +519,33 @@ RowZero wins clearly only at 4 anchors. At 8 and 32 it is level or behind on Mac
 - **Limits.** The link works while this Mac is awake and the four processes run. Everyone behind it shares one rate limit and one stream, and anyone can reset that stream, which empties a workspace's rows until `make demo-seed` is run again. Emulated phone sizes only; no physical phone was used.
 - **Checks.** 236 API, 35 script, 171 web unit, 50 end-to-end (49 pass, 1 skipped without a key); typecheck, ESLint, ruff and the import contract clean.
 
+### 2026-12-21 and 22: decisions added later, from the specs and the commit history
+Each line is dated in UTC. The specs named hold the detail.
+
+- **2026-12-21, redesign approved: Stage A** (`docs/08`, `docs/09`). Accounts, teams, notifications, a full record, automations, written screens, a model workshop and "Train your own AI". Reason: the owner asked for whole-company automation, each on a screen that explains itself. No sign-in is ever needed.
+- **2026-12-21, design third edition** (`docs/03`). Plain names, one question a screen, several explained charts on overview screens, navy for structure and amber only for the next step. Reason: the first edition was rejected as generic and cluttered, the second as far too much (`docs/03`).
+- **2026-12-21, language models may be served from Nebius AI Cloud** (`docs/09` section 9.2), for own trained models beside Token Factory. The owner asked; no router in between.
+- **2026-12-22, one address through the web server** (ADR-013). Reason: the sign-in cookie belongs to one address.
+- **2026-12-21, what the model workshop does not build** (`docs/09` section 6): no model that predicts the live model's mistakes (measured: no better than the certainty already shown), no NeMo Curator, Safe Synthesizer or Data Designer, and made-up rows only where they raised the score.
+- **2026-12-22, own AI: renting needs a team the owner allowed** (`docs/09` section 9.1). Reason: anyone can sign up on a public link and be the admin of their own team.
+- **2026-12-22, a referee recomputes every score** (`docs/09` section 9.7). Reason: a made-up score must be impossible.
+- **2026-12-22, outside apps** (ADR-017). Composio's four tools are a fixed table, only a demo's own data goes out, a send that may have happened is never repeated. Tavily may only offer a rule a person accepts.
+- **2026-12-22, NVIDIA is shown as connected only when an NVIDIA engine answered.** Reason: the stand-in must never be reported as NVIDIA's model.
+- **2026-12-22, the demo's week** (`docs/09` section 11). Only times are moved, never a duration, score or uptime; the screens say the orders are samples.
+- **2026-12-22, written screens** (ADR-015). A model may arrange figures and never write one.
+- **2026-12-22, money is called expected.** A fix's figure is what it is expected to keep safe, not money received or its "worth".
+- **2026-12-22, one name per problem, and no command, address, setting name or class key in a sentence a visitor reads.** Reason: technical names live behind "For engineers" (`docs/03` 1.2).
+- **2026-12-22, limits for a public link** (`docs/09` section 12): body and upload sizes, ten businesses and ten own AIs each, limits on every write, idle guest businesses removed after 14 days.
+- **2026-12-22, a daily budget for language models** (ADR-018).
+- **2026-12-22, every control for everybody.** No single key approves; what is open is in the address; failures are spoken; colours are tested for contrast.
+- **2026-12-22, hand-built charts only** (ADR-016). Recharts removed: nothing used it.
+- **2026-12-22, the link stays up by itself** (branch `build/uptime`): no connection is held while waiting for a model or a service, a failed replay step is tried again, an idle demo that is put back also gets this week's dates, and `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
+- **2026-12-22, our own trainer on Nebius AI Cloud** (ADR-014). Reason: Token Factory's fine-tuning offers a fixed list of base models and serving the result is a beta by request (`docs/09` section 9.2).
+- **2026-12-22, only the web port is open to other machines, and the worker can ask for a token** (`docker-compose.yml`, `WORKER_TOKEN`).
+- **2026-12-22, an uploaded Parquet file is looked through in a process of its own** before the API reads it (`services/parquet_check.py`).
+- **2026-12-21, Nemotron 3.5 Decision is not connected** (`docs/09` sections 4 and 6). Reason: it needs an NVIDIA GPU.
+- **2026-12-22, Next.js 16** (ADR-019, branch `build/e2e`). Reason: page changes hung on 15.5.
+
 ## 8. Code-quality rules (owner, 2026-12-20)
 
 The owner gave 14 standing rules (source: their wiki note "Code quality practices for agent-written code"). They are not copied here or into `CLAUDE.md` / `AGENTS.md`. This table records only how this repo adapts them and where each is enforced.
