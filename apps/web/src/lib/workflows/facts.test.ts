@@ -28,6 +28,17 @@ const full: Partial<Record<StepName, Record<string, unknown>>> = {
   check_score: { score: 81.4, last_score: null, change: null },
   test_recovery: { recovery_ms: 320, zero_loss: true },
   report: { ms: 1200, summary: {} },
+  gather_examples: { by_source: { typed: 20, later_source: 2 } },
+  check_examples: { kept: 20, removed: 1, flagged: 2, by_check: { exact_copy: 1, later_check: 1 } },
+  set_exam_aside: { learn: 14, tune: 2, exam: 4, seal: "s", by_answer: { a: 2, b: 2 } },
+  write_examples: { asked: 10, written: 9, dropped: 2, by_reason: {}, disagreed: 1, used: true },
+  score_before: { instructions: 61.4 },
+  agree_cost: { approved_usd: 1.3, limit_usd: 1.3, lines: [{ part: "training", low_usd: 0.1, high_usd: 0.9 }] },
+  train_on_gpu: { state: "running", step: 10, steps: 30, loss: [[10, 1.2, 1.3]], minutes: 7.5, spent_usd: 0.2 },
+  pick_best: { picked: "simple", tune: { simple: 90, later_way: 10 }, left_out: { instructions: "No key." } },
+  sit_exam: { scores: [{ way: "simple", before: null, after: 90, low: 80, high: 100, outcome: "no_exam" }, { way: "trained", before: 40, after: 70, low: 60, high: 80, outcome: "better" }] },
+  referee: { outcome: "caution", checks: [{ check: "enough_rows", outcome: "caution", expected: 100, found: 4 }, { check: "later", outcome: "blocked" }] },
+  open_to_users: { model_id: "m", address: "/ai/x", replayed: 20, agreed: 19 },
 };
 
 // Every step of every kind, with all its keys, none, some and unknown future ones, in every status.
@@ -120,3 +131,13 @@ assert.equal(whenText("after_orders", 100, patients.noun).label, "After new pati
 const jobs = withChange([{ kind: "improve_models", is_on: true, settings, runs: 0, last_run: null }], "improve_models", withWhen(settings, "after_corrections", 25));
 assert.equal(withWhen(jobs[0].settings, "after_corrections", jobs[0].settings.after_corrections!).settings.after_corrections, 25);
 assert.deepEqual(readStep(step("report", { ms: 1200 }), words).lines, ["The whole run took 1.2\u00a0s of work."]);
+
+// A training run asks in its own words; a cost question names the limit a yes agrees to.
+const training_run = (name: StepName, facts: Record<string, unknown>) => run("11", [step(name, facts, "needs_you")], { kind: "train_own_ai", status: "needs_you" });
+const dearer = questionOf(training_run("agree_cost", { limit_usd: 2, approved_usd: 1.3 }), words)!;
+assert.equal(dearer.limit, 2);
+assert.equal(dearer.yes, "Train, up to $2.00");
+assert.equal(questionOf(training_run("sit_exam", { reason: "No answer.", scores: [] }), words)!.yes, "Run the exam again");
+assert.equal(questionOf(training_run("open_to_users", { model_id: "m" }), words)!.yes, "Open it");
+assert.equal(questionOf(training_run("train_on_gpu", { reason: "The stop switch is on." }), words)!.lines[0], "The stop switch is on.");
+assert.equal(resultOf(run("12", [step("open_to_users")], { kind: "train_own_ai" })), "Finished; it is open to users");

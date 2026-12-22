@@ -169,5 +169,6 @@ export function resultOf(run: WorkflowRun): string {
     if (!wrong.length) return scored ? `Checked; ${scored}` : "Checked";
     return [wrong[0], ...wrong.slice(1).map((said) => said.charAt(0).toLowerCase() + said.slice(1)), ...(scored ? [scored] : [])].join("; ");
   }
+  if (run.kind === "train_own_ai") return run.steps.find((s) => s.name === "open_to_users")?.status === "done" ? "Finished; it is open to users" : "Finished; it is not open to users";
   return "Done";
 }

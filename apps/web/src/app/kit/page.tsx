@@ -27,6 +27,7 @@ import { ShapePairSample } from "@/components/charts/samples/ShapePairSample";
 import { ScoreLadderSample } from "@/components/charts/samples/ScoreLadderSample";
 import { HardCases } from "@/components/charts/samples/HardCases";
 import { FlowGraphSample } from "@/components/charts/samples/FlowGraphSample";
+import { SpendSample } from "@/components/charts/samples/SpendSample";
 import { LiveLineSample } from "@/components/charts/samples/LiveLineSample";
 import { MotionSample } from "@/components/charts/samples/MotionSample";
 import { StepPathSample } from "@/components/charts/samples/StepPathSample";
@@ -77,6 +78,7 @@ export default function KitPage() {
         <DotMapSample />
         <ShapePairSample />
         <ScoreLadderSample />
+        <SpendSample />
         <FlowGraphSample />
         <HardCases />
         <LiveLineSample />

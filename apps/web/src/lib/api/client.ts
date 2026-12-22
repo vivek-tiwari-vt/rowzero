@@ -3,6 +3,8 @@ import { createSseParser } from "../sse.ts";
 import { ApiError, isUnreached } from "./errors.ts";
 import { activityQuery, API_BASE } from "./url.ts";
 import type {
+  Lookup,
+  NewsFind,
   AnchorUpdated,
   ArenaEvent,
   ArenaEventMap,
@@ -57,6 +59,23 @@ import type {
   FixPlan,
   Prediction,
   GoLive,
+  OwnAiSummary,
+  OwnAiOut,
+  OwnAiCreate,
+  ExamplePage,
+  ExampleChange,
+  Gather,
+  HubModel,
+  HubDataset,
+  TrainChoices,
+  Estimate,
+  ClaimVerdict,
+  OwnLiveOut,
+  OwnAiCard,
+  AskOut,
+  Thumbs,
+  Spending,
+  HubAccountOut,
 } from "./types.ts";
 
 export { ApiError };
@@ -212,7 +231,8 @@ export const getWorkflowRun = (id: string) => call<WorkflowRun>("GET", `/workflo
 export const listWorkflows = (slug: string) => call<Workflow[]>("GET", `/workspaces/${seg(slug)}/workflows`);
 export const changeWorkflow = (slug: string, kind: string, body: WorkflowUpdate) => call<Workflow[]>("PUT", `/workspaces/${seg(slug)}/workflows/${seg(kind)}`, { json: body });
 export const runWorkflow = (slug: string, kind: string, only: { job?: string; target?: string } = {}) => call<WorkflowRun>("POST", `/workspaces/${seg(slug)}/workflows/${seg(kind)}/run`, { json: only });
-export const answerRun = (id: string, go: boolean) => call<WorkflowRun>("POST", `/workflow-runs/${seg(id)}/answer`, { json: { go } });
+/** A cost question of an own AI also names the new limit that was seen. */
+export const answerRun = (id: string, go: boolean, approved_limit_usd?: number) => call<WorkflowRun>("POST", `/workflow-runs/${seg(id)}/answer`, { json: { go, approved_limit_usd } });
 
 // The model workshop
 export const getModels = (slug: string) => call<Models>("GET", `/workspaces/${seg(slug)}/models`);
@@ -262,8 +282,8 @@ export const listParts = async (signal?: AbortSignal) => heard(await call<Part[]
 export const setStop = (slug: string, isStopped: boolean) => call<unknown>("PUT", `/workspaces/${seg(slug)}/stop`, { json: { is_stopped: isStopped } });
 
 // Behind the scenes
-export const listActivity = (workspace: string | null, kinds: readonly string[], before?: string, signal?: AbortSignal) =>
-  call<ActivityPage>("GET", `/activity${activityQuery(workspace, kinds, before ? { limit: "30", before } : { limit: "30" })}`, { signal });
+export const listActivity = (workspace: string | null, kinds: readonly string[], before?: string, signal?: AbortSignal, q?: string) =>
+  call<ActivityPage>("GET", `/activity${activityQuery(workspace, kinds, { limit: "30", ...(before ? { before } : {}), ...(q ? { q } : {}) })}`, { signal });
 export const getObservability = (hours: number, workspace: string | null, signal?: AbortSignal) =>
   call<Observability>("GET", `/observability?hours=${hours}${workspace ? `&workspace=${seg(workspace)}` : ""}`, { signal });
 export const getRun = (traceId: string, signal?: AbortSignal) => call<Run>("GET", `/runs/${seg(traceId)}`, { signal });
@@ -274,6 +294,41 @@ export const switchApp = (slug: string, app: string, isOn: boolean) => call<Conn
 export const listDeliveries = (slug: string, signal?: AbortSignal) => call<Delivery[]>("GET", `/workspaces/${seg(slug)}/deliveries`, { signal });
 export const retryDelivery = (id: string) => call<Delivery>("POST", `/deliveries/${seg(id)}/retry`);
 export const listPracticeOrders = (slug: string, signal?: AbortSignal) => call<PracticeOrder[]>("GET", `/workspaces/${seg(slug)}/practice-orders`, { signal });
+
+// What the web search found
+export const listNews = (slug: string, signal?: AbortSignal) => call<NewsFind[]>("GET", `/workspaces/${seg(slug)}/news`, { signal });
+export const answerNews = (slug: string, id: string, answer: "accept" | "refuse") => call<NewsFind>("POST", `/workspaces/${seg(slug)}/news/${seg(id)}/${answer}`);
+export const lookUp = (decisionId: string) => call<Lookup>("POST", `/decisions/${seg(decisionId)}/lookup`);
+
+// Train your own AI
+export const listOwnAi = (slug: string) => call<OwnAiSummary[]>("GET", `/workspaces/${seg(slug)}/own-ai`);
+export const createOwnAi = (slug: string, body: OwnAiCreate) => call<OwnAiOut>("POST", `/workspaces/${seg(slug)}/own-ai`, { json: body });
+export const getOwnAi = (id: string) => call<OwnAiOut>("GET", `/own-ai/${seg(id)}`);
+export const copyOwnAi = (id: string) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/copy`);
+export const removeOwnAi = async (id: string) => void (await open("DELETE", `/own-ai/${seg(id)}`));
+export const listExamples = (id: string, offset: number, limit: number) => call<ExamplePage>("GET", `/own-ai/${seg(id)}/examples?offset=${offset}&limit=${limit}`);
+export const addExamples = (id: string, rows: { question: string; answer: string }[]) => call<ExamplePage>("POST", `/own-ai/${seg(id)}/examples`, { json: { rows } });
+export const gatherExamples = (id: string, body: Partial<Gather> & Pick<Gather, "source">) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/gather`, { json: body });
+export const changeExample = (id: string, body: ExampleChange) => call<ExamplePage>("PATCH", `/own-examples/${seg(id)}`, { json: body });
+export const removeExample = async (id: string) => void (await open("DELETE", `/own-examples/${seg(id)}`));
+export const estimateOwnAi = (id: string, body: TrainChoices) => call<Estimate>("POST", `/own-ai/${seg(id)}/estimate`, { json: body });
+export const trainOwnAi = (id: string, body: TrainChoices & { approved_limit_usd: number; read_licence: boolean }) => call<WorkflowRun>("POST", `/own-ai/${seg(id)}/train`, { json: body });
+export const openOwnAi = (id: string, model_id: string) => call<OwnLiveOut>("POST", `/own-ai/${seg(id)}/live`, { json: { model_id } });
+export const sleepOwnAi = (id: string) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/sleep`);
+export const wakeOwnAi = (id: string) => call<OwnAiOut>("POST", `/own-ai/${seg(id)}/wake`);
+export const claimOwnModel = (modelId: string, text: string) => call<ClaimVerdict>("POST", `/own-models/${seg(modelId)}/claim`, { json: { text } });
+export const getAiCard = (slug: string) => call<OwnAiCard>("GET", `/own-ai/${seg(slug)}/card`);
+export const askAi = (slug: string, question: string) => call<AskOut>("POST", `/own-ai/${seg(slug)}/ask`, { json: { question } });
+export const sendThumbs = async (slug: string, body: Thumbs) => void (await open("POST", `/own-ai/${seg(slug)}/thumbs`, { json: body }));
+export const searchHubModels = (search: string) => call<HubModel[]>("GET", `/hub/models?search=${seg(search)}`);
+export const readHubModel = (name: string) => call<HubModel>("GET", `/hub/models/${name.split("/").map(seg).join("/")}`);
+export const searchHubDatasets = (search: string) => call<HubDataset[]>("GET", `/hub/datasets?search=${seg(search)}`);
+export const readHubDataset = (name: string) => call<HubDataset>("GET", `/hub/datasets/${name.split("/").map(seg).join("/")}`);
+export const getHubAccount = () => call<HubAccountOut>("GET", "/team/hugging-face");
+export const connectHubAccount = (token: string) => call<HubAccountOut>("PUT", "/team/hugging-face", { json: { token } });
+export const disconnectHubAccount = () => call<HubAccountOut>("DELETE", "/team/hugging-face");
+export const getSpending = () => call<Spending>("GET", "/spending");
+export const stopAllSpending = () => call<Spending>("POST", "/spending/stop-all");
 
 const ARENA_EVENTS: ReadonlySet<string> = new Set<keyof ArenaEventMap>(["arena_progress", "arena_summary", "arena_error"]);
 

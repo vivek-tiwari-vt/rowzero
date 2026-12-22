@@ -86,6 +86,8 @@ export const CHARTS: Record<string, { name: string; reads: string }> = {
   ShapePair: { name: "Two shapes compared", reads: "Real rows against made-up rows, column by column." },
   ScoreLadder: { name: "Ladder of scores", reads: "Each model's score with its low and high end. The one in use is marked." },
   RangeBar: { name: "Range", reads: "A low, a likely and a high forecast on one line." },
+  SpanRows: { name: "Costs by part", reads: "Each part from its low to its high amount, all on one scale from nothing." },
+  SpendBar: { name: "Spending bar", reads: "Money used so far against its limit, which is the dark line." },
   FlowGraph: { name: "Connected boxes", reads: "Follow the lines from box to box. Each box says where it stands." },
   Ring: { name: "Ring", reads: "A share of a whole, in two or three parts." },
 };
