@@ -107,7 +107,7 @@ def visible(viewer: Viewer, table: type[Activity] | type[Span]) -> ColumnElement
     businesses = table.workspace_id.in_(select(Workspace.id).where(or_(*theirs)))
     if table is Span:
         return or_(businesses, and_(Span.workspace_id.is_(None), Span.decision_id.is_(None)))
-    rows = [businesses, Activity.kind.in_(FOR_EVERYONE)]
+    rows = [businesses, and_(Activity.kind.in_(FOR_EVERYONE), Activity.workspace_id.is_(None))]
     if viewer.team:
         rows.append(Activity.team_id == viewer.team.id)
     return or_(*rows)

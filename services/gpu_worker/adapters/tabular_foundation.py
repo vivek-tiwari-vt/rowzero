@@ -29,6 +29,9 @@ class Engine(Protocol):
 
     def vram_mb(self) -> float: ...
 
+    def forget(self) -> None:
+        """Lets go of every row it was fitted on."""
+
     def fit(self, context: ScoringContext) -> None: ...
 
     def predict(
@@ -59,6 +62,10 @@ class KumoEngine:
                 task="classification", size=self.size, device=self.device
             )
         self.regressor = None
+
+    def forget(self) -> None:
+        # The models keep their context rows, so they are made again.
+        self.__init__(self.cuda)
 
     def vram_mb(self) -> float:
         return torch.cuda.memory_allocated() / 2**20 if self.cuda else 0.0

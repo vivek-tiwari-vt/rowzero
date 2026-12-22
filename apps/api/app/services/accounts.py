@@ -531,19 +531,24 @@ async def remove_member(session: AsyncSession, member_id: uuid.UUID, viewer: Vie
 Forget = Callable[[str], Awaitable[None]]
 
 
-async def delete_account(session: AsyncSession, password: str, viewer: Viewer, forget: Forget) -> None:
-    """Removes the viewer. The last member takes the team and its businesses; `forget` stops their replays."""
+async def delete_account(session: AsyncSession, password: str, viewer: Viewer, forget: Forget) -> list[str]:
+    """Removes the viewer. The last member takes the team and its businesses; `forget` stops their replays.
+
+    Returns the slugs of the removed businesses.
+    """
     user = await own_user(session, password, viewer)
     await lock_team(session, user.team_id)
     others = await session.scalar(
         select(func.count()).select_from(User).where(User.team_id == user.team_id, User.id != user.id)
     )
+    removed: list[str] = []
     if others:
         await keep_an_admin(session, user)
         await delete_user(session, user)
     else:
-        await delete_team(session, viewer.team, viewer, forget)
+        removed = await delete_team(session, viewer.team, viewer, forget)
     record(session, "member_removed", viewer, role=user.role)
+    return removed
 
 
 async def delete_team(

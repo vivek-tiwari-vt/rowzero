@@ -9,6 +9,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from sqlalchemy import select
+from test_access import add_business, browser
 
 from app.models.entities import Activity, AutomationRule, Delivery, Policy, Workspace
 from app.schemas.api import RescueAction
@@ -16,6 +17,7 @@ from app.schemas.gpu import GPURowScore
 from app.schemas.seed import SeedTemplate
 from app.services import automations
 from app.services.access import GUEST
+from app.services.activity import record
 from app.services.connectors import SENDERS, Refused
 from app.services.deliveries import Sender
 from app.services.scoring import Evaluation
@@ -450,3 +452,17 @@ async def test_a_checked_order_records_its_steps(api: Api, templates: list[SeedT
         "save",
         "send_to_app",
     }
+
+
+async def test_a_line_of_a_private_business_is_not_for_everyone(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    owner = browser(api)
+    slug = await add_business(owner, templates, "corner_shop")
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+        record(session, "recovery_drill", GUEST, workspace)
+        await session.commit()
+    mine = (await owner.get(f"{V1}/activity", params={"kind": "recovery_drill"})).json()["items"]
+    assert len(mine) == 1
+    assert not await lines(api, "recovery_drill")

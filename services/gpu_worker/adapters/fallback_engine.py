@@ -23,6 +23,9 @@ class CalibratedHybridFallbackEngine:
     def vram_mb(self) -> float:
         return 0.0
 
+    def forget(self) -> None:
+        self.__dict__.clear()
+
     def fit(self, context: ScoringContext) -> None:
         self.numeric = [column for column, kind in context.kinds.items() if kind == "numeric"]
         self.textual = [column for column in context.kinds if column not in self.numeric]

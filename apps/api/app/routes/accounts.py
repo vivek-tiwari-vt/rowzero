@@ -135,8 +135,10 @@ async def delete_me(body: AccountDelete, request: Request, response: Response, w
     limit_auth(request)
     state = request.app.state
     async with state.sessions() as session:
-        await accounts.delete_account(session, body.password, who, state.streams.forget)
+        removed = await accounts.delete_account(session, body.password, who, state.streams.forget)
         await session.commit()
+    for slug in removed:
+        await state.gpu.drop(slug)
     return farewell(response)
 
 

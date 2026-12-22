@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from test_access import add_business, browser, business, fintech
+from test_access import PASSWORD, add_business, browser, business, fintech, sign_up
 
 from app.schemas.seed import SeedTemplate
 from conftest import Api
@@ -32,6 +32,7 @@ async def test_removing_a_business_drops_it_from_the_worker(
     assert SHOP in worker.contexts and SHOP in stored(worker)
     assert (await owner.delete(f"{V1}/workspaces/{SHOP}")).status_code == 204
     assert SHOP not in worker.contexts and SHOP not in stored(worker)
+    assert not vars(worker.engine), "the engine still holds the rows it was fitted on"
     assert (await api.app.state.gpu.tiers[0].http.delete(f"/context/{SHOP}")).status_code == 204
 
 
@@ -91,3 +92,16 @@ async def test_a_score_or_replay_that_meets_a_removal_is_not_found(
         remove_now = True
         reply = await owner.post(f"{V1}/workspaces/{SHOP}/{path}", json=body)
         assert reply.status_code == 404, f"{path}: {reply.status_code} {reply.text}"
+
+
+async def test_the_last_member_leaving_takes_the_rows_from_the_worker(
+    api: Api, templates: list[SeedTemplate], worker: Worker
+) -> None:
+    owner = browser(api)
+    await sign_up(owner, "owner@shop.test")
+    await add_business(owner, templates, SHOP)
+    row = fintech(templates).stream[0]
+    assert (await owner.post(f"{V1}/workspaces/{SHOP}/score", json={"rows": [row]})).status_code == 200
+    left = await owner.request("DELETE", f"{V1}/me", json={"password": PASSWORD})
+    assert left.status_code == 200, left.text
+    assert SHOP not in worker.contexts and SHOP not in stored(worker)
