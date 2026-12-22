@@ -43,8 +43,31 @@ Scrolling down is fine and expected: a page is a column of titled sections. Noth
 
 Only these two files hold a colour literal. Tailwind's palette, radii, shadows and spacing are replaced, not extended.
 
-- **Theme.** Light by default, dark on request, remembered. The colour values of the second edition stay (they passed the palette validator in both themes).
-- **Four jobs of colour, never mixed:** interaction (`accent*`), status (`safe`, `warn`, `critical`), data (`series-*`, `heat-*`, `cool-*`, `div-*`), makers (`nvidia`, `nebius`, only beside their names).
+- **Theme.** Light by default, dark on request, remembered. The data and status colours of the second edition stay (they passed the palette validator in both themes); the interface colours follow the rule below.
+- **60, 30, 10** (asked for by the owner on 2026-12-21). The button must find the reader, not the other way round.
+
+| Share | Job | Tokens | Where |
+|---|---|---|---|
+| 60 calm | the page | `canvas`, `panel`, `subtle` | background, cards, inputs |
+| 30 support | structure: where am I, what is chosen | navy: `rail*` (the menu, dark in both themes), `accent`, `accent-text`, `accent-soft` | menu, selected row, tabs, links, switches, focus ring, progress, a tinted band behind the one thing a page is about |
+| 10 accent | what to do next | amber: `action`, `action-contrast` (navy text), `action-edge` | the one main button of a view, and the count of what waits for you. Nothing else |
+
+  At most one amber button is on screen at a time; a dialog's button replaces the page's. A second choice is a quiet button. A button that spends money or cannot be undone is amber too, and says the amount or the effect in its label. If a view has nothing to do, it has no amber.
+
+  | Token | Light | Dark |
+  |---|---|---|
+  | `accent` | `oklch(0.38 0.115 266)` | `oklch(0.50 0.10 264)` |
+  | `accent-text` | `oklch(0.38 0.115 266)` | `oklch(0.80 0.08 264)` |
+  | `accent-soft` | `oklch(0.38 0.115 266 / 0.09)` | `oklch(0.62 0.10 264 / 0.20)` |
+  | `action` | `oklch(0.80 0.16 74)` | `oklch(0.80 0.155 76)` |
+  | `action-contrast` | `oklch(0.24 0.055 264)` | the same |
+  | `action-edge` | `oklch(0.62 0.13 68)` | none needed |
+  | `rail`, `rail-raised` | `oklch(0.27 0.062 264)`, `oklch(0.37 0.07 264)` | `oklch(0.175 0.022 265)`, `oklch(0.266 0.034 266)` |
+  | `rail-text`, `rail-quiet` | `oklch(0.98 0.005 264)`, `oklch(0.84 0.03 262)` | `oklch(0.97 0.006 264)`, `oklch(0.74 0.03 261)` |
+
+  Measured: button text 8.6:1, menu text at least 8.2:1, links at least 8.1:1, the button's edge 3.7:1 on white.
+- **Warm means look here.** The amber button, the "waiting" status and the hot end of the risk ramp are one family on purpose. They stay apart by form: the button is a solid shape with a verb, a status is a word with an icon on a pale tint, risk is a mark in a chart with a scale.
+- **Five jobs of colour, never mixed:** support (`accent*`, `rail*`), action (`action*`), status (`safe`, `warn`, `critical`, never as a solid fill), data (`series-*`, `heat-*`, `cool-*`, `div-*`), makers (`nvidia`, `nebius`, only beside their names). Lint allows `action` classes in `ui/Button.tsx` and `ui/CountBadge.tsx` only; the density test counts amber buttons on every screen and fails above one.
 - **Colour follows the thing.** A problem keeps its colour on every screen: safe classes wear `series-none`, the others take `series-1` upward in the policy's class order. Order outcomes have fixed colours: started and approved `series-1`, waiting `series-2`, no fix worth it `series-4`, noted `series-5`, declined `series-3`, fine `series-none`.
 - **Type.** IBM Plex Sans for everything, figures included, always with tabular numbers (`.num`). JetBrains Mono only for text quoted from a machine, inside "For engineers".
 

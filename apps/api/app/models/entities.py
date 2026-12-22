@@ -71,10 +71,13 @@ class Row(Base):
 
 
 class Team(Row):
+    """`can_rent` lets a team spend the owner's GPU money. Only the owner sets it, on the server."""
+
     __tablename__ = "teams"
 
     name: Mapped[str]
     is_demo: Mapped[bool] = mapped_column(default=False)
+    can_rent: Mapped[bool] = mapped_column(default=False)
 
 
 class User(Row):

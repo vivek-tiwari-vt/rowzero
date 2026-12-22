@@ -4,14 +4,14 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 
 ## 1. Rules for everything here
 
-1. **No sign-in is ever needed.** A visitor with no cookie can open every page of the six demo businesses and use every button on them. An end-to-end test proves it.
-2. **Access is checked in one place, `services/access.py`:** `can_see(workspace, viewer)`. Three loaders use it and nothing else loads by address: `get_workspace(session, slug, viewer)`, `get_decision(session, id, viewer)` and `get_owned(session, Table, id, viewer)` for every other row with a `workspace_id` (rules, deliveries, models, data versions, workflow runs, screens). A business without an owner is a public demo. Any other is found only by its team or by the browser that added it; everyone else gets 404, never 403. One test walks every route that takes an id or a slug, as a second browser, and expects 404; it reads the routes from the app, so a new one cannot be forgotten.
+1. **No sign-in is ever needed.** A visitor with no cookie can open every page of the six demo businesses and use every button on them, with one exception: buttons that rent a GPU (section 9) are shown, switched off, with the reason beside them, because they spend the owner's money. An end-to-end test proves both.
+2. **Access is checked in one place, `services/access.py`:** `can_see(workspace, viewer)`. Three loaders use it and nothing else loads by address: `get_workspace(session, slug, viewer)`, `get_decision(session, id, viewer)` and `get_owned(session, Table, id, viewer)` for every other row with a `workspace_id` (rules, deliveries, models, data versions, workflow runs, screens, own AIs). A row with owner fields of its own (screens, own AIs) must also pass on those: a copy a visitor makes inside a public demo is seen by that visitor only. A business without an owner is a public demo. Any other is found only by its team or by the browser that added it; everyone else gets 404, never 403. One test walks every route that takes an id or a slug, as a second browser, and expects 404; it reads the routes from the app, so a new one cannot be forgotten. Its only exceptions are the three addresses of an AI that was opened to users (`/own-ai/{slug}/card`, `/ask`, `/thumbs`), and those answer 404 while it is closed.
    Lists without a business (`/activity`, `/notifications`, `/observability`, `/runs/{trace_id}`) cover the businesses the viewer can see, their own team's lines, and lines that belong to no business (health, request timings), which hold no row ids and no names.
 3. **Permissions** are `PERMISSIONS` in `schemas/accounts.py`. A route that changes something names the permission it needs with one dependency, `needs("approve")`. A guest's permissions apply on public demos and on what their browser added.
 4. **Every change writes one activity line** in the same transaction as the change.
 5. **Nothing is sent or claimed that did not happen.** A missing key gives the state `needs_key`, never a fake success.
 6. **Personal details never enter** activity lines, spans, messages to apps, logs, or what a model learns from. Rows are stored masked already; an error text is cut to its first 200 characters.
-7. **Limits on a public link:** sign-in and sign-up 20 per 15 minutes per address; model and workflow runs 30; written screens 20. One workflow run at a time per business, one training at a time in the whole process.
+7. **Limits on a public link:** sign-in and sign-up 20 per 15 minutes per address; model and workflow runs 30; written screens 20. One workflow run at a time per business (`train_own_ai`: one per own AI, so one visitor cannot hold up a demo), one training at a time in the whole process.
 8. New tables only through `create_all`; the demo database is rebuilt, not migrated.
 9. **Shared demos stay usable.** Whatever a visitor does, no rule, limit or workflow starts a fix by itself that costs more than `AUTO_START_CEILING_USD` (500). `POST /workspaces/{slug}/restore` puts a demo business back as it was seeded: rules, limit, mode, stop switch, workflows, apps, live models, examples and added corrections (its orders and record stay). The heartbeat does the same when nobody has changed that business for 60 minutes.
 10. **Time is an argument.** The heartbeat, schedules and expiry take a clock; tests run with the heartbeat off and call one beat with a chosen time.
@@ -192,10 +192,10 @@ Looked at and left out: NeMo Curator (text, image and video only, no tables), Ne
 | `improve_models` "Keep my models fresh" | collect → clean → make rows → train → compare → final exam → trial on past orders → go live → report | on; asks before going live; starts after 10 corrections |
 | `clear_queue` "Work through the waiting list" | find waiting → plan within a budget → start the fixes → report | on; asks |
 | `health_round` "Check that everything works" | parts → score on the checking rows against last time → recovery drill → report | on; every 6 hours, demo businesses only by button |
-| `train_own_ai` "Train my own AI" (section 9) | gather → check → set the exam aside → write examples → score before → cost → train → pick → final exam → referee → open to users → report | by button only; asks before spending and before opening |
+| `train_own_ai` "Train my own AI" (section 9) | gather → check → set the exam aside → write examples → score before → cost → train → pick → final exam → referee → open to users → report | by button only; the cost is approved before it starts, opening is asked |
 
 - Started by a button, a number of corrections or orders, a schedule, or another workflow (`health_round` starts `improve_models` when the score fell by 5 points or more).
-- The last acting step asks (`needs_you`) unless `finish_alone`. In `train_own_ai` two steps ask, the cost and the opening, and `finish_alone` changes neither. `POST /workflow-runs/{id}/answer` continues or stops it.
+- The last acting step asks (`needs_you`) unless `finish_alone`. In `train_own_ai` opening to users always asks, and the cost asks again only when it has grown past what was approved; `finish_alone` changes neither. `train_own_ai` starts only through `POST /own-ai/{id}/train`; the general run address refuses it. `POST /workflow-runs/{id}/answer` continues or stops it.
 - The stop switch: no workflow starts fixes or puts a model live while stopped; it ends as `needs_you`.
 - `clear_queue` maximises the summed worth under the budget, one fix per order (a small integer program). It never picks a fix that costs more than it is worth. Property tests: within budget, never worse than taking orders as they came, never worse with a larger budget.
 
@@ -222,8 +222,9 @@ Two kinds of job: `sort` (one of 2 to 20 answers) and `write` (a short text). Le
 
 ### 9.1 Rules
 
-1. **Money.** Renting a GPU is the one thing in the product a guest cannot do, because it spends the owner's money. `services/own_ai/rentals.py` is the only code that starts a machine. It refuses unless all hold: the Nebius project is connected; the person is signed in, in a team that is not a sample team, with `spend_money`; the person approved this estimate; the approved limit fits in what is left of `GPU_SPEND_LIMIT_USD` (0 until the owner sets it, so nothing can be rented by accident); no other training job runs. `may_rent(...)` is a pure function with property tests: no order of calls gets past the limit.
-2. **Everything else is open to guests:** gathering, cleaning, the cost estimate, the two ways that need no GPU, the exam, the referee and the page for users. Token Factory calls count against `TOKEN_SPEND_LIMIT_USD_PER_DAY` (2).
+1. **Money.** Renting a GPU is the one thing in the product a guest cannot do, because it spends the owner's money. `services/own_ai/rentals.py` is the only code that starts a machine. It refuses unless all hold: the Nebius project is connected; the person is signed in, with `spend_money`, in a team the owner has allowed to rent; the person approved this estimate; the approved limit fits in what is left of `GPU_SPEND_LIMIT_USD` (0 until the owner sets it, so nothing can be rented by accident); no other training job runs. `may_rent(...)` is a pure function with property tests: no order of calls gets past the limit.
+   **Signing up is not enough.** Anyone can sign up on a public link and be the admin of their own team, so `teams.can_rent` starts false and no page or address changes it. The owner sets it on the server with `make allow-renting TEAM=<id>` (the id is on the team page). Sample teams are refused by that command.
+2. **Everything else is open to guests:** gathering, cleaning, the cost estimate, the two ways that need no GPU, the exam, the referee and the page for users. Token Factory calls made by this feature count against `TOKEN_SPEND_LIMIT_USD_PER_DAY` (2); it does not touch the calls of other pages, so nobody can switch those off from here.
 3. **The exam is never sent out with its answers.** The GPU job gets the questions only. The answers stay in our database and scoring happens here.
 4. **Every number shown comes from a stored row.** No sentence with a figure is written by a language model.
 5. **Not said:** "never used for training" (Nebius's terms allow some uses of inputs), "built by Google's method", any time or price as a promise. The estimate is a range and says what it rests on.
@@ -251,17 +252,17 @@ Token Factory's own fine-tuning is not used: it offers a fixed list of base mode
 - Up to 2,000 per project, 4,000 characters each.
 - **Checks:** exact copy, near copy (character patterns, cosine 0.9 or more), no answer, too long, an answer outside the list, the same question with two answers. Copies are removed, the rest flagged and kept.
 - **Order matters, and is enforced:** clean → group near copies → split → only then write new examples, and only from the learning part.
-- **Split:** 70 learn, 10 tune, 20 exam; groups stay together; each answer keeps its share; fixed seed. The exam holds at most 200 and is sealed with a SHA-256 over its ids, questions and answers. Changing it makes a new exam, and older scores are marked as from another exam.
+- **Split:** 70 learn, 10 tune, 20 exam; groups stay together; each answer keeps its share; fixed seed. The exam holds at most 240 and is sealed with a SHA-256 over its ids, questions and answers. Changing it makes a new exam, and older scores are marked as from another exam.
 - Under 10 examples nothing trains. Under 100 exam rows, or 30 of the rarest answer, the page says the score is rough and shows the range.
 - **Written by Nemotron** (Lightning writes, Super VL answers the same question without seeing the answer; a disagreement is flagged for a person): dropped when too close to any exam question or to one another. They are marked everywhere, never enter tune or exam, and are used only when they raise the tune score.
 
-**Ready-made projects** in two demo businesses use real text brought in through the product's own Hugging Face import when the demo is seeded: "Sort customer messages" (`PolyAI/banking77`, CC BY 4.0, ten topics) and "Answer customers in our tone" (`bitext/Bitext-customer-support-llm-chatbot-training-dataset`, CDLA-Sharing-1.0). Credits are on the page. Seeding without internet leaves them out and says so. A visitor makes a copy to work on.
+**Ready-made projects** in two demo businesses use real text brought in through the product's own Hugging Face import when the demo is seeded: "Sort customer messages" (`PolyAI/banking77`, CC BY 4.0, six topics with at least 160 messages each, so the exam has 30 or more of every topic) and "Answer customers in our tone" (`bitext/Bitext-customer-support-llm-chatbot-training-dataset`, CDLA-Sharing-1.0). Credits are on the page. Seeding without internet leaves them out and says so. A visitor makes a copy to work on. Both are open to users with a way that needs no GPU, so the finished page always works. Once a run on Nebius has passed, each carries that one run as a dated record: loss, cost beside estimate, both sets of scores, the referee's report. A judge without an account sees the whole path that way.
 
 ### 9.4 Hugging Face
 
-`services/own_ai/hub.py` talks to two fixed hosts, `huggingface.co/api` and `datasets-server.huggingface.co`, with names checked against `owner/name`; answers are kept for ten minutes. Searching and reading open models needs no account.
+`services/own_ai/hub.py` talks to two fixed hosts, `huggingface.co/api` and `datasets-server.huggingface.co`, with names checked against `owner/name`; answers are kept for ten minutes. A dataset column of numbered classes is turned into its names, and `only_answers` brings in just the chosen ones (the dataset API's filter, values escaped). Searching and reading open models needs no account.
 
-**Connecting an account** (admin of a real team) stores a read token for private and gated models. It is checked once with `whoami-v2`, encrypted with `SECRETS_KEY`, never shown again, never logged, and reaches the training machine only as a secret in Nebius SecretStash that is deleted after the job. Without `SECRETS_KEY` the button explains what is missing.
+**Connecting an account** (admin of a real team) stores a read token for private and gated models. It is checked once with `whoami-v2`, encrypted with `SECRETS_KEY` (Fernet, from the `cryptography` package that the Nebius library already needs), never shown again, never logged, and reaches the training machine only as a secret in Nebius SecretStash that is deleted after the job. Without `SECRETS_KEY` the button explains what is missing.
 
 **Can this model be used?** `judge_model(facts) -> HubModel`, a pure function:
 
@@ -297,7 +298,7 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 | H200 | 141 GB | 990 | $5.40 | eu-north1, eu-north2, eu-west1, us-central1 |
 | B200 | 180 GB | 2,250 | $8.50 | us-central1, me-west1 |
 
-Prices: docs.nebius.com, read 2026-12-21, without tax. Peaks: NVIDIA's pages, halved where NVIDIA states them with sparsity. Token Factory: Lightning $0.06 in and $0.24 out, Super VL $0.30 and $0.90 per million tokens.
+Prices: docs.nebius.com, read 2026-12-21, without tax. Peaks: NVIDIA's pages, halved where NVIDIA states them with sparsity. For the RTX PRO 6000 NVIDIA gives 1,000 and does not say which it is; we take half, so the estimate errs on the dear side. Token Factory: Lightning $0.06 in and $0.24 out, Super VL $0.30 and $0.90 per million tokens.
 
 The page shows: low and high for each part, the total, the limit being approved, minutes, cheaper and faster GPUs beside it, **what it costs to keep it open to users** per hour and per day if nobody turns it off, and **the worst case**: if our own server stops, Nebius ends the job at its time limit, one hour at the least.
 
@@ -310,7 +311,7 @@ Until the first real run the speed says "worked out, not yet measured". Each fin
 1. A row in `rentals` with a unique name (`rowzero-…`) is written before Nebius is asked, and the remote id as soon as it is known. If the answer is lost, the name finds the machine.
 2. `recipe.json`, `learn.jsonl`, `tune.jsonl` (with answers), `questions.jsonl` (tune and exam, without answers) and `train.py` go to the bucket.
 3. The job runs our `services/trainer/train.py` in the pinned Axolotl image that Nebius's tutorial uses. It loads the model without its author's code, answers the questions untrained, trains a LoRA (`all-linear`, rank 16), saves the weights that did best on the tune part, answers the questions again, and writes whole new files to the bucket (a mounted bucket cannot be appended to): progress, both sets of answers, the LoRA, and what it used.
-4. The model's own chat format is used where it has one, else a plain question-and-answer text. The same in training, exam and use.
+4. **Same conditions before, after and in use.** The recipe fixes the instructions (for `sort` they list the allowed answers), the chat format (the model's own, else a plain question and answer), thinking switched off, temperature 0 and the longest answer. Without this an untrained model fails on form alone and the gain looks larger than it is. For `sort` the page shows, before and after, how many answers were not on the list.
 5. The page follows progress from the bucket: steps, loss, minutes, money so far.
 
 **Money is watched by us.** Every heartbeat updates each rental's cost and stops it when it passes the approved limit. A job left alone ends at Nebius's time limit. After a restart, `list_ours` is compared with `rentals`, and anything of ours that should not be running is stopped. "Stop everything I pay for" is on the page and in the record.
@@ -342,7 +343,7 @@ Blocked means it cannot be opened to users, by anyone. The report is stored with
 - One click, `spend_money` for a trained model, `train_models` for the others. Then there is a page, `/ai/{slug}`, with a box to ask and thumbs up and down, and an address for programs, `POST /own-ai/{slug}/ask`, with an access key shown once.
 - 60 questions an hour per visitor, 1,000 characters each. Questions are not stored, except one given a thumbs down, which becomes a flagged example for the next training.
 - **Trained models sleep.** Nebius keeps an endpoint running until told to stop. Ours stops after 15 minutes without a question and after 2 hours at most. Asleep, the page says so; only its owner can wake it, which takes minutes and costs money. Waking checks the same limit as training.
-- The endpoint runs vLLM with the LoRA from the bucket, behind a token only our server has.
+- The endpoint runs vLLM with the LoRA from the bucket, behind a token only our server has. Scores come from the training job and users meet the endpoint, so before opening it answers 20 exam questions again: `sort` needs 19 the same as stored, `write` 18 that are nearly the same text (character patterns, cosine 0.8). Otherwise it stays closed and says why.
 - Earlier versions can be put back.
 
 ### 9.9 Addresses
@@ -352,17 +353,17 @@ Blocked means it cannot be opened to users, by anyone. The report is stored with
 | `GET/POST /workspaces/{slug}/own-ai`, `POST /own-ai/{id}/copy`, `GET/DELETE /own-ai/{id}` | `OwnAiSummary`, `OwnAiOut` |
 | `GET /own-ai/{id}/examples`, `POST …/examples` `ExamplesIn`, `POST …/gather` `Gather`, `PATCH/DELETE /own-examples/{id}` | `ExamplePage` |
 | `POST /own-ai/{id}/estimate` `TrainChoices` | `Estimate` |
-| `POST /own-ai/{id}/train` `TrainStart` | `WorkflowRunOut` |
+| `POST /own-ai/{id}/train` `TrainStart` (the cost was approved here; refused with the new estimate when it no longer matches) | `WorkflowRunOut` |
 | `POST /own-ai/{id}/live` `OwnGoLive`, `POST …/sleep`, `POST …/wake` | `OwnAiOut` |
 | `POST /own-models/{id}/claim` `Claim` | `ClaimVerdict` |
 | `POST /own-ai/{slug}/ask` `Ask`, `POST …/thumbs` `Thumbs`, `GET /own-ai/{slug}/card` | `AskOut`, `OwnAiCard` |
 | `GET /hub/models?search&owner`, `GET /hub/models/{owner}/{name}`, `GET /hub/datasets?search`, `GET /hub/datasets/{owner}/{name}` | `HubModel`, `HubDataset` |
 | `GET /spending`, `POST /spending/stop-all`; `GET/PUT/DELETE /team/hugging-face` | `Spending`, `HubAccountOut` |
 
-**Facts each step reports:** `gather_examples` {by_source} · `check_examples` {kept, removed, flagged, by_check} · `set_exam_aside` {learn, tune, exam, seal, by_answer} · `write_examples` {asked, written, dropped, by_reason, disagreed, used} · `score_before` {way: score} · `agree_cost` {`Estimate`, approved_usd} · `train_on_gpu` {state, step, steps, loss: [[step, learn, tune]], minutes, spent_usd} · `pick_best` {picked, tune: {way: score}} · `sit_exam` {scores: [{way, before, after, low, high, outcome}]} · `referee` {`RefereeReport`} · `open_to_users` {model_id, address} · `report` {ms, spent_usd, estimated_low_usd, estimated_high_usd}.
+**Facts each step reports:** `gather_examples` {by_source} · `check_examples` {kept, removed, flagged, by_check} · `set_exam_aside` {learn, tune, exam, seal, by_answer} · `write_examples` {asked, written, dropped, by_reason, disagreed, used} · `score_before` {way: score} · `agree_cost` {`Estimate`, approved_usd}: the cost worked out again on the final examples; goes on by itself within what was approved, else asks, and the answer must name the new limit · `train_on_gpu` {state, step, steps, loss: [[step, learn, tune]], minutes, spent_usd} · `pick_best` {picked, tune: {way: score}} · `sit_exam` {scores: [{way, before, after, low, high, outcome}]} · `referee` {`RefereeReport`} · `open_to_users` {model_id, address, replayed, agreed} · `report` {ms, spent_usd, estimated_low_usd, estimated_high_usd}.
 
 A run that cannot rent (no key, no limit, a guest) still finishes with the other ways: `agree_cost` and `train_on_gpu` are `skipped`, with the reason.
 
 ### 9.10 Before it is called working
 
-`make smoke-train` runs a 30-step job on the smallest model as soon as there is GPU credit (under $2 by the estimate), and answers what no page could: is getting ready billed, does the image read each family on our list, does the endpoint load the LoRA, does an endpoint whose container ends stop costing, how far off was the estimate. Until it has passed, the page says "not run on Nebius yet", and shows no trained model.
+`make smoke-train` runs a 30-step job on the smallest model as soon as there is GPU credit (under $2 by the estimate), and answers what no page could: is getting ready billed, does the image read each family on our list, does the endpoint load the LoRA and answer as the training job did, does an endpoint whose container ends stop costing, how far off was the estimate. Until it has passed, the page says "not run on Nebius yet", and shows no trained model.

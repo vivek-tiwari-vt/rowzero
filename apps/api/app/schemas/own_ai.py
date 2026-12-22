@@ -44,7 +44,7 @@ CannotRent = Literal[
     "not_connected",
     "no_limit_set",
     "sign_in",
-    "sample_team",
+    "team_not_allowed",
     "not_allowed",
     "over_limit",
     "already_running",
@@ -128,6 +128,7 @@ class Gather(Contract):
     dataset: str | None = Field(default=None, pattern=HUB_NAME)
     question_column: str | None = Field(default=None, max_length=120)
     answer_column: str | None = Field(default=None, max_length=120)
+    only_answers: list[str] = Field(default_factory=list, max_length=20)
     rows: int = Field(default=300, ge=10, le=1000)
     may_use: bool = False
 
@@ -233,7 +234,10 @@ class RefereeReport(Contract):
 
 
 class OwnExam(Contract):
-    """One model on the sealed exam. `before` is the same model untrained, or the plain instructions."""
+    """One model on the sealed exam. `before` is the same model untrained, or the plain instructions.
+
+    `off_list` is the share of answers that were not on the list, for "sort" jobs.
+    """
 
     rows: int
     before: float | None
@@ -241,6 +245,8 @@ class OwnExam(Contract):
     low: float
     high: float
     outcome: Outcome
+    off_list_before: float | None
+    off_list_after: float | None
     by_answer: dict[str, float]
 
 

@@ -130,6 +130,7 @@ class WorkflowOut(Contract):
 
 
 class WorkflowAnswer(Contract):
-    """The person's reply to a run whose last step needs them."""
+    """The person's reply to a run that needs them. A cost question also names the new limit they saw."""
 
     go: bool
+    approved_limit_usd: float | None = Field(default=None, ge=0)
