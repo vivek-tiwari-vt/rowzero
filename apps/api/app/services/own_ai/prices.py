@@ -1,0 +1,72 @@
+"""The price list of "Train your own AI" (spec 9.5), and which GPU a model fits on."""
+
+from dataclasses import dataclass
+from datetime import date
+
+from app.schemas.own_ai import GpuName
+
+READ_ON = date(2026, 12, 21)
+NEBIUS = "docs.nebius.com, without tax"
+TOKEN_FACTORY = "Nebius Token Factory price list, as given in docs/09-PLATFORM-SPEC.md 9.5"
+
+
+@dataclass(frozen=True)
+class Price:
+    usd: float
+    read_on: date
+    source: str
+
+
+@dataclass(frozen=True)
+class Gpu:
+    """`peak_tflops` is BF16 without sparsity; `price` is per hour."""
+
+    name: GpuName
+    memory_gb: int
+    peak_tflops: float
+    price: Price
+    regions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Prices:
+    """Token prices are per million tokens, the disk price per GiB and hour."""
+
+    gpus: tuple[Gpu, ...]
+    lightning_in: Price
+    lightning_out: Price
+    super_in: Price
+    super_out: Price
+    disk: Price
+
+
+def _gpu(name: GpuName, memory_gb: int, peak: float, usd: float, *regions: str) -> Gpu:
+    return Gpu(name, memory_gb, peak, Price(usd, READ_ON, NEBIUS), regions)
+
+
+PRICES = Prices(
+    gpus=(
+        _gpu("l40s", 48, 366, 1.548, "eu-north1"),
+        _gpu("rtx6000", 96, 500, 1.80, "us-central1", "uk-south2", "eu-south1"),
+        _gpu("h100", 80, 990, 4.50, "eu-north1"),
+        _gpu("h200", 141, 990, 5.40, "eu-north1", "eu-north2", "eu-west1", "us-central1"),
+        _gpu("b200", 180, 2250, 8.50, "us-central1", "me-west1"),
+    ),
+    lightning_in=Price(0.06, READ_ON, TOKEN_FACTORY),
+    lightning_out=Price(0.24, READ_ON, TOKEN_FACTORY),
+    super_in=Price(0.30, READ_ON, TOKEN_FACTORY),
+    super_out=Price(0.90, READ_ON, TOKEN_FACTORY),
+    # shortcut: the spec gives no disk price; replace with the figure from Nebius's page before launch.
+    disk=Price(0.0001, READ_ON, "assumed, not read from a price page"),
+)
+
+
+def memory_needed_gb(weights: int) -> float:
+    return 2.2 * weights / 1e9 + 4
+
+
+def gpus_for(weights: int, region: str, prices: Prices = PRICES) -> list[Gpu]:
+    """The GPUs of a region the model fits on, cheapest first."""
+    need = memory_needed_gb(weights)
+    fitting = [gpu for gpu in prices.gpus if region in gpu.regions and need < 0.9 * gpu.memory_gb]
+    return sorted(fitting, key=lambda gpu: gpu.price.usd)
