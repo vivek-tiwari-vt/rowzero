@@ -14,15 +14,13 @@ from app.schemas.own_ai import ExampleSource, OwnAiKind, TextCheck
 from app.services.profiler import scrub_text
 from app.services.workspaces import Rejected
 
-# A hair under the referee's 0.9: the two work the likeness out differently, and no pair it calls near may
-# be split apart here.
-NEAR = 0.899
-# The fingerprint of a text's patterns. It estimates a likeness within about 0.01, so only pairs whose
-# estimate is within BAND of NEAR are worked out exactly.
-SKETCH_BITS = 13
-BAND = 0.05
-# Texts holding no more different patterns than this are compared exactly and all at once.
-DENSE_COLUMNS = 2**15
+# A hair under the referee's 0.9: patterns are hashed to 2**24 places here and 2**31 there, which moves a
+# likeness by up to 0.0005, and no pair the referee calls near may be split apart here.
+NEAR = 0.898
+PLACE_BITS = 24
+# The places filled by most texts are compared as a dense block (131 MB at 2,000 texts), the rest sparse.
+# This changes only the time taken, not the likeness.
+COMMON_PATTERNS = 2**14
 MAX_CHARS = 4000
 MIN_KEPT = 10
 MAX_EXAM = 240
@@ -74,31 +72,45 @@ def _plain(text: str) -> str:
 
 
 def _patterns(text: str) -> tuple[np.ndarray, np.ndarray]:
-    """The text's character patterns of 3 to 5 as sorted 64-bit codes, and their counts at unit length."""
+    """The text's character patterns of 3 to 5, hashed: their places, and their counts at unit length."""
     chars = np.frombuffer(text.encode("utf-32-le", "surrogatepass"), dtype=np.uint32).astype(np.uint64)
-    window, codes = chars, []
+    window, places = chars, []
     for length in range(2, 6):
         window = window[:-1] * np.uint64(1_000_003) + chars[length - 1 :]
         if length >= 3:
-            codes.append((window + np.uint64(length)) * np.uint64(0x9E3779B97F4A7C15))
-    found, counts = np.unique(np.concatenate(codes), return_counts=True)
-    return found, (counts / np.linalg.norm(counts)).astype(np.float32) if len(found) else counts
+            mixed = (window + np.uint64(length)) * np.uint64(0x9E3779B97F4A7C15)
+            places.append((mixed >> np.uint64(64 - PLACE_BITS)).astype(np.int32))
+    found, counts = np.unique(np.concatenate(places), return_counts=True)
+    return found, (counts / (np.linalg.norm(counts) or 1)).astype(np.float32)
 
 
-def _sketch(codes: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    """A short vector whose dot product with another's estimates the likeness of the two texts."""
-    bucket = (codes >> np.uint64(64 - SKETCH_BITS)).astype(np.int64)
-    signed = np.where(codes >> np.uint64(63 - SKETCH_BITS) & np.uint64(1), weights, -weights)
-    short = np.bincount(bucket, weights=signed, minlength=1 << SKETCH_BITS).astype(np.float32)
-    return short / (np.linalg.norm(short) or 1)
-
-
-def _matrix(patterns: Sequence[tuple[np.ndarray, np.ndarray]]) -> csr_matrix:
-    """One row per text, one column per pattern found anywhere: the exact likeness is their dot product."""
-    found, columns = np.unique(np.concatenate([codes for codes, _ in patterns]), return_inverse=True)
-    ends = np.cumsum([0, *(len(codes) for codes, _ in patterns)])
-    values = np.concatenate([weights for _, weights in patterns])
-    return csr_matrix((values, columns, ends), shape=(len(patterns), len(found)))
+def _common_and_rare(texts: Sequence[str]) -> tuple[np.ndarray, csr_matrix]:
+    """One row of patterns per text, split by column: the places most texts fill, dense; the others, sparse."""
+    patterns = [_patterns(text) for text in texts]
+    # The places in use and how many texts fill each. Only these get a column, so a small job stays small.
+    held = np.zeros(1 << PLACE_BITS, dtype=np.int32)
+    for places, _ in patterns:
+        held[places] += 1  # a text names each of its places once
+    used = np.flatnonzero(held)
+    held_by = held[used]
+    column = np.empty(1 << PLACE_BITS, dtype=np.int32)  # only the places in use are ever read
+    column[used] = np.arange(len(used))
+    width = min(COMMON_PATTERNS, len(used))
+    slot = np.full(len(used), -1, dtype=np.int32)
+    if width:
+        slot[np.argpartition(held_by, -width)[-width:]] = np.arange(width)
+    dense = np.zeros((len(texts), width), dtype=np.float32)
+    rare: list[tuple[np.ndarray, np.ndarray]] = []
+    for row, (places, weights) in enumerate(patterns):
+        columns = column[places]
+        at = slot[columns]
+        common = at >= 0
+        dense[row, at[common]] = weights[common]
+        rare.append((columns[~common], weights[~common]))
+        patterns[row] = None  # freed as it goes, so the texts are not held twice
+    columns, weights = (np.concatenate(part) for part in zip(*rare, strict=True))
+    ends = np.cumsum([0, *(len(found) for found, _ in rare)])
+    return dense, csr_matrix((weights, columns, ends), shape=(len(texts), len(used)))
 
 
 def _near_pairs(texts: Sequence[str]) -> list[tuple[int, int]]:
@@ -113,29 +125,20 @@ def _near_pairs(texts: Sequence[str]) -> list[tuple[int, int]]:
         if text in first:
             pairs.add((first[text], index))
         first.setdefault(text, index)
-    patterns = [_patterns(text) for text in plain]
-    sketches = np.zeros((len(plain), 1 << SKETCH_BITS), dtype=np.float32)
-    for index, (codes, weights) in enumerate(patterns):
-        sketches[index] = _sketch(codes, weights)
-    vectors, band, exact = sketches, BAND, None
+    if not plain:
+        return []
+    dense, rare = _common_and_rare(plain)
+    theirs = rare.T.tocsr()
+    # The rare places can add at most the product of their lengths to a pair's likeness.
+    reach = np.sqrt(np.asarray(rare.multiply(rare).sum(axis=1)).ravel())
     for start in range(0, len(plain), BLOCK):
-        likely = vectors[start : start + BLOCK] @ vectors.T
-        if exact is None and np.count_nonzero(np.abs(likely - NEAR) < band) > 10 * len(plain):
-            # Many texts built from the same few words: pair by pair would take minutes.
-            exact = _matrix(patterns)
-            if exact.shape[1] <= DENSE_COLUMNS:
-                vectors, band = exact.toarray().astype(np.float32), 0.0
-                likely = vectors[start : start + BLOCK] @ vectors.T
-        for later, row in enumerate(likely, start=start):
-            estimate = row[:later]
-            near = np.nonzero(estimate >= NEAR + band)[0]
-            unsure = np.nonzero((estimate >= NEAR - band) & (estimate < NEAR + band))[0]
-            if len(unsure):
-                if exact is None:
-                    exact = _matrix(patterns)
-                alike = exact[unsure] @ exact[later].toarray().ravel()
-                near = np.concatenate([near, unsure[alike >= NEAR]])
-            pairs.update((earlier, later) for earlier in near.tolist())
+        likeness = dense[start : start + BLOCK] @ dense.T
+        most = likeness + np.outer(reach[start : start + BLOCK], reach)
+        if np.tril((likeness < NEAR) & (most >= NEAR), start - 1).any():
+            rest = (rare[start : start + BLOCK] @ theirs).tocoo()
+            likeness[rest.row, rest.col] += rest.data
+        for later, row in enumerate(likeness, start=start):
+            pairs.update((earlier, later) for earlier in np.nonzero(row[:later] >= NEAR)[0].tolist())
     return sorted(pairs, key=lambda pair: (pair[1], pair[0]))
 
 

@@ -57,6 +57,8 @@ def test_refused(goal, reason):
         "Sort messages from tenants about repairs",
         "Sort patient emails by topic",
         "Answer in the style of our brand",
+        "Sort questions about the style of shoes",
+        "Decide whether a customer gets store credit or a refund",
     ],
 )
 def test_allowed(goal):

@@ -13,6 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 import numpy as np
+from scipy.sparse import csr_matrix
 from sklearn.feature_extraction.text import HashingVectorizer
 
 from app.schemas.own_ai import (
@@ -82,11 +83,19 @@ def _seen(exam: Sequence[ExamRow], learning: Sequence[str]) -> int:
     seen = np.array([text in same for text in asked])
     # Hashed, so memory does not grow with a dictionary of every pattern; so many places that two
     # patterns all but never share one. The learning texts go through in small batches for the same reason.
-    hashed = HashingVectorizer(analyzer="char", ngram_range=(3, 5), n_features=2**24, alternate_sign=False)
-    theirs = hashed.transform(asked).T.tocsr()
+    hashed = HashingVectorizer(
+        analyzer="char", ngram_range=(3, 5), n_features=2**31 - 1, alternate_sign=False
+    )
+    ours = hashed.transform(asked)
     for start in range(0, len(learned), 200):
-        alike = hashed.transform(learned[start : start + 200]) @ theirs
-        seen |= alike.max(axis=0).toarray().ravel() >= NEAR
+        theirs = hashed.transform(learned[start : start + 200])
+        # Number the places in use from nought: a transpose 2**31 wide would not fit in memory.
+        used, places = np.unique(np.concatenate([ours.indices, theirs.indices]), return_inverse=True)
+        a, b = (
+            csr_matrix((m.data, at, m.indptr), shape=(m.shape[0], len(used)))
+            for m, at in ((ours, places[: ours.nnz]), (theirs, places[ours.nnz :]))
+        )
+        seen |= (a @ b.T).max(axis=1).toarray().ravel() >= NEAR
     return int(seen.sum())
 
 

@@ -4,6 +4,7 @@ import time
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from test_own_ways import rows as learnable
 
 from app.services.own_ai import scoring, ways
 from app.services.own_ai.examples import Row, check, screen_written, scrubbed, seal, split
@@ -128,16 +129,19 @@ def test_personal_details_are_replaced():
 def test_another_spelling_of_an_answer_is_the_listed_one_all_the_way():
     listed = ["Card arrival", "Why"]
     every = [
-        Row(f"r{i:03}", sentence(i), ("card  ARRIVAL", "why")[i % 2], "hugging_face") for i in range(100)
+        Row(r.id, r.question, ("card  ARRIVAL", "why")[r.answer == "delivery"], "hugging_face")
+        for r in learnable(100, 1, ("refund", "delivery"))
     ]
     checked = check(every, "sort", listed)
-    assert checked.found == {} and {r.answer for r in checked.rows} == set(listed)
+    flags = {flag for found in checked.found.values() for flag in found}
+    assert "answer_not_listed" not in flags and {r.answer for r in checked.rows} == set(listed)
     parts = split(every, "sort", listed)
     assert {r.answer for r in parts.learn + parts.tune + parts.exam} == set(listed)
     model = ways.fit(parts.learn, parts.tune, listed)
     truth = {r.id: r.answer for r in parts.exam}
-    assert set(model.answer_many([r.question for r in parts.exam])) <= set(listed)
-    assert scoring.macro_f1(truth, truth) == 100
+    said = dict(zip(truth, model.answer_many([r.question for r in parts.exam]), strict=True))
+    assert said == truth
+    assert scoring.macro_f1(truth, said) == 100 and set(scoring.by_answer(truth, said)) == set(listed)
 
 
 def test_an_answer_off_the_list_never_reaches_the_exam():
@@ -156,7 +160,7 @@ def test_the_answered_one_of_two_near_written_answers_is_kept():
     assert check([answered, other], "write", []).removed == {"3"}
 
 
-# 44 distinct letters give 126 patterns of 3 to 5. Changing the tail changes a known number of them, so
+# 44 distinct letters give 123 patterns of 3 to 5. Changing the tail changes a known number of them, so
 # the likeness of two such texts is the share they have in common.
 LETTERS = (
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR".lower()[:26]
@@ -180,3 +184,24 @@ def test_two_thousand_long_rows_are_checked_quickly(letters):
     found = check(every, "sort", ["refund"])
     assert time.perf_counter() - started < 5
     assert found.removed == {"copy"}
+
+
+@pytest.mark.parametrize("shape", ["one text bent 2,000 ways", "few words after varied rows"])
+def test_rows_that_are_all_about_nine_tenths_alike_are_checked_quickly(shape):
+    rng = random.Random(2)
+    letters = "abcdefghijklmnopqrstuvwxyz "
+    if shape == "one text bent 2,000 ways":
+        base = "".join(rng.choices(letters, k=4000))
+        texts = []
+        for _ in range(2000):
+            bent = list(base)
+            for at in rng.sample(range(4000), 40):
+                bent[at] = rng.choice(letters)
+            texts.append("".join(bent))
+    else:
+        texts = ["".join(rng.choices(letters, k=60)) for _ in range(500)]
+        texts += [sentence(i, 1000) for i in range(1500)]
+    every = [Row(f"r{i}", text, "refund", "typed") for i, text in enumerate(texts)]
+    started = time.perf_counter()
+    check(every, "sort", ["refund"])
+    assert time.perf_counter() - started < 8

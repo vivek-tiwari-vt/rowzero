@@ -16,11 +16,11 @@ _APPLICATIONS = r"(?:(?:loan|mortgage|job|rental|credit) applications?|applicant
 _PEOPLE = (
     rf"(?:{_APPLICATIONS}|tenants?|patients?)(?!['\u2019]| (?:messages?|emails?|questions?|requests?)\b)"
 )
-_GIVEN = r"(?:loans?|mortgages?|credit(?! cards?\b)|flat|apartment|job)"
+_GIVEN = r"(?:loans?|mortgages?|(?<!store )credit(?! cards?\b)|flat|apartment|job)"
 
 REFUSED: dict[GoalRefusal, str] = {
     "imitates_person": r"impersonat\w*|pretend(?:ing)? to be|pos(?:e|ing) as|deep ?fakes?"
-    r"|(?:imitat|mimic)\w*(?! our\b)|(?:voice|style) of (?!(?:our|the|a|an|this|your)\b)\w+",
+    r"|(?:imitat|mimic)\w*(?! our\b)|in (?:the )?(?:voice|style) of (?!(?:our|the|a|an|this|your)\b)\w+",
     "high_stakes_decision": r"(?:hiring|recruitment) decisions?|who (?:to|we) (?:hire|fire)"
     r"|(?:screen|rank|shortlist|reject|hire)(?:ing)? (?:job )?(?:candidates|resumes|r\u00e9sum\u00e9s|cvs)"
     r"|credit (?:scor\w+|worthiness|decisions?)|creditworthiness"
