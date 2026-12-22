@@ -717,6 +717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/own-ai/{own_id}/exam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam */
+        get: operations["exam_api_v1_own_ai__own_id__exam_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/own-ai/{own_id}/examples": {
         parameters: {
             query?: never;
@@ -2273,7 +2290,7 @@ export interface components {
              * Check
              * @enum {string}
              */
-            check: "same_exam" | "not_seen" | "all_answered" | "score_matches" | "second_ai" | "enough_rows" | "beats_start";
+            check: "same_exam" | "not_seen" | "all_answered" | "score_matches" | "second_ai" | "enough_rows" | "beats_start" | "beats_guess";
             /** Expected */
             expected: number | string | null;
             /** Found */
@@ -2691,6 +2708,29 @@ export interface components {
             /** Simple Guess */
             simple_guess: number;
         };
+        /**
+         * ExamAnswer
+         * @description One exam question with what was answered before and after training; None where nothing was asked.
+         *
+         *     `right_answer` is the kept answer for a "write" job, whose `vote` says which of the two the second AI
+         *     preferred.
+         */
+        ExamAnswer: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /** Is Right After */
+            is_right_after: boolean | null;
+            /** Is Right Before */
+            is_right_before: boolean | null;
+            /** Question */
+            question: string;
+            /** Right Answer */
+            right_answer: string;
+            /** Vote */
+            vote: ("new" | "start" | "neither") | null;
+        };
         /** Example */
         Example: {
             /** Answer */
@@ -2745,6 +2785,51 @@ export interface components {
         ExamplesIn: {
             /** Rows */
             rows: components["schemas"]["ExampleIn"][];
+        };
+        /**
+         * FailedRun
+         * @description `failed_step` is the first step of the run that failed, `error` what it said.
+         */
+        FailedRun: {
+            /** Decision Id */
+            decision_id: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Error */
+            error: string;
+            /** Errors */
+            errors: number;
+            /** External Row Id */
+            external_row_id: string | null;
+            /**
+             * Failed Step
+             * @enum {string}
+             */
+            failed_step: "check_order" | "hide_details" | "load_rules" | "ask_model" | "model_compute" | "price_fixes" | "check_limits" | "save" | "send_to_app" | "ai_call" | "learn" | "investigate" | "benchmark" | "write_screen" | "workflow" | "workflow_step" | "api_request" | "web_search";
+            /** Method */
+            method: string | null;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "check_order" | "hide_details" | "load_rules" | "ask_model" | "model_compute" | "price_fixes" | "check_limits" | "save" | "send_to_app" | "ai_call" | "learn" | "investigate" | "benchmark" | "write_screen" | "workflow" | "workflow_step" | "api_request" | "web_search";
+            /** Route */
+            route: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Steps */
+            steps: number;
+            /** Trace Id */
+            trace_id: string;
+            /** Workflow */
+            workflow: string | null;
+            /** Workspace */
+            workspace: string | null;
+            /** Workspace Slug */
+            workspace_slug: string | null;
         };
         /** FeedbackRequest */
         FeedbackRequest: {
@@ -3526,6 +3611,8 @@ export interface components {
             buckets: components["schemas"]["TimeBucket"][];
             /** Errors */
             errors: number;
+            /** Failed */
+            failed: components["schemas"]["FailedRun"][];
             /** Hours */
             hours: number;
             /** Orders */
@@ -3536,6 +3623,8 @@ export interface components {
             slowest: components["schemas"]["RunSummary"][];
             /** Speed */
             speed: components["schemas"]["SpeedCell"][];
+            /** Speed Bins */
+            speed_bins: components["schemas"]["SpeedBin"][];
             /** Steps */
             steps: components["schemas"]["StepStat"][];
         };
@@ -3595,6 +3684,8 @@ export interface components {
             exam_rows: number;
             /** Goal */
             goal: string;
+            /** Guess Score */
+            guess_score: number | null;
             /** High */
             high: number;
             /**
@@ -3602,10 +3693,16 @@ export interface components {
              * @enum {string}
              */
             kind: "sort" | "write";
+            /** Learned By Answer */
+            learned_by_answer: {
+                [key: string]: number;
+            };
             /** Low */
             low: number;
             /** Name */
             name: string;
+            /** Samples */
+            samples: string[];
             /** Score */
             score: number;
             /** Slug */
@@ -3676,6 +3773,10 @@ export interface components {
              * @enum {string}
              */
             kind: "sort" | "write";
+            /** Learned By Answer */
+            learned_by_answer: {
+                [key: string]: number;
+            };
             /** Live Id */
             live_id: string | null;
             /** Live Way */
@@ -3786,6 +3887,8 @@ export interface components {
             /** Estimated Low Usd */
             estimated_low_usd: number | null;
             exam: components["schemas"]["OwnExam"] | null;
+            /** Guess Score */
+            guess_score: number | null;
             /**
              * Id
              * Format: uuid
@@ -4169,11 +4272,15 @@ export interface components {
             errors: number;
             /** External Row Id */
             external_row_id: string | null;
+            /** Method */
+            method: string | null;
             /**
              * Name
              * @enum {string}
              */
             name: "check_order" | "hide_details" | "load_rules" | "ask_model" | "model_compute" | "price_fixes" | "check_limits" | "save" | "send_to_app" | "ai_call" | "learn" | "investigate" | "benchmark" | "write_screen" | "workflow" | "workflow_step" | "api_request" | "web_search";
+            /** Route */
+            route: string | null;
             /** Spans */
             spans: components["schemas"]["SpanOut"][];
             /**
@@ -4185,6 +4292,10 @@ export interface components {
             steps: number;
             /** Trace Id */
             trace_id: string;
+            /** Workflow */
+            workflow: string | null;
+            /** Workspace */
+            workspace: string | null;
             /** Workspace Slug */
             workspace_slug: string | null;
         };
@@ -4198,11 +4309,15 @@ export interface components {
             errors: number;
             /** External Row Id */
             external_row_id: string | null;
+            /** Method */
+            method: string | null;
             /**
              * Name
              * @enum {string}
              */
             name: "check_order" | "hide_details" | "load_rules" | "ask_model" | "model_compute" | "price_fixes" | "check_limits" | "save" | "send_to_app" | "ai_call" | "learn" | "investigate" | "benchmark" | "write_screen" | "workflow" | "workflow_step" | "api_request" | "web_search";
+            /** Route */
+            route: string | null;
             /**
              * Started At
              * Format: date-time
@@ -4212,6 +4327,10 @@ export interface components {
             steps: number;
             /** Trace Id */
             trace_id: string;
+            /** Workflow */
+            workflow: string | null;
+            /** Workspace */
+            workspace: string | null;
             /** Workspace Slug */
             workspace_slug: string | null;
         };
@@ -4391,6 +4510,18 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /**
+         * SpeedBin
+         * @description How many orders of the whole stretch took between `from_ms` and `to_ms` (None is no upper end).
+         */
+        SpeedBin: {
+            /** From Ms */
+            from_ms: number;
+            /** Orders */
+            orders: number;
+            /** To Ms */
+            to_ms: number | null;
         };
         /**
          * SpeedCell
@@ -6382,6 +6513,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Estimate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exam_api_v1_own_ai__own_id__exam_get: {
+        parameters: {
+            query: {
+                model_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                own_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamAnswer"][];
                 };
             };
             /** @description Validation Error */

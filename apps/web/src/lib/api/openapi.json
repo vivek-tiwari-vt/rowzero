@@ -1208,7 +1208,8 @@
               "score_matches",
               "second_ai",
               "enough_rows",
-              "beats_start"
+              "beats_start",
+              "beats_guess"
             ],
             "title": "Check",
             "type": "string"
@@ -2423,6 +2424,91 @@
         "title": "Exam",
         "type": "object"
       },
+      "ExamAnswer": {
+        "additionalProperties": false,
+        "description": "One exam question with what was answered before and after training; None where nothing was asked.\n\n`right_answer` is the kept answer for a \"write\" job, whose `vote` says which of the two the second AI\npreferred.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "is_right_after": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Right After"
+          },
+          "is_right_before": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Right Before"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "right_answer": {
+            "title": "Right Answer",
+            "type": "string"
+          },
+          "vote": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "start",
+                  "neither"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vote"
+          }
+        },
+        "required": [
+          "question",
+          "right_answer",
+          "before",
+          "after",
+          "is_right_before",
+          "is_right_after",
+          "vote"
+        ],
+        "title": "ExamAnswer",
+        "type": "object"
+      },
       "Example": {
         "additionalProperties": false,
         "properties": {
@@ -2633,6 +2719,182 @@
           "rows"
         ],
         "title": "ExamplesIn",
+        "type": "object"
+      },
+      "FailedRun": {
+        "additionalProperties": false,
+        "description": "`failed_step` is the first step of the run that failed, `error` what it said.",
+        "properties": {
+          "decision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "external_row_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Row Id"
+          },
+          "failed_step": {
+            "enum": [
+              "check_order",
+              "hide_details",
+              "load_rules",
+              "ask_model",
+              "model_compute",
+              "price_fixes",
+              "check_limits",
+              "save",
+              "send_to_app",
+              "ai_call",
+              "learn",
+              "investigate",
+              "benchmark",
+              "write_screen",
+              "workflow",
+              "workflow_step",
+              "api_request",
+              "web_search"
+            ],
+            "title": "Failed Step",
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "name": {
+            "enum": [
+              "check_order",
+              "hide_details",
+              "load_rules",
+              "ask_model",
+              "model_compute",
+              "price_fixes",
+              "check_limits",
+              "save",
+              "send_to_app",
+              "ai_call",
+              "learn",
+              "investigate",
+              "benchmark",
+              "write_screen",
+              "workflow",
+              "workflow_step",
+              "api_request",
+              "web_search"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "workspace_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Slug"
+          }
+        },
+        "required": [
+          "trace_id",
+          "name",
+          "started_at",
+          "duration_ms",
+          "steps",
+          "errors",
+          "decision_id",
+          "external_row_id",
+          "workspace_slug",
+          "workspace",
+          "method",
+          "route",
+          "workflow",
+          "failed_step",
+          "error"
+        ],
+        "title": "FailedRun",
         "type": "object"
       },
       "FeedbackRequest": {
@@ -4842,6 +5104,13 @@
             "title": "Errors",
             "type": "integer"
           },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/FailedRun"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
           "hours": {
             "title": "Hours",
             "type": "integer"
@@ -4868,6 +5137,13 @@
             "title": "Speed",
             "type": "array"
           },
+          "speed_bins": {
+            "items": {
+              "$ref": "#/components/schemas/SpeedBin"
+            },
+            "title": "Speed Bins",
+            "type": "array"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/StepStat"
@@ -4884,9 +5160,11 @@
           "errors",
           "buckets",
           "speed",
+          "speed_bins",
           "steps",
           "ai",
-          "slowest"
+          "slowest",
+          "failed"
         ],
         "title": "ObservabilityOverview",
         "type": "object"
@@ -5032,6 +5310,17 @@
             "title": "Goal",
             "type": "string"
           },
+          "guess_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guess Score"
+          },
           "high": {
             "title": "High",
             "type": "number"
@@ -5044,6 +5333,13 @@
             "title": "Kind",
             "type": "string"
           },
+          "learned_by_answer": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Learned By Answer",
+            "type": "object"
+          },
           "low": {
             "title": "Low",
             "type": "number"
@@ -5051,6 +5347,14 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Samples",
+            "type": "array"
           },
           "score": {
             "title": "Score",
@@ -5082,6 +5386,9 @@
           "low",
           "high",
           "exam_rows",
+          "guess_score",
+          "learned_by_answer",
+          "samples",
           "awake",
           "credits"
         ],
@@ -5247,6 +5554,13 @@
             "title": "Kind",
             "type": "string"
           },
+          "learned_by_answer": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Learned By Answer",
+            "type": "object"
+          },
           "live_id": {
             "anyOf": [
               {
@@ -5337,6 +5651,7 @@
           "by_source",
           "by_part",
           "by_check",
+          "learned_by_answer",
           "seal",
           "models",
           "live_id",
@@ -5614,6 +5929,17 @@
               }
             ]
           },
+          "guess_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guess Score"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5699,6 +6025,7 @@
           "learned_from",
           "written_used",
           "exam",
+          "guess_score",
           "is_old_exam",
           "referee",
           "estimated_low_usd",
@@ -6754,6 +7081,17 @@
             ],
             "title": "External Row Id"
           },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
           "name": {
             "enum": [
               "check_order",
@@ -6778,6 +7116,17 @@
             "title": "Name",
             "type": "string"
           },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
           "spans": {
             "items": {
               "$ref": "#/components/schemas/SpanOut"
@@ -6797,6 +7146,28 @@
           "trace_id": {
             "title": "Trace Id",
             "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
           },
           "workspace_slug": {
             "anyOf": [
@@ -6820,6 +7191,10 @@
           "decision_id",
           "external_row_id",
           "workspace_slug",
+          "workspace",
+          "method",
+          "route",
+          "workflow",
           "spans"
         ],
         "title": "RunOut",
@@ -6859,6 +7234,17 @@
             ],
             "title": "External Row Id"
           },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
           "name": {
             "enum": [
               "check_order",
@@ -6883,6 +7269,17 @@
             "title": "Name",
             "type": "string"
           },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -6895,6 +7292,28 @@
           "trace_id": {
             "title": "Trace Id",
             "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
           },
           "workspace_slug": {
             "anyOf": [
@@ -6917,7 +7336,11 @@
           "errors",
           "decision_id",
           "external_row_id",
-          "workspace_slug"
+          "workspace_slug",
+          "workspace",
+          "method",
+          "route",
+          "workflow"
         ],
         "title": "RunSummary",
         "type": "object"
@@ -7396,6 +7819,38 @@
           "attributes"
         ],
         "title": "SpanOut",
+        "type": "object"
+      },
+      "SpeedBin": {
+        "additionalProperties": false,
+        "description": "How many orders of the whole stretch took between `from_ms` and `to_ms` (None is no upper end).",
+        "properties": {
+          "from_ms": {
+            "title": "From Ms",
+            "type": "number"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "to_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Ms"
+          }
+        },
+        "required": [
+          "from_ms",
+          "to_ms",
+          "orders"
+        ],
+        "title": "SpeedBin",
         "type": "object"
       },
       "SpeedCell": {
@@ -9363,8 +9818,7 @@
               "anyOf": [
                 {
                   "maxLength": 80,
-                  "minLength": 2,
-                  "pattern": "^[^\\x00]*$",
+                  "pattern": "^(?:[0-9]|[^\\x00]{2,})$",
                   "type": "string"
                 },
                 {
@@ -9531,8 +9985,7 @@
               "anyOf": [
                 {
                   "maxLength": 80,
-                  "minLength": 2,
-                  "pattern": "^[^\\x00]*$",
+                  "pattern": "^(?:[0-9]|[^\\x00]{2,})$",
                   "type": "string"
                 },
                 {
@@ -11205,6 +11658,72 @@
           }
         },
         "summary": "Estimate"
+      }
+    },
+    "/api/v1/own-ai/{own_id}/exam": {
+      "get": {
+        "operationId": "exam_api_v1_own_ai__own_id__exam_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "own_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Own Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 240,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamAnswer"
+                  },
+                  "title": "Response Exam Api V1 Own Ai  Own Id  Exam Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exam"
       }
     },
     "/api/v1/own-ai/{own_id}/examples": {
