@@ -8,8 +8,10 @@ const config: NextConfig = {
   reactStrictMode: true,
   // The browser tests build beside a running `next dev`, so they use a folder of their own.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // `next dev` would write an AGENTS.md of its own here; the one at the root of the repository counts.
+  agentRules: false,
   // The rewrite cuts a call after 30 s of silence; an investigation waits up to 120 s for the model.
-  experimental: { proxyTimeout: 180_000 },
+  experimental: { proxyTimeout: 180_000, agentUpgrade: false },
   // OpenUI's React package loads an inspector script from a CDN in development. A stub takes its place.
   // Its language package carries the address and key of a usage report. That file is stubbed too.
   webpack: (config, { webpack }) => {

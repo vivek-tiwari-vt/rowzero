@@ -16,7 +16,7 @@ browser ──> apps/web (Next.js 16) ──/api/v1──> apps/api (FastAPI) �
 ```
 
 - **`apps/web`**: Next.js 16 App Router, React 19, TypeScript. It serves the public site and the app, and passes `/api/v1/*` on to the API (a rewrite in `next.config.ts`). The browser talks only to this server, so cookies are first-party ([docs/09, section 2](./09-PLATFORM-SPEC.md#2-accounts)). Live updates are Server-Sent Events. Charts are our own components (ADR-016).
-- **`apps/api`**: Python 3.12, FastAPI, SQLAlchemy 2.0 async. Layers: `main` → `routes` → `services` → `db` → `models`/`schemas` → `config`, checked by import-linter. A heartbeat every 60 s checks the parts, starts due workflows, restores idle demos and removes old records.
+- **`apps/api`**: Python 3.12, FastAPI, SQLAlchemy 2.0 async. Layers: `main` → `routes` → `services` → `db` → `models`/`schemas` → `config`, checked by import-linter. A heartbeat every 60 s checks the parts, starts due workflows, puts idle demos back as they were set up and removes old records.
 - **`services/gpu_worker`**: a separate process that scores rows. PyTorch and XGBoost (used by the API) cannot share a process on macOS.
 - **`services/trainer`**: `train.py`, the script a rented Nebius machine runs for "Train your own AI".
 - **Stores**: Postgres 16 (host port 5433); SQLite in most tests. An S3-compatible store (RustFS locally). Redis is started by the compose file and not used. Rate limits are counted in the API process.

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from fakes import HELD_WHILE_WAITING
 from sqlalchemy import func, select
 from test_access import PASSWORD, add_business, browser, business, fintech, sign_up
 
@@ -138,6 +139,8 @@ async def test_a_removal_just_before_the_save_is_not_found(
     async def then_removed(*args):
         policy = await active_policy(*args)
         assert (await owner.delete(f"{V1}/workspaces/{SHOP}")).status_code == 204
+        # The save that is waiting for this runs in the same task, so its connection is not the removal's.
+        HELD_WHILE_WAITING.clear()
         return policy
 
     monkeypatch.setattr(automations, "active_policy", then_removed)

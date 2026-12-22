@@ -134,7 +134,7 @@ export function WatchScreen() {
           </div>
         )}
         <Modal open={isAsking} onClose={() => setIsAsking(false)} title="Start the orders again?">
-          <p className="text-base">The shared demo shop goes back to its first order, for everyone. Only the orders added since the demo was set up are removed.</p>
+          <p className="text-base">The shared demo shop goes back to how it was set up, for everyone. The orders added since then are removed.</p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="primary"

@@ -539,7 +539,7 @@ Each line is dated in UTC. The specs named hold the detail.
 - **2026-12-22, a daily budget for language models** (ADR-018).
 - **2026-12-22, every control for everybody.** No single key approves; what is open is in the address; failures are spoken; colours are tested for contrast. Reason: a key pressed by accident must not start a fix, and people who use keys or a screen reader, or see colour poorly, must be able to use every page.
 - **2026-12-22, hand-built charts only** (ADR-016). Recharts removed: nothing used it.
-- **2026-12-22, the link stays up by itself** (branch `build/uptime`): no connection is held while waiting for a model or a service, a failed replay step is tried again, an idle demo that is put back also gets this week's dates, and `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
+- **2026-12-22, the link stays up by itself**: no connection is held while waiting for a model or a service, a failed replay step is tried again, an idle demo that is put back also gets this week's dates, and `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
 - **2026-12-22, our own trainer on Nebius AI Cloud** (ADR-014). Reason: Token Factory's fine-tuning offers a fixed list of base models and serving the result is a beta by request (`docs/09` section 9.2).
 - **2026-12-22, only the web port is open to other machines, and the worker can ask for a token** (`docker-compose.yml`, `WORKER_TOKEN`). Reason: otherwise anyone on the network could reach the worker and the database.
 - **2026-12-22, an uploaded Parquet file is looked through in a process of its own** before the API reads it (`services/parquet_check.py`). Reason: a few hundred bytes can unpack to gigabytes and fill the API's memory.

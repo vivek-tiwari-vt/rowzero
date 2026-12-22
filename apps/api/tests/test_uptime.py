@@ -6,12 +6,17 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
+from cryptography.fernet import Fernet
+from fakes import TAKEN
+from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from test_access import PASSWORD, add_business, browser, sign_up
 from test_endless import OTHER, SHOP, V1, business, move, names_by_time, seeded_demo
+from test_own_live import TOPICS, make, steps, train, until
 
 from adapters.fallback_engine import CalibratedHybridFallbackEngine
 from app import main
@@ -39,8 +44,9 @@ from conftest import DATASETS_DIR, Api, ScriptedTokenFactory, running, tier
 from worker import Worker
 
 
-def held(api: Api) -> int:
-    return api.app.state.sessions.kw["bind"].pool.checkedout()
+def held() -> int:
+    """Connections checked out, leaving out the one the trace writer takes by itself once a second."""
+    return sum(task is not recorder.task for task in TAKEN.values())
 
 
 class Watched(GpuClient):
@@ -51,7 +57,7 @@ class Watched(GpuClient):
 
     async def _first_answering(self, *args, **kwargs):
         if self.api:
-            self.seen.append(held(self.api))
+            self.seen.append(held())
         return await super()._first_answering(*args, **kwargs)
 
 
@@ -90,7 +96,7 @@ async def test_no_connection_waits_for_the_language_model(
     api_of: list[Api] = []
 
     def slow(body: dict) -> dict:
-        seen.append(held(api_of[0]))
+        seen.append(held())
         return {"content": json.dumps({"label": "x", "confidence": 0.5})}
 
     async with running(settings, gpu, token_factory.llm()) as api:
@@ -400,6 +406,7 @@ async def test_token_factory_that_hangs_at_the_start_holds_nothing_up_and_is_tri
         tries.append(1)
         await asyncio.Event().wait()
 
+    pages: list[int] = []
     llm.connect = hangs
     monkeypatch.setattr(main, "START_CONNECT_S", 0.05)
     async with running(settings, gpu, llm) as api:
@@ -418,12 +425,19 @@ async def test_token_factory_that_hangs_at_the_start_holds_nothing_up_and_is_tri
             llm.model("fast")
 
         # A page that finds nothing stored does not wait as long as the heartbeat does.
-        llm.connect, health.ai = hangs, None
+        async def hangs_for_a_page() -> bool:
+            # Asked beside the other parts, in a task of its own.
+            await asyncio.sleep(0.1)  # the database's own probe is done by now
+            pages.append(held())
+            return await hangs()
+
+        llm.connect, health.ai = hangs_for_a_page, None
         async with api.app.state.sessions() as session:
             await session.execute(delete(HealthSample))
             await session.commit()
         async with asyncio.timeout(10), api.app.state.sessions() as session:
             await health.parts(session, now)
+        assert pages == [0]
         llm.connect = answers
         await health.check(now + timedelta(seconds=61))
         assert llm.connected
@@ -569,6 +583,7 @@ async def test_nobody_is_removed_with_a_team_they_joined_while_it_was_being_left
     end_work = api.app.state.end_work
 
     async def joins_meanwhile(slug: str) -> None:
+        assert held() == 0, "nothing is held while a replay is waited for"
         body = {"email": "friend@shop.test", "password": PASSWORD, "name": "Friend", "token": token}
         assert (await friend.post(f"{V1}/auth/join", json=body)).status_code == 200
         await end_work(slug)
@@ -578,3 +593,74 @@ async def test_nobody_is_removed_with_a_team_they_joined_while_it_was_being_left
     assert reply.status_code == 409, reply.text
     async with api.app.state.sessions() as session:
         assert await session.scalar(select(func.count(User.id))) == 2
+
+
+async def test_no_connection_waits_while_an_own_ai_sits_its_exam(
+    settings: Settings, gpu: GpuClient, token_factory: ScriptedTokenFactory
+) -> None:
+    """The exam's questions go out side by side, each in a task of its own, which the guard of `conftest`
+    does not see: the connections are counted here."""
+    seen: list[int] = []
+
+    def answer(body: dict) -> dict:
+        seen.append(held())
+        return {"content": TOPICS[0]}
+
+    token_factory.replies = [answer] * 500
+    async with running(settings, gpu, token_factory.llm()) as api:
+        # The ready-made AIs are being fetched in the background; their connections are not the exam's.
+        await asyncio.gather(*api.app.state.own.tasks)
+        client = browser(api)
+        own = await make(client)
+        run = (await train(client, own, ways=["instructions"], rounds=1))["id"]
+        found = await until(client, run, "done", "failed", "needs_you")
+        assert steps(found)["sit_exam"]["status"] == "done", found
+        assert seen and set(seen) == {0}, seen
+
+
+async def test_a_token_from_hugging_face_is_asked_about_with_no_connection_held(
+    settings: Settings, gpu: GpuClient
+) -> None:
+    settings.secrets_key = SecretStr(Fernet.generate_key().decode())
+    hub = httpx.MockTransport(lambda _: httpx.Response(200, json={"name": "shop"}))
+    async with running(settings, gpu, hub_http=httpx.AsyncClient(transport=hub)) as api:
+        client = browser(api)
+        await sign_up(client, "boss@shop.test")
+        reply = await client.put(f"{V1}/team/hugging-face", json={"token": "hf_not_a_real_token"})
+        assert reply.status_code == 200, reply.text
+
+
+async def test_removals_need_only_one_connection(settings: Settings, gpu: GpuClient, monkeypatch) -> None:
+    def one(url: str):
+        return create_async_engine(url, pool_size=1, max_overflow=0, pool_timeout=2)
+
+    monkeypatch.setattr(main, "make_engine", one)
+    async with running(settings, gpu) as api:
+        client = browser(api)
+        await sign_up(client, "boss@shop.test")
+        templates = load_templates(DATASETS_DIR)
+        await add_business(client, templates, "corner_shop")
+        await add_business(client, templates, "second_shop")
+        own = await make(client, "corner_shop")
+        await make(client, "second_shop")  # still there when its last member leaves
+        async with api.app.state.sessions() as session:
+            mine = (await business(session, "corner_shop")).id
+            run = WorkflowRun(
+                workspace_id=mine,
+                own_ai_id=uuid.UUID(own),
+                kind="train_own_ai",
+                status="needs_you",
+                trigger="button",
+                actor_kind="system",
+                settings={"state": {}},
+                steps=[],
+                trace_id=uuid.uuid4().hex,
+            )
+            session.add(run)
+            await session.commit()
+            run_id = run.id
+        reply = await client.post(f"{V1}/workflow-runs/{run_id}/answer", json={"go": False})
+        assert reply.status_code == 200, reply.text
+        assert (await client.delete(f"{V1}/workspaces/corner_shop")).status_code == 204
+        left = await client.request("DELETE", f"{V1}/me", json={"password": PASSWORD})
+        assert left.status_code == 200, left.text

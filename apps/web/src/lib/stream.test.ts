@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
   ActiveLearningLift,
+  ActivityLine,
   Decision,
   PreemptionDrill,
   StreamEvent,
@@ -9,7 +10,7 @@ import type {
   Telemetry,
   WorkspaceKpis,
 } from "./api/types.ts";
-import { initialStreamState, MAX_DECISIONS, parseStreamEvent, streamReducer } from "./stream.ts";
+import { initialStreamState, MAX_DECISIONS, parseStreamEvent, staleOrders, staleWaiting, streamReducer } from "./stream.ts";
 
 const decision = (id: string, predicted = "ok") => ({ id, predicted_class: predicted }) as Decision;
 const status = (position: number) => ({ running: true, position, total: 10, speed_ms: 900 }) as StreamState;
@@ -38,6 +39,22 @@ test("stream_status at position 0 clears decisions; later positions keep them", 
   assert.equal(state.decisions.length, 1);
   state = streamReducer(state, { type: "event", event: { event: "stream_status", data: status(0) } });
   assert.equal(state.decisions.length, 0);
+});
+
+test("a replay started again or a demo put back drops the orders and asks for them again; other lines do not", () => {
+  const line = (kind: string, details = {}): StreamEvent => ({ event: "activity_added", data: { id: "l", kind, details } as ActivityLine });
+  const held = streamReducer(initialStreamState, { type: "seed", decisions: [decision("gone"), decision("kept")] });
+  for (const event of [line("replay_reset", { burst: false }), line("rules_changed", { restored: true })]) {
+    // The position is that of the set-up demo, so the state of the replay says nothing.
+    let state = streamReducer(streamReducer(held, { type: "event", event }), { type: "event", event: { event: "stream_status", data: status(160) } });
+    assert.deepEqual([state.decisions, state.complete, state.cleared], [[], false, 1]);
+    assert.ok(staleOrders({ type: "event", event }) && staleWaiting({ type: "event", event }));
+    state = streamReducer(state, { type: "seed", decisions: [decision("kept")] });
+    assert.deepEqual(state.decisions.map((d) => d.id), ["kept"]);
+  }
+  const rule = line("rules_changed", { changed: ["max_auto_action_cost_usd"] });
+  assert.equal(streamReducer(held, { type: "event", event: rule }).decisions.length, 2);
+  assert.ok(!staleOrders({ type: "event", event: rule }));
 });
 
 test("telemetry, kpis, lift, failover and errors land in their own fields", () => {

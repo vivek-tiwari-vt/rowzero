@@ -57,7 +57,7 @@ There is also a public site (front page, six businesses, how it works, words exp
 
 The model names above are the first choice; the API picks from the list that Token Factory returns when it starts.
 
-If `structured-data-models` is not installed (`make worker`), a simple stand-in model scores the orders and the app says so. `make worker-kumo` and `make dev` install NVIDIA's package.
+If `structured-data-models` is not installed (`make worker`), a simple stand-in model scores the orders and the app says so. `make worker-kumo` and `make dev` install NVIDIA's package. On a Mac, `make dev` runs the model inside a Linux container, where it is slower than started directly with `make worker-kumo`.
 
 ## How it was measured
 
@@ -132,7 +132,7 @@ Both have been tested against stand-ins only, never with a real key. [`docs/10`]
 - The unusual-row score does not catch the new-rule orders.
 - The model that runs now does not read the rules in words. A parser turns the parts it understands into yes/no columns. Reading the words needs the GPU model.
 - Each business has 200 sample orders to replay. When they run out, the same ones come again under new numbers.
-- Anyone on a public link can change a demo business. After an hour with no change, its rules, settings, apps, examples and models are put back. Putting it back does not remove the orders visitors added or the record.
+- Anyone on a public link can change a demo business. After an hour with no change it goes back to how it was set up: its rules, settings, apps, examples and models are put back, the orders added since then go, and the orders that waited for a yes wait again.
 - Rate limits and live replays live in one API process. Tables are created at start and there are no migrations.
 - A picture you add is sent to the model as it is: personal details in it cannot be hidden first.
 - The browser tests are written, but no complete passing run is recorded yet.

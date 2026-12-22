@@ -28,6 +28,7 @@ from test_own_live import (
     job_writes,
     machines,
     make,
+    served,
     steps,
     train,
     until,
@@ -605,16 +606,26 @@ async def test_of_two_presses_of_open_the_newer_key_is_the_one_that_works(world:
         model.status = "tested"
         model.results = {name: found for name, found in model.results.items() if name != "replayed"}
         await session.commit()
-    machine = (await machines(world, len(world.cloud.machines)))[-1]
-    machine.state = "starting"
+    (await machines(world, len(world.cloud.machines)))[-1].state = "running"
+    parked, release = asyncio.Event(), asyncio.Event()
+
+    async def first_question_waits(request: httpx.Request) -> httpx.Response:
+        if not parked.is_set():
+            parked.set()
+            await release.wait()
+        return served(request)
+
+    own_ai = app.app.state.own
+    own_ai.endpoint_http = httpx.AsyncClient(transport=httpx.MockTransport(first_question_waits))
     live = f"{V1}/own-ai/{own}/live"
     body = {"model_id": by_way["trained"]}
-    # The first press's check sleeps through the whole of the second's.
-    app.app.state.own.poll_s = 0.15
+    # The first press's check is still asking its questions when the second's opens the model.
     first = (await client.post(live, json=body)).json()["access_key"]
-    app.app.state.own.poll_s = 0.01
+    await asyncio.wait_for(parked.wait(), 5)
+    [older] = own_ai.tasks
     second = (await client.post(live, json=body)).json()["access_key"]
-    machine.state = "running"
-    await asyncio.wait_for(asyncio.gather(*app.app.state.own.tasks), 5)
+    await asyncio.wait_for(asyncio.gather(*(own_ai.tasks - {older})), 5)
+    release.set()
+    await asyncio.wait_for(older, 5)
     assert await asked(app, slug, second) == 200
     assert await asked(app, slug, first) == 403

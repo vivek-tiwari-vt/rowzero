@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from cryptography.fernet import Fernet
+from fakes import FakeCloud
 from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from test_access import add_business, browser, sign_up
@@ -24,7 +25,6 @@ from app.services.own_ai.ready_made import PROJECTS
 from app.services.seeder import load_templates
 from app.services.tracing import recorder
 from conftest import DATASETS_DIR, Api, ScriptedTokenFactory, running
-from tests.fakes import FakeCloud
 from tests.test_nebius_cloud import FakeS3
 
 V1 = "/api/v1"

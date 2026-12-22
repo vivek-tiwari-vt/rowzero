@@ -8,6 +8,7 @@ from typing import get_args
 
 import httpx
 import pytest
+from fakes import FakeCloud
 from hypothesis import HealthCheck, given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
@@ -23,7 +24,6 @@ from app.services.access import GUEST, Viewer
 from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.rentals import BEAT, EndpointSpec, JobSpec, Rentals, connect, may_rent
 from app.services.workspaces import Rejected
-from tests.fakes import FakeCloud
 from tests.test_nebius_cloud import FakeS3
 
 T0 = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)

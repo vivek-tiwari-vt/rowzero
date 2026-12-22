@@ -147,6 +147,9 @@ services:
       - "3000:3000"
     depends_on:
       - api
+    # Until the API answers, every page would show an error. The first start creates the sample businesses first.
+    # `condition: service_healthy` is no help: Podman calls a container healthy that has not started yet.
+    command: ["sh", "-c", "echo Waiting for the API; until wget -qO /dev/null http://api:8000/api/v1/health 2>/dev/null; do sleep 1; done; exec npm run start"]
 
 volumes:
   pgdata:

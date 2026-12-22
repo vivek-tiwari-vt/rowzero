@@ -96,8 +96,14 @@ def worker() -> Worker:
     return Worker(CalibratedHybridFallbackEngine(), CheckpointStore(MemoryObjects()))
 
 
+class WorkerTransport(httpx.ASGITransport):
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        waits_outside(f"scoring engine {request.url.path}")
+        return await super().handle_async_request(request)
+
+
 def tier(name: str, worker: Worker) -> Tier:
-    transport = httpx.ASGITransport(app=create_worker_app(worker))
+    transport = WorkerTransport(app=create_worker_app(worker))
     return Tier(name, httpx.AsyncClient(transport=transport, base_url=f"http://{name}"))
 
 

@@ -23,17 +23,17 @@ from app.services.own_ai.nebius_cloud import (
 LIVE = ("starting", "running")
 
 # Database connections that are checked out, each with the task that took it.
-_taken: dict[ConnectionPoolEntry, asyncio.Task | None] = {}
+TAKEN: dict[ConnectionPoolEntry, asyncio.Task | None] = {}
 # What was waited for while the same task held one. `conftest` fails the test that leaves one here.
 HELD_WHILE_WAITING: list[str] = []
-event.listen(Pool, "checkout", lambda _, record, __: _taken.__setitem__(record, asyncio.current_task()))
-event.listen(Pool, "checkin", lambda _, record: _taken.pop(record, None))
+event.listen(Pool, "checkout", lambda _, record, __: TAKEN.__setitem__(record, asyncio.current_task()))
+event.listen(Pool, "checkin", lambda _, record: TAKEN.pop(record, None))
 
 
 def waits_outside(what: str) -> None:
     """For a stand-in of something outside, when it is asked: a slow one must hold up no connection."""
     task = asyncio.current_task()
-    if task and task in _taken.values():
+    if task and task in TAKEN.values():
         ours = [f"{f.filename.split('/app/')[-1]}:{f.lineno}" for f in _app_frames()]
         HELD_WHILE_WAITING.append(f"{what} from {' < '.join(ours)}")
 

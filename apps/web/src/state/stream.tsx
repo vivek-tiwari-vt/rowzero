@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
 import { useLater, useWorkspaceStream } from "@/hooks/useWorkspaceStream";
-import { staleBusinesses, staleWaiting, type StreamSignal } from "@/lib/stream";
+import { staleBusinesses, staleOrders, staleWaiting, type StreamSignal } from "@/lib/stream";
 import { useWorkspace } from "./workspace";
 
 type StreamContext = ReturnType<typeof useWorkspaceStream>;
@@ -22,6 +22,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         if (signal.connection === "open" && lost.current) void refresh();
         lost.current = signal.connection === "reconnecting";
       }
+      if (staleOrders(signal)) void refresh();
       // Pressed or released elsewhere, or while another business was open.
       if (staleBusinesses(signal)) void refreshWorkspaces();
       // How many wait, at most once a second however busy the stream is.

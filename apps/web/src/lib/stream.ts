@@ -157,6 +157,7 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
     case "workflow_step":
       return { ...state, runs: { ...state.runs, [event.data.id]: event.data } };
     case "activity_added":
+      if (ordersPutBack(event.data)) state = { ...state, decisions: [], others: [], complete: false, cleared: state.cleared + 1 };
       // Only lines that ring are kept: a busy stream of checked orders must not push them out.
       if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return { ...state, latest: event.data.id };
       // shortcut: errors are never dropped, so a long storm of them grows this list; bound it if one does.
@@ -207,9 +208,15 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
   }
 }
 
+/** The replay was started again, or the demo put back as it was set up: some stored orders are gone, others wait again. */
+const ordersPutBack = (line: ActivityLine): boolean => line.kind === "replay_reset" || (line.kind === "rules_changed" && line.details.restored === true);
+
+/** Whether the orders have to be read again. */
+export const staleOrders = (signal: StreamSignal): boolean => signal.type === "event" && signal.event.event === "activity_added" && ordersPutBack(signal.event.data);
+
 /** Whether how many wait may have changed; `WorkspaceSummary.waiting` is then asked for again. */
 export const staleWaiting = (signal: StreamSignal): boolean =>
-  signal.type === "event" && (signal.event.event === "decision_created" || signal.event.event === "decision_updated");
+  staleOrders(signal) || (signal.type === "event" && (signal.event.event === "decision_created" || signal.event.event === "decision_updated"));
 
 /** Whether the businesses, and with them the stop switch, have to be asked for again. */
 export const staleBusinesses = (signal: StreamSignal): boolean =>
