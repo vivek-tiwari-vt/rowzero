@@ -1,7 +1,7 @@
-import { AreaTrend } from "@/components/charts/AreaTrend";
-import { BarRows } from "@/components/charts/BarRows";
-import { LineTrend } from "@/components/charts/LineTrend";
-import type { TrendSeries } from "@/components/charts/Trend";
+import { AreaTrend } from "@/components/charts/old/AreaTrend";
+import { BarRows } from "@/components/charts/old/BarRows";
+import { LineTrend } from "@/components/charts/old/LineTrend";
+import type { TrendSeries } from "@/components/charts/old/Trend";
 import { Tile } from "@/components/ui/Tile";
 import type { ArenaRunRecord } from "@/lib/api/types";
 import { chartRows, emptyNote, laneFigures, LANES, rowTotal, score, type ArenaState } from "@/lib/arena";

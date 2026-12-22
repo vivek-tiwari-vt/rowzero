@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { AreaTrend } from "@/components/charts/AreaTrend";
+import { AreaTrend } from "@/components/charts/old/AreaTrend";
 import { Tile } from "@/components/ui/Tile";
 import type { Decision } from "@/lib/api/types";
 import { valueAtRiskSeries, type RiskPoint } from "@/lib/chartData";

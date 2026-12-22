@@ -9,12 +9,22 @@ from pydantic import Field
 from app.schemas.profile import Contract
 
 Role = Literal["admin", "approver", "viewer"]
-Permission = Literal["approve", "change_rules", "train_models", "connect_apps", "add_data", "manage_team"]
+Permission = Literal[
+    "approve", "change_rules", "train_models", "connect_apps", "add_data", "manage_team", "spend_money"
+]
 PERMISSIONS: dict[str, tuple[Permission, ...]] = {
     "guest": ("approve", "change_rules", "train_models", "connect_apps", "add_data"),
     "viewer": (),
     "approver": ("approve",),
-    "admin": ("approve", "change_rules", "train_models", "connect_apps", "add_data", "manage_team"),
+    "admin": (
+        "approve",
+        "change_rules",
+        "train_models",
+        "connect_apps",
+        "add_data",
+        "manage_team",
+        "spend_money",
+    ),
 }
 EMAIL = r"^[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+$"
 

@@ -352,6 +352,44 @@
   .ring-critical {
     box-shadow: 0 0 0 2px var(--status-critical-bg);
   }
+
+  /* Charts: marks glide from their old place to their new one. */
+  .move {
+    transition-property: left, top, width, height, x, y, cx, cy, d, stroke-dasharray, stroke-dashoffset;
+    transition-duration: 250ms;
+    transition-timing-function: var(--ease-out);
+  }
+}
+
+/* A trend chart 360 px or wider names its lines at their ends (MIN_WIDTH_FOR_NAMES in lib/trendLayout.ts). */
+.trend {
+  container-type: inline-size;
+}
+@container (min-width: 360px) {
+  .trend-legend {
+    display: none;
+  }
+}
+
+/* Charts draw once when first seen: `.draw-x` from the left, `.draw-y` from the baseline. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-draw="wait"] :is(.draw-x, .draw-y) {
+    opacity: 0;
+  }
+  [data-draw="run"] .draw-x {
+    animation: draw-x 500ms var(--ease-out) backwards;
+  }
+  [data-draw="run"] .draw-y {
+    animation: draw-y 500ms var(--ease-out) backwards;
+  }
+}
+@keyframes draw-x {
+  from { clip-path: inset(-8px 100% -8px -8px); }
+  to { clip-path: inset(-8px); }
+}
+@keyframes draw-y {
+  from { clip-path: inset(100% -8px -8px -8px); }
+  to { clip-path: inset(-8px); }
 }
 
 @keyframes spin {

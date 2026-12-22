@@ -1,0 +1,99 @@
+"use client";
+
+import { useId } from "react";
+import type { ChartBase, Datum } from "@/lib/charts";
+import { formatAs } from "@/lib/format";
+import { cssVar } from "@/lib/palette";
+import { ringArcs } from "@/lib/paths";
+import { Mark } from "./Mark";
+import { Plot } from "./Plot";
+
+const THICK = 10;
+const COLORS = ["series-1", "series-2", "series-3"] as const;
+
+interface Props extends ChartBase {
+  /** A share of a whole: at most three parts are drawn. */
+  parts: readonly Datum[];
+  centre: string;
+  centreLabel: string;
+}
+
+export function Ring({ parts, centre, centreLabel, format, height = 160, onPick }: Props) {
+  const shown = parts.slice(0, 3);
+  const size = Math.min(height, 280);
+  const radius = (size - THICK) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const color = (index: number) => shown[index].color ?? COLORS[index];
+  const id = useId();
+  const arcs = ringArcs(shown.map((part) => part.value), circumference, THICK, 2);
+  const circle = { cx: size / 2, cy: size / 2, r: radius, fill: "none" };
+
+  return (
+    <Plot>
+      {(_, tips) => (
+        <div className="flex flex-wrap items-center justify-center gap-6">
+          <div className="relative shrink-0" style={{ width: size, height: size }}>
+            <svg width={size} height={size} aria-hidden className="draw-x -rotate-90">
+              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth={THICK} />
+              {arcs.map((arc) => (
+                <circle
+                  key={shown[arc.index].id}
+                  {...circle}
+                  className="move"
+                  stroke={cssVar(color(arc.index))}
+                  strokeWidth={THICK}
+                  strokeLinecap="round"
+                  strokeDasharray={`${arc.length} ${circumference}`}
+                  strokeDashoffset={-arc.start}
+                />
+              ))}
+              {/* A wider unseen arc over each, so the mark itself can be pointed at and opened. Rows are the keyboard way. */}
+              {arcs.map((arc) => {
+                const part = shown[arc.index];
+                const { onPointerMove, onPointerLeave } = tips.bind(`${id}${part.id}`);
+                return (
+                  <circle
+                    key={part.id}
+                    {...circle}
+                    stroke="transparent"
+                    strokeLinecap="round"
+                    strokeWidth={THICK * 2}
+                    strokeDasharray={`${arc.length} ${circumference}`}
+                    strokeDashoffset={-arc.start}
+                    pointerEvents="stroke"
+                    className={onPick && "cursor-pointer"}
+                    onPointerMove={onPointerMove}
+                    onPointerLeave={onPointerLeave}
+                    onClick={onPick && (() => onPick(part.id))}
+                  />
+                );
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+              <span className="text-figure font-medium">{centre}</span>
+              <span className="text-dense text-muted">{centreLabel}</span>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col" style={{ minWidth: 160 }}>
+            {shown.map((part, index) => (
+              <Mark
+                key={part.id}
+                index={index}
+                count={shown.length}
+                content={{ label: part.label, rows: [{ value: formatAs(format, part.value), color: color(index) }, ...(part.note ? [{ value: part.note }] : [])] }}
+                tips={tips}
+                tipId={`${id}${part.id}`}
+                onPick={onPick && (() => onPick(part.id))}
+                className="flex min-h-control items-center gap-2 rounded-sm px-1 text-left text-dense hover:bg-subtle"
+              >
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: cssVar(color(index)) }} />
+                <span className="min-w-0 break-words text-secondary">{part.label}</span>
+                <span className="ml-auto pl-4 font-medium">{formatAs(format, part.value)}</span>
+              </Mark>
+            ))}
+          </div>
+        </div>
+      )}
+    </Plot>
+  );
+}

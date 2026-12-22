@@ -1,6 +1,6 @@
 import { DataCell, DataRow, DataTable, type DataColumn } from "@/components/ui/DataTable";
-import { LineTrend } from "@/components/charts/LineTrend";
-import type { TrendSeries } from "@/components/charts/Trend";
+import { LineTrend } from "@/components/charts/old/LineTrend";
+import type { TrendSeries } from "@/components/charts/old/Trend";
 import { Tile } from "@/components/ui/Tile";
 import type { ArenaRunRecord } from "@/lib/api/types";
 import { cn } from "@/lib/cn";

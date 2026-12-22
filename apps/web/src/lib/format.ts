@@ -1,3 +1,5 @@
+import type { Format } from "./charts.ts";
+
 const DASH = "—";
 const MINUS = "−";
 
@@ -61,4 +63,45 @@ export function utcStamp(iso: string): string {
   const date = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : `${iso}Z`);
   if (Number.isNaN(date.getTime())) return DASH;
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+}
+
+/** A figure the way its `Format` says to write it. `percent` takes a fraction, like `pct`. */
+export function formatAs(format: Format, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "not measured";
+  const cents = value !== 0 && Math.abs(value) < 10 && !Number.isInteger(value) ? 2 : 0;
+  switch (format) {
+    case "usd":
+      return usd(value, cents);
+    case "usd_change":
+      return usdDelta(value, cents);
+    case "count":
+    case "score":
+      return integer(Math.round(value));
+    case "percent":
+      return pct(value, value !== 0 && Math.abs(value) < 0.1 ? 1 : 0);
+    case "ms":
+      return value === 0 ? "0 ms" : ms(value);
+    case "decimal":
+      return `${sign(value)}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+    case "hours":
+      return `${sign(value)}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
+  }
+}
+
+/**
+ * The texts of one value axis. Every tick gets the decimals the step needs, so round, evenly spaced ticks are never
+ * printed unevenly or twice. `ticks` rise in equal steps.
+ */
+export function formatTicks(format: Format, ticks: readonly number[]): string[] {
+  const times = format === "percent" ? 100 : 1;
+  const step = Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0)) * times;
+  const money = format === "usd" || format === "usd_change";
+  let digits = 0;
+  while (digits < 12 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-6 * step * 10 ** digits) digits += 1;
+  if (money && digits === 1) digits = 2;
+  const unit = format === "percent" ? "%" : format === "ms" ? " ms" : format === "hours" ? " h" : "";
+  return ticks.map((tick) => {
+    const plus = format === "usd_change" && tick > 0 ? "+" : "";
+    return `${sign(tick)}${plus}${money ? "$" : ""}${group(tick * times, digits)}${unit}`;
+  });
 }

@@ -52,6 +52,16 @@ ActivityKind = Literal[
     "workflow_needs_you",
     "model_went_live",
     "score_dropped",
+    "own_ai_added",
+    "own_ai_removed",
+    "examples_added",
+    "own_ai_opened",
+    "own_ai_blocked",
+    "gpu_started",
+    "gpu_stopped",
+    "gpu_limit_reached",
+    "hub_connected",
+    "hub_disconnected",
 ]
 NOTIFY_KINDS: tuple[ActivityKind, ...] = (
     "approval_needed",
@@ -74,6 +84,11 @@ NOTIFY_KINDS: tuple[ActivityKind, ...] = (
     "workflow_needs_you",
     "model_went_live",
     "score_dropped",
+    "own_ai_opened",
+    "own_ai_blocked",
+    "gpu_started",
+    "gpu_stopped",
+    "gpu_limit_reached",
 )
 StepName = Literal[
     "check_order",

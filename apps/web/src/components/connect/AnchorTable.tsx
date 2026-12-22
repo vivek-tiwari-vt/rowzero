@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
-import { StackedBar } from "@/components/charts/StackedBar";
+import { StackedBar } from "@/components/charts/old/StackedBar";
 import { Button } from "@/components/ui/Button";
 import { DataCell, DataRow, DataTable, type DataColumn } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";

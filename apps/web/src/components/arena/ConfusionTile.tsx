@@ -1,5 +1,5 @@
-import { HeatLegend } from "@/components/charts/HeatLegend";
-import { Heatmap } from "@/components/charts/Heatmap";
+import { HeatLegend } from "@/components/charts/old/HeatLegend";
+import { Heatmap } from "@/components/charts/old/Heatmap";
 import { Tile } from "@/components/ui/Tile";
 import type { ArenaLane } from "@/lib/arena";
 import { confusionShares, type ConfusionRef } from "@/lib/chartData";

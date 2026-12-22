@@ -21,7 +21,8 @@ Measured at 1440×900 on what is visible without scrolling. `e2e/density.spec.ts
 
 | Kind of screen | Words | Figures | Clickable | Charts visible |
 |---|---|---|---|---|
-| Overview: Home, Results, Behind the scenes, Model workshop | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Overview: Home, Results, Behind the scenes, Model workshop, Train your own AI | 160 to 340 | 25 to 90 | 45 or fewer | 3 to 6 |
+| Table: Orders | 160 to 360 | 40 to 120 | 45 or fewer | 2 to 4 |
 | Decision: Needs your OK, Automations, Watch it work | 140 to 320 | 15 to 70 | 45 or fewer | 1 to 3 |
 | Public pages | 60 to 240 | 5 to 40 | 25 or fewer | 1 to 3 |
 
@@ -43,8 +44,31 @@ Scrolling down is fine and expected: a page is a column of titled sections. Noth
 
 Only these two files hold a colour literal. Tailwind's palette, radii, shadows and spacing are replaced, not extended.
 
-- **Theme.** Light by default, dark on request, remembered. The colour values of the second edition stay (they passed the palette validator in both themes).
-- **Four jobs of colour, never mixed:** interaction (`accent*`), status (`safe`, `warn`, `critical`), data (`series-*`, `heat-*`, `cool-*`, `div-*`), makers (`nvidia`, `nebius`, only beside their names).
+- **Theme.** Light by default, dark on request, remembered. The data and status colours of the second edition stay (they passed the palette validator in both themes); the interface colours follow the rule below.
+- **60, 30, 10** (asked for by the owner on 2026-12-21). The button must find the reader, not the other way round.
+
+| Share | Job | Tokens | Where |
+|---|---|---|---|
+| 60 calm | the page | `canvas`, `panel`, `subtle` | background, cards, inputs |
+| 30 support | structure: where am I, what is chosen | navy: `rail*` (the menu, dark in both themes), `accent`, `accent-text`, `accent-soft` | menu, selected row, tabs, links, switches, focus ring, progress, a tinted band behind the one thing a page is about |
+| 10 accent | what to do next | amber: `action`, `action-contrast` (navy text), `action-edge` | the one main button of a view, and the count of what waits for you. Nothing else |
+
+  At most one amber button is on screen at a time; a dialog's button replaces the page's. A second choice is a quiet button. A button that spends money or cannot be undone is amber too, and says the amount or the effect in its label. If a view has nothing to do, it has no amber.
+
+  | Token | Light | Dark |
+  |---|---|---|
+  | `accent` | `oklch(0.38 0.115 266)` | `oklch(0.50 0.10 264)` |
+  | `accent-text` | `oklch(0.38 0.115 266)` | `oklch(0.80 0.08 264)` |
+  | `accent-soft` | `oklch(0.38 0.115 266 / 0.09)` | `oklch(0.62 0.10 264 / 0.20)` |
+  | `action` | `oklch(0.80 0.16 74)` | `oklch(0.80 0.155 76)` |
+  | `action-contrast` | `oklch(0.24 0.055 264)` | the same |
+  | `action-edge` | `oklch(0.62 0.13 68)` | none needed |
+  | `rail`, `rail-raised` | `oklch(0.27 0.062 264)`, `oklch(0.37 0.07 264)` | `oklch(0.175 0.022 265)`, `oklch(0.266 0.034 266)` |
+  | `rail-text`, `rail-quiet` | `oklch(0.98 0.005 264)`, `oklch(0.84 0.03 262)` | `oklch(0.97 0.006 264)`, `oklch(0.74 0.03 261)` |
+
+  Measured: button text 8.6:1, menu text at least 8.2:1, links at least 8.1:1, the button's edge 3.7:1 on white.
+- **Warm means look here.** The amber button, the "waiting" status and the hot end of the risk ramp are one family on purpose. They stay apart by form: the button is a solid shape with a verb, a status is a word with an icon on a pale tint, risk is a mark in a chart with a scale.
+- **Five jobs of colour, never mixed:** support (`accent*`, `rail*`), action (`action*`), status (`safe`, `warn`, `critical`, never as a solid fill), data (`series-*`, `heat-*`, `cool-*`, `div-*`), makers (`nvidia`, `nebius`, only beside their names). Lint allows `action` classes in `ui/Button.tsx` and `ui/CountBadge.tsx` only; the density test counts amber buttons on every screen and fails above one.
 - **Colour follows the thing.** A problem keeps its colour on every screen: safe classes wear `series-none`, the others take `series-1` upward in the policy's class order. Order outcomes have fixed colours: started and approved `series-1`, waiting `series-2`, no fix worth it `series-4`, noted `series-5`, declined `series-3`, fine `series-none`.
 - **Type.** IBM Plex Sans for everything, figures included, always with tabular numbers (`.num`). JetBrains Mono only for text quoted from a machine, inside "For engineers".
 
@@ -76,7 +100,8 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 │ Work     │ Page title                                      one button     │
 │  Home    │ The question this screen answers, in one line                  │
 │  Needs…3 │                                                                │
-│  Results │  sections, each: name, one line, content                       │
+│  Orders  │  sections, each: name, one line, content                       │
+│  Results │                                                                │
 │  Ask     │                                                                │
 │ Automate │                                                                │
 │  Rules   │                                                                │
@@ -98,10 +123,12 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 |---|---|---|---|
 | Work | Home | `/app` | What needs me, and what happened? |
 | | Needs your OK | `/app/inbox` | What should I decide, and why? |
+| | Orders (named for the business: patients, jobs, shipments) | `/app/orders` | What came in, what did it make of each one, and what if a value were different? |
 | | Results | `/app/results` | Is it paying off, and what keeps going wrong? |
 | | Ask for a screen | `/app/ask` | Can it show me exactly what I want to see? |
 | Automate | Automations | `/app/automations` | What may it do alone, and what does it do from start to finish? |
 | | Model workshop | `/app/models` | Can it learn from my data and get better by itself? |
+| | Train your own AI | `/app/own-ai` | Can it build me an AI of my own for one job, and what would that cost? |
 | | Connected apps | `/app/apps` | Where does it send work? |
 | | Add your data | `/app/add` | Can I try it on my own table? |
 | Trust | Does it work? | `/app/proof` | Is it better than the usual tools, and where is it not? |
@@ -114,7 +141,7 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 
 ### 3.2 The public site
 
-Header: name, Watch it work, Who it is for, How it works, Is it running?, "Sign in", filled "Open the app". Footer: every page. Column 1120 px. Pages: `/`, `/watch`, `/for/[industry]`, `/how-it-works`, `/help`, `/status`, `/privacy`, `/developers`, `/changes`, `/signin`, `/signup`, `/join/[token]`, not found, error.
+Header: name, Watch it work, Who it is for, How it works, Is it running?, "Sign in", filled "Open the app". Footer: every page. Column 1120 px. Pages: `/`, `/watch`, `/for/[industry]`, `/ai/[slug]` (an AI someone opened to users), `/how-it-works`, `/help`, `/status`, `/privacy`, `/developers`, `/changes`, `/signin`, `/signup`, `/join/[token]`, not found, error.
 
 ### 3.3 Signing in
 
@@ -125,7 +152,37 @@ Nobody has to. A visitor is a **guest** and can use every demo business. Signing
 - Roles: Admin (everything), Approver (approve, decline, correct), Viewer (look only). A button a role cannot use is shown disabled with the reason as text, and the API refuses it as well.
 - There is no password reset because the demo sends no email. The page says so.
 
-### 3.4 Old addresses
+### 3.4 Orders: the table that shows the data
+
+The owner on 2026-12-21, about the first edition's table: "also need to see some data points and change things like earlier like the image but way decluttered and more better visuals looking easy on the eye, the old one was good but way too cluttered, ur current mockups also look good but way too nothing in them". What was good: real values, one look per order, live. What cluttered it: raw column names cut off with dots, every row equally loud, five coloured things per row, a word of jargon in every heading.
+
+**The page,** top to bottom: title and one line; a band with two linked charts; the table; a side panel when an order is open.
+
+1. **Linked charts.** "Every order by money and risk" (`Bubbles`: chance of going wrong across, money up, one dot per order) and "What kind of trouble" (`BarRows` by problem). Dragging a box over dots or choosing a bar filters the table and dims the rest in both; a line above the table says what is chosen and clears it.
+2. **The table.** Rows 52 px (`Compact`: 40), hairlines only between rows, no vertical lines, no stripes. Six columns, plain headings:
+
+| Heading | Cell | Quiet when |
+|---|---|---|
+| Order | what it is and its money: "Crypto voucher, $1,284"; under it number and time, muted | never |
+| What stands out | up to two values outside the usual range, each as words with a `ValueStrip`: a 64 px line, a grey band for the usual range, a dot for this order: "4,511 km from home", "8 cards tried" | nothing is unusual: one muted line, "Nothing unusual" |
+| Looks like | the problem in plain words, its dot, a 3 px bar and "91 in 100" | the order is fine: muted "Fine", no dot, no bar |
+| How unusual | five small steps, filled to its level, in the `cool` ramp; word in the tooltip and for screen readers | two steps or fewer: muted |
+| Best fix | "Face check, hold 15 min" and its worth, right-aligned: "+$49" | no fix: empty, not a dash |
+| Status | one word from the outcome list; only "Needs you" wears the `warn` tint | muted for all others |
+
+   - **Ordinary orders fold.** Three or more fine orders in a row become one 32 px line: "6 ordinary orders, $1,532 in all", with their dots on a strip; a click opens them. The switch "Show every order" is remembered.
+   - New orders push in from the top, 250 ms, and the page never jumps while someone reads: if the table is scrolled, a line offers "3 new orders".
+   - Column widths drag and are remembered. `j`, `k` and Enter work. Only visible rows are drawn.
+   - The shown values come from "What stands out", never raw column names. "All values" in the side panel lists every one with its strip.
+3. **The side panel**, four parts, one open at a time:
+   - **Why.** `BarRows`: "If this were usual, the chance of trouble would be…", one bar per value, from `POST /why`. Real re-scores, not an explanation written by a language model.
+   - **Change a value.** Every value as a control: a slider with the usual range drawn behind it, or choices for names. Moving one asks `POST /what-if` again after 250 ms. The bars of "Looks like" slide from old to new with the old one left as an outline, the best fix and its worth count to their new figures, and one line says what changed: "Under 420 km this would look fine". "Put back" undoes; "Teach it this" saves the row as an example after a preview. Nothing here changes the order itself, and the panel says so.
+   - **Fixes compared.** Every fix with cost, chance and worth.
+   - **Step by step.** The run of this order.
+
+Shared pieces that know the product's words (`ValueStrip`, `ChanceBar`, `UnusualSteps`, `StatusWord`, `OrderLine`) live in `src/components/data/`, so Home (its newest six), Needs your OK and generated screens show an order the same way.
+
+### 3.5 Old addresses
 
 `/arena` → `/app/proof`, `/connect` → `/app/add`, `/finops` → `/app/record?tab=recovery`, `/?ws=x` keeps working on `/app?ws=x`.
 
@@ -157,6 +214,16 @@ Nobody has to. A visitor is a **guest** and can use every demo business. Signing
 | holdout | final exam |
 | training | learning |
 | AUROC on a hidden class | spots a new kind of problem |
+| language model, LLM | an AI that reads and writes; "your own AI" for a trained one |
+| base model | the model you start from |
+| fine-tuning, LoRA | training |
+| epoch | round |
+| parameters | size, in billions ("4 billion") |
+| train, validation, test split | learn from, try out on, final exam |
+| auditor, verification | the referee |
+| tokens | not shown; "about N words" |
+| endpoint, deployment | open to users |
+| scale to zero | asleep |
 
 - Certainty words follow the number: under 60 "may be", 60 to 85 "probably", over 85 "very likely".
 - "Started a fix", never "fixed", until the outcome is known. Rounded figures shown together add up.
@@ -255,7 +322,8 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 ## 9. Code boundaries (enforced by ESLint)
 
 - `src/lib` imports nothing above it. `src/hooks` and `src/state` import `lib`. `src/components/ui` and `charts` import those. A screen folder imports `ui`, `charts`, `shell` pieces it is given, never another screen folder. `src/app` only composes.
-- Screen folders: `site`, `watch`, `home`, `inbox`, `results`, `ask`, `automations`, `models`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
+- `src/components/data` imports `ui`, `charts` and `lib`, and may be used by every screen folder.
+- Screen folders: `site`, `watch`, `home`, `inbox`, `orders`, `results`, `ask`, `automations`, `models`, `own-ai`, `apps`, `add`, `proof`, `record`, `team`, `account`, `auth`.
 - API calls only in `src/lib/api/client.ts`, called only from hooks and state. No `useEffect` in components. No timers outside the named hooks. No colour literals, palette classes, arbitrary values, uppercase, letter-spacing or italics.
 - `@openuidev/*` is imported only in `src/components/ask/openui/`. Its development widget is replaced by a stub in `next.config.ts` and its install report is off in `.npmrc`.
 

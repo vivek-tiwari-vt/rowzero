@@ -34,8 +34,15 @@ ACTOR_KINDS = ("system", "guest", "member")
 SCREEN_SOURCES = ("example", "built", "generated")
 JOBS = ("problem", "amount", "new_kind", "column")
 MODEL_STATUSES = ("tested", "live", "past")
-WORKFLOW_KINDS = ("improve_models", "clear_queue", "health_round")
+WORKFLOW_KINDS = ("improve_models", "clear_queue", "health_round", "train_own_ai")
 RUN_STATUSES = ("running", "needs_you", "done", "failed", "stopped")
+OWN_AI_KINDS = ("sort", "write")
+WAYS = ("simple", "instructions", "trained")
+EXAMPLE_SOURCES = ("typed", "orders", "hugging_face", "web", "made_up", "correction")
+EXAMPLE_PARTS = ("learn", "tune", "exam")
+EXAMPLE_STATES = ("kept", "flagged", "removed")
+OWN_MODEL_STATUSES = ("training", "tested", "blocked", "live", "past", "failed")
+RENTAL_KINDS = ("job", "endpoint")
 ANCHOR_SOURCES = ("seed", "confirm", "override", "upload")
 ROW_SPLITS = ("validation", "stream", "holdout")
 
@@ -64,10 +71,13 @@ class Row(Base):
 
 
 class Team(Row):
+    """`can_rent` lets a team spend the owner's GPU money. Only the owner sets it, on the server."""
+
     __tablename__ = "teams"
 
     name: Mapped[str]
     is_demo: Mapped[bool] = mapped_column(default=False)
+    can_rent: Mapped[bool] = mapped_column(default=False)
 
 
 class User(Row):
@@ -386,3 +396,113 @@ class WorkflowRun(Row):
     steps: Mapped[list[Any]]
     finished_at: Mapped[datetime | None]
     trace_id: Mapped[str]
+    own_ai_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("own_ais.id"), index=True)
+
+
+class OwnAi(Row):
+    """One small language model for one job. With no owner it is ready-made and everyone can look at it."""
+
+    __tablename__ = "own_ais"
+    __table_args__ = (one_of("kind", OWN_AI_KINDS),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    owner_team_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    owner_guest_hash: Mapped[str | None] = mapped_column(index=True)
+    slug: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    kind: Mapped[str]
+    goal: Mapped[str]
+    answers: Mapped[list[Any]] = mapped_column(default=list)
+    exam_seal: Mapped[str | None]
+    is_open: Mapped[bool] = mapped_column(default=False)
+    access_key_hash: Mapped[str | None]
+    asked: Mapped[int] = mapped_column(default=0)
+    thumbs_up: Mapped[int] = mapped_column(default=0)
+    thumbs_down: Mapped[int] = mapped_column(default=0)
+
+
+class OwnExample(Row):
+    """A question and its right answer. `group_key` is shared by near copies, which never cross into the exam."""
+
+    __tablename__ = "own_examples"
+    __table_args__ = (
+        one_of("source", EXAMPLE_SOURCES),
+        one_of("part", EXAMPLE_PARTS),
+        one_of("state", EXAMPLE_STATES),
+    )
+
+    own_ai_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("own_ais.id"), index=True)
+    question: Mapped[str]
+    answer: Mapped[str | None]
+    source: Mapped[str]
+    credit: Mapped[dict[str, Any] | None]
+    part: Mapped[str | None]
+    state: Mapped[str] = mapped_column(default="kept")
+    found: Mapped[list[Any]] = mapped_column(default=list)
+    suggestion: Mapped[str | None]
+    group_key: Mapped[str | None]
+
+
+class OwnModel(Row):
+    """One attempt. `exam_answers` holds what it really answered, so its score can always be worked out again."""
+
+    __tablename__ = "own_models"
+    __table_args__ = (
+        UniqueConstraint("own_ai_id", "number"),
+        one_of("way", WAYS),
+        one_of("status", OWN_MODEL_STATUSES),
+    )
+
+    own_ai_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("own_ais.id"), index=True)
+    number: Mapped[int]
+    way: Mapped[str]
+    base: Mapped[str | None]
+    recipe: Mapped[dict[str, Any]]
+    status: Mapped[str]
+    results: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    exam_answers: Mapped[list[Any]] = mapped_column(default=list)
+    exam_seal: Mapped[str | None]
+    referee: Mapped[dict[str, Any] | None]
+    weights_path: Mapped[str | None]
+    went_live_at: Mapped[datetime | None]
+    error: Mapped[str | None]
+
+
+class Rental(Row):
+    """A machine at Nebius that costs money. Written before Nebius is asked, so a lost answer cannot lose a machine.
+
+    The row outlives what it was rented for, because the money was spent: `own_ai_id`, `own_model_id` and `team_id`
+    are plain ids without a foreign key, and `own_ai_name` keeps the name.
+    """
+
+    __tablename__ = "rentals"
+    __table_args__ = (one_of("kind", RENTAL_KINDS),)
+
+    own_ai_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    own_ai_name: Mapped[str]
+    own_model_id: Mapped[uuid.UUID | None]
+    team_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    kind: Mapped[str]
+    name: Mapped[str] = mapped_column(unique=True)
+    remote_id: Mapped[str | None]
+    gpu: Mapped[str]
+    usd_per_hour: Mapped[Decimal] = mapped_column(Numeric(12, 4))
+    limit_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    spent_usd: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"))
+    state: Mapped[str]
+    address: Mapped[str | None]
+    used: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    started_at: Mapped[datetime | None]
+    last_used_at: Mapped[datetime | None]
+    stopped_at: Mapped[datetime | None]
+    error: Mapped[str | None]
+
+
+class HubAccount(Row):
+    """A team's Hugging Face account. The token is stored encrypted and never sent back to a browser."""
+
+    __tablename__ = "hub_accounts"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), unique=True)
+    username: Mapped[str]
+    sealed_token: Mapped[str]
