@@ -85,7 +85,8 @@ gen-api-types:
 
 # Fills a demo profile through a running API, then lays its orders over the past week in the API's database
 # (DATABASE_URL). SEED_ARGS='--rows 60 --skip-arena' changes the first; DEMO_API names the API for both.
-# Takes about 2 minutes (130 s in one process on SQLite with the CPU fallback engine; not timed with the NVIDIA worker).
+# Takes about 3 minutes (187 s with its comparisons, in one process on SQLite with the CPU fallback engine and no
+# Token Factory key; not timed with the NVIDIA worker).
 DEMO_API ?= http://localhost:8000/api/v1
 demo-seed:
 	$(UV) scripts/seed_demo.py $(SEED_ARGS) --api $(DEMO_API)

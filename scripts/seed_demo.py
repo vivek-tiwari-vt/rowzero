@@ -61,7 +61,10 @@ SETTINGS = {
     "nebius_gpu_finops": (
         "autonomous",
         25,
-        [rule("ask_person", "problem", "is", "preemption_sla_violation_risk")],
+        [
+            rule("ask_person", "problem", "is", "preemption_sla_violation_risk"),
+            rule("ask_person", "column", "is", "prod_realtime_inference", "workload_kind"),
+        ],
     ),
     "saas_churn_guard": ("autonomous", 250, [rule("ask_person", "certainty", "under", 0.6)]),
     "supply_chain_tariff": (
