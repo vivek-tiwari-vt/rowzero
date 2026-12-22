@@ -9,10 +9,27 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
 const DEFAULT_SPEED_MS = 900;
 
 /**
+ * One pending call at a time, since timers live in this file. A new call replaces the pending one (a debounce);
+ * with `keep` the pending one stands and the new one is dropped (at most once per `ms`).
+ */
+export function useLater() {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return useCallback((ms: number, run: () => void, keep = false) => {
+    if (keep && timer.current !== undefined) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      run();
+    }, ms);
+  }, []);
+}
+
+/**
  * Live feed of one workspace (SSE) folded into view state, plus the four stream controls.
  * `recent` and `initialKpis` come from the workspace detail and are merged in behind live values.
  * `onSignal` hears everything that happens on the stream, for the notification centre.
- * This hook owns the only timer in the app: the reconnect backoff.
+ * Its reconnect backoff and `useLater` are the only timers in the app.
  */
 export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpis?: WorkspaceKpis | null, onSignal?: (signal: StreamSignal) => void) {
   const [state, dispatch] = useReducer(streamReducer, initialStreamState);

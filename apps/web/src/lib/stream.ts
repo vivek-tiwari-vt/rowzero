@@ -25,6 +25,7 @@ export const STREAM_EVENT_NAMES = [
   "spot_failover_recovered",
   "stream_error",
   "activity_added",
+  "decision_updated",
 ] as const satisfies readonly StreamEvent["event"][];
 
 /** Turns one SSE message into a typed event; null for an unknown name or unparseable JSON. */
@@ -109,6 +110,9 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       };
     case "decision_created":
       return { ...state, decisions: upsert(state.decisions, event.data), fresh: [event.data.id] };
+    case "decision_updated":
+      // Replaced by id, never added: an answer to an order that is not loaded brings no second line.
+      return { ...state, decisions: state.decisions.map((d) => (d.id === event.data.id ? event.data : d)) };
     case "finops_telemetry":
       return { ...state, telemetry: event.data };
     case "workspace_kpis":
@@ -150,9 +154,9 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
   }
 }
 
-/** How many wait for a person; null when older ones may not be loaded, because no number beats a wrong one. */
-export const waitingCount = ({ complete, decisions }: StreamViewState): number | null =>
-  complete ? decisions.filter((decision) => decision.execution_status === "awaiting_approval").length : null;
+/** Whether how many wait may have changed; `WorkspaceSummary.waiting` is then asked for again. */
+export const staleWaiting = (signal: StreamSignal): boolean =>
+  signal.type === "event" && (signal.event.event === "decision_created" || signal.event.event === "decision_updated");
 
 /** Whether the businesses, and with them the stop switch, have to be asked for again. */
 export const staleBusinesses = (signal: StreamSignal): boolean =>

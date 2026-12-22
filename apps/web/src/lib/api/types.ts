@@ -52,6 +52,10 @@ export type ActivityLine = Schemas["ActivityOut"];
 export type ActivityKind = ActivityLine["kind"];
 export type NotificationList = Schemas["NotificationList"];
 export type Part = Schemas["PartOut"];
+export type Insights = Schemas["Insights"];
+export type Why = Schemas["Why"];
+export type Message = Schemas["Message"];
+export type Run = Schemas["RunOut"];
 
 /** Event name -> payload, for GET /workspaces/{slug}/stream (openapi `x-sse-events`). */
 export interface StreamEventMap {
@@ -63,6 +67,7 @@ export interface StreamEventMap {
   spot_failover_recovered: PreemptionDrill;
   stream_error: Schemas["StreamError"];
   activity_added: ActivityLine;
+  decision_updated: Decision;
 }
 export type StreamEvent = { [K in keyof StreamEventMap]: { event: K; data: StreamEventMap[K] } }[keyof StreamEventMap];
 

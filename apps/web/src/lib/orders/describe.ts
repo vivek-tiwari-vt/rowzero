@@ -1,0 +1,37 @@
+import type { Decision, RescueAction } from "../api/types.ts";
+import { usd, usdDelta } from "../format.ts";
+import { fixOf, problemOf, rowName, valueText, type IndustryWords } from "../labels/index.ts";
+import { problemKey } from "./filter.ts";
+
+/** "Crypto voucher, $1,284": the first name among its values that no fix changes, and its money. */
+export function orderTitle(words: IndustryWords, order: Pick<Decision, "masked_payload" | "value_at_risk_usd">, columns: readonly { name: string; kind: string }[], fixed: readonly string[]): string {
+  const named = columns
+    .filter((column) => column.kind === "categorical" && !fixed.includes(column.name) && order.masked_payload[column.name] != null)
+    .sort((a, b) => (words.columns[a.name]?.order ?? 0) - (words.columns[b.name]?.order ?? 0))[0];
+  const what = named ? valueText(words, named.name, order.masked_payload[named.name]) : words.noun.id;
+  return `${what}, ${usd(order.value_at_risk_usd)}`;
+}
+
+/** "Order 121, 18:40 UTC"; the API sends UTC. */
+export const orderWhen = (words: IndustryWords, order: Pick<Decision, "external_row_id" | "created_at">): string =>
+  `${rowName(words, order.external_row_id)}, ${order.created_at.slice(11, 16)} UTC`;
+
+/** The problem an order is counted under, with the chance the model gives it. */
+export function looksOf(words: IndustryWords, order: Pick<Decision, "execution_status" | "predicted_class" | "class_probabilities">, safe: readonly string[]) {
+  const key = problemKey(order, safe);
+  const fine = key === "fine";
+  const problem = fine ? "Fine" : problemOf(words, key).name;
+  return { key, fine, safe: fine, problem, share: order.class_probabilities[fine ? order.predicted_class : key] ?? 0 };
+}
+
+/** "Face check, hold 15 min" */
+export const fixName = (words: IndustryWords, fix: RescueAction): string =>
+  Object.entries(fix.changes)
+    .map(([column, value]) => fixOf(words, column, value).name)
+    .join(", ");
+
+/** The fix that was started, else the best one on offer, with its worth written out. */
+export function bestFix(words: IndustryWords, order: Pick<Decision, "executed_action" | "recommended_action">) {
+  const fix = order.executed_action ?? order.recommended_action;
+  return fix ? { fix, name: fixName(words, fix), worth: usdDelta(fix.delta_ev_usd) } : null;
+}

@@ -9,8 +9,6 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 import { pageAt, pageName, withBusiness } from "@/lib/pages";
-import { waitingCount } from "@/lib/stream";
-import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
 import { Menu, PAGE_ICONS } from "./Menu";
 import { ThemeToggle } from "./ThemeToggle";
@@ -24,10 +22,10 @@ const pill = "relative inline-flex rounded-full px-3 py-0.5";
 /** The menu on a phone: four pages, and everything else behind More. */
 export function BottomBar() {
   const pathname = usePathname();
-  const { activeSlug } = useWorkspace();
+  const { activeSlug, workspaces } = useWorkspace();
   const { noun } = useWords();
   const [more, setMore] = useState(false);
-  const waiting = waitingCount(useStream().state) ?? 0;
+  const waiting = workspaces.find((workspace) => workspace.slug === activeSlug)?.waiting ?? 0;
   return (
     <>
       <nav aria-label="Main pages" data-rail className="flex shrink-0 bg-rail md:hidden">

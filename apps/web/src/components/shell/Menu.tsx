@@ -7,8 +7,6 @@ import { CountBadge } from "@/components/ui/CountBadge";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
 import { PAGES, pageName, withBusiness, type PageGroup } from "@/lib/pages";
-import { waitingCount } from "@/lib/stream";
-import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
 import { useWords } from "./useWords";
 
@@ -36,9 +34,9 @@ const GROUPS: readonly PageGroup[] = ["Work", "Automate", "Trust", "Account"];
  */
 export function Menu({ folded = false, onSheet = false, onPick }: { folded?: boolean; onSheet?: boolean; onPick?: () => void }) {
   const pathname = usePathname();
-  const { activeSlug } = useWorkspace();
+  const { activeSlug, workspaces } = useWorkspace();
   const { noun } = useWords();
-  const waiting = waitingCount(useStream().state) ?? 0;
+  const waiting = workspaces.find((workspace) => workspace.slug === activeSlug)?.waiting ?? 0;
 
   return (
     <nav aria-label="Pages" className={cn("flex min-h-0 flex-1 flex-col gap-4", onSheet ? "-mx-2" : "overflow-y-auto p-2")}>

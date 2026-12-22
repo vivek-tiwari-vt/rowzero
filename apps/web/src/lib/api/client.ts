@@ -11,6 +11,10 @@ import type {
   FeedbackResponse,
   ForensicBrief,
   Health,
+  Insights,
+  Message,
+  Run,
+  Why,
   IngestResponse,
   PolicyUpdate,
   PolicyUpdated,
@@ -149,6 +153,16 @@ export const controlStream = (slug: string, body: StreamControl) =>
 
 export const approveDecision = (id: string, actionIndex = 0) =>
   call<Decision>("POST", `/decisions/${seg(id)}/approve`, { json: { action_index: actionIndex } });
+
+export const declineDecision = (id: string) => call<Decision>("POST", `/decisions/${seg(id)}/decline`);
+
+export const getMessages = (id: string, signal?: AbortSignal) => call<Message[]>("GET", `/decisions/${seg(id)}/messages`, { signal });
+
+export const getDecisionRun = (id: string, signal?: AbortSignal) => call<Run>("GET", `/decisions/${seg(id)}/run`, { signal });
+
+export const getInsights = (slug: string, signal?: AbortSignal) => call<Insights>("GET", `/workspaces/${seg(slug)}/insights`, { signal });
+
+export const getWhy = (slug: string, row: Record<string, unknown>) => call<Why>("POST", `/workspaces/${seg(slug)}/why`, { json: { row } });
 
 export const submitFeedback = (id: string, body: FeedbackRequest) =>
   call<FeedbackResponse>("POST", `/decisions/${seg(id)}/feedback`, { json: body });

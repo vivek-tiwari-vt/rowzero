@@ -334,6 +334,7 @@ export function streamNotices(track: StreamTrack, signal: StreamSignal): { track
           return { track, drafts: [fromStreamError(event.data.message)] };
         case "finops_telemetry":
         case "workspace_kpis":
+        case "decision_updated":
           return { track, drafts: [] };
       }
     }

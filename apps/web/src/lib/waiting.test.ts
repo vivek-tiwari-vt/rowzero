@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActivityKind, Decision } from "./api/types.ts";
-import { initialStreamState, staleBusinesses, streamReducer, waitingCount, type StreamSignal } from "./stream.ts";
+import { initialStreamState, staleBusinesses, staleWaiting, streamReducer, type StreamSignal } from "./stream.ts";
 
 const added = (kind: ActivityKind, id: string) => ({ type: "event" as const, event: { event: "activity_added" as const, data: { id, kind } as never } });
 const orders = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `d${i}`, execution_status: "awaiting_approval" }) as Decision);
@@ -20,8 +20,16 @@ test("a stop, a release or a new connection asks for the businesses again", () =
   assert.ok(!staleBusinesses({ type: "connection", connection: "reconnecting" }));
 });
 
-test("the waiting count is shown only when everything stored is loaded", () => {
-  assert.equal(waitingCount(initialStreamState), null);
-  assert.equal(waitingCount(streamReducer(initialStreamState, { type: "seed", decisions: orders(20) })), 20);
-  assert.equal(waitingCount(streamReducer(initialStreamState, { type: "seed", decisions: orders(50) })), null);
+test("an answered order is replaced where it is, never listed twice", () => {
+  const seeded = streamReducer(initialStreamState, { type: "seed", decisions: orders(3) });
+  const updated = (id: string) => ({ type: "event" as const, event: { event: "decision_updated" as const, data: { id, execution_status: "approved" } as Decision } });
+  const next = streamReducer(seeded, updated("d1"));
+  assert.deepEqual(next.decisions.map((d) => [d.id, d.execution_status]), [["d0", "awaiting_approval"], ["d1", "approved"], ["d2", "awaiting_approval"]]);
+  assert.equal(streamReducer(seeded, updated("older")).decisions.length, 3);
+});
+
+test("a new or answered order asks how many wait again", () => {
+  assert.ok(staleWaiting({ type: "event", event: { event: "decision_created", data: {} as Decision } }));
+  assert.ok(staleWaiting({ type: "event", event: { event: "decision_updated", data: {} as Decision } }));
+  assert.ok(!staleWaiting(added("order_checked", "c")));
 });
