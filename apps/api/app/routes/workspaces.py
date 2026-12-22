@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sse_starlette import EventSourceResponse
 
-from app.models.entities import AnchorRow, Policy, Workspace
+from app.models.entities import AnchorRow, Policy
 from app.routes.deps import (
     DataAdder,
     Keeper,
@@ -53,6 +53,7 @@ from app.services.scoring import (
     evaluate,
     judged,
     levers_of,
+    masked,
     row_score,
     sweep,
     to_decision,
@@ -94,13 +95,6 @@ POLICY_FIELDS = (
 
 def pii_key(request: Request) -> bytes:
     return request.app.state.settings.pii_hash_secret.encode()
-
-
-def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
-    """The row without its outcome columns and with PII replaced, as it is stored and scored."""
-    outcomes = {policy.target_column, policy.regression_column}
-    features = {name: value for name, value in row.items() if name not in outcomes}
-    return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
 
 
 @router.get("")
