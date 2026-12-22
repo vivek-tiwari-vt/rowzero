@@ -7,6 +7,8 @@ import { Correction } from "@/components/data/Correction";
 import { Messages } from "@/components/data/Messages";
 import { standoutsOf } from "@/components/data/Standouts";
 import { StatusWord } from "@/components/data/StatusWord";
+import { Fold } from "@/components/report/Fold";
+import { Report } from "@/components/report/Report";
 import { Button } from "@/components/ui/Button";
 import { CardRow } from "@/components/ui/CardRow";
 import { CheckDraw } from "@/components/ui/CheckDraw";
@@ -139,6 +141,11 @@ export function Waiting({ order, context, refused, stopped, pending, error, decl
           {() => <Waterfall steps={steps} format="usd" height={CHART_HEIGHT.low} />}
         </ChartCard>
       </CardRow>
+      <div className="border-y">
+        <Fold label="What happened here?" isHeading>
+          <Report order={order} words={words} />
+        </Fold>
+      </div>
       {fix ? <Messages decisionId={order.id} /> : null}
     </Section>
   );
