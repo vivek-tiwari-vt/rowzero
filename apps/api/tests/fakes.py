@@ -1,7 +1,9 @@
 """Nebius AI Cloud in memory, with the same states as the real client and every way it can let us down."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from pydantic import SecretStr
 
@@ -26,6 +28,21 @@ class Machine:
     state: State = "starting"
     code: str | None = None
     is_deleted: bool = False
+    clock: Callable[[], datetime] | None = None
+    # When it took a machine, and when it gave it back: what Nebius would bill.
+    started: datetime | None = None
+    ended: datetime | None = None
+
+    def holds_a_machine(self) -> bool:
+        """A job until its work ends; an endpoint until it is deleted or stopped."""
+        over = ("stopped", "done", "failed") if self.kind == "job" else ("stopped",)
+        return not self.is_deleted and self.state not in over
+
+    def __setattr__(self, name: str, value: object) -> None:
+        super().__setattr__(name, value)
+        if name in ("state", "is_deleted") and self.clock and self.ended is None:
+            if not self.holds_a_machine():
+                self.ended = self.clock()
 
 
 @dataclass
@@ -43,16 +60,25 @@ class FakeCloud:
     cancelling: dict[str, int] = field(default_factory=dict)
     delay_s: float = 0.0
     stops_asked: int = 0
+    clock: Callable[[], datetime] | None = None
+    # The process dies after Nebius made the machine.
+    crash: bool = False
+    has_finish_times: bool = True
+    on_state: Callable[[str], Awaitable[None]] | None = None
+    secrets_stuck: bool = False
 
     def live(self) -> list[Machine]:
         return [m for m in self.machines.values() if not m.is_deleted and m.state in LIVE]
 
     async def _start(self, kind: Kind, spec: JobSpec | EndpointSpec) -> str:
-        await asyncio.sleep(self.delay_s)
         if self.refuse:
             raise Refused(self.refuse)
         remote_id = f"{kind}-{len(self.machines)}"
-        self.machines[remote_id] = Machine(spec.name, kind, spec)
+        started = self.clock() if self.clock else None
+        self.machines[remote_id] = Machine(spec.name, kind, spec, clock=self.clock, started=started)
+        await asyncio.sleep(self.delay_s)
+        if self.crash:
+            raise RuntimeError("the process died")
         if self.lose_answer:
             raise CloudError("answer lost")
         return remote_id
@@ -72,8 +98,16 @@ class FakeCloud:
         if self.stops_fail:
             raise CloudError("could not stop")
 
+    def _end_at_time_limit(self, m: Machine) -> None:
+        if m.kind == "job" and m.started and m.holds_a_machine():
+            deadline = m.started + timedelta(hours=m.spec.timeout_hours)
+            if self.clock() >= deadline:
+                m.ended = deadline
+                m.state, m.code = "failed", "TimeoutExceeded"
+
     def _remote(self, remote_id: str) -> Remote:
         m = self.machines[remote_id]
+        self._end_at_time_limit(m)
         if remote_id in self.cancelling:
             self.cancelling[remote_id] -= 1
             if self.cancelling[remote_id] < 0:
@@ -82,9 +116,12 @@ class FakeCloud:
         if m.is_deleted:
             return Remote("stopped", "NotFound", kind=m.kind)
         address = "203.0.113.7:8000" if m.kind == "endpoint" and m.state == "running" else None
-        return Remote(m.state, m.code, address, remote_id, m.name, m.kind)
+        finished = m.ended if m.kind == "job" and self.has_finish_times else None
+        return Remote(m.state, m.code, address, remote_id, m.name, m.kind, finished)
 
     async def job_state(self, remote_id: str) -> Remote:
+        if self.on_state:
+            await self.on_state(remote_id)
         self._reach()
         return self._remote(remote_id)
 
@@ -114,4 +151,7 @@ class FakeCloud:
         return name
 
     async def remove_secret(self, secret_id: str) -> None:
+        self._reach()
+        if self.secrets_stuck:
+            raise CloudError("could not delete")
         self.secrets.pop(secret_id, None)

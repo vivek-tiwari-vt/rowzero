@@ -4,7 +4,9 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import get_args
 
+import httpx
 import pytest
 from hypothesis import HealthCheck, given
 from hypothesis import settings as hypothesis_settings
@@ -16,10 +18,13 @@ from sqlalchemy import select
 from app.config import REPO_ROOT, Settings
 from app.db import init_db, make_engine, make_sessions
 from app.models.entities import Activity, Rental, Team, User
+from app.schemas.own_ai import CannotRent
 from app.services.access import GUEST, Viewer
+from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.rentals import BEAT, EndpointSpec, JobSpec, Rentals, connect, may_rent
 from app.services.workspaces import Rejected
 from tests.fakes import FakeCloud
+from tests.test_nebius_cloud import FakeS3
 
 T0 = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 PRICE = Decimal("1.56")
@@ -28,14 +33,16 @@ ENDPOINT = EndpointSpec(
     gpu="l40s", run="r1", disk_gb=100, base="org/model", revision="abc", token=SecretStr("t")
 )
 AI = [uuid.UUID(int=1), uuid.UUID(int=2)]
+PERSON = {"email": "admin@example.test", "name": "Admin"}
 
 
 class World:
     """A database, a fake Nebius and a team that may rent."""
 
     def __init__(self, limit: str = "100") -> None:
-        self.cloud = FakeCloud()
         self.now = T0
+        self.cloud = FakeCloud(clock=lambda: self.now)
+        self.seconds = 0.0
         self.limit = Decimal(limit)
 
     async def open(self) -> "World":
@@ -48,8 +55,11 @@ class World:
             await session.commit()
         user = User(id=uuid.uuid4(), team_id=team.id, role="admin")
         self.viewer = Viewer("member", user=user, team=team)
-        self.rentals = Rentals(self.sessions, self.cloud, self.limit)
+        self.rentals = self.restarted()
         return self
+
+    def restarted(self) -> Rentals:
+        return Rentals(self.sessions, self.cloud, self.limit, "test", clock=lambda: self.seconds)
 
     async def start(self, machine=JOB, limit: str = "2", own_ai: int = 0) -> Rental:
         return await self.rentals.start(
@@ -112,18 +122,17 @@ def test_may_rent_allows_only_when_every_part_of_the_money_rule_holds(
         ask_usd=ask,
         is_running=is_running,
     )
-    allowed = (
-        is_connected
-        and kind == "member"
-        and can_rent
-        and not is_demo
-        and role == "admin"
-        and 0 < ask <= limit - committed
-        and not is_running
-    )
-    assert (reason is None) == allowed
-    if not is_connected:
-        assert reason == "not_connected"
+    is_member = kind == "member"
+    failed = {
+        "not_connected": not is_connected,
+        "no_limit_set": limit <= 0,
+        "sign_in": not is_member,
+        "team_not_allowed": is_member and (not can_rent or is_demo),
+        "not_allowed": is_member and role != "admin",
+        "over_limit": not 0 < ask <= limit - committed,
+        "already_running": is_running,
+    }
+    assert reason == next((word for word in get_args(CannotRent) if failed[word]), None)
 
 
 async def test_a_job_that_passes_its_limit_is_stopped_before_it_does(world: World) -> None:
@@ -170,13 +179,16 @@ async def test_a_request_that_never_arrived_is_closed_after_a_while(world: World
     await world.beat()
     assert (await world.one()).stopped_at is None
     await world.beat(timedelta(minutes=10))
-    assert (await world.one()).stopped_at is not None
+    rental = await world.one()
+    assert (rental.state, rental.error, rental.spent_usd) == ("failed", "NeverStarted", 0)
+    assert await world.lines() == []
 
 
 async def test_refused_for_capacity_costs_nothing(world: World) -> None:
     world.cloud.refuse = "NotEnoughResources"
     rental = await world.start()
     assert (rental.state, rental.error, rental.spent_usd) == ("failed", "NotEnoughResources", 0)
+    assert await world.lines() == []
 
 
 async def test_a_job_that_fails_in_the_container_keeps_nebius_code(world: World) -> None:
@@ -249,9 +261,9 @@ async def test_stop_all_reports_what_is_not_yet_confirmed(world: World) -> None:
     await world.start()
     await world.start(ENDPOINT)
     world.cloud.is_down = True
-    assert len(await world.rentals.stop_all(world.now, own_ai_ids=[AI[0]])) == 2
+    assert len(await world.rentals.stop_all(world.now, world.viewer, own_ai_ids=[AI[0]])) == 2
     world.cloud.is_down = False
-    assert await world.rentals.stop_all(world.now, team_id=world.viewer.team.id) == []
+    assert await world.rentals.stop_all(world.now, world.viewer, team_id=world.viewer.team.id) == []
     assert world.cloud.live() == []
 
 
@@ -262,27 +274,32 @@ async def test_reconcile_stops_what_the_table_does_not_expect(world: World) -> N
         closed = await session.scalar(select(Rental).where(Rental.kind == "job"))
         closed.state, closed.stopped_at = "stopped", world.now
         await session.commit()
-    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-job-unknown"))
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-test-job-unknown"))
     await world.rentals.reconcile(world.now)
     assert [m.kind for m in world.cloud.live()] == ["endpoint"]
-    assert ("gpu_stopped", "Unknown") in await world.lines()
     await world.beat()
+    assert ("gpu_stopped", "Unknown") in await world.lines()
     assert [r.stopped_at is None for r in await world.all() if r.kind == "job"] == [False]
 
 
 async def test_an_unknown_machine_is_retried_until_it_is_really_stopped(world: World) -> None:
-    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-job-unknown"))
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-test-job-unknown"))
     world.cloud.stops_fail = True
     await world.rentals.reconcile(world.now)
     await world.beat()
     assert world.cloud.live() and await world.lines() == []
     world.cloud.stops_fail = False
-    await world.beat()
+    world.cloud.cancel_takes = 5
+    for _ in range(5):
+        await world.beat()
+    assert world.cloud.live() and await world.lines() == []
+    for _ in range(5):
+        await world.beat()
     assert world.cloud.live() == [] and await world.lines() == [("gpu_stopped", "Unknown")]
 
 
 async def test_a_start_up_listing_that_failed_is_tried_again(world: World) -> None:
-    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-job-unknown"))
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-test-job-unknown"))
     world.cloud.is_down = True
     await world.rentals.reconcile(world.now)
     world.cloud.is_down = False
@@ -303,6 +320,202 @@ async def test_a_slow_cancel_costs_no_more_than_the_time_it_takes(world: World) 
 async def test_nebius_is_told_to_end_the_job_itself(world: World) -> None:
     await world.start(limit="4")
     assert next(iter(world.cloud.machines.values())).spec.timeout_hours == 3
+
+
+@pytest.mark.parametrize("has_finish_times", [True, False])
+async def test_a_job_that_ended_while_we_were_away_costs_only_until_it_ended(
+    world: World, has_finish_times: bool
+) -> None:
+    world.cloud.has_finish_times = has_finish_times
+    await world.start()
+    await world.beat()
+    [machine] = world.cloud.machines.values()
+    machine.state = "done"
+    world.now += timedelta(hours=12)
+    world.rentals = world.restarted()
+    await world.beat()
+    rental = await world.one()
+    # Without a finish time, Nebius's own two-hour limit is the most it can have cost.
+    most = Decimal("0.026") if has_finish_times else 2 * PRICE
+    assert rental.state == "done" and 0 < rental.spent_usd <= most
+
+
+async def test_spent_money_stays_counted_against_the_owners_limit(world: World) -> None:
+    world.limit = Decimal(3)
+    world.rentals = world.restarted()
+    await world.start(limit="2.50")
+    while (await world.one()).stopped_at is None:
+        await world.beat()
+    with pytest.raises(Rejected, match="over_limit"):
+        await world.start(limit="2.50")
+
+
+async def test_the_row_is_stored_before_nebius_is_asked(world: World) -> None:
+    world.cloud.crash = True
+    with pytest.raises(RuntimeError):
+        await world.start()
+    world.cloud.crash = False
+    world.rentals = world.restarted()
+    await world.beat()
+    rental = await world.one()
+    assert rental.remote_id in world.cloud.machines
+    assert await world.lines() == [("gpu_started", None)]
+
+
+async def test_a_machine_that_shows_up_after_it_was_given_up_is_stopped(world: World) -> None:
+    await world.beat()
+    world.cloud.lose_answer = True
+    await world.start(ENDPOINT)
+    late = world.cloud.machines.pop("endpoint-0")
+    await world.beat(timedelta(minutes=11))
+    assert (await world.one()).stopped_at is not None
+    world.cloud.machines["endpoint-0"] = late
+    await world.beat(timedelta(hours=1))
+    await world.beat()
+    rental = await world.one()
+    assert world.cloud.live() == [] and rental.state == "stopped" and rental.spent_usd > PRICE
+
+
+async def test_the_wait_for_a_lost_machine_starts_when_the_request_returned(world: World) -> None:
+    world.cloud.lose_answer = True
+    original = world.cloud.start_job
+
+    async def slow(spec: JobSpec) -> str:
+        world.seconds += 14 * 60
+        return await original(spec)
+
+    world.cloud.start_job = slow
+    await world.start()
+    world.cloud.machines.clear()
+    await world.beat(timedelta(minutes=20))
+    assert (await world.one()).stopped_at is None
+    await world.beat(timedelta(minutes=5))
+    assert (await world.one()).stopped_at is not None
+
+
+async def test_an_end_nobody_asked_for_keeps_its_reason(world: World) -> None:
+    await world.start()
+    await world.beat(timedelta(minutes=12))
+    next(iter(world.cloud.machines.values())).is_deleted = True
+    await world.beat()
+    rental = await world.one()
+    assert (rental.state, rental.error) == ("failed", "NotFound")
+    assert (await world.lines())[-1] == ("gpu_stopped", "NotFound")
+
+
+async def test_the_record_says_who_stopped_a_machine(world: World) -> None:
+    world.cloud.cancel_takes = 1
+    async with world.sessions() as session:
+        session.add(User(id=world.viewer.user.id, team_id=world.viewer.team.id, role="admin", **PERSON))
+        await session.commit()
+    await world.start()
+    assert await world.rentals.stop_all(world.now, world.viewer, team_id=world.viewer.team.id)
+    await world.beat()
+    async with world.sessions() as session:
+        line = await session.scalar(select(Activity).where(Activity.kind == "gpu_stopped"))
+    assert (line.actor_kind, line.user_id) == ("member", world.viewer.user.id)
+
+
+async def test_a_question_that_arrives_during_a_beat_keeps_the_endpoint_awake(world: World) -> None:
+    rental = await world.start(ENDPOINT, limit="50")
+    next(iter(world.cloud.machines.values())).state = "running"
+    await world.beat()
+
+    async def asked(_: str) -> None:
+        await world.rentals.touch(world.now, rental.id)
+
+    world.cloud.on_state = asked
+    await world.beat(timedelta(minutes=16))
+    assert (await world.one()).state == "running"
+
+
+async def test_secrets_are_deleted_when_the_rental_closes_even_after_a_restart(world: World) -> None:
+    secret = await world.cloud.add_secret("hf-1", "HF_TOKEN", SecretStr("x"))
+    await world.start(JobSpec(gpu="l40s", run="r", disk_gb=1, secrets={"HF_TOKEN": secret}))
+    await world.beat()
+    assert world.cloud.secrets
+    world.cloud.secrets_stuck = True
+    next(iter(world.cloud.machines.values())).state = "done"
+    await world.beat()
+    assert world.cloud.secrets and (await world.one()).stopped_at
+    world.cloud.secrets_stuck = False
+    world.rentals = world.restarted()
+    await world.beat()
+    assert world.cloud.secrets == {}
+
+
+async def test_another_installations_machines_are_left_alone(world: World) -> None:
+    await world.start(ENDPOINT)
+    other = await World().open()
+    other.cloud = world.cloud
+    other.rentals = Rentals(other.sessions, world.cloud, other.limit, "laptop")
+    await other.beat()
+    assert len(world.cloud.live()) == 1
+    await other.engine.dispose()
+
+
+def smoke_world(world: World):
+    """The smoke script against the fakes: the job finishes at once and the endpoint runs when asked."""
+    smoke = script("smoke_train")
+    s3 = FakeS3()
+
+    async def move_on(remote_id: str) -> None:
+        machine = world.cloud.machines[remote_id]
+        if not machine.holds_a_machine() or machine.state == "running":
+            return
+        if machine.kind == "endpoint":
+            machine.state = "running"
+            return
+        answers = "".join(f'{{"id": "{kind}{i}", "answer": "billing"}}\n' for kind in "te" for i in range(8))
+        for name in ("answers_before.jsonl", "answers_after.jsonl", "done.json"):
+            s3.files[f"runs/{machine.spec.run}/out/{name}"] = answers.encode()
+        machine.state = "done"
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": "billing"}}]})
+
+    world.cloud.on_state = move_on
+    world.now = datetime.now(UTC)
+    http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    return smoke, smoke.smoke(world.rentals, Bucket(s3, "b"), world.viewer, http, 0)
+
+
+async def test_the_smoke_run_asks_an_endpoint_and_leaves_nothing_running(world: World, capsys) -> None:
+    _, run = smoke_world(world)
+    await run
+    assert "16 of 16 answered as the training job did" in capsys.readouterr().out
+    assert [m.kind for m in world.cloud.machines.values()] == ["job", "endpoint"]
+    assert world.cloud.live() == [] and all(r.stopped_at for r in await world.all())
+
+
+async def test_an_interrupted_smoke_run_leaves_nothing_running(world: World) -> None:
+    world.cloud.delay_s = 5
+    _, run = smoke_world(world)
+    asked = asyncio.Event()
+    original = world.cloud.start_job
+
+    async def start_job(spec: JobSpec) -> str:
+        asked.set()
+        return await original(spec)
+
+    world.cloud.start_job = start_job
+    task = asyncio.create_task(run)
+    await asked.wait()
+    # One turn, so the fake has made the machine and is holding back its answer.
+    await asyncio.sleep(0)
+    assert world.cloud.live()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert world.cloud.live() == [] and (await world.one()).stopped_at
+
+
+async def test_the_smoke_run_stops_nothing_it_does_not_know(world: World) -> None:
+    _, run = smoke_world(world)
+    await world.cloud.start_job(JobSpec(gpu="l40s", run="x", disk_gb=1, name="rowzero-test-job-theirs"))
+    with pytest.raises(SystemExit, match="rowzero-test-job-theirs"):
+        await run
+    assert len(world.cloud.live()) == 1 and world.cloud.stops_asked == 0
 
 
 def test_without_settings_nothing_is_connected() -> None:
@@ -393,7 +606,7 @@ class Money(RuleBasedStateMachine):
 
     @rule()
     def a_machine_nobody_knows_is_there_at_a_restart(self) -> None:
-        name = f"rowzero-job-orphan-{len(self.orphans)}"
+        name = f"rowzero-test-job-orphan-{len(self.orphans)}"
         self.orphans.add(name)
         cloud = self.world.cloud
         cloud.lose_answer, cloud.refuse = False, None
@@ -413,12 +626,13 @@ class Money(RuleBasedStateMachine):
 
     @rule()
     def restart(self) -> None:
-        self.world.rentals = Rentals(self.world.sessions, self.world.cloud, self.world.limit)
+        self.world.rentals = self.world.restarted()
         self.run(self.world.rentals.reconcile(self.world.now))
 
     @rule()
     def stop_everything(self) -> None:
-        self.run(self.world.rentals.stop_all(self.world.now, team_id=self.world.viewer.team.id))
+        viewer = self.world.viewer
+        self.run(self.world.rentals.stop_all(self.world.now, viewer, team_id=viewer.team.id))
 
     @invariant()
     def no_machine_without_an_open_row(self) -> None:
@@ -427,15 +641,24 @@ class Money(RuleBasedStateMachine):
 
     @invariant()
     def never_over_the_limit_except_while_a_machine_cannot_be_stopped(self) -> None:
-        rentals = self.run(self.world.all())
-        allowed = Decimal(0)
-        for r in rentals:
+        """Judged by what Nebius would bill: the fake's machine time, not the code's own count."""
+        rows = {r.name: r for r in self.run(self.world.all())}
+        one_beat = PRICE * Decimal(BEAT.total_seconds()) / 3600
+        billed, allowed = Decimal(0), Decimal(0)
+        for m in self.world.cloud.machines.values():
+            if m.name in self.orphans:
+                continue
+            r = rows[m.name]
+            real = PRICE * Decimal(((m.ended or self.world.now) - m.started).total_seconds()) / 3600
             # It runs on until the first beat that gets through, and the next one confirms.
             late = self.outage.get(r.name)
             extra = PRICE * Decimal((late + 2 * BEAT).total_seconds()) / 3600 if late else Decimal(0)
-            assert r.spent_usd <= r.limit_usd + extra, (r.state, r.spent_usd, r.limit_usd)
+            assert real <= r.limit_usd + extra + one_beat, (r.state, real, r.limit_usd)
+            if r.stopped_at:
+                assert r.spent_usd >= real - Decimal("0.0001"), (r.state, r.spent_usd, real)
+            billed += real
             allowed += extra
-        assert sum(r.spent_usd for r in rentals) <= self.world.limit + allowed
+        assert billed <= self.world.limit + allowed + one_beat
 
 
 TestMoney = Money.TestCase

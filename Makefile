@@ -69,7 +69,7 @@ test-trainer:
 allow-renting:
 	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/allow_renting.py
 
-# The first real run on Nebius. It costs money: make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 2'
+# The first real run on Nebius. It costs money: make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 3'
 smoke-train:
 	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/smoke_train.py $(SMOKE_ARGS)
 

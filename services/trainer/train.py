@@ -18,6 +18,7 @@ from pathlib import Path
 
 import torch
 import transformers
+from jinja2 import TemplateError
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 SEED = 42
@@ -44,8 +45,16 @@ def as_prompt(tokenizer, prompt: str, question: str) -> str:
     if not template:
         return f"{prompt}\n\nQuestion: {question}\nAnswer:"
     thinking = {"enable_thinking": False} if "enable_thinking" in str(template) else {}
-    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": question}]
-    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, **thinking)
+
+    def apply(*turns: tuple[str, str]) -> str:
+        messages = [{"role": role, "content": content} for role, content in turns]
+        return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, **thinking)
+
+    try:
+        return apply(("system", prompt), ("user", question))
+    except TemplateError:
+        # Some families, such as Gemma 2, have no system turn. An endpoint must be asked the same way.
+        return apply(("user", f"{prompt}\n\n{question}"))
 
 
 def prompt_ids(tokenizer, prompt: str, question: str) -> list[int]:

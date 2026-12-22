@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[1].parent.parent
@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     llm_output_usd_per_mtok: float = 0.0
     nebius_project_id: str = ""
     nebius_region: str = ""
+    nebius_installation: str = Field("", pattern="^[a-z0-9]{0,12}$")
     nebius_service_account_id: str = ""
     nebius_public_key_id: str = ""
     nebius_private_key_path: str = ""
@@ -64,6 +65,7 @@ class Settings(BaseSettings):
         needed = (
             "nebius_project_id",
             "nebius_region",
+            "nebius_installation",
             "nebius_bucket_id",
             "nebius_bucket_name",
             "nebius_s3_key_id",

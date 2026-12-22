@@ -3,6 +3,7 @@
 import io
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import grpc
@@ -16,12 +17,12 @@ from app.config import Settings
 from app.services.own_ai.bucket import Bucket, Pair, Question
 from app.services.own_ai.nebius_cloud import (
     STATES,
+    WITHIN,
     CloudError,
     EndpointSpec,
     JobSpec,
     NebiusCloud,
     Refused,
-    serving_args,
 )
 
 ENDPOINT = EndpointSpec(
@@ -72,23 +73,31 @@ async def test_a_job_is_asked_for_once_with_its_folder_and_limits(cloud: NebiusC
     spec = JobSpec(gpu="l40s", run="r1", disk_gb=50, secrets={"HF_TOKEN": "s-1"}, name="rowzero-job-1")
     assert await cloud.start_job(spec) == "job-1"
     [(request, options)] = service.calls
-    assert options == {"retries": 0}
+    assert options == {"retries": 0, **WITHIN}
+    assert WITHIN["auth_timeout"] == 20
     assert (request.metadata.parent_id, request.metadata.name) == ("project-1", "rowzero-job-1")
     asked = request.spec
     assert (asked.platform, asked.preset, asked.restart_attempts) == ("gpu-l40s-a", "1gpu-8vcpu-32gb", 0)
     assert asked.timeout.total_seconds() == 3600
     assert asked.args == "/run_data/in/train.py /run_data"
     assert (asked.volumes[0].source, asked.volumes[0].source_path) == ("b-1", "runs/r1")
+    assert asked.volumes[0].mode == ai.JobSpec__VolumeMount__Mode.READ_WRITE
+    assert asked.disk.size_bytes == 50 * 1024**3 and asked.public_ip
+    assert asked.image == "docker.io/axolotlai/axolotl:main-20260309-py3.11-cu128-2.9.1"
     assert asked.environment_variables[0].mysterybox_secret.secret_id == "s-1"
 
 
 async def test_an_endpoint_serves_the_adapter_behind_its_token(cloud: NebiusCloud) -> None:
     cloud._endpoints = service = Service(SimpleNamespace(resource_id="e-1"))
     assert await cloud.start_endpoint(ENDPOINT) == "e-1"
-    [(request, _)] = service.calls
+    [(request, options)] = service.calls
+    assert options == {"retries": 0, **WITHIN}
+    assert request.spec.volumes[0].mode == ai.EndpointSpec__VolumeMount__Mode.READ_ONLY
     assert request.spec.auth_token == "sesame" and [p.container_port for p in request.spec.ports] == [8000]
-    assert request.spec.args == serving_args(ENDPOINT)
-    assert "--lora-modules own=/own/adapter" in request.spec.args
+    assert request.spec.args == (
+        "--model org/model --revision abc --enable-lora --max-lora-rank 16 "
+        "--lora-modules own=/own/adapter --host 0.0.0.0 --port 8000"
+    )
     assert "sesame" not in repr(ENDPOINT)
 
 
@@ -107,6 +116,7 @@ async def test_only_not_found_means_a_machine_is_gone(cloud: NebiusCloud) -> Non
     cloud._jobs = Service(failing(grpc.StatusCode.NOT_FOUND))
     assert (await cloud.job_state("j")).state == "stopped"
     await cloud.stop_job("j")
+    assert [options for _, options in cloud._jobs.calls] == [WITHIN, WITHIN]
     cloud._jobs = Service(failing(grpc.StatusCode.PERMISSION_DENIED))
     with pytest.raises(CloudError):
         await cloud.job_state("j")
@@ -124,6 +134,9 @@ async def test_a_job_resource_is_read_into_our_few_words(cloud: NebiusCloud) -> 
     cloud._jobs = Service(job)
     remote = await cloud.job_state("j-1")
     assert (remote.state, remote.code, remote.remote_id) == ("failed", "StartFailed", "j-1")
+    assert remote.finished_at is None
+    job.status.finished_at = datetime(2026, 12, 21, 12, 30, tzinfo=UTC)
+    assert (await cloud.job_state("j-1")).finished_at == datetime(2026, 12, 21, 12, 30, tzinfo=UTC)
 
 
 class Pages(Service):
@@ -159,6 +172,7 @@ async def test_every_page_of_our_machines_is_listed_and_no_one_elses(cloud: Nebi
         ("endpoint", "e1", "running"),
     ]
     assert len(cloud._jobs.calls) == 2
+    assert [options for _, options in cloud._jobs.calls + cloud._endpoints.calls] == [WITHIN] * 3
 
 
 async def test_an_endpoint_is_read_and_deleted(cloud: NebiusCloud) -> None:
@@ -168,6 +182,7 @@ async def test_an_endpoint_is_read_and_deleted(cloud: NebiusCloud) -> None:
     assert (remote.state, remote.address) == ("running", "203.0.113.7:8000")
     await cloud.stop_endpoint("e1")
     assert cloud._endpoints.calls[-1][0].id == "e1"
+    assert [options for _, options in cloud._endpoints.calls] == [WITHIN, WITHIN]
 
 
 async def test_the_preset_of_another_gpu_is_the_smallest_with_one_of_it(cloud: NebiusCloud) -> None:
@@ -183,11 +198,18 @@ async def test_the_preset_of_another_gpu_is_the_smallest_with_one_of_it(cloud: N
     with pytest.raises(Refused) as refused:
         await cloud._preset("gpu-h200-sxm")
     assert refused.value.code == "NoPreset"
+    assert cloud._platforms.calls[0][1] == WITHIN
+    # A list that cannot be read is certain to have started nothing.
+    cloud._platforms = Service(failing(grpc.StatusCode.UNAVAILABLE))
+    cloud._jobs = jobs = Service(SimpleNamespace(resource_id="job-1"))
+    with pytest.raises(Refused) as refused:
+        await cloud.start_job(JobSpec(gpu="h100", run="r", disk_gb=1))
+    assert refused.value.code == "PlatformsUnknown" and jobs.calls == []
 
 
 async def test_a_secret_is_stored_under_its_name_and_removed(cloud: NebiusCloud) -> None:
-    async def wait() -> None:
-        pass
+    async def wait(**options: object) -> None:
+        assert options == WITHIN
 
     cloud._secrets = service = Service(SimpleNamespace(resource_id="s-1", wait=wait))
     assert await cloud.add_secret("rowzero-hf-1", "HF_TOKEN", SecretStr("hf_x")) == "s-1"
@@ -195,6 +217,7 @@ async def test_a_secret_is_stored_under_its_name_and_removed(cloud: NebiusCloud)
     assert (payload.key, payload.string_value) == ("HF_TOKEN", "hf_x")
     await cloud.remove_secret("s-1")
     assert service.calls[-1][0].id == "s-1"
+    assert [options for _, options in service.calls] == [WITHIN, WITHIN]
 
 
 class FakeS3:

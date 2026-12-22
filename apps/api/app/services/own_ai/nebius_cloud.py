@@ -7,7 +7,7 @@ import shlex
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
 from pydantic import SecretStr
@@ -21,6 +21,8 @@ PREFIX = "rowzero-"
 TRAINING_IMAGE = "docker.io/axolotlai/axolotl:main-20260309-py3.11-cu128-2.9.1"
 SERVING_IMAGE = "vllm/vllm-openai:v0.18.0-cu130"
 SERVING_PORT = 8000
+# `timeout` alone does not cover fetching a sign-in token, which by default may take 15 minutes.
+WITHIN = {"timeout": 20, "auth_timeout": 20}
 # gpu -> platform. Only the L40S platform and preset are confirmed by the documentation. The other four names are
 # not: a wrong one is refused as `NoPreset` before anything is started. Their presets are read from Nebius.
 PLATFORMS = {
@@ -80,6 +82,8 @@ class Remote:
     remote_id: str | None = None
     name: str = ""
     kind: Kind = "job"
+    # When a job's work ended; endpoints have no such time.
+    finished_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +163,7 @@ def _remote(resource: object, kind: Kind) -> Remote:
         resource.metadata.id,
         resource.metadata.name,
         kind,
+        getattr(status, "finished_at", None),
     )
 
 
@@ -193,10 +198,16 @@ class NebiusCloud:
         """The smallest one-GPU preset of a platform."""
         if platform in PRESETS:
             return PRESETS[platform]
-        with _translated():
-            listed = await self._platforms.list(
-                self._compute.ListPlatformsRequest(parent_id=self._project, page_size=100)
-            )
+        try:
+            with _translated():
+                listed = await self._platforms.list(
+                    self._compute.ListPlatformsRequest(parent_id=self._project, page_size=100), **WITHIN
+                )
+        except Refused:
+            raise
+        except CloudError as error:
+            # Nothing has been asked to start yet, so this is no lost answer.
+            raise Refused("PlatformsUnknown") from error
         for item in listed.items:
             if item.metadata.name == platform:
                 one = [preset for preset in item.spec.presets if preset.resources.gpu_count == 1]
@@ -246,7 +257,7 @@ class NebiusCloud:
         )
         with _translated():
             # A retry after a lost answer could rent a second machine.
-            operation = await self._jobs.create(request, retries=0)
+            operation = await self._jobs.create(request, retries=0, **WITHIN)
         return operation.resource_id
 
     async def start_endpoint(self, spec: EndpointSpec) -> str:
@@ -272,7 +283,7 @@ class NebiusCloud:
             ),
         )
         with _translated():
-            operation = await self._endpoints.create(request, retries=0)
+            operation = await self._endpoints.create(request, retries=0, **WITHIN)
         return operation.resource_id
 
     async def job_state(self, remote_id: str) -> Remote:
@@ -284,7 +295,7 @@ class NebiusCloud:
     async def _state(self, client: object, request: object, kind: Kind) -> Remote:
         try:
             with _translated():
-                return _remote(await client.get(request, timeout=20), kind)
+                return _remote(await client.get(request, **WITHIN), kind)
         except Refused as error:
             if error.code != "NotFound":
                 # Being refused a look says nothing about the machine.
@@ -293,12 +304,12 @@ class NebiusCloud:
 
     async def stop_job(self, remote_id: str) -> None:
         with _translated(gone_is_fine=True):
-            await self._jobs.cancel(self._ai.CancelJobRequest(id=remote_id), timeout=20)
+            await self._jobs.cancel(self._ai.CancelJobRequest(id=remote_id), **WITHIN)
 
     async def stop_endpoint(self, remote_id: str) -> None:
         """Deletes it: a stopped endpoint keeps its disk, and a new start gets a new name anyway."""
         with _translated(gone_is_fine=True):
-            await self._endpoints.delete(self._ai.DeleteEndpointRequest(id=remote_id), timeout=20)
+            await self._endpoints.delete(self._ai.DeleteEndpointRequest(id=remote_id), **WITHIN)
 
     async def list_ours(self) -> list[Remote]:
         found = []
@@ -310,7 +321,7 @@ class NebiusCloud:
             while True:
                 with _translated():
                     listed = await client.list(
-                        request(parent_id=self._project, page_size=100, page_token=page), timeout=20
+                        request(parent_id=self._project, page_size=100, page_token=page), **WITHIN
                     )
                 found += [
                     _remote(item, kind) for item in listed.items if item.metadata.name.startswith(PREFIX)
@@ -330,14 +341,14 @@ class NebiusCloud:
             spec=stash.SecretSpec(secret_version=version),
         )
         with _translated():
-            operation = await self._secrets.create(request)
+            operation = await self._secrets.create(request, **WITHIN)
             # A job that names the secret before it exists would fail.
-            await operation.wait()
+            await operation.wait(**WITHIN)
         return operation.resource_id
 
     async def remove_secret(self, secret_id: str) -> None:
         with _translated(gone_is_fine=True):
-            await self._secrets.delete(self._stash.DeleteSecretRequest(id=secret_id))
+            await self._secrets.delete(self._stash.DeleteSecretRequest(id=secret_id), **WITHIN)
 
     async def aclose(self) -> None:
         await self._sdk.close()
