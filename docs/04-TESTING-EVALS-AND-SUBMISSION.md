@@ -28,12 +28,16 @@ The tests marked `s3` need `make infra-up`. On a Nebius GPU machine, in `service
 
 ## 3. Web
 
+The web commands need Node and the packages on your machine, also if the app runs in containers: `cd apps/web && npm install`.
+
 | Command | What it runs |
 |---|---|
 | `make test-web` | unit tests of `src/lib` (`npm test`), then a production build |
 | `make lint-web` | `tsc --noEmit` and ESLint |
 
 ## 4. Browser tests
+
+Install the browser once: `cd apps/web && npm install && npx playwright install chromium`. Only these tests need it.
 
 `make test-e2e` (`cd apps/web && npx playwright test`). The suite described here is the one on branch `build/e2e`; no complete passing run of it is recorded yet.
 
@@ -51,7 +55,7 @@ What each screen is covered by: [`docs/FEATURE_MAP.md`](./FEATURE_MAP.md).
 | `make bench`, `make bench-kumo` | rewrite [`docs/BENCHMARK_RESULTS.md`](./BENCHMARK_RESULTS.md): XGBoost against RowZero with 4 to 32 labelled rows, latency and cost. The language-model lane and the GPU tier have not been run |
 | `make measure-coverage` | how often a worthwhile fix is found, into `docs/measurements/` |
 | `make check-apps` | one real call to each outside part that is set up in `.env` |
-| `make smoke-train TEAM=<id>` | the first real training run on Nebius. It costs money and has not been run |
+| `make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 3'` | the first real training run on Nebius, for a team with an admin. Needs the Nebius settings. It costs money and has not been run. Without `--approve-usd` it prints the estimate and starts nothing |
 
 ## 6. Submission
 
@@ -68,8 +72,15 @@ Facts checked against the official rules on 2026-12-20 (`docs/07` section 3). Ch
 | Potential Impact | the six businesses, Results |
 | Quality of the Idea | a fix priced and started before the order goes wrong |
 
-**Prizes aimed at:** the Grand Prize and Best Use of NVIDIA. For the second, the intended use is Nemotron 3.5 Super VL (order report, picture to table, judging written answers), which needs a key and has not been run; KumoTabular runs today on CPU.
+**Prizes.** The rules allow one main prize and one bonus prize per project (`docs/08`, section on prizes). We aim at the Grand Prize and enter for all three bonus prizes; at most one can be won.
 
+| Bonus prize | What exists now | Open |
+|---|---|---|
+| Best Use of NVIDIA (needs meaningful use of Nemotron 3.5 Super VL) | the order report, picture to table and judging of written answers are built for it; KumoTabular runs on CPU | a real Nemotron call, with a Token Factory key |
+| Tavily | a daily search of official sites that may offer a rule, tested against stand-ins | one real search (`make check-apps`) |
+| Composio | four fixed actions, tested against stand-ins | one real message per app (`make check-apps`) |
+
+- [ ] Each bonus prize ticked on Devpost
 - [ ] Submitted on Devpost before the deadline
 - [ ] Public repository with `LICENSE` at the root; GitHub's About shows Apache-2.0
 - [ ] Hosted inference calls Nebius Token Factory directly; the core AI compute runs on Nebius AI Cloud

@@ -531,20 +531,21 @@ Each line is dated in UTC. The specs named hold the detail.
 - **2026-12-22, a referee recomputes every score** (`docs/09` section 9.7). Reason: a made-up score must be impossible.
 - **2026-12-22, outside apps** (ADR-017). Composio's four tools are a fixed table, only a demo's own data goes out, a send that may have happened is never repeated. Tavily may only offer a rule a person accepts.
 - **2026-12-22, NVIDIA is shown as connected only when an NVIDIA engine answered.** Reason: the stand-in must never be reported as NVIDIA's model.
-- **2026-12-22, the demo's week** (`docs/09` section 11). Only times are moved, never a duration, score or uptime; the screens say the orders are samples.
+- **2026-12-22, the demo's week** (`docs/09` section 11). Only times are moved, never a duration, score or uptime; the screens say the orders are samples. Reason: a week of orders to look at, and nothing claimed that did not happen (`docs/09` section 1).
 - **2026-12-22, written screens** (ADR-015). A model may arrange figures and never write one.
-- **2026-12-22, money is called expected.** A fix's figure is what it is expected to keep safe, not money received or its "worth".
+- **2026-12-22, money is called expected.** A fix's figure is what it is expected to keep safe; "worth" means that expected gain, never money received. Reason: nothing has been received.
 - **2026-12-22, one name per problem, and no command, address, setting name or class key in a sentence a visitor reads.** Reason: technical names live behind "For engineers" (`docs/03` 1.2).
-- **2026-12-22, limits for a public link** (`docs/09` section 12): body and upload sizes, ten businesses and ten own AIs each, limits on every write, idle guest businesses removed after 14 days.
+- **2026-12-22, limits for a public link** (`docs/09` section 12): body and upload sizes, ten businesses and ten own AIs each, limits on every write, idle guest businesses removed after 14 days. Reason: nobody signs in on the public link, so one visitor must not be able to fill it or spend without end.
 - **2026-12-22, a daily budget for language models** (ADR-018).
-- **2026-12-22, every control for everybody.** No single key approves; what is open is in the address; failures are spoken; colours are tested for contrast.
+- **2026-12-22, every control for everybody.** No single key approves; what is open is in the address; failures are spoken; colours are tested for contrast. Reason: a key pressed by accident must not start a fix, and people who use keys or a screen reader, or see colour poorly, must be able to use every page.
 - **2026-12-22, hand-built charts only** (ADR-016). Recharts removed: nothing used it.
 - **2026-12-22, the link stays up by itself** (branch `build/uptime`): no connection is held while waiting for a model or a service, a failed replay step is tried again, an idle demo that is put back also gets this week's dates, and `GPU_TIMEOUT_S` is 15 where there is no fallback worker.
 - **2026-12-22, our own trainer on Nebius AI Cloud** (ADR-014). Reason: Token Factory's fine-tuning offers a fixed list of base models and serving the result is a beta by request (`docs/09` section 9.2).
-- **2026-12-22, only the web port is open to other machines, and the worker can ask for a token** (`docker-compose.yml`, `WORKER_TOKEN`).
-- **2026-12-22, an uploaded Parquet file is looked through in a process of its own** before the API reads it (`services/parquet_check.py`).
+- **2026-12-22, only the web port is open to other machines, and the worker can ask for a token** (`docker-compose.yml`, `WORKER_TOKEN`). Reason: otherwise anyone on the network could reach the worker and the database.
+- **2026-12-22, an uploaded Parquet file is looked through in a process of its own** before the API reads it (`services/parquet_check.py`). Reason: a few hundred bytes can unpack to gigabytes and fill the API's memory.
 - **2026-12-21, Nemotron 3.5 Decision is not connected** (`docs/09` sections 4 and 6). Reason: it needs an NVIDIA GPU.
-- **2026-12-22, Next.js 16** (ADR-019, branch `build/e2e`). Reason: page changes hung on 15.5.
+- **2026-12-22, a demo's replay goes round again** under new order numbers. Reason: a shared demo must stay usable for weeks.
+- **2026-12-22, Next.js 16** (ADR-019, branch `build/e2e`). Reason: on the production build, the page change after sign-up hung every time it was tried on 15.5.31 and did not hang on 16.5.3. The counts and the script are not kept in the repository.
 
 ## 8. Code-quality rules (owner, 2026-12-20)
 

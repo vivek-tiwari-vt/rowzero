@@ -95,11 +95,13 @@ A tick means built and tested with stand-ins. On the joined commit `c396085` (20
 - [x] Automations, rules, stop switch, approve and decline, practice order book, restore of a demo
 - [x] Figures behind the charts, "why" for one order
 - [x] Model workshop with NVIDIA KumoTabular on CPU among the contenders, go live, fix plan
-- [x] Workflows that run step by step and ask before acting
+- [x] Workflows run step by step and ask before acting (all but the end-to-end case below)
+- [ ] "Keep my models fresh" from end to end (`test_workflows.py::test_the_models_are_kept_fresh_from_end_to_end` fails)
 - [x] Ask for a screen: chart builder, ready-made screens, check of written screens (writing tested with a scripted model)
 - [x] Train your own AI: examples, cost, simple way, referee, public page (language model and Nebius tested with stand-ins)
 - [x] Outside apps through Composio, Tavily search, Nebius tracing export (stand-ins only)
-- [x] Demo week, limits for a public link, safety work
+- [x] Demo week, safety work, limits for a public link (all but the case below)
+- [ ] No database connection held while a new business's table is worked on (`test_limits.py::test_the_table_work_of_a_new_business_holds_no_database_connection` fails)
 - [x] Public site and the fourteen app pages
 
 ## Open
@@ -110,7 +112,7 @@ A tick means built and tested with stand-ins. On the joined commit `c396085` (20
 - [ ] (needs Composio and Tavily keys) `make check-apps`: one real message to each app, one real search
 - [ ] (needs a Nebius tracing key) Steps arriving in Nebius Tracing
 - [ ] (needs a Nebius GPU) The demo's scoring on a Nebius GPU: `cuda` tests, Kumo-Labs TLP, benchmark
-- [ ] (needs a Nebius project and a spending limit) A real training on Nebius: `make smoke-train`, then a run on each ready-made project
+- [ ] (needs a Nebius project and a spending limit) A real training on Nebius: `make smoke-train TEAM=<id> SMOKE_ARGS='--approve-usd 3'`, then a run on each ready-made project
 - [ ] Public host that stays up through judging (to 9 April 2027)
 - [ ] Video under 3 minutes
 - [ ] Submission on Devpost (`docs/04` section 6)

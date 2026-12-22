@@ -2,6 +2,8 @@
 
 RowZero watches a business's orders (or patients, jobs, shipments), says which ones are about to go wrong, prices each possible fix, and then starts the fix or asks you first. It is a web app with six made-up businesses in it, and you do not need to sign in to use them.
 
+It learns from a small set of examples whose answer is known (each sample business starts with 32), plus rules written in plain words. The six businesses are online shop checkout, freight and customs, hospital discharge, software subscriptions, a cloud computing bill and precision machining.
+
 The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothing has been run with a Nebius Token Factory key or a Nebius AI Cloud project.
 
 <!-- public link -->
@@ -10,7 +12,7 @@ The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothi
 
 No sign-in is needed for any of these. The orders are sample orders laid over the last seven days.
 
-1. **Watch it work** (`/watch`): one order goes through five steps, from arriving to the fix.
+1. **Watch it work** (`/watch`): one order goes through five steps, from arriving to learning whether the fix was right.
 2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
 3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
 4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
@@ -41,40 +43,40 @@ There is also a public site (front page, six businesses, how it works, words exp
 
 | Part | Model or service | Where in the code | State |
 |---|---|---|---|
-| Scoring orders and pricing fixes | NVIDIA KumoTabular, small | `services/gpu_worker/adapters/tabular_foundation.py` | Runs now, on CPU |
-| One of the models compared in Model workshop | NVIDIA KumoTabular, small | `services/gpu_worker/worker.py`, `apps/api/app/services/workshop/` | Runs now, on CPU |
-| Scoring that reads the rules in words | NVIDIA Kumo-Labs TLP and KumoTabular, large | same adapter, `services/gpu_worker/Dockerfile.cuda` | Written, never run on a GPU |
-| Scoring worker on a GPU machine | Nebius AI Cloud GPU VM | `docker-compose.nebius-gpu.yml` | Written, never run there |
-| "What happened here?" report, table from a picture, second AI that judges written answers | NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory | `services/forensics_agent.py`, `vision.py`, `own_ai/second_ai.py` | Waits for a key, never run with one |
-| Written screens, own AI by instructions, written examples, the language model in the comparison | NVIDIA Nemotron 3.5 Lightning, on Nebius Token Factory | `services/screens.py`, `own_ai/instructions.py`, `arena_runner.py` | Waits for a key, never run with one |
-| Calls to the language model | Nebius Token Factory through the `openai` SDK, no router | `services/nebius_llm.py` | Waits for a key, never run with one |
-| Training and serving your own AI | Nebius AI Cloud jobs and endpoints; one suggested base model is `nvidia/Llama-3.1-Nemotron-Nano-8B-v1` | `services/own_ai/nebius_cloud.py`, `services/trainer/train.py` | Waits for a project and a spending limit, never run there |
-| Saved state of the scoring worker, training files | S3-compatible object storage | `services/gpu_worker/checkpoint_store.py`, `services/own_ai/bucket.py` | Checkpoints run now against a local store; never run on Nebius Object Storage |
-| A copy of each step's timing | Nebius Tracing | `services/trace_export.py` | Waits for a key, never sent |
+| Scoring orders and pricing fixes | NVIDIA KumoTabular, small | [`services/gpu_worker/adapters/tabular_foundation.py`](./services/gpu_worker/adapters/tabular_foundation.py) | Runs now, on CPU |
+| One of the models compared in Model workshop | NVIDIA KumoTabular, small | [`services/gpu_worker/worker.py`](./services/gpu_worker/worker.py) | Runs now, on CPU |
+| Scoring that reads the rules in words | NVIDIA Kumo-Labs TLP and KumoTabular, large | [`services/gpu_worker/Dockerfile.cuda`](./services/gpu_worker/Dockerfile.cuda) | Written, never run on a GPU |
+| Scoring worker on a GPU machine | Nebius AI Cloud GPU VM | [`docker-compose.nebius-gpu.yml`](./docker-compose.nebius-gpu.yml) | Written, never run there |
+| "What happened here?" report, table from a picture, second AI that judges written answers | NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory | [`apps/api/app/services/forensics_agent.py`](./apps/api/app/services/forensics_agent.py) | Waits for a key, never run with one |
+| Written screens, own AI by instructions, written examples, the language model in the comparison | NVIDIA Nemotron 3.5 Lightning, on Nebius Token Factory | [`apps/api/app/services/screens.py`](./apps/api/app/services/screens.py) | Waits for a key, never run with one |
+| Calls to the language model | Nebius Token Factory through the `openai` SDK, no router | [`apps/api/app/services/nebius_llm.py`](./apps/api/app/services/nebius_llm.py) | Waits for a key, never run with one |
+| Training and serving your own AI | Nebius AI Cloud jobs and endpoints; one suggested base model is `nvidia/Llama-3.1-Nemotron-Nano-8B-v1` | [`apps/api/app/services/own_ai/nebius_cloud.py`](./apps/api/app/services/own_ai/nebius_cloud.py) | Waits for a project and a spending limit, never run there |
+| Saved state of the scoring worker, training files | S3-compatible object storage | [`services/gpu_worker/checkpoint_store.py`](./services/gpu_worker/checkpoint_store.py) | Checkpoints run now against a local store; never run on Nebius Object Storage |
+| A copy of each step's timing | Nebius Tracing | [`apps/api/app/services/trace_export.py`](./apps/api/app/services/trace_export.py) | Waits for a key, never sent |
 | A second opinion on fixes | NVIDIA Nemotron 3.5 Decision | not built | The app says "Not connected" |
 
-Paths that start with `services/` and name a Python file of the API are under `apps/api/app/`. The model names above are the first choice; the API picks from the list that Token Factory returns when it starts.
+The model names above are the first choice; the API picks from the list that Token Factory returns when it starts.
 
 If `structured-data-models` is not installed (`make worker`), a simple stand-in model scores the orders and the app says so. `make worker-kumo` and `make dev` install NVIDIA's package.
 
 ## How it was measured
 
-Source: [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md), written by `make bench` and `make bench-kumo`, run on 2026-12-21 UTC. Six synthetic data sets, 150 test rows each, the last 35% under a new rule. The score is Macro-F1 (higher is better), averaged over the six. These figures measure the scoring engines only.
+Source: [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md), written by `make bench` and `make bench-kumo`, run on 2026-12-21 UTC. Six made-up data sets, 150 test orders each. The last 35% of them follow a new rule: a kind of trouble the examples did not show. RowZero is compared with XGBoost, the usual tool for tables. The score is out of 100, higher is better, averaged over the six (it is the file's Macro-F1 times 100). These figures measure the scoring engines only.
 
 | Labelled examples | XGBoost | RowZero, NVIDIA KumoTabular on CPU | RowZero, stand-in model | KumoTabular plus 4 corrections | Stand-in plus 4 corrections |
 |---|---|---|---|---|---|
-| 4 | 0.080 | 0.543 | 0.544 | 0.631 | 0.316 |
-| 8 | 0.352 | 0.603 | 0.263 | 0.645 | 0.426 |
-| 16 | 0.516 | 0.611 | 0.563 | 0.714 | 0.638 |
-| 32 | 0.693 | 0.775 | 0.691 | 0.817 | 0.727 |
+| 4 | 8.0 | 54.3 | 54.4 | 63.1 | 31.6 |
+| 8 | 35.2 | 60.3 | 26.3 | 64.5 | 42.6 |
+| 16 | 51.6 | 61.1 | 56.3 | 71.4 | 63.8 |
+| 32 | 69.3 | 77.5 | 69.1 | 81.7 | 72.7 |
 
 The first two RowZero columns use the same labelled rows as XGBoost, plus the business's rules. The "plus 4 corrections" columns have four more labelled rows than XGBoost.
 
 - With the same rows, KumoTabular is ahead of XGBoost in 22 of 24 cases and behind in 2. The stand-in model is ahead in 11 and behind in 13.
-- XGBoost is much cheaper to run: 40.1 CPU-seconds for 10,000 decisions with KumoTabular, against 0.06 for XGBoost in the same run.
-- RowZero's stated certainty is less well calibrated than XGBoost's at every number of examples.
-- The "unusual row" score does not pick out the rows under the new rule. It flagged 35 of 1,272 of them and 79 of 2,328 ordinary rows.
-- Single-order scoring, 95th percentile, worst data set: 167.1 ms with KumoTabular on CPU.
+- XGBoost is much cheaper to run. For 10,000 orders KumoTabular used 40.1 CPU-seconds to score them and 639.5 with the fixes priced as well. XGBoost used 0.06 to score them.
+- How sure RowZero says it is stays further from how often it is right than XGBoost's figure, at every number of examples.
+- The "unusual row" score does not pick out the orders under the new rule. It flagged 35 of 1,272 of them and 79 of 2,328 ordinary ones.
+- 95th percentile on CPU with KumoTabular, each for its slowest data set: 167.1 ms to score one order, 292.9 ms to price its fixes.
 - Not measured: the language model, anything on a GPU.
 
 ## Run it yourself
@@ -93,7 +95,7 @@ Open `http://localhost:3000`. The first start downloads images and NVIDIA's mode
 To fill the businesses with a week of sample orders, run this in a second terminal:
 
 ```bash
-make demo-seed         # takes a few minutes
+make demo-seed         # about 3 minutes with the stand-in model; longer with NVIDIA's, not timed
 ```
 
 Without containers for the app itself (Node is also needed):
@@ -105,7 +107,16 @@ make worker-kumo       # terminal 2
 cd apps/web && npm install && cd ../.. && make web   # terminal 3
 ```
 
-Tests: `make test`, `make lint`, `make test-e2e`. [`docs/04`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md) explains each.
+Tests need the web packages on your machine (Node), also if you ran everything in containers:
+
+```bash
+cd apps/web && npm install && npx playwright install chromium && cd ../..   # the browser is only for test-e2e
+make test
+make lint
+make test-e2e
+```
+
+[`docs/04`](./docs/04-TESTING-EVALS-AND-SUBMISSION.md) explains each.
 
 ## Connected apps
 
@@ -116,10 +127,12 @@ Both have been tested against stand-ins only, never with a real key. Without key
 ## Limits and known weaknesses
 
 - CPU only so far. No GPU run, no Token Factory call, no training on Nebius.
-- The data is made up. Figures such as money at stake are expected values on that data, not money received.
+- The businesses and their orders are made up. Figures such as money at stake are expected values on that data, not money received. The two ready-made projects in Train your own AI use public text from Hugging Face.
 - The stand-in model is behind XGBoost in 13 of 24 cases in the benchmark.
-- The unusual-row score does not catch the new-rule rows.
-- Anyone on a public link can change a demo business. It is put back after an hour without use.
+- The unusual-row score does not catch the new-rule orders.
+- The model that runs now does not read the rules in words. A parser turns the parts it understands into yes/no columns. Reading the words needs the GPU model.
+- Each business has 200 sample orders to replay. When they run out, the same ones come again under new numbers.
+- Anyone on a public link can change a demo business. After an hour with no change, its rules, settings, apps, examples and models are put back. Putting it back does not remove the orders visitors added or the record.
 - Rate limits and live replays live in one API process. Tables are created at start and there are no migrations.
 - A picture you add is sent to the model as it is: personal details in it cannot be hidden first.
 - The browser tests are written, but no complete passing run is recorded yet.

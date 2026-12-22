@@ -2,13 +2,16 @@
 
 How the system is built now. What each feature does, its rules and its limits are in [`docs/09-PLATFORM-SPEC.md`](./09-PLATFORM-SPEC.md), linked by section below and not repeated here. Looks and words are in `docs/03`.
 
+Older documents cite the first edition's subsection numbers: 2.x is now section 2, 3.x section 3, 4.x section 4, 5.1 and 5.2 section 8.
+
 ## 1. Architecture
 
 ```text
 browser ──> apps/web (Next.js 16) ──/api/v1──> apps/api (FastAPI) ──> services/gpu_worker ──> object storage
                                                      │
                                                      ├──> Postgres
-                                                     └──> Nebius Token Factory, Nebius AI Cloud, Hugging Face,
+                                                     ├──> Hugging Face (public data and model lists, no account)
+                                                     └──> Nebius Token Factory, Nebius AI Cloud,
                                                           Composio, Tavily, Nebius Tracing (each only when set up)
 ```
 
@@ -18,7 +21,7 @@ browser ──> apps/web (Next.js 16) ──/api/v1──> apps/api (FastAPI) �
 - **`services/trainer`**: `train.py`, the script a rented Nebius machine runs for "Train your own AI".
 - **Stores**: Postgres 16 (host port 5433); SQLite in most tests. An S3-compatible store (RustFS locally). Redis is started by the compose file and not used. Rate limits are counted in the API process.
 
-Boundaries enforced by lint (`ruff.toml`): `openai` is imported only in `services/nebius_llm.py`, `duckdb` only in `services/forensics_sandbox.py`, `sdm` and `torch` only in `services/gpu_worker/adapters/tabular_foundation.py` (the trainer is its own program). `nebius_llm.py`, `own_ai/nebius_cloud.py`, `own_ai/hub.py`, `connectors/composio.py`, `web_research.py` and `trace_export.py` under `apps/api/app/services/` hold the outside calls.
+Boundaries enforced by lint (`ruff.toml`): `openai` is imported only in `services/nebius_llm.py`, `duckdb` only in `services/forensics_sandbox.py`, `sdm` and `torch` only in `services/gpu_worker/adapters/tabular_foundation.py` (the trainer is its own program). `nebius_llm.py`, `own_ai/nebius_cloud.py`, `own_ai/bucket.py` (training files to Object Storage), `own_ai/hub.py`, `connectors/composio.py`, `web_research.py` and `trace_export.py` under `apps/api/app/services/` hold the outside calls.
 
 ## 2. Scoring worker
 
@@ -26,8 +29,8 @@ Boundaries enforced by lint (`ruff.toml`): `openai` is imported only in `service
 
 | Engine | When | Reads the rules in words |
 |---|---|---|
-| `kumo-tlp+kumo-tabular-large-cuda` | `GPU_EXECUTION_BACKEND=cuda`; fails at start without CUDA or weights. Never run | yes |
-| `kumo-tabular-small-cpu` | `auto` with `structured-data-models` installed | no |
+| `kumo-tlp+kumo-tabular-large-cuda` | `GPU_EXECUTION_BACKEND=cuda`, or `auto` on a machine with CUDA and the package; `cuda` fails at start without them. Never run | yes |
+| `kumo-tabular-small-cpu` | `auto` with `structured-data-models` installed and no CUDA | no |
 | `cpu-dev-fallback` | `auto` without it (tests, `make worker`) | no |
 
 On the two CPU engines a parser turns thresholds, named category values and "mentions" phrases of the rules into 0/1 columns (`adapters/policy_predicates.py`); a sync reports the clauses it could not apply.
@@ -118,15 +121,26 @@ All under `/api/v1`, one module each in `apps/api/app/routes/`. Request and resp
 
 ## 8. Data
 
+**Replay.** When a demo's 200 replay rows run out, the same rows come again under new order numbers (`services/replay_rows.py`).
+
 **Uploads** (`services/profiler.py`): CSV or Parquet, at most 100,000 rows and 200 columns. Columns are typed as id, timestamp, free text, categorical or numeric. A column where half the values are an email, phone, US social security or card number is masked, and the same patterns are replaced inside other text cells. A masked value is a keyed hash (`PII_HASH_SECRET`), so equal values stay equal. A picture cannot be masked before the model reads it, and the page says so.
 
 **Seed data** (`datasets/templates/`): six made-up businesses, fixed seed 20270311, each with 32 examples, 40 validation, 200 replay and 150 test rows, the last part of the last two under a new rule. `make seed-check` regenerates and compares them. At start the API loads them when the database is empty.
+
+**Seed file** (`datasets/templates/generated/<slug>.json`, contract `apps/api/app/schemas/seed.py`, unknown keys rejected):
+
+- `slug`, `name`, `id_column`, `target_column`, `regression_column` (may be null), `value_at_risk_column`, `free_text_column`, `pii_columns`
+- `classes`, `safe_classes`, `class_descriptions`, `column_descriptions`, `natural_language_policy`
+- `controllable_levers`: per column, the options with `value`, `direct_cost_usd`, `friction_rate`, `constraint_expr`
+- four separate splits: `anchors` (32), `validation` (40), `stream` (200), `holdout` (150)
+- `zero_day`: `description`, and where the new rule starts in the replay (`stream_start`) and the test rows (`holdout_start`)
+- `evidence`: the pictures tied to flagged replay rows
 
 **Demo week** (`make demo-seed`): [docs/09, section 11](./09-PLATFORM-SPEC.md#11-the-demos-week).
 
 ## 9. Settings
 
-Read from the environment and the repository's `.env` (`apps/api/app/config.py`). `.env.example` explains each. Every outside part is off while its settings are empty.
+Read from the environment and the repository's `.env` (`apps/api/app/config.py`). `.env.example` explains each. Every outside part that needs a key or an account is off while its settings are empty. Hugging Face is not one of them: public data sets and model lists are read without an account, the two ready-made projects are fetched at start, and a connected account is needed only for private or gated things.
 
 | Group | Settings |
 |---|---|
