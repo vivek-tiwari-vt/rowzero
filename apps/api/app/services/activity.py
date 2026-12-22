@@ -10,14 +10,37 @@ import json
 import logging
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, event, false, func, inspect, or_, select, true, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    event,
+    false,
+    func,
+    inspect,
+    literal,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
-from app.models.entities import Activity, Span, StreamDecision, User, Workspace
+from app.models.entities import (
+    Activity,
+    DemoSeed,
+    OwnAi,
+    Span,
+    StreamDecision,
+    User,
+    WorkflowRun,
+    Workspace,
+)
 from app.schemas.record import (
     NOTIFY_KINDS,
     ActivityKind,
@@ -39,12 +62,25 @@ FOR_EVERYONE = ("part_down", "part_up", "recovery_drill")
 ORDER_ID_CHARS = 40
 # The ids of the seeded demo orders. A public record is kept for good, so only these are stored from a demo.
 DEMO_ORDER_ID = r"[A-Z]{3}-S\d{3,7}"
+# A seed answers its orders within this long of scoring them.
+LONGEST_LAG = timedelta(hours=1)
 logger = logging.getLogger(__name__)
 
 
 def utc(moment: datetime) -> datetime:
     """SQLite gives back times without a zone; every stored time is UTC."""
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+async def seeded_until(session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    """For each seeded demo, when the newest order of its seed was scored. Later orders are visitors'."""
+    found = {}
+    for workspace_id, state in (await session.execute(select(DemoSeed.workspace_id, DemoSeed.state))).all():
+        if last := state.get("last_order"):
+            query = select(StreamDecision.created_at).where(StreamDecision.id == uuid.UUID(last))
+            if at := await session.scalar(query):
+                found[workspace_id] = utc(at)
+    return found
 
 
 def order_reference(decision: StreamDecision) -> str:
@@ -129,14 +165,26 @@ def visible(viewer: Viewer, table: type[Activity] | type[Span]) -> ColumnElement
     """
     if viewer.kind == "system":
         return true()
-    theirs = [and_(Workspace.owner_team_id.is_(None), Workspace.owner_guest_hash.is_(None))]
-    if viewer.team:
-        theirs.append(Workspace.owner_team_id == viewer.team.id)
-    if viewer.guest_hash:
-        theirs.append(Workspace.owner_guest_hash == viewer.guest_hash)
-    businesses = table.workspace_id.in_(select(Workspace.id).where(or_(*theirs)))
+
+    def theirs(owned: type[Workspace] | type[OwnAi]) -> ColumnElement[bool]:
+        ways = [and_(owned.owner_team_id.is_(None), owned.owner_guest_hash.is_(None))]
+        if viewer.team:
+            ways.append(owned.owner_team_id == viewer.team.id)
+        if viewer.guest_hash:
+            ways.append(owned.owner_guest_hash == viewer.guest_hash)
+        return or_(*ways)
+
+    businesses = table.workspace_id.in_(select(Workspace.id).where(theirs(Workspace)))
     if table is Span:
-        return or_(businesses, and_(Span.workspace_id.is_(None), Span.decision_id.is_(None)))
+        # A run of an own AI is its owner's, also inside a public demo.
+        private = select(WorkflowRun.trace_id).where(
+            WorkflowRun.own_ai_id.is_not(None),
+            WorkflowRun.own_ai_id.not_in(select(OwnAi.id).where(theirs(OwnAi))),
+        )
+        return and_(
+            or_(businesses, and_(Span.workspace_id.is_(None), Span.decision_id.is_(None))),
+            Span.trace_id.not_in(private),
+        )
     rows = [businesses, and_(Activity.kind.in_(FOR_EVERYONE), Activity.workspace_id.is_(None))]
     if viewer.team:
         rows.append(Activity.team_id == viewer.team.id)
@@ -293,12 +341,29 @@ async def notifications(session: AsyncSession, viewer: Viewer, since: datetime |
     kinds = tuple(kind for kind in NOTIFY_KINDS if kind not in muted)
     unread = _matching(select(func.count()).select_from(Activity), viewer, None, kinds, None)
     if seen_at:
-        unread = unread.where(Activity.created_at > seen_at)
+        unread = unread.where(Activity.created_at > await _seen_after_moves(session, seen_at))
     return NotificationList(
         items=await lines(session, viewer, NOTIFICATIONS, kinds=kinds),
         unread=await session.scalar(unread),
         seen_at=seen_at,
     )
+
+
+async def _seen_after_moves(session: AsyncSession, seen_at: datetime) -> ColumnElement[datetime]:
+    """`seen_at` for each line: in a demo whose week was moved, the lines of its orders have moved with it,
+    and what was seen then is still seen."""
+    kind = Activity.created_at.type
+    moved = []
+    for workspace_id, state in (await session.execute(select(DemoSeed.workspace_id, DemoSeed.state))).all():
+        since = seen_at
+        for at, days in state.get("moves", []):
+            # After a move every moved line is at or before the time of the move.
+            if since < (moved_at := datetime.fromisoformat(at)):
+                since = min(since + timedelta(days=days), moved_at)
+        if since != seen_at:
+            of_orders = and_(Activity.workspace_id == workspace_id, Activity.decision_id.is_not(None))
+            moved.append((of_orders, literal(since, kind)))
+    return case(*moved, else_=literal(seen_at, kind)) if moved else literal(seen_at, kind)
 
 
 async def mark_seen(session: AsyncSession, viewer: Viewer) -> NotificationList:

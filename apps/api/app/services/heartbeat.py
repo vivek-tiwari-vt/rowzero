@@ -6,12 +6,19 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.entities import DemoSeed, HealthSample, OutsideCall, Span, StreamDecision
+from app.models.entities import (
+    Activity,
+    HealthSample,
+    OutsideCall,
+    Span,
+    StreamDecision,
+    WorkflowRun,
+)
 from app.services.access import SYSTEM
-from app.services.activity import record
+from app.services.activity import LONGEST_LAG, record, seeded_until
 from app.services.health import UP, Health, Reading
 
 SPAN_DAYS = 7
@@ -74,15 +81,33 @@ class Heartbeat:
 
     async def tidy(self, now: datetime) -> None:
         async with self.sessions() as session:
-            # The steps of a seeded demo's stored orders stay: their week is moved on, not scored again.
-            demo = StreamDecision.workspace_id.in_(select(DemoSeed.workspace_id))
-            traces = select(StreamDecision.trace_id).where(demo, StreamDecision.trace_id.is_not(None))
-            removable = ~or_(
-                and_(
-                    Span.decision_id.is_not(None), Span.decision_id.in_(select(StreamDecision.id).where(demo))
-                ),
-                Span.trace_id.in_(traces),
-            )
+            # The steps of the seed's orders stay: their week is moved on, not scored again. Those of
+            # visitors' orders go like any other.
+            of_the_seed = []
+            for workspace_id, until in (await seeded_until(session)).items():
+                orders = select(StreamDecision.id).where(
+                    StreamDecision.workspace_id == workspace_id, StreamDecision.created_at <= until
+                )
+                traces = select(StreamDecision.trace_id).where(
+                    StreamDecision.id.in_(orders), StreamDecision.trace_id.is_not(None)
+                )
+                # Approving, declining and correcting are requests of their own, found by their line.
+                answered = select(Activity.trace_id).where(
+                    Activity.decision_id.in_(orders),
+                    Activity.trace_id.is_not(None),
+                    Activity.trace_id.not_in(select(WorkflowRun.trace_id)),
+                )
+                of_the_seed.append(
+                    and_(
+                        Span.started_at <= until + LONGEST_LAG,
+                        or_(
+                            and_(Span.decision_id.is_not(None), Span.decision_id.in_(orders)),
+                            Span.trace_id.in_(traces),
+                            Span.trace_id.in_(answered),
+                        ),
+                    )
+                )
+            removable = ~or_(false(), *of_the_seed)
             await session.execute(
                 delete(Span).where(Span.started_at < now - timedelta(days=SPAN_DAYS), removable)
             )

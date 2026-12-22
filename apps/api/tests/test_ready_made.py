@@ -55,6 +55,33 @@ async def test_a_dataset_that_is_loading_is_asked_again_until_it_answers(
         assert f"{SORT} is here, with 150 rows" in caplog.text
 
 
+async def test_each_wait_is_longer_and_counted_from_the_failure(settings: Settings, gpu: GpuClient) -> None:
+    refusals = [503, 503]
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("dataset") != "PolyAI/banking77" or not refusals:
+            return banking(request)
+        await asyncio.sleep(0.1)
+        return httpx.Response(refusals.pop())
+
+    async with running(settings, gpu, hub_http=stand_in(slow)) as api:
+        ready = api.app.state.heartbeat.jobs[-1].__self__
+        await attempts_end(api)
+        first = ready.due
+        # The second attempt, one minute on; the third waits three minutes from its failure.
+        second = datetime.now(UTC) + timedelta(minutes=1.5)
+        await ready.beat(second)
+        await attempts_end(api)
+        assert first - datetime.now(UTC) > timedelta(seconds=59)
+        assert ready.due >= second + timedelta(minutes=3, seconds=0.1)
+        await ready.beat(second + timedelta(minutes=2))
+        await attempts_end(api)
+        assert await listed(api) == []
+        await ready.beat(second + timedelta(minutes=4))
+        await attempts_end(api)
+        assert await listed(api) == [SORT]
+
+
 async def test_a_retry_asks_only_for_what_is_missing(settings: Settings, gpu: GpuClient) -> None:
     answered = Counter()
     refused = []

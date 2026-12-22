@@ -38,6 +38,7 @@ class Stream:
     position: int = 0
     restored: bool = False
     speed_ms: int = 900
+    round: int | None = None
     task: asyncio.Task | None = None
     subscribers: set[asyncio.Queue] = field(default_factory=set)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -165,6 +166,7 @@ class StreamManager:
         await self.restore(slug)
         async with self.sessions() as session:
             workspace = await get_workspace(session, slug, SYSTEM)
+            stream.round = self.originals.get(workspace.industry_template)
             row = await self.next_row(session, workspace, stream.position)
             if row is None:
                 return None
@@ -207,6 +209,9 @@ class StreamManager:
         try:
             while True:
                 if await self.step(slug) is None:
+                    break
+                # A demo never runs out, so an unwatched replay stops where a round ends.
+                if not stream.subscribers and stream.round and stream.position % stream.round == 0:
                     break
                 await asyncio.sleep(stream.speed_ms / 1000)
         except (WorkerUnavailable, WorkerRejected, NotFound) as error:

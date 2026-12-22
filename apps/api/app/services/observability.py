@@ -142,11 +142,11 @@ def slowest_of(spans: Sequence[Span]) -> list[Span]:
 def failed_of(spans: Sequence[Span]) -> list[tuple[Span, Span]]:
     """The newest runs with a failed step: each one's first step, and the step that failed first."""
     roots = {span.trace_id: span for span in spans if span.parent_id is None}
+    bad = [span for span in spans if failed(span) and span.trace_id in roots]
     broken: dict[str, Span] = {}
     # A step inside the run says more than the run itself, which carries its error too.
-    for span in sorted(spans, key=lambda s: (s.parent_id is None, utc(s.started_at))):
-        if span.trace_id in roots and failed(span):
-            broken.setdefault(span.trace_id, span)
+    for span in sorted(bad, key=lambda s: (s.parent_id is None, utc(s.started_at))):
+        broken.setdefault(span.trace_id, span)
     newest = sorted(broken, key=lambda trace: utc(roots[trace].started_at), reverse=True)[:FAILED]
     return [(roots[trace], broken[trace]) for trace in newest]
 
@@ -162,8 +162,18 @@ def speed_bins(times: Sequence[float]) -> list[SpeedBin]:
     return bins[max(used[0] - 1, 0) : used[-1] + 2] if used else []
 
 
-def figures(spans: list[Span], hours: int, now: datetime, found: Names) -> ObservabilityOverview:
-    """`spans` are those that started in the last `hours`.
+Shown = tuple[list[Span], list[tuple[Span, Span]]]
+
+
+def shown_of(spans: Sequence[Span]) -> Shown:
+    """The runs listed one by one: the slowest, and the newest that failed."""
+    return slowest_of(spans), failed_of(spans)
+
+
+def figures(
+    spans: list[Span], hours: int, now: datetime, found: Names, shown: Shown
+) -> ObservabilityOverview:
+    """`spans` are those that started in the last `hours`; `shown` is `shown_of` them.
 
     A run with any failed step counts as one error. A bucket's p50 and p95 are of its orders.
     """
@@ -250,14 +260,14 @@ def figures(spans: list[Span], hours: int, now: datetime, found: Names) -> Obser
         speed_bins=speed_bins([ms for root in roots for ms in order_times(root)]),
         steps=steps,
         ai=ai,
-        slowest=[RunSummary(**summary(traces[root.trace_id], root, found)) for root in slowest_of(spans)],
+        slowest=[RunSummary(**summary(traces[root.trace_id], root, found)) for root in shown[0]],
         failed=[
             FailedRun(
                 **summary(traces[root.trace_id], root, found),
                 failed_step=step.name,
                 error=step.error or f"The request was answered with {step.attributes.get('status')}.",
             )
-            for root, step in failed_of(spans)
+            for root, step in shown[1]
         ],
     )
 
@@ -274,6 +284,6 @@ async def overview(
     async for chunk in result.partitions():
         spans.extend(chunk)
         await asyncio.sleep(0)
-    shown = slowest_of(spans) + [root for root, _ in failed_of(spans)]
-    found = await names(session, shown)
-    return await asyncio.to_thread(figures, spans, hours, now, found)
+    shown = await asyncio.to_thread(shown_of, spans)
+    found = await names(session, shown[0] + [root for root, _ in shown[1]])
+    return await asyncio.to_thread(figures, spans, hours, now, found, shown)

@@ -10,6 +10,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from test_access import browser, member, sign_up
+from test_composio import FakeComposio, connected
 from test_own_costs import choose, cost, model, work
 from test_own_hub import answer, client
 
@@ -18,7 +19,9 @@ from app.models.entities import Span
 from app.schemas.seed import SeedTemplate
 from app.services import observability
 from app.services.access import SYSTEM
+from app.services.connectors import TOOLS
 from app.services.gpu_client import GpuClient
+from app.services.tracing import recorder
 from app.services.workflows.health_round import check_parts
 from app.services.workspaces import Rejected, get_workspace
 from conftest import Api, running
@@ -48,7 +51,8 @@ async def test_an_order_is_found_by_the_number_people_see(api: Api, templates: l
 
 
 @pytest.mark.parametrize(
-    "path", ["/workspaces/%00", "/workspaces/a%00b/apps", "/own-ai/%00/card", "/runs/%00"]
+    "path",
+    ["/workspaces/%00", "/workspaces/a%00b/apps", "/own-ai/%00/card", "/runs/%00", "/decisions/%00/run"],
 )
 async def test_an_address_with_a_nul_names_nothing(api: Api, path: str) -> None:
     assert (await api.client.get(V1 + path)).status_code == 404
@@ -111,6 +115,18 @@ async def test_the_health_round_names_what_is_set_up(settings: Settings, gpu: Gp
     settings.tavily_api_key = SecretStr("key")
     async with running(settings, gpu) as api:
         assert await names(api) == ["web_research"]
+    async with connected(settings, gpu, FakeComposio()) as api:
+        assert set(TOOLS) & set(await names(api))
+
+
+async def test_listed_runs_carry_their_route_and_business(api: Api, templates: list[SeedTemplate]) -> None:
+    await scored(api, templates, 1)
+    await recorder.flush()
+    listed = (await api.client.get(f"{V1}/observability")).json()["slowest"]
+    assert {r["workspace"] for r in listed if r["name"] == "check_order"} == {
+        "Global Supply Chain & Cold-Chain Tariff Rescue"
+    }
+    assert ("POST", "/workspaces/{slug}/score") in {(r["method"], r["route"]) for r in listed}
 
 
 def test_behind_the_scenes_counts_order_steps_names_failures_and_trims_the_histogram() -> None:
@@ -132,7 +148,7 @@ def test_behind_the_scenes_counts_order_steps_names_failures_and_trims_the_histo
         return [root, child]
 
     spans = run("a", "check_order", 7) + run("b", "workflow", 900, "No GPU worker answered.", workflow="x")
-    got = observability.figures(spans, 24, now, ({}, {}))
+    got = observability.figures(spans, 24, now, ({}, {}), observability.shown_of(spans))
     assert [(step.name, step.runs) for step in got.steps] == [("check_order", 1), ("model_compute", 1)]
     [failure] = got.failed
     assert (failure.trace_id, failure.failed_step, failure.error, failure.workflow) == (

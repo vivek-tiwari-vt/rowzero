@@ -338,7 +338,7 @@ async def card(own_ai: Own, slug: str) -> OwnAiCard:
             high=exam["high"],
             exam_rows=exam["rows"],
             guess_score=live.results.get("guess_score"),
-            learned_by_answer=store.learned_by_answer(own, rows),
+            learned_by_answer=live.results.get("learned_answers", {}),
             # A person's own examples are private; those of a ready-made AI are public data.
             samples=_samples(rows) if store.is_ready_made(own) else [],
             awake=await store.awake(session, own, live),

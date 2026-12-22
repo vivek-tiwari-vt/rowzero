@@ -14,6 +14,7 @@ from app.models.entities import (
     OwnModel,
     Policy,
     Row,
+    Span,
     StreamDecision,
     WorkflowRun,
     Workspace,
@@ -165,6 +166,9 @@ async def delete_workspace(session: AsyncSession, workspace: Workspace) -> None:
 async def remove_own_ais(session: AsyncSession, own_ai_ids: list[uuid.UUID]) -> None:
     """Removes own AIs with their examples, models and runs. Their machines must be stopped first; the rows of
     what was rented stay, because the money was spent."""
+    # Without its run a step no longer reads as the owner's (`activity.visible`).
+    traces = select(WorkflowRun.trace_id).where(WorkflowRun.own_ai_id.in_(own_ai_ids))
+    await session.execute(delete(Span).where(Span.trace_id.in_(traces)))
     for table in (OwnExample, OwnModel, WorkflowRun):
         await session.execute(delete(table).where(table.own_ai_id.in_(own_ai_ids)))
     await session.execute(delete(OwnAi).where(OwnAi.id.in_(own_ai_ids)))

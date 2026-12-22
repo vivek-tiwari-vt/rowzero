@@ -5,6 +5,7 @@ They arrive beside start-up, and what did not come is tried again until both are
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -80,7 +81,7 @@ class ReadyMade:
         self.task.add_done_callback(self.own_ai.tasks.discard)
 
     async def _attempt(self, now: datetime) -> None:
-        missing = False
+        started, missing = time.monotonic(), False
         for project in PROJECTS:
             if project["slug"] in self.brought:
                 continue
@@ -94,7 +95,9 @@ class ReadyMade:
                 logger.exception("The ready-made project %s could not be made", project["slug"])
                 missing = True
         if missing:
-            self.due = now + timedelta(minutes=WAITS[min(self.failures, len(WAITS) - 1)])
+            # The wait runs from the failure, and an attempt can take longer than the first wait.
+            took = timedelta(seconds=time.monotonic() - started)
+            self.due = now + took + timedelta(minutes=WAITS[min(self.failures, len(WAITS) - 1)])
             self.failures += 1
         else:
             self.done = True
