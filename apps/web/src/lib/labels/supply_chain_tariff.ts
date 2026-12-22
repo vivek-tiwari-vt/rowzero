@@ -6,10 +6,10 @@ export const supply_chain_tariff = industry({
   idPrefix: "SHP",
   goesWell: "the shipment arrives on time",
   problems: {
-    on_time_clear: ["Arrives on time", "On time", "The shipment gets through customs and arrives as planned.", true],
-    customs_inspection_hold: ["Held for a customs check", "Customs hold", "Customs will pull the shipment aside to inspect it by hand, which delays it."],
-    cold_chain_spoilage_hazard: ["Cold goods at risk of spoiling", "Spoilage", "Goods that must stay cold will run out of safe time before they are released."],
-    missed_intermodal_handoff: ["Misses the next truck or train", "Missed pickup", "The shipment lands too late for the truck or train that should carry it onward."],
+    on_time_clear: ["On time, as planned", "On time", "The shipment gets through customs and arrives as planned.", true],
+    customs_inspection_hold: ["Customs hold for a check", "Customs hold", "Customs will pull the shipment aside to inspect it by hand, which delays it."],
+    cold_chain_spoilage_hazard: ["Spoilage of cold goods", "Spoilage", "Goods that must stay cold will run out of safe time before they are released."],
+    missed_intermodal_handoff: ["Missed pickup by truck or train", "Missed pickup", "The shipment lands too late for the truck or train that should carry it onward."],
   },
   columns: {
     cargo_value_usd: ["Cargo value", "cargo worth {}"],

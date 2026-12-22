@@ -33,11 +33,13 @@ export function troubleLine(words: IndustryWords, order: Pick<Decision, "executi
   return Math.round((1 - order.p_safe) * 100) < 20 ? `${wrong} It looks fine.` : `${wrong.slice(0, -1)}, too little to act on.`;
 }
 
-/** "Face check, hold 15 min" */
-export const fixName = (words: IndustryWords, fix: RescueAction): string =>
-  Object.entries(fix.changes)
-    .map(([column, value]) => fixOf(words, column, value).name)
-    .join(", ");
+/** "Ask for a face check and hold for 15 minutes": two changes read as one sentence. */
+export const fixName = (words: IndustryWords, fix: RescueAction): string => {
+  const names = Object.entries(fix.changes).map(([column, value]) => fixOf(words, column, value).name);
+  const rest = names.slice(1).map((name) => (/^[A-Z][a-z]/.test(name) || /^[A-Z] /.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name));
+  const all = [...names.slice(0, 1), ...rest];
+  return all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+};
 
 /** The fix that was started, else the best one on offer, with its worth written out. */
 export function bestFix(words: IndustryWords, order: Pick<Decision, "executed_action" | "recommended_action">) {

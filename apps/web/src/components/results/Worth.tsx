@@ -25,7 +25,7 @@ export function Worth({ data, moments, onOpen }: { data: ResultsData; moments: r
       empty={emptyText(data, worth.length > 0, `The line starts with the first ${noun.one}.`)}
       words={{
         finding: isWaiting ? "" : worthFinding(shown.points, noun),
-        shows: `Expected worth of the fixes started, added up ${noun.one} by ${noun.one}. Expected, not money received.`,
+        shows: `Expected worth of the fixes started, added up ${noun.one} by ${noun.one}.`,
         howToRead: "The higher the line, the more the fixes started so far are expected to be worth. A flat stretch had no fix started. Drag across it to read one part.",
         source: `${shown.points.length} stored ${noun.many}, numbered in the order they came in.`,
         table: {

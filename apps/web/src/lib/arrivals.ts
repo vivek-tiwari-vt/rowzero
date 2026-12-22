@@ -20,9 +20,22 @@ const arrival = (id: string, externalId: string, at: string, status: Decision["e
   externalId,
   // A time without a zone is UTC, as in `utcStamp`.
   at: new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(at) ? at : `${at}Z`),
-  isProblem: status !== "no_action",
-  atStake: status === "no_action" ? 0 : Math.max(-MOST_USD, Math.min(usd, MOST_USD)),
+  isProblem: mayGoWrong(status),
+  atStake: mayGoWrong(status) ? Math.max(-MOST_USD, Math.min(usd, MOST_USD)) : 0,
 });
+
+/** The server flagged it: its chance of trouble reaches the business's limit. The one meaning of "may go wrong". */
+const mayGoWrong = (status: Decision["execution_status"]) => status !== "no_action";
+
+/** A stored order of `Insights`, counted like any other. */
+export const fromPoint = (one: Insights["points"][number]): Arrival =>
+  arrival(one.decision_id, one.external_row_id, one.created_at, one.status, one.at_stake_usd);
+
+/** How many may go wrong and the money at stake in them. Every screen counts with this. */
+export function atRisk(orders: readonly Pick<Arrival, "isProblem" | "atStake">[]) {
+  const wrong = orders.filter((order) => order.isProblem);
+  return { orders: wrong.length, atStake: wrong.reduce((total, order) => total + order.atStake, 0) };
+}
 
 /**
  * Every order of the business, oldest first; null until they are all known, because no total beats a wrong one.
@@ -33,7 +46,7 @@ export function arrivals(stored: Insights["points"] | null, { complete, decision
   const oldest = decisions.at(-1)?.id;
   const older = stored?.some((order) => order.decision_id === oldest) ? stored : null;
   if (!complete && !older) return null;
-  const known = new Map((older ?? []).map((one) => [one.decision_id, arrival(one.decision_id, one.external_row_id, one.created_at, one.status, one.at_stake_usd)]));
+  const known = new Map((older ?? []).map((one) => [one.decision_id, fromPoint(one)]));
   for (const one of decisions) known.set(one.id, arrival(one.id, one.external_row_id, one.created_at, one.execution_status, one.value_at_risk_usd));
   return [...known.values()].sort((a, b) => a.at.getTime() - b.at.getTime());
 }

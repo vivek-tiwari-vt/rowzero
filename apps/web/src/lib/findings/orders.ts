@@ -1,15 +1,16 @@
+import type { Insights } from "../api/types.ts";
+import { atRisk, fromPoint } from "../arrivals.ts";
 import { usd } from "../format.ts";
 import { inSentence } from "../orders/change.ts";
 
 const many = (count: number, noun: { one: string; many: string }) => `${count.toLocaleString("en-US")} ${count === 1 ? noun.one : noun.many}`;
 
-/** Title of "every order by money and risk". */
-export function riskFinding(points: readonly { chance_bad: number; at_stake_usd: number }[], noun: { one: string; many: string }): string {
+/** Title of "every order by money and risk": the same count and money as on Home. */
+export function riskFinding(points: Insights["points"], noun: { one: string; many: string }): string {
   if (points.length === 0) return `No ${noun.many} yet`;
-  const likely = points.filter((point) => point.chance_bad > 0.5);
-  if (likely.length === 0) return `None of ${many(points.length, noun)} is more likely to go wrong than not`;
-  const stake = usd(likely.reduce((sum, point) => sum + point.at_stake_usd, 0));
-  return `${likely.length.toLocaleString("en-US")} of ${many(points.length, noun)} ${likely.length === 1 ? "is" : "are"} more likely to go wrong than not, with ${stake} at stake`;
+  const risk = atRisk(points.map(fromPoint));
+  if (risk.orders === 0) return `None of ${many(points.length, noun)} may go wrong`;
+  return `${risk.orders.toLocaleString("en-US")} of ${many(points.length, noun)} may go wrong, with ${usd(risk.atStake)} at stake`;
 }
 
 /** Title of "what kind of trouble". `chosen` is how many orders the rows were counted over, when not all of them. */

@@ -26,7 +26,7 @@ export function MiniTrends({ labels, rows, format, height, chosen, onPick }: Pro
   const known = rows.flatMap((row) => row.values.filter((value): value is number => value !== null));
   const low = known.reduce((a, b) => Math.min(a, b), 0);
   const high = known.reduce((a, b) => Math.max(a, b), 0);
-  const rowHeight = height ? Math.min(64, Math.max(40, Math.floor(height / Math.max(1, rows.length)))) : 40;
+  const rowHeight = height ? Math.min(80, Math.max(40, Math.floor(height / Math.max(1, rows.length)))) : 40;
   const plotHeight = rowHeight - 12;
   const y = linear([low, high], [plotHeight - 4, 4]);
   const longest = Math.max(0, ...rows.map((row) => row.label.length));

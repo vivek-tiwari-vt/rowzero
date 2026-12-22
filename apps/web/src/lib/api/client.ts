@@ -1,3 +1,4 @@
+import { heard } from "../live.ts";
 import { createSseParser } from "../sse.ts";
 import { ApiError, isUnreached } from "./errors.ts";
 import { activityQuery, API_BASE } from "./url.ts";
@@ -43,6 +44,14 @@ import type {
   WorkspaceCreated,
   WorkspaceDetail,
   WorkspaceSummary,
+  WorkflowRun,
+  AutomationRule,
+  AutomationCreate,
+  AutomationUpdate,
+  AutomationTry,
+  AutomationPreview,
+  Workflow,
+  WorkflowUpdate,
 } from "./types.ts";
 
 export { ApiError };
@@ -140,6 +149,13 @@ export async function fetchAssetFile(path: string): Promise<File> {
   return new File([await response.blob()], path.slice(path.lastIndexOf("/") + 1), { type: response.headers.get("Content-Type") ?? "" });
 }
 
+/** A file this web app serves from `public/`, such as a sample table. */
+export async function fetchPublicFile(path: string): Promise<File> {
+  const response = await fetch(path);
+  if (!response.ok) throw new ApiError(response.status, "The sample could not be loaded.");
+  return new File([await response.blob()], path.slice(path.lastIndexOf("/") + 1), { type: "text/csv" });
+}
+
 export const updatePolicy = (slug: string, body: PolicyUpdate) =>
   call<PolicyUpdated>("PUT", `/workspaces/${seg(slug)}/policy`, { json: body });
 
@@ -185,6 +201,22 @@ export const runForensics = (id: string) => call<ForensicBrief>("POST", `/decisi
 
 export const simulatePreemption = () => call<PreemptionDrill>("POST", "/finops/simulate-preemption");
 
+export const listWorkflowRuns = (slug: string) => call<WorkflowRun[]>("GET", `/workspaces/${seg(slug)}/workflow-runs`);
+
+export const getWorkflowRun = (id: string) => call<WorkflowRun>("GET", `/workflow-runs/${seg(id)}`);
+export const listWorkflows = (slug: string) => call<Workflow[]>("GET", `/workspaces/${seg(slug)}/workflows`);
+export const changeWorkflow = (slug: string, kind: string, body: WorkflowUpdate) => call<Workflow[]>("PUT", `/workspaces/${seg(slug)}/workflows/${seg(kind)}`, { json: body });
+export const runWorkflow = (slug: string, kind: string) => call<WorkflowRun>("POST", `/workspaces/${seg(slug)}/workflows/${seg(kind)}/run`, { json: {} });
+export const answerRun = (id: string, go: boolean) => call<WorkflowRun>("POST", `/workflow-runs/${seg(id)}/answer`, { json: { go } });
+
+// Automation rules
+export const listAutomations = (slug: string) => call<AutomationRule[]>("GET", `/workspaces/${seg(slug)}/automations`);
+export const addAutomation = (slug: string, body: AutomationCreate) => call<AutomationRule>("POST", `/workspaces/${seg(slug)}/automations`, { json: body });
+export const changeAutomation = (id: string, body: AutomationUpdate) => call<AutomationRule>("PATCH", `/automations/${seg(id)}`, { json: body });
+export const removeAutomation = async (id: string) => void (await open("DELETE", `/automations/${seg(id)}`));
+export const orderAutomations = (slug: string, ids: string[]) => call<AutomationRule[]>("PUT", `/workspaces/${seg(slug)}/automations/order`, { json: { ids } });
+export const tryAutomation = (slug: string, body: AutomationTry, signal?: AbortSignal) => call<AutomationPreview>("POST", `/workspaces/${seg(slug)}/automations/try`, { json: body, signal });
+
 export const listArenaRuns = (slug: string, signal?: AbortSignal) => call<ArenaRunRecord[]>("GET", `/workspaces/${seg(slug)}/arena/runs`, { signal });
 
 // Accounts and teams
@@ -213,7 +245,7 @@ export const getInvite = (token: string, signal?: AbortSignal) => call<InvitePre
 export const listNotifications = (since: string | null, signal?: AbortSignal) =>
   call<NotificationList>("GET", since ? `/notifications?since=${seg(since)}` : "/notifications", { signal });
 export const markNotificationsSeen = () => call<NotificationList>("POST", "/notifications/seen");
-export const listParts = (signal?: AbortSignal) => call<Part[]>("GET", "/parts", { signal });
+export const listParts = async (signal?: AbortSignal) => heard(await call<Part[]>("GET", "/parts", { signal }));
 /** docs/09 section 4; not in openapi.json yet. */
 export const setStop = (slug: string, isStopped: boolean) => call<unknown>("PUT", `/workspaces/${seg(slug)}/stop`, { json: { is_stopped: isStopped } });
 

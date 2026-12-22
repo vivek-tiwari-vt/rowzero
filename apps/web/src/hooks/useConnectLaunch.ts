@@ -1,27 +1,35 @@
-import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { createWorkspace } from "@/lib/api/client";
-import type { WorkspaceCreateConfig } from "@/lib/api/types";
+import { controlStream, createWorkspace } from "@/lib/api/client";
+import type { WorkspaceCreateConfig, WorkspaceCreated } from "@/lib/api/types";
 import { useWorkspace } from "@/state/workspace";
 import { useAction } from "./useAction";
 
-/** Creates the workspace, refreshes the list and opens it on Home; resolves null when the API refused. */
+const SPEED_MS = 900;
+
+/** Creates the workspace, refreshes the list and starts checking its rows; resolves null when the API refused. */
 export function useConnectLaunch() {
-  const router = useRouter();
   const { refreshWorkspaces } = useWorkspace();
-  const { run: create, pending, error } = useAction(createWorkspace);
-  const [isCreated, setCreated] = useState(false);
+  const { run: create, error } = useAction(createWorkspace);
+  // Busy over all three calls, or Start can be pressed again while the business is already being made.
+  const [pending, setPending] = useState(false);
+  const { run: control, error: startError } = useAction(controlStream);
+  const [created, setCreated] = useState<WorkspaceCreated | null>(null);
   const run = useCallback(
     async (config: WorkspaceCreateConfig, file?: File) => {
-      const created = await create(config, file);
-      if (!created) return null;
-      setCreated(true);
-      await refreshWorkspaces();
-      router.push(`/app?ws=${encodeURIComponent(created.workspace.slug)}`);
-      return created;
+      setPending(true);
+      try {
+        const made = await create(config, file);
+        if (!made) return null;
+        // Only Home starts a stream by itself, and the next stop is Orders.
+        if (made.stream_rows) await control(made.workspace.slug, { action: "start", speed_ms: SPEED_MS });
+        await refreshWorkspaces();
+        setCreated(made);
+        return made;
+      } finally {
+        setPending(false);
+      }
     },
-    [create, refreshWorkspaces, router],
+    [create, control, refreshWorkspaces],
   );
-  // Still busy until the page has changed: the new business is in the list by then and its name reads as taken.
-  return { run, pending: pending || isCreated, error };
+  return { run, pending, created, error, startError };
 }

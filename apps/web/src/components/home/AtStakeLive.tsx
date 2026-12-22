@@ -35,6 +35,7 @@ export function AtStakeLive({ orders, failed, words, onOpen }: Props) {
 
   return (
     <ChartCard
+      fills
       waiting={isWaiting ? { kind: "line" } : null}
       words={{
         finding: isWaiting ? "" : atStakeFinding(orders ?? [], noun),

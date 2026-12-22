@@ -26,7 +26,7 @@ export function SiteHeader() {
           <Mark />
           RowZero
         </Link>
-        <nav aria-label="Site" className="order-last flex w-full flex-wrap gap-x-4 md:order-none md:w-auto md:flex-1">
+        <nav aria-label="Site" className="order-last flex w-full gap-x-3 overflow-x-auto whitespace-nowrap md:order-none md:w-auto md:flex-1 md:gap-x-4">
           {LINKS.map(({ href, label }) => (
             <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={`flex ${link} aria-[current=page]:text-accent-text`}>
               {label}
@@ -38,7 +38,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {/* On a phone the links need the whole line, so this one moves up. */}
-          <Link href="/signin" className={`flex md:hidden ${link}`}>
+          <Link href="/signin" className={`flex min-w-touch justify-center md:hidden ${link}`}>
             Sign in
           </Link>
           <ThemeToggle />

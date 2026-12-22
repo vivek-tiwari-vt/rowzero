@@ -73,6 +73,8 @@ for (const slug of SLUGS) {
       for (const word of [problem.name, problem.short, problem.plain]) clean(word, key);
       assert.ok(problem.name.length <= 34, problem.name);
       assert.ok(problem.short.length <= 16, problem.short);
+      // One problem reads as one thing: a chart says the short name, a list the full one.
+      assert.ok(problem.name.startsWith(problem.short), `"${problem.name}" must start with its short name "${problem.short}"`);
       assert.doesNotMatch(`${problem.name} ${problem.short}`, /\bmay\b|probably/i);
       assert.equal(problem.safe, data.safe_classes.includes(key), key);
     }

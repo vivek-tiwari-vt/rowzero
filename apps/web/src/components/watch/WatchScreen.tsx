@@ -11,14 +11,13 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import { useShowcase, useShowcaseContext } from "@/hooks/useFront";
-import { useAskedOrder, useHeldOrder, useNextOrders, usePathStep, useReplayFailure, useStable } from "@/hooks/useWatch";
+import { useAskedOrder, useHeldOrder, useNextOrders, useReplayFailure, useStable } from "@/hooks/useWatch";
 import { useWorkspaceStream } from "@/hooks/useWorkspaceStream";
 import type { Decision } from "@/lib/api/types";
-import { waits } from "@/lib/orders/queue";
 import { STEPS } from "@/lib/site";
 import { isReady, watchPhase } from "@/lib/watch";
-import { Next } from "./Next";
 import { Story } from "./Story";
+import { WatchBand } from "./WatchBand";
 
 const SLUG = "fintech_checkout";
 
@@ -36,7 +35,6 @@ export function WatchScreen() {
   const held = useHeldOrder(stream, asked, ready);
   const batch = useNextOrders(stream, 20);
   const context = useShowcaseContext(SLUG, showcase.data);
-  const step = usePathStep(held.order?.id ?? null);
   const [top, focusSoon] = useFocusSoon<HTMLDivElement>();
   const [isAsking, setIsAsking] = useState(false);
 
@@ -56,7 +54,18 @@ export function WatchScreen() {
     router.replace(`/watch?order=${order.id}`, { scroll: false });
   });
 
-  if (showcase.error && !showcase.data) return <LoadError error={showcase.error} onRetry={showcase.reload} />;
+  // The page keeps its name and its path when the API is down (docs/03 7).
+  if (showcase.error && !showcase.data)
+    return (
+      <>
+        <WatchBand>
+          <StepPath steps={STEPS} onRail slim />
+        </WatchBand>
+        <div className="-mt-12">
+          <LoadError error={showcase.error} onRetry={showcase.reload} />
+        </div>
+      </>
+    );
 
   const { order } = held;
   const isAsked = held.id !== null && held.id === asked;
@@ -72,17 +81,21 @@ export function WatchScreen() {
     isStopped: held.isStopped,
   });
 
+  const problem = feed.control.error ? <ErrorNote error={feed.control.error} /> : null;
+  const story = phase === "order" && context && detail && order;
+
   return (
-    <div className="flex flex-col gap-12">
-      <StepPath steps={STEPS} current={order ? (waits(order) ? step : 4) : null} moving={status?.running ? "all" : null} />
-      {feed.control.error ? <ErrorNote error={feed.control.error} /> : null}
-      <div ref={top} tabIndex={-1} className="flex flex-col gap-12">
-        {phase === "order" && context && detail && order ? (
-          <>
-            <Story key={order.id} order={order} context={context} onAnswered={answered} onAnother={another} />
-            {waits(order) ? null : <Next batch={batch} context={context} mode={detail.policy.execution_mode} onFollow={follow} />}
-          </>
-        ) : phase === "askFailed" && askFailed ? (
+    <>
+      {story ? (
+        <Story key={order.id} order={order} context={context} batch={batch} mode={detail.policy.execution_mode} isLive={status?.running ?? false} onAnswered={answered} onFollow={follow} onAnother={another} topRef={top} />
+      ) : (
+        <WatchBand>
+          <StepPath steps={STEPS} onRail slim />
+        </WatchBand>
+      )}
+      <div ref={story ? undefined : top} tabIndex={-1} className="-mt-12 flex flex-col gap-4">
+        {problem}
+        {story ? null : phase === "askFailed" && askFailed ? (
           <LoadError error={askFailed} onRetry={older.reload} />
         ) : phase === "gone" ? (
           <EmptyState
@@ -120,25 +133,25 @@ export function WatchScreen() {
             <Skeleton className="h-toolbar" />
           </div>
         )}
+        <Modal open={isAsking} onClose={() => setIsAsking(false)} title="Start the orders again?">
+          <p className="text-base">This clears every order of the shared demo shop, for everyone, and starts from the first one.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setIsAsking(false);
+                held.follow(null);
+                void feed.reset();
+              }}
+            >
+              Clear and start again
+            </Button>
+            <Button variant="quiet" onClick={() => setIsAsking(false)}>
+              Cancel
+            </Button>
+          </div>
+        </Modal>
       </div>
-      <Modal open={isAsking} onClose={() => setIsAsking(false)} title="Start the orders again?">
-        <p className="text-base">This clears every order of the shared demo shop, for everyone, and starts from the first one.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            onClick={() => {
-              setIsAsking(false);
-              held.follow(null);
-              void feed.reset();
-            }}
-          >
-            Clear and start again
-          </Button>
-          <Button variant="quiet" onClick={() => setIsAsking(false)}>
-            Cancel
-          </Button>
-        </div>
-      </Modal>
-    </div>
+    </>
   );
 }

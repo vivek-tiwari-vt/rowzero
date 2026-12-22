@@ -34,10 +34,12 @@ interface Props {
   height?: number;
   /** What the chart keeps above its plot, so an empty or waiting card is as tall as a full one. */
   room?: ReactNode;
+  /** The chart takes the height the card has left over beside a taller one. */
+  fills?: boolean;
 }
 
 /** The only way to put a chart on a screen (docs/03 5.1). */
-export function ChartCard({ words, children, legend, controls, empty = null, waiting = null, height = CHART_HEIGHT.mid, room }: Props) {
+export function ChartCard({ words, children, legend, controls, empty = null, waiting = null, height = CHART_HEIGHT.mid, room, fills }: Props) {
   const [all] = useExplainAll();
   // A card's own choice holds until the page switch is flipped again.
   const [own, setOwn] = useState<boolean | null>(null);
@@ -77,7 +79,7 @@ export function ChartCard({ words, children, legend, controls, empty = null, wai
         <p className="text-pretty text-dense text-secondary">{words.shows}</p>
       </div>
       {controls}
-      <div className="relative flex flex-col gap-3" style={waiting && !room ? { height } : undefined}>
+      <div className={cn("relative flex flex-col gap-3", fills && "grow")} style={waiting && !room ? { height } : undefined}>
         {isBare ? room : null}
         {waiting && room ? <div style={{ height }} /> : null}
         {waiting ? null : empty ? (

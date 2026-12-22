@@ -7,9 +7,9 @@ export const clinical_readmission = industry({
   goesWell: "the patient recovers at home",
   problems: {
     stable_home_recovery: ["Recovers well at home", "Recovers well", "The patient gets better at home and does not have to come back within 30 days.", true],
-    med_nonadherence_relapse: ["Medicines not taken", "Missed medicines", "The patient comes back because new medicines were not picked up or not taken as told."],
-    fluid_overload_decompensation: ["Fluid builds up again", "Fluid build-up", "The patient comes back with too much fluid in the body, often after heart or kidney trouble."],
-    missed_followup_transit_gap: ["Misses the follow-up visit", "Missed follow-up", "The patient cannot get to the next visit because of distance or transport, and gets worse."],
+    med_nonadherence_relapse: ["Missed medicines after going home", "Missed medicines", "The patient comes back because new medicines were not picked up or not taken as told."],
+    fluid_overload_decompensation: ["Fluid build-up again", "Fluid build-up", "The patient comes back with too much fluid in the body, often after heart or kidney trouble."],
+    missed_followup_transit_gap: ["Missed follow-up visit", "Missed follow-up", "The patient cannot get to the next visit because of distance or transport, and gets worse."],
   },
   columns: {
     bnp_discharge: ["Heart strain test", "a heart strain test result of {}"],

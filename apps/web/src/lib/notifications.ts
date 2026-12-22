@@ -2,7 +2,6 @@ import type { ApiError } from "./api/errors.ts";
 import type {
   ActiveLearningLift,
   Decision,
-  Health,
   PreemptionDrill,
   StreamState,
   WorkspaceCreated,
@@ -248,18 +247,6 @@ export const fromStreamError = (message: string): NotificationDraft => ({
   action: null,
 });
 
-export function fromHealth(health: Health): NotificationDraft | null {
-  if (health.nebius_token_factory.connected) return null;
-  return {
-    kind: "system",
-    tone: "muted",
-    title: "Token Factory not connected",
-    detail: "Forensics, the Arena LLM lane and the Connect image path are unavailable.",
-    action: null,
-    key: "system:token-factory",
-  };
-}
-
 /** Only a failed network call (status 0) means the API cannot be reached; any other status is the API answering. */
 export function fromApiError(error: Pick<ApiError, "status" | "detail">): NotificationDraft | null {
   if (error.status !== 0) return null;
@@ -335,6 +322,7 @@ export function streamNotices(track: StreamTrack, signal: StreamSignal): { track
         case "finops_telemetry":
         case "workspace_kpis":
         case "decision_updated":
+        case "workflow_step":
           return { track, drafts: [] };
       }
     }

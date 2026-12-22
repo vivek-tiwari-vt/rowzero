@@ -1,4 +1,5 @@
 import { CHAR } from "../charts.ts";
+import { fitLabels } from "../scale.ts";
 
 /** The lane, 0 at the bottom, of each position: marks closer than `size` stack upward. */
 export function lanes(positions: readonly number[], size: number): number[] {
@@ -49,6 +50,30 @@ export function minuteTicks(from: number, to: number, most: number): number[] {
 }
 
 export const utcTime = (at: number) => new Date(at).toISOString().slice(11, 16);
+
+/**
+ * The times written under a strip `width` px wide, `x` placing them: at least three where there is room, " UTC" after
+ * the last. Where fewer would fit, rounder steps are tried.
+ */
+export function timeLabels(from: number, to: number, x: (at: number) => number, width: number) {
+  let best: { at: number; left: number; text: string }[] = [];
+  // Never fewer than eight asked for at first, so a short stretch still gets three labels.
+  // On a phone labels may also stand a little closer, once nothing rounder gives three.
+  for (const gap of [12, 8, 4]) for (let most = Math.max(8, Math.floor(width / 64)); most >= 3 && best.length < 3; most -= 1) {
+    const ticks = minuteTicks(from, to, most);
+    // The room for " UTC" goes to the label that turns out to be the last one shown.
+    for (let last = ticks.length - 1; last >= 0; last -= 1) {
+      // Later ticks are left out: one with no room for the unit cannot stand after the one that has it.
+      const some = ticks.slice(0, last + 1);
+      const texts = some.map((tick, index) => (index === last ? `${utcTime(tick)} UTC` : utcTime(tick)));
+      const kept = fitLabels(some.map(x), texts.map((text) => text.length * CHAR.micro), 0, width, gap);
+      if (kept.at(-1)?.index !== last) continue;
+      if (kept.length > best.length) best = kept.map(({ index, at }) => ({ at: ticks[index], left: at, text: texts[index] }));
+      break;
+    }
+  }
+  return best;
+}
 
 /** Whether a band `width` px wide holds its word whole, in 12 px type with 4 px on each side. */
 export const fitsBand = (label: string, width: number) => width >= label.length * CHAR.micro + 8;

@@ -178,6 +178,13 @@ export function actorName({ actor }: Pick<ActivityLine, "actor">): string {
   return actor.kind === "system" ? "RowZero" : actor.kind === "guest" ? "A visitor" : "A member";
 }
 
+/** A line about one workflow run opens it: the run is found by its trace id. A run of an own AI lives with that AI. */
+function pageOf({ kind, trace_id, details }: ActivityLine, page: string): string {
+  if (!/^workflow_(started|finished|failed|needs_you)$/.test(kind)) return page;
+  if (details.workflow === "train_own_ai") return "/app/own-ai";
+  return trace_id ? `${page}?run=${encodeURIComponent(trace_id)}` : page;
+}
+
 /** `problemName` turns a stored problem name into the business's plain words; `noun` is what that business calls a row. */
 export function notice(line: ActivityLine, problemName: (slug: string | null, key: string) => string, noun: { one: string; many: string }): Notice {
   const words = KINDS[line.kind];
@@ -197,7 +204,7 @@ export function notice(line: ActivityLine, problemName: (slug: string | null, ke
     one: noun.one,
     many: noun.many,
   };
-  return { id: line.id, at: line.created_at, text: words.say(facts), tone: words.tone, page: words.page, slug: line.workspace_slug ?? null };
+  return { id: line.id, at: line.created_at, text: words.say(facts), tone: words.tone, page: pageOf(line, words.page), slug: line.workspace_slug ?? null };
 }
 
 /** The stored list with what arrived live on top: only kinds that ring, none muted, none twice, newest first. */
@@ -217,6 +224,13 @@ export function unreadCount(list: NotificationList | null, merged: readonly Acti
   if (!list) return merged.length;
   const stored = new Set(list.items.map((line) => line.id));
   return list.unread + merged.filter((line) => !stored.has(line.id)).length;
+}
+
+/** The stored list without the lines that are not shown, which its unread count leaves out too. */
+export function withoutLines(list: NotificationList, isShown: (line: ActivityLine) => boolean): NotificationList {
+  const since = list.seen_at ? Date.parse(list.seen_at) : -Infinity;
+  const hidden = list.items.filter((line) => !isShown(line) && Date.parse(line.created_at) > since).length;
+  return { ...list, items: list.items.filter(isShown), unread: Math.max(0, list.unread - hidden) };
 }
 
 /** The first `limit` lines that are not errors, and every error, in the order given. */

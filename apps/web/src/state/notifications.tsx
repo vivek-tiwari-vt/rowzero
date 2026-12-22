@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useReducer, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
 import {
   initialNotifications,
   notificationReducer,
@@ -10,12 +10,6 @@ import {
   type NotificationDraft,
   type NotificationFilter,
 } from "@/lib/notifications";
-
-/** A request from a notification action to select one decision; the grid's selection hook consumes it. */
-export interface RowRequest {
-  slug: string;
-  rowId: string;
-}
 
 interface NotificationsContext {
   /** Newest first, at most 50, for the session. */
@@ -27,24 +21,19 @@ interface NotificationsContext {
   notify: (draft: NotificationDraft | null) => void;
   markRead: (filter: NotificationFilter) => void;
   dismissToast: (id: number) => void;
-  rowRequest: RowRequest | null;
-  requestRow: (request: RowRequest) => void;
-  consumeRowRequest: () => void;
 }
 
 const Context = createContext<NotificationsContext | null>(null);
 
-/** The one place the app tells the visitor anything. Replaces the toast region; the panel and the toasts read from it. */
+/** shortcut: written to, but no screen reads it since the old frame went; delete it with its `notify` calls. */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(notificationReducer, initialNotifications);
-  const [rowRequest, setRowRequest] = useState<RowRequest | null>(null);
 
   const notify = useCallback((draft: NotificationDraft | null) => {
     if (draft) dispatch({ type: "add", draft, at: Date.now() });
   }, []);
   const markRead = useCallback((filter: NotificationFilter) => dispatch({ type: "read", filter }), []);
   const dismissToast = useCallback((id: number) => dispatch({ type: "dismissToast", id }), []);
-  const consumeRowRequest = useCallback(() => setRowRequest(null), []);
 
   const value = useMemo(
     () => ({
@@ -54,11 +43,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       notify,
       markRead,
       dismissToast,
-      rowRequest,
-      requestRow: setRowRequest,
-      consumeRowRequest,
     }),
-    [state.items, notify, markRead, dismissToast, rowRequest, consumeRowRequest],
+    [state.items, notify, markRead, dismissToast],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

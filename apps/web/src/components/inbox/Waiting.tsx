@@ -17,6 +17,7 @@ import { useFocusSoon } from "@/hooks/useFocusSoon";
 import type { OrderContext } from "@/hooks/useOrderContext";
 import type { ApiError } from "@/lib/api/errors";
 import type { Decision } from "@/lib/api/types";
+import { CHART_HEIGHT } from "@/lib/charts";
 import { usd, usdDelta } from "@/lib/format";
 import { certainty, fixOf, reading } from "@/lib/labels";
 import { inSentence, whatSeemsWrong, worthSteps } from "@/lib/orders/change";
@@ -135,7 +136,7 @@ export function Waiting({ order, context, refused, stopped, pending, error, decl
             table: { head: ["Step", "$"], rows: steps.map((step) => [step.label, Math.round(step.value * 100) / 100]) },
           }}
         >
-          {() => <Waterfall steps={steps} format="usd" />}
+          {() => <Waterfall steps={steps} format="usd" height={CHART_HEIGHT.low} />}
         </ChartCard>
       </CardRow>
       {fix ? <Messages decisionId={order.id} /> : null}

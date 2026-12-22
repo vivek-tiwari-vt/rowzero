@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { actorName, kindName, markRead, mergeLines, notice, NOTIFY_GROUPS, NOTIFY_KINDS, setMuted, toastLines, unreadCount } from "./activity.ts";
+import { withoutLines, actorName, kindName, markRead, mergeLines, notice, NOTIFY_GROUPS, NOTIFY_KINDS, setMuted, toastLines, unreadCount } from "./activity.ts";
 import { initialStreamState, streamReducer } from "./stream.ts";
 import type { ActivityKind, ActivityLine } from "./api/types.ts";
 
@@ -108,4 +108,13 @@ test("a checked order says what was found, and an app goes by its name", () => {
   assert.equal(said("order_checked", { problem: "x", at_stake_usd: 120 }), "An order was checked: Likely to be returned, $120 at stake");
   assert.equal(said("order_checked", { at_stake_usd: 0 }), "An order was checked");
   assert.equal(said("delivery_failed", { app: "todo_list" }), "Could not send to To-do list");
+});
+
+test("a line that is not shown is not counted as unread either", () => {
+  const item = (id: string, kind: string, at: string) => ({ id, kind, created_at: at }) as never;
+  const list = { items: [item("a", "part_down", "2026-12-22T10:00:00Z"), item("b", "part_down", "2026-12-20T10:00:00Z")], unread: 1, seen_at: "2026-12-21T00:00:00Z" };
+  const shown = withoutLines(list, () => false);
+  assert.deepEqual([shown.items.length, shown.unread], [0, 0]);
+  assert.equal(withoutLines({ ...list, seen_at: null, unread: 2 }, () => false).unread, 0);
+  assert.equal(withoutLines(list, () => true).unread, 1);
 });

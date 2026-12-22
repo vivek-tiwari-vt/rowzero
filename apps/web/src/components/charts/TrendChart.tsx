@@ -26,7 +26,8 @@ export function TrendChart(props: TrendProps & Pick<TrendData, "kind" | "range">
       {(width, tips) => (
         <div className="trend">
           <TrendSurface {...props} tips={tips} width={width} height={height} />
-          <TrendLegend {...props} />
+          {/* The reading above already names every line beside its figure. */}
+          {props.reading && props.series.length > 1 && !props.range ? null : <TrendLegend {...props} />}
         </div>
       )}
     </Plot>
