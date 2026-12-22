@@ -29,18 +29,19 @@ async def why(slug: str, body: WhyRequest, request: Request, who: Who) -> Why:
         workspace = await get_workspace(session, slug, who)
         policy = await active_policy(session, workspace)
         bundle = await live_bundle(session, workspace, policy)
-        usual = await insights.usual_in(session, workspace)
+        usual = await insights.usual_in(session, workspace, policy)
     return await insights.why(state.gpu, bundle, masked(body.row, workspace, policy, pii_key(request)), usual)
 
 
 @router.get("/{slug}/query/{tool}")
 async def query(slug: str, tool: str, request: Request, who: Who) -> QueryResult:
     """One tool of QUERY_TOOLS with its parameters in the query string. Read only."""
+    if tool == "steps":
+        # Before the session: a flush needs a second connection, and waiting requests would hold them all.
+        await recorder.flush()
     async with request.app.state.sessions() as session:
         workspace = await get_workspace(session, slug, who)
         if tool not in QUERY_TOOLS:
             raise NotFound(f"There is no tool {tool!r}. Tools: {', '.join(QUERY_TOOLS)}.")
         wanted = QUERY_TOOLS[tool].model_validate(dict(request.query_params))
-        if tool == "steps":
-            await recorder.flush()
         return await query_tools.answer(session, who, workspace, wanted)

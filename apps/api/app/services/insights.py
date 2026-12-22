@@ -37,7 +37,7 @@ from app.schemas.profile import LeverValue
 from app.services.activity import utc
 from app.services.context_bundle import feature_kinds
 from app.services.gpu_client import GpuClient
-from app.services.observability import percentile
+from app.services.observability import CHUNK, percentile
 from app.services.scoring import Meter, sweep
 from app.services.workspaces import EXECUTED, NO_ACTION, active_policy
 
@@ -45,8 +45,8 @@ FINE = "fine"
 NOT_GIVEN = "not given"
 BATCHES = 24
 CERTAINTY_EDGES = [step / 10 for step in range(11)]
-# A person's answer to one order; such an example says nothing about what is usual.
-CORRECTIONS = ("confirm", "override")
+# A stored amount is read as at most this, so that sums and averages of guests' orders cannot overflow.
+MOST_USD = 1e12
 
 
 @dataclass(frozen=True)
@@ -89,9 +89,42 @@ def problem_of(status: str, predicted: str, chances: dict[str, float], safe: lis
     return max(problems, key=problems.get)
 
 
+def bounded(amount: float) -> float:
+    return max(-MOST_USD, min(amount, MOST_USD))
+
+
+def priced_within(fix: dict[str, Any] | None) -> dict[str, Any] | None:
+    return fix and fix | {name: bounded(fix[name]) for name in ("delta_ev_usd", "total_cost_usd")}
+
+
+def as_orders(rows: list[Any]) -> list[Order]:
+    return [
+        Order(
+            decision_id=row.id,
+            external_row_id=row.external_row_id,
+            created_at=utc(row.created_at),
+            status=row.execution_status,
+            problem=problem_of(
+                row.execution_status, row.predicted_class, row.class_probabilities, row.safe_classes
+            ),
+            predicted_class=row.predicted_class,
+            certainty=max(row.class_probabilities.values(), default=0.0),
+            chance_bad=1 - row.p_safe,
+            unusual_score=row.ood_score,
+            at_stake_usd=bounded(row.value_at_risk_usd),
+            check_ms=row.gpu_latency_ms,
+            best_fix=priced_within(row.recommended_action),
+            executed_action=priced_within(row.executed_action),
+            truth=row.ground_truth_label,
+            values=row.masked_payload,
+        )
+        for row in rows
+    ]
+
+
 async def orders_of(session: AsyncSession, workspace: Workspace) -> list[Order]:
-    """Every stored decision of the business, oldest first."""
-    stored = await session.execute(
+    """Every stored decision of the business, oldest first. Other requests run between its chunks."""
+    query = (
         select(
             StreamDecision.id,
             StreamDecision.external_row_id,
@@ -113,28 +146,12 @@ async def orders_of(session: AsyncSession, workspace: Workspace) -> list[Order]:
         .where(StreamDecision.workspace_id == workspace.id)
         .order_by(StreamDecision.created_at, StreamDecision.id)
     )
-    return [
-        Order(
-            decision_id=row.id,
-            external_row_id=row.external_row_id,
-            created_at=utc(row.created_at),
-            status=row.execution_status,
-            problem=problem_of(
-                row.execution_status, row.predicted_class, row.class_probabilities, row.safe_classes
-            ),
-            predicted_class=row.predicted_class,
-            certainty=max(row.class_probabilities.values(), default=0.0),
-            chance_bad=1 - row.p_safe,
-            unusual_score=row.ood_score,
-            at_stake_usd=row.value_at_risk_usd,
-            check_ms=row.gpu_latency_ms,
-            best_fix=row.recommended_action,
-            executed_action=row.executed_action,
-            truth=row.ground_truth_label,
-            values=row.masked_payload,
-        )
-        for row in stored
-    ]
+    rows = []
+    stored = await session.stream(query.execution_options(yield_per=CHUNK))
+    async for chunk in stored.partitions():
+        rows.extend(chunk)
+        await asyncio.sleep(0)
+    return await asyncio.to_thread(as_orders, rows)
 
 
 def money(amounts: Iterable[float]) -> float:
@@ -149,8 +166,13 @@ def worth_of(orders: list[Order]) -> float:
     return sum((order.started["delta_ev_usd"] for order in orders if order.started), 0.0)
 
 
+def plain(value: Any) -> Any:
+    """True and False as the text the model reads them as; the contract's values have no boolean."""
+    return str(value).lower() if isinstance(value, bool) else value
+
+
 def shown(value: Any) -> str:
-    return NOT_GIVEN if value is None else str(value)
+    return NOT_GIVEN if value is None else str(plain(value))
 
 
 def runs[T](items: list[T], count: int) -> list[list[T]]:
@@ -213,25 +235,35 @@ def problems(orders: list[Order]) -> list[ProblemStat]:
     ]
 
 
+def changes_of(fix: dict[str, Any]) -> tuple:
+    return tuple(sorted(fix["changes"].items()))
+
+
 def fixes(orders: list[Order]) -> list[FixStat]:
-    """By set of changes, the most often suggested first. `acted` counts those of them where it was started."""
-    found: dict[tuple, list[Order]] = defaultdict(list)
+    """By set of changes, the most often suggested first. A fix only ever started as an alternative
+    has `suggested` 0, and its worth and cost are averages over the orders it was started on."""
+    suggested: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
+    started: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
     for order in orders:
         if order.best_fix:
-            found[tuple(sorted(order.best_fix["changes"].items()))].append(order)
-    return [
-        FixStat(
-            changes=dict(changes),
-            suggested=len(group),
-            acted=sum(
-                bool(order.started) and order.started["changes"] == order.best_fix["changes"]
-                for order in group
-            ),
-            worth_usd=mean([order.best_fix["delta_ev_usd"] for order in group]),
-            cost_usd=mean([order.best_fix["total_cost_usd"] for order in group]),
+            suggested[changes_of(order.best_fix)].append(order.best_fix)
+        if order.started:
+            started[changes_of(order.started)].append(order.started)
+    found = []
+    for changes in sorted(
+        suggested.keys() | started.keys(), key=lambda key: (-len(suggested.get(key, [])), str(key))
+    ):
+        priced = suggested.get(changes) or started[changes]
+        found.append(
+            FixStat(
+                changes=dict(changes),
+                suggested=len(suggested.get(changes, [])),
+                acted=len(started.get(changes, [])),
+                worth_usd=mean([fix["delta_ev_usd"] for fix in priced]),
+                cost_usd=mean([fix["total_cost_usd"] for fix in priced]),
+            )
         )
-        for changes, group in sorted(found.items(), key=lambda item: (-len(item[1]), str(item[0])))
-    ]
+    return found
 
 
 def batches(orders: list[Order]) -> list[Batch]:
@@ -273,12 +305,12 @@ def value_shares(orders: list[Order], columns: dict[str, str]) -> list[ValueShar
 
 
 def certainty_bins(orders: list[Order]) -> list[CertaintyBin]:
-    """Ten bins. Once any outcome is known they hold only orders with one, so `right / orders` is a true share."""
+    """Ten bins over all orders. `right` counts among the `known` ones of a bin."""
     if not orders:
         return []
-    known = [order for order in orders if order.truth is not None]
+    any_known = any(order.truth is not None for order in orders)
     bins: list[list[Order]] = [[] for _ in CERTAINTY_EDGES[1:]]
-    for order in known or orders:
+    for order in orders:
         bins[min(bisect_right(CERTAINTY_EDGES, order.certainty), len(bins)) - 1].append(order)
     return [
         CertaintyBin(
@@ -286,7 +318,8 @@ def certainty_bins(orders: list[Order]) -> list[CertaintyBin]:
             to_share=high,
             orders=len(group),
             average_certainty=mean([order.certainty for order in group]) if group else None,
-            right=sum(order.predicted_class == order.truth for order in group) if known else None,
+            known=sum(order.truth is not None for order in group),
+            right=sum(order.predicted_class == order.truth for order in group) if any_known else None,
         )
         for low, high, group in zip(CERTAINTY_EDGES[:-1], CERTAINTY_EDGES[1:], bins, strict=True)
     ]
@@ -300,12 +333,12 @@ def usual_values(
 ) -> list[tuple[UsualValue, LeverValue]]:
     """For each column, what it looks like among `(row, answer, source)` examples whose answer is a fine one.
 
-    Corrections are left out. The second of each pair is the single usual value: the middle, or the commonest.
+    Corrected rows are left out. The second of each pair is the single usual value: the middle, or the commonest.
     """
-    fine = [row for row, answer, source in examples if answer in safe and source not in CORRECTIONS]
+    fine = [row for row, answer, source in examples if answer in safe and source != "override"]
     found = []
     for column, kind in columns.items():
-        present = [row[column] for row in fine if row.get(column) is not None]
+        present = [plain(row[column]) for row in fine if row.get(column) is not None]
         low = middle = high = commonest = None
         if kind == "numeric":
             numbers = [value for value in present if isinstance(value, int | float) and math.isfinite(value)]
@@ -324,9 +357,10 @@ def usual_values(
     return found
 
 
-async def usual_in(session: AsyncSession, workspace: Workspace) -> list[tuple[UsualValue, LeverValue]]:
+async def usual_in(
+    session: AsyncSession, workspace: Workspace, policy: Policy
+) -> list[tuple[UsualValue, LeverValue]]:
     """`usual_values` over the business's switched-on examples and its checked rows."""
-    policy = await active_policy(session, workspace)
     examples = await session.execute(
         union_all(
             select(AnchorRow.row_payload, AnchorRow.assigned_label, AnchorRow.source).where(
@@ -362,8 +396,9 @@ def summarise(orders: list[Order], columns: dict[str, str], usual: list[UsualVal
 
 async def insights(session: AsyncSession, workspace: Workspace) -> Insights:
     orders = await orders_of(session, workspace)
-    columns = feature_kinds(workspace, await active_policy(session, workspace))
-    usual = [shape for shape, _ in await usual_in(session, workspace)] if orders else []
+    policy = await active_policy(session, workspace)
+    columns = feature_kinds(workspace, policy)
+    usual = [shape for shape, _ in await usual_in(session, workspace, policy)] if orders else []
     return await asyncio.to_thread(summarise, orders, columns, usual)
 
 
@@ -377,17 +412,18 @@ async def why(
 
     The reason that would lower the chance of trouble most comes first.
     """
+    own = {name: plain(value) for name, value in row.items()}
     changed = [
         (shape.column, value)
         for shape, value in usual
-        if isinstance(row.get(shape.column), str | int | float) and row[shape.column] != value
+        if isinstance(own.get(shape.column), str | int | float) and own[shape.column] != value
     ]
     swaps = [
         RescueAction(changes={column: value}, direct_cost_usd=0, friction_rate=0) for column, value in changed
     ]
     baseline, scored = await sweep(gpu, bundle, row, swaps, 0.0, Meter())
     reasons = [
-        Reason(column=column, value=row[column], usual=value, chance_bad_if_usual=1 - after.p_safe_after)
+        Reason(column=column, value=own[column], usual=value, chance_bad_if_usual=1 - after.p_safe_after)
         for (column, value), after in zip(changed, scored, strict=True)
     ]
     return Why(

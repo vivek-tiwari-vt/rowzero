@@ -1,16 +1,18 @@
 """The figures behind the charts: properties of the arithmetic, and the route over real decisions."""
 
+import math
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.models.entities import StreamDecision, Workspace
+from app.models.entities import AnchorRow, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.seed import SeedTemplate
 from app.services.insights import FINE, Order, problem_of, summarise, usual_values
 from app.services.scoring import next_decided_at
@@ -66,8 +68,11 @@ def test_what_flows_into_a_stage_flows_out(made: list[Order]) -> None:
         for totals in (into[link.target], out[link.source]):
             totals[0] += link.orders
             totals[1] += round(link.at_stake_usd * 100)
-    stages = [name for name in out if name != "arrived"]
+    stages = [link.target for link in summarise(made, COLUMNS, []).flow if link.source == "arrived"]
     assert all(into[name] == out[name] for name in stages)
+    for status in {order.status for order in made}:
+        ended = [order for order in made if order.status == status]
+        assert into[status] == [len(ended), sum(round(order.at_stake_usd * 100) for order in ended)]
     assert out["arrived"][0] == len(made)
     assert out["arrived"][1] == sum(round(order.at_stake_usd * 100) for order in made)
 
@@ -87,8 +92,9 @@ def test_shares_add_to_one_and_worth_only_grows(made: list[Order]) -> None:
     total = sum(order.executed_action["delta_ev_usd"] for order in made if order.executed_action)
     assert (curve[-1] if curve else 0) == pytest.approx(total)
     known = sum(order.truth is not None for order in made)
-    assert sum(bin.orders for bin in figures.certainty) == (known or len(made))
-    assert all(bin.right is None or bin.right <= bin.orders for bin in figures.certainty)
+    assert sum(bin.orders for bin in figures.certainty) == len(made)
+    assert sum(bin.known for bin in figures.certainty) == known
+    assert all(bin.right is None or bin.right <= bin.known <= bin.orders for bin in figures.certainty)
 
 
 def test_no_orders_give_zeros_and_empty_lists() -> None:
@@ -113,11 +119,13 @@ rows = st.fixed_dictionaries(
 
 
 @given(
-    fine=st.lists(st.tuples(rows, st.just("legit"), st.sampled_from(["seed", "upload", "validation"]))),
+    fine=st.lists(
+        st.tuples(rows, st.just("legit"), st.sampled_from(["seed", "upload", "confirm", "validation"]))
+    ),
     ignored=st.lists(
         st.one_of(
             st.tuples(rows, st.sampled_from(["fraud", None]), st.sampled_from(["seed", "validation"])),
-            st.tuples(rows, st.just("legit"), st.sampled_from(["confirm", "override"])),
+            st.tuples(rows, st.just("legit"), st.just("override")),
         )
     ),
 )
@@ -153,6 +161,169 @@ async def test_the_figures_agree_with_the_totals_the_app_reports(
     columns = {entry["column"] for key in ("usual", "values") for entry in figures[key]}
     assert "account_tier" in columns
     assert not columns & {"event_id", "customer_email", "analyst_context_note", "ground_truth_label"}
+
+
+def order(number: int, **given_values: Any) -> Order:
+    plain = {
+        "decision_id": uuid.UUID(int=number),
+        "external_row_id": str(number),
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=number),
+        "status": "no_action",
+        "problem": FINE,
+        "predicted_class": "legit",
+        "certainty": 0.95,
+        "chance_bad": 0.1,
+        "unusual_score": 0.2,
+        "at_stake_usd": 10.0,
+        "check_ms": 5.0,
+    }
+    return Order(**plain | given_values)
+
+
+def test_every_figure_of_a_small_list_written_out() -> None:
+    hold = {"changes": {"hold": 15}, "delta_ev_usd": 40.0, "total_cost_usd": 3.0}
+    dearer = {"changes": {"hold": 15}, "delta_ev_usd": 20.0, "total_cost_usd": 5.0}
+    check = {"changes": {"check": "3ds"}, "delta_ev_usd": 7.0, "total_cost_usd": 1.0}
+    fraud = {"problem": "fraud", "predicted_class": "fraud", "certainty": 0.55, "at_stake_usd": 100.0}
+    figures = summarise(
+        [
+            order(1, status="approved", best_fix=hold, executed_action=hold, truth="fraud", **fraud),
+            order(2, status="awaiting_approval", best_fix=dearer, **fraud),
+            order(3, status="approved", best_fix=hold, executed_action=check, truth="legit", **fraud),
+            order(4, values={"tier": "vip"}),
+        ],
+        COLUMNS,
+        [],
+    )
+
+    [stat] = figures.problems
+    assert (stat.problem, stat.orders, stat.at_stake_usd, stat.waiting, stat.acted) == (
+        "fraud",
+        3,
+        300.0,
+        1,
+        2,
+    )
+    assert (stat.worth_usd, stat.average_certainty) == (47.0, pytest.approx(0.55))
+    assert [(f.changes, f.suggested, f.acted, f.worth_usd, f.cost_usd) for f in figures.fixes] == [
+        ({"hold": 15}, 3, 1, pytest.approx(100 / 3), pytest.approx(11 / 3)),
+        ({"check": "3ds"}, 0, 1, 7.0, 1.0),
+    ]
+    assert [(p.worth_usd, p.cost_usd, p.chance_bad) for p in figures.points] == [
+        (40.0, 3.0, 0.1),
+        (20.0, 5.0, 0.1),
+        (7.0, 1.0, 0.1),
+        (None, None, 0.1),
+    ]
+    filled = {b.from_share: (b.orders, b.known, b.right) for b in figures.certainty if b.orders}
+    assert filled == {0.5: (3, 2, 1), 0.9: (1, 0, 0)}
+    assert [(v.value, v.orders, v.problems) for v in figures.values] == [
+        ("not given", 3, {"fraud": 3}),
+        ("vip", 1, {}),
+    ]
+
+
+def test_the_usual_range_is_the_tenth_to_the_ninetieth_percentile() -> None:
+    examples = [({"amount": number}, "legit", "seed") for number in range(1, 21)]
+    [(shape, value)] = usual_values(examples, ["legit"], {"amount": "numeric"})
+    assert (shape.low, shape.middle, shape.high, value) == (2, 10, 18, 10)
+
+
+async def test_usual_reads_switched_on_examples_and_checked_rows_of_this_business(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    source = next(template for template in templates if template.slug == FINTECH)
+    await api.client.post(f"{V1}/workspaces/{FINTECH}/score", json={"rows": source.stream[:1]})
+    async with api.app.state.sessions() as session:
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == FINTECH))
+        other = await session.scalar(select(Workspace).where(Workspace.slug != FINTECH))
+        # None of these may count: switched-off examples, exam rows, another business's rows.
+        await session.execute(
+            update(AnchorRow).where(AnchorRow.workspace_id == workspace.id).values(is_enabled=False)
+        )
+        huge = {"cart_total_usd": 1e9, "account_tier": "nobody"}
+        await session.execute(
+            update(WorkspaceRow)
+            .where(WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.split != "validation")
+            .values(masked_payload=huge, ground_truth_label=source.safe_classes[0])
+        )
+        session.add_all(
+            AnchorRow(
+                workspace_id=other.id,
+                row_payload=huge,
+                assigned_label=source.safe_classes[0],
+                source="seed",
+            )
+            for _ in range(500)
+        )
+        await session.commit()
+
+    fine = [row for row in source.validation if row[source.target_column] in source.safe_classes]
+    amounts = sorted(row["cart_total_usd"] for row in fine)
+    reply = (await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")).json()
+    usual = {entry["column"]: entry for entry in reply["usual"]}
+    nearest = [amounts[math.ceil(share * len(amounts)) - 1] for share in (0.1, 0.5, 0.9)]
+    assert [usual["cart_total_usd"][key] for key in ("low", "middle", "high")] == nearest
+    tiers = Counter(row["account_tier"] for row in fine)
+    assert tiers[usual["account_tier"]["commonest"]] == max(tiers.values())
+
+
+async def test_each_business_counts_only_its_own_orders(api: Api, templates: list[SeedTemplate]) -> None:
+    for slug, count in ((FINTECH, 3), ("supply_chain_tariff", 5)):
+        source = next(template for template in templates if template.slug == slug)
+        await api.client.post(f"{V1}/workspaces/{slug}/score", json={"rows": source.stream[:count]})
+    for slug, count in ((FINTECH, 3), ("supply_chain_tariff", 5)):
+        path = f"{V1}/workspaces/{slug}"
+        figures = (await api.client.get(f"{path}/insights")).json()
+        [totals] = (await api.client.get(f"{path}/query/totals")).json()["rows"]
+        assert figures["orders"] == totals["orders"] == count
+        stored = (await api.client.get(path)).json()["recent_decisions"]
+        chances = {decision["id"]: 1 - decision["p_safe"] for decision in stored}
+        assert {p["decision_id"]: p["chance_bad"] for p in figures["points"]} == pytest.approx(chances)
+
+
+async def test_an_alternative_that_was_started_is_counted_as_that_fix(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    source = next(template for template in templates if template.slug == FINTECH)
+    path = f"{V1}/workspaces/{FINTECH}"
+    scored = (await api.client.post(f"{path}/score", json={"rows": source.stream[:40]})).json()
+    waiting = next(
+        d
+        for d in scored["decisions"]
+        if d["execution_status"] == "awaiting_approval" and d["alternative_actions"]
+    )
+    approved = await api.client.post(f"{V1}/decisions/{waiting['id']}/approve", json={"action_index": 1})
+    assert approved.status_code == 200, approved.text
+    started = approved.json()["executed_action"]
+
+    figures = (await api.client.get(f"{path}/insights")).json()
+    assert [f["changes"] for f in figures["fixes"] if f["acted"]] == [started["changes"]]
+    assert sum(f["acted"] for f in figures["fixes"]) == 1
+    reply = await api.client.get(
+        f"{path}/query/breakdown", params={"group_by": "fix", "measure": "worth_usd"}
+    )
+    name = ", ".join(f"{column} = {value}" for column, value in sorted(started["changes"].items()))
+    worth = {group["group"]: group["value"] for group in reply.json()["rows"] if group["value"]}
+    assert worth == {name: pytest.approx(started["delta_ev_usd"])}
+
+
+async def test_a_huge_order_breaks_no_figure(api: Api, templates: list[SeedTemplate]) -> None:
+    source = next(template for template in templates if template.slug == FINTECH)
+    path = f"{V1}/workspaces/{FINTECH}"
+    risky = [row for row in source.stream if row[source.target_column] not in source.safe_classes][:3]
+    rows = [
+        row | {"cart_total_usd": amount} for row, amount in zip(risky, [1e307, 1.7e308, 1.7e308], strict=True)
+    ]
+    scored = await api.client.post(f"{path}/score", json={"rows": rows})
+    assert scored.status_code == 200, scored.text
+    for decision in scored.json()["decisions"]:
+        if decision["execution_status"] == "awaiting_approval":
+            await api.client.post(f"{V1}/decisions/{decision['id']}/approve", json={})
+    calls = ["insights", "query/totals", "query/orders?sort=worth_usd", "query/trend?measure=worth_usd"]
+    calls += [f"query/breakdown?group_by=fix&measure={m}" for m in ("at_stake_usd", "cost_usd", "worth_usd")]
+    for call in calls:
+        assert (await api.client.get(f"{path}/{call}")).status_code == 200, call
 
 
 async def test_two_thousand_orders(api: Api) -> None:

@@ -1,5 +1,6 @@
 """The read-only tools of written screens. Figures are filtered and grouped in Python; no SQL comes from a caller."""
 
+import asyncio
 from collections import defaultdict
 from typing import Any
 
@@ -52,23 +53,27 @@ def measured(orders: list[Order], measure: str) -> float | None:
 
 def listed(orders: list[Order], wanted: OrdersQuery) -> list[dict[str, Any]]:
     """Sorted as asked, newest first among equals; an order without the figure comes last."""
-    points = [point(order) for order in reversed(orders)]
-    if wanted.sort != "newest":
-        points.sort(
-            key=lambda row: (getattr(row, wanted.sort) is not None, getattr(row, wanted.sort) or 0),
-            reverse=True,
-        )
-    return [row.model_dump(mode="json") for row in points[: wanted.limit]]
+    ordered = orders[::-1]
+    match wanted.sort:
+        case "worth_usd":
+            ordered.sort(
+                key=lambda order: (True, order.offered["delta_ev_usd"]) if order.offered else (False, 0),
+                reverse=True,
+            )
+        case "at_stake_usd" | "certainty":
+            ordered.sort(key=lambda order: getattr(order, wanted.sort), reverse=True)
+    return [point(order).model_dump(mode="json") for order in ordered[: wanted.limit]]
 
 
 def fix_name(order: Order) -> str:
-    if not order.best_fix:
+    """The fix the order's worth and cost are those of."""
+    if not order.offered:
         return "no fix"
-    return ", ".join(f"{column} = {value}" for column, value in sorted(order.best_fix["changes"].items()))
+    return ", ".join(f"{column} = {value}" for column, value in sorted(order.offered["changes"].items()))
 
 
 def breakdown(orders: list[Order], wanted: BreakdownQuery) -> list[dict[str, Any]]:
-    """The largest 50 groups, largest first."""
+    """Largest first. Past 50 groups, the smaller ones are one last group, "everything else"."""
     groups: dict[str, list[Order]] = defaultdict(list)
     for order in orders:
         match wanted.group_by:
@@ -79,11 +84,14 @@ def breakdown(orders: list[Order], wanted: BreakdownQuery) -> list[dict[str, Any
             case _:
                 name = getattr(order, wanted.group_by)
         groups[name].append(order)
-    rows = [
+    ranked = sorted(groups.items(), key=lambda item: (-measured(item[1], wanted.measure), item[0]))
+    if len(ranked) > GROUPS:
+        rest = [order for _, group in ranked[GROUPS - 1 :] for order in group]
+        ranked[GROUPS - 1 :] = [("everything else", rest)]
+    return [
         {"group": name, "value": measured(group, wanted.measure), "orders": len(group)}
-        for name, group in groups.items()
+        for name, group in ranked
     ]
-    return sorted(rows, key=lambda row: (-row["value"], row["group"]))[:GROUPS]
 
 
 def trend(orders: list[Order], wanted: TrendQuery) -> list[dict[str, Any]]:
@@ -104,6 +112,8 @@ def trend(orders: list[Order], wanted: TrendQuery) -> list[dict[str, Any]]:
 
 
 async def check_column(session: AsyncSession, workspace: Workspace, wanted: BreakdownQuery) -> None:
+    if wanted.column is not None and wanted.group_by != "column":
+        raise Rejected("column: only used with group_by=column.")
     if wanted.column is None:
         if wanted.group_by == "column":
             raise Rejected("column: name the column to group by.")
@@ -120,7 +130,12 @@ async def answer(session: AsyncSession, viewer: Viewer, workspace: Workspace, qu
         return QueryResult(rows=[step.model_dump() for step in found.steps])
     if isinstance(query, BreakdownQuery):
         await check_column(session, workspace, query)
-    orders = matching(await orders_of(session, workspace), query)
+    orders = await orders_of(session, workspace)
+    return await asyncio.to_thread(computed, orders, query)
+
+
+def computed(orders: list[Order], query: Contract) -> QueryResult:
+    orders = matching(orders, query)
     match query:
         case OrdersQuery():
             rows = listed(orders, query)
