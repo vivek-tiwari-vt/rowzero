@@ -22,7 +22,7 @@ class WorkerUnavailable(RuntimeError):
 class WorkerRejected(RuntimeError):
     """`for_record` is kept in place of the message, which may repeat the rows that were sent."""
 
-    def __init__(self, message: str, for_record: str) -> None:
+    def __init__(self, message: str, for_record: str = "the worker refused the request") -> None:
         super().__init__(message)
         self.for_record = for_record
 

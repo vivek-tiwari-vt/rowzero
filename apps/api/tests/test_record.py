@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.models.entities import Activity, Span, StreamDecision, Team, User, Workspace
 from app.routes.deps import viewer
 from app.schemas.api import LlmUsage
-from app.services import activity, observability
+from app.services import activity, logs, observability
 from app.services.access import GUEST, SYSTEM, Viewer
 from app.services.tracing import recorder
 from tests.conftest import Api, ScriptedTokenFactory
@@ -120,6 +120,20 @@ async def test_a_committed_line_is_published_without_a_name_and_a_rolled_back_on
     await write(api, "signed_in", who)
     assert [line["kind"] for line in heard(queue)] == ["part_down"]
     assert [line["kind"] for line in heard(other)] == ["part_down"]
+
+
+async def test_a_rolled_back_savepoint_does_not_silence_the_lines_before_it(api: Api) -> None:
+    public = await business(api, "public_shop")
+    queue = api.app.state.streams.subscribe("public_shop")
+    async with api.app.state.sessions() as session:
+        activity.record(session, "stop_pressed", GUEST, public)
+        await session.flush()
+        savepoint = await session.begin_nested()
+        activity.record(session, "stop_released", GUEST, public)
+        await session.flush()
+        await savepoint.rollback()
+        await session.commit()
+    assert [line["kind"] for line in heard(queue)] == ["stop_pressed"]
 
 
 async def test_no_reading_route_shows_another_browsers_business(api: Api) -> None:
@@ -286,6 +300,7 @@ async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(
     api_with_llm: Api, token_factory: ScriptedTokenFactory, capsys: pytest.CaptureFixture
 ) -> None:
     api = api_with_llm
+    logs.setup()  # again, so that its handler writes to the output captured here
     api.app.state.llm.prices = (1.0, 2.0)
     detail = (await api.client.get(f"{V1}/workspaces/fintech_checkout")).json()
     row = dict(detail["anchors"][0]["row_payload"])
@@ -312,6 +327,7 @@ async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(
         [[s.name, s.error, s.attributes] for s in spans] + [[a.kind, a.details] for a in lines]
     )
     logged = capsys.readouterr().out
+    assert "/workspaces/{slug}/score" in logged, "the log was captured"
     assert MARKER not in stored and MARKER not in logged
     assert "127.0.0.1" not in logged and "?q=" not in logged
     names = [span.name for span in spans]

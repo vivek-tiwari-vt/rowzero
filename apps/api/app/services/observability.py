@@ -38,7 +38,9 @@ def percentile(values: Sequence[float], percent: float) -> float:
 
 
 def failed(span: Span) -> bool:
-    return span.error is not None or span.attributes.get("status", 0) >= 500
+    if span.name == "api_request" and span.attributes.get("status", 0) >= 500:
+        return True
+    return span.error is not None
 
 
 def summary(

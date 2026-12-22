@@ -88,11 +88,6 @@ def _announce(session: Session) -> None:
             logger.exception("A committed activity line could not be sent to the live streams")
 
 
-@event.listens_for(Session, "after_rollback")
-def _forget(session: Session) -> None:
-    session.info.pop("lines", None)
-
-
 def visible(viewer: Viewer, table: type[Activity] | type[Span]) -> ColumnElement[bool]:
     """The rows of `table` this viewer may read: businesses they can see, their team's lines, and rows of nobody.
 
