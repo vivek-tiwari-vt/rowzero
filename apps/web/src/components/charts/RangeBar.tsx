@@ -1,72 +1,80 @@
 "use client";
 
-import type { ForecastRange } from "@/lib/chartData";
-import { cssVar } from "@/lib/palette";
-import { A11yTable } from "./A11yTable";
-import { ChartShell } from "./ChartShell";
-import { ChartTooltip } from "./ChartTooltip";
-import { useHoverTip } from "./useHoverTip";
+import type { ChartBase, RangeData } from "@/lib/charts";
+import { formatAs } from "@/lib/format";
+import { clampCenter, linear } from "@/lib/scale";
+import { Mark } from "./Mark";
+import { Plot } from "./Plot";
 
-interface Props {
-  range: ForecastRange | null;
-  format: (value: number) => string;
-  label: string;
-  token?: string;
-  empty?: string | null;
-}
+const CHAR = 7;
+/** Room for the ring of an actual value that sits on an end. */
+const PAD = 8;
 
-/** The forecast range from its lowest to its highest quantile, a tick at the median, the end figures written under it. */
-export function RangeBar({ range, format, label, token = "cool-5", empty = "No forecast for this row" }: Props) {
-  const { ref, state, bind } = useHoverTip();
-  const median = range?.median ?? null;
-  const at = range && median && range.high.value > range.low.value ? (median.value - range.low.value) / (range.high.value - range.low.value) : null;
-  const tip = range
-    ? {
-        title: label,
-        rows: [
-          { label: range.low.key, value: format(range.low.value) },
-          ...(median ? [{ label: median.key, value: format(median.value) }] : []),
-          { label: range.high.key, value: format(range.high.value) },
-        ],
-      }
-    : null;
+/** A forecast: the span from low to high, the likely value, and what really happened. */
+export function RangeBar({ data, format, height, onPick }: ChartBase & { data: RangeData }) {
+  const { low, likely, high, actual } = data;
+  const said = (value: number | null) => formatAs(format, value);
+  const ends = [low, high, ...(typeof actual === "number" ? [actual] : [])];
+  const rows = [
+    { label: "Low", value: said(low) },
+    { label: "Likely", value: said(likely), color: "series-1" as const },
+    { label: "High", value: said(high) },
+    ...(actual === undefined ? [] : [{ label: "Actual", value: said(actual) }]),
+  ];
+  // Top to bottom: the actual value over its ring, the likely value, the bar, its ends. Each has its own line.
+  const top = actual === undefined ? 0 : 16;
+  const tall = Math.max(height ?? 0, top + 72);
+  const middle = top + (tall - top) / 2;
 
   return (
-    <ChartShell
-      label={label}
-      empty={range ? null : empty}
-      height={48}
-      table={
-        range ? (
-          <A11yTable caption={label} head={["Quantile", "Value"]} rows={[[range.low.key, format(range.low.value)], ...(median ? [[median.key, format(median.value)]] : []), [range.high.key, format(range.high.value)]]} />
-        ) : null
-      }
-    >
-      {range && tip ? (
-        <div ref={ref} className="relative flex flex-col gap-1" {...bind(tip)}>
-          <div className="relative h-4 rounded-sm bg-subtle">
-            <span className="absolute inset-0 rounded-sm" style={{ background: cssVar(token) }} />
-            {at === null ? null : <span className="absolute -inset-y-0.5 w-0.5 rounded-sm" style={{ left: `${at * 100}%`, background: cssVar("text-primary") }} />}
-          </div>
-          <div className="num flex justify-between text-dense text-primary">
-            <span>
-              <span className="text-micro text-muted">{range.low.key} </span>
-              {format(range.low.value)}
-            </span>
-            {median ? (
-              <span>
-                <span className="text-micro text-muted">{median.key} </span>
-                {format(median.value)}
-              </span>
-            ) : null}
-            <span>
-              <span className="text-micro text-muted">{range.high.key} </span>
-              {format(range.high.value)}
-            </span>
-          </div>
-          <ChartTooltip state={state} />
-        </div>
-      ) : null}
-    </ChartShell>
+    <Plot>
+      {(width, tips) => {
+        const x = linear([Math.min(...ends), Math.max(...ends)], [PAD, width - PAD]);
+        const inside = (text: string, center: number) => clampCenter(center, text.length * CHAR, 0, width);
+        const likelyText = `Likely ${said(likely)}`;
+        const actualText = `Actual ${said(actual ?? null)}`;
+        const lowText = `Low ${said(low)}`;
+        const highText = `High ${said(high)}`;
+        const underEnds = x(high) - x(low) >= (lowText.length + highText.length) * CHAR + 8;
+        const bothText = `${lowText}, high ${said(high)}`;
+        return (
+          <Mark index={0} count={1} content={{ label: "Forecast", rows }} tips={tips} onPick={onPick && (() => onPick("range"))} className="block w-full rounded-sm text-left">
+            <svg width="100%" height={tall} aria-hidden className="block text-dense">
+              {width ? (
+                <>
+                  {actual === undefined ? null : (
+                    <text x={inside(actualText, typeof actual === "number" ? x(actual) : width / 2)} y={middle - 36} textAnchor="middle" fill="var(--text-primary)" className="font-medium">
+                      {actualText}
+                    </text>
+                  )}
+                  <text x={inside(likelyText, x(likely))} y={middle - 20} textAnchor="middle" fill="var(--text-secondary)">
+                    {likelyText}
+                  </text>
+                  <g className="draw-x">
+                    <rect className="move fill-series-1" x={x(low)} y={middle - 6} width={Math.max(2, x(high) - x(low))} height={12} rx={4} fillOpacity={0.24} />
+                    <rect className="move fill-series-1" x={x(likely) - 2} y={middle - 11} width={4} height={22} rx={2} />
+                    {typeof actual === "number" ? <circle className="move" cx={x(actual)} cy={middle} r={6} fill="none" stroke="var(--text-primary)" strokeWidth={2} /> : null}
+                  </g>
+                  {underEnds ? (
+                    <>
+                      <text x={x(low)} y={middle + 28} fill="var(--text-muted)">
+                        {lowText}
+                      </text>
+                      <text x={x(high)} y={middle + 28} textAnchor="end" fill="var(--text-muted)">
+                        {highText}
+                      </text>
+                    </>
+                  ) : (
+                    <text x={inside(bothText, (x(low) + x(high)) / 2)} y={middle + 28} textAnchor="middle" fill="var(--text-muted)">
+                      {bothText}
+                    </text>
+                  )}
+                </>
+              ) : null}
+            </svg>
+          </Mark>
+        );
+      }}
+    </Plot>
   );
 }

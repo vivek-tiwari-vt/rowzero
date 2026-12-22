@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from app.routes.deps import limit_forensics, limit_scores
+from app.routes.deps import Approver, Who, limit_forensics, limit_scores
 from app.schemas.api import (
     ActiveLearningLift,
     ApproveRequest,
@@ -31,13 +31,13 @@ APPROVABLE = ("awaiting_approval", "shadow_logged")
 
 
 @router.post("/{decision_id}/approve")
-async def approve(decision_id: UUID, body: ApproveRequest, request: Request) -> DecisionOut:
+async def approve(decision_id: UUID, body: ApproveRequest, request: Request, who: Approver) -> DecisionOut:
     """Marks the recommended action (index 0) or an alternative (1, 2) as executed.
 
     Nothing is sent to an outside system; the action's delta_ev_usd is the expected recovery that is logged.
     """
     async with request.app.state.sessions() as session:
-        decision, workspace = await get_decision(session, decision_id)
+        decision, workspace = await get_decision(session, decision_id, who)
         if decision.execution_status not in APPROVABLE:
             raise Conflict(
                 f"This decision is {decision.execution_status!r}; only one that is awaiting approval "
@@ -58,12 +58,14 @@ async def approve(decision_id: UUID, body: ApproveRequest, request: Request) -> 
 
 
 @router.post("/{decision_id}/feedback")
-async def feedback(decision_id: UUID, body: FeedbackRequest, request: Request) -> FeedbackResponse:
+async def feedback(
+    decision_id: UUID, body: FeedbackRequest, request: Request, who: Approver
+) -> FeedbackResponse:
     """Teaches the model the operator's label for this row and reports validation Macro-F1 before and after."""
     limit_scores(request)
     state = request.app.state
     async with state.sessions() as session:
-        decision, workspace = await get_decision(session, decision_id)
+        decision, workspace = await get_decision(session, decision_id, who)
         lift = await record_feedback(
             session, state.gpu, decision, workspace, body.corrected_label, body.rationale
         )
@@ -77,13 +79,13 @@ async def feedback(decision_id: UUID, body: FeedbackRequest, request: Request) -
 
 
 @router.post("/{decision_id}/forensics")
-async def forensics(decision_id: UUID, request: Request) -> ForensicBrief:
+async def forensics(decision_id: UUID, request: Request, who: Who) -> ForensicBrief:
     """Has the reasoning model query a read-only copy of the workspace and returns only what the queries support."""
     limit_forensics(request)
     state = request.app.state
-    state.llm.model("reasoning")
     async with state.sessions() as session:
-        decision, workspace = await get_decision(session, decision_id)
+        decision, workspace = await get_decision(session, decision_id, who)
+        state.llm.model("reasoning")
         policy = await active_policy(session, workspace)
         sandbox = ForensicsSandbox(
             sandbox_tables(

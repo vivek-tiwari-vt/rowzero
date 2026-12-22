@@ -56,7 +56,7 @@ async def settings(tmp_path: Path) -> AsyncIterator[Settings]:
         await ensure_test_database(database_url)
     else:
         database_url = f"sqlite+aiosqlite:///{tmp_path / 'rowzero.db'}"
-    yield Settings(_env_file=None, database_url=database_url, pii_hash_secret=PII_KEY.decode())
+    yield Settings(_env_file=None, database_url=database_url, pii_hash_secret=PII_KEY.decode(), heartbeat_s=0)
     engine = create_async_engine(database_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)

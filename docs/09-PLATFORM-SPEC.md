@@ -20,7 +20,7 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 ## 2. Accounts
 
 - `scrypt` from the standard library (n=2^14, r=8, p=1, 16-byte salt), stored as `scrypt$n$r$p$salt$hash`, compared in constant time, computed in a thread. An unknown email takes the same time and gives the same message as a wrong password.
-- Session cookie `rz_session`: 32 random bytes, only the SHA-256 stored; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request came over https; 14 days. Guest cookie `rz_guest`: same form, one year, set on a guest's first change, not on reading.
+- Session cookie `rz_session`: 32 random bytes, only the SHA-256 stored; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request came over https; 14 days. Guest cookie `rz_guest`: same form, one year, set when a guest first stores something of their own (a business, a saved screen; dependency `Keeper`), by no other route, so one reply cannot replace the cookie that owns a business.
 - `Viewer(kind, user, team, guest_hash)` comes from one dependency and never raises.
 - State-changing requests whose `Origin` is foreign are refused (403). Own means: the host in `X-Forwarded-Host` (set by the web server's proxy), else `Host`, or one of `CORS_ORIGINS`. No `Origin` header is allowed (scripts, tests). Lax cookies plus this check are the cross-site defence.
 - Browsers reach the API only through the web server's address (`/api/v1`, a Next rewrite), in development, tests and on the public link, so cookies are first-party. "Over https" is the first value of `X-Forwarded-Proto`, else the request's own scheme.
@@ -35,7 +35,7 @@ Approved 2026-12-21 UTC. What the product does beyond scoring orders, written be
 | `GET /me` | → `Me` |
 | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/join`, `/auth/try-team`, `/auth/switch` | → `Me` |
 | `POST /auth/sign-out` | → `Me` (guest) |
-| `PATCH /me` `ProfileUpdate`, `POST /me/password` `PasswordChange`, `DELETE /me` | → `Me` |
+| `PATCH /me` `ProfileUpdate`, `POST /me/password` `PasswordChange`, `DELETE /me` `AccountDelete` (the password) | → `Me` |
 | `GET /me/sessions`, `DELETE /me/sessions/{id}`, `DELETE /me/sessions` (all others) | → list of `SessionOut` |
 | `GET /team`, `PATCH /team`, `POST /team/invites`, `DELETE /team/invites/{id}` | → `TeamOut` / `InviteCreated` |
 | `PATCH /team/members/{id}` `RoleChange`, `DELETE /team/members/{id}` | → `TeamOut` |
@@ -97,7 +97,11 @@ Every API request records `api_request` (route pattern, method, status), except 
 
 ## 5. Figures behind the charts
 
-`GET /workspaces/{slug}/insights` → `Insights`, over every stored decision. Computed in Python from one query so SQLite and Postgres agree. Checked by property tests: flow totals equal orders at every stage; shares add up to one; `worth_so_far_usd` ends at the KPI total.
+`GET /workspaces/{slug}/insights` → `Insights`, over every stored decision. `usual` holds, for each value the model may read, the range (10th to 90th percentile) or the commonest entry among examples and checked rows whose answer is a fine one; a test keeps corrected and unlabelled rows out of it.
+
+`POST /workspaces/{slug}/why` `{row}` → `Why`: scores the row once as it is and once per value with that value set to its usual one (the middle of the range), in one batch, and returns the change in the chance of trouble, largest first. It stores nothing, uses the same masking and rate limit as `/what-if`, and reports each value alone: two values that only matter together are not found, and the page says so.
+
+ Computed in Python from one query so SQLite and Postgres agree. Checked by property tests: flow totals equal orders at every stage; shares add up to one; `worth_so_far_usd` ends at the KPI total.
 
 `GET /workspaces/{slug}/query/{tool}` with the tool's own validated parameters → `QueryResult`. Read only. These are the only sources of figures for written screens.
 
@@ -287,7 +291,7 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 | Getting ready | 5 to 20 minutes, plus the model's file size at 100 to 1,000 MB/s |
 | Training | `6 × weights × tokens × rounds ÷ (peak speed × 10% to 40%)` |
 | Taking the exam, before and after | tokens to write at 20 to 400 a second |
-| Disk | GiB × hours |
+| Disk | GiB × hours × $0.071 ÷ 730 (network SSD, only while the machine runs) |
 | Writing and judging examples | tokens × Token Factory price |
 
 | GPU | Memory | Peak (BF16) | Per hour | Regions |
@@ -299,6 +303,8 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 | B200 | 180 GB | 2,250 | $8.50 | us-central1, me-west1 |
 
 Prices: docs.nebius.com, read 2026-12-21, without tax. Peaks: NVIDIA's pages, halved where NVIDIA states them with sparsity. For the RTX PRO 6000 NVIDIA gives 1,000 and does not say which it is; we take half, so the estimate errs on the dear side. Token Factory: Lightning $0.06 in and $0.24 out, Super VL $0.30 and $0.90 per million tokens.
+
+What is billed when (docs.nebius.com/serverless/resources/pricing, read 2026-12-21): a running job or endpoint pays for the machine and its disk by the second; a stopped endpoint, a cancelled or a finished job pays for neither. So asleep costs nothing but the files kept in the bucket ($0.0147 per GiB and month; one trained model is well under a GiB). Stopping also empties the machine's disk, so waking fetches the model again: minutes, and the machine is paid for while it loads.
 
 The page shows: low and high for each part, the total, the limit being approved, minutes, cheaper and faster GPUs beside it, **what it costs to keep it open to users** per hour and per day if nobody turns it off, and **the worst case**: if our own server stops, Nebius ends the job at its time limit, one hour at the least.
 
@@ -313,6 +319,8 @@ Until the first real run the speed says "worked out, not yet measured". Each fin
 3. The job runs our `services/trainer/train.py` in the pinned Axolotl image that Nebius's tutorial uses. It loads the model without its author's code, answers the questions untrained, trains a LoRA (`all-linear`, rank 16), saves the weights that did best on the tune part, answers the questions again, and writes whole new files to the bucket (a mounted bucket cannot be appended to): progress, both sets of answers, the LoRA, and what it used.
 4. **Same conditions before, after and in use.** The recipe fixes the instructions (for `sort` they list the allowed answers), the chat format (the model's own, else a plain question and answer), thinking switched off, temperature 0 and the longest answer. Without this an untrained model fails on form alone and the gain looks larger than it is. For `sort` the page shows, before and after, how many answers were not on the list.
 5. The page follows progress from the bucket: steps, loss, minutes, money so far.
+
+**Nothing is deleted from under a running machine.** Removing an own AI, its business, its team or the account first stops its machines and is refused while Nebius has not confirmed; the rental's row stays, because the money was spent. Examples and models go with their own AI, own AIs with their business.
 
 **Money is watched by us.** Every heartbeat updates each rental's cost and stops it when it passes the approved limit. A job left alone ends at Nebius's time limit. After a restart, `list_ours` is compared with `rentals`, and anything of ours that should not be running is stopped. "Stop everything I pay for" is on the page and in the record.
 

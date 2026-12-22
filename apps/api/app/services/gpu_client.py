@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -7,11 +9,13 @@ from typing import Any
 import httpx
 
 from app.schemas.gpu import MAX_ROWS, ContextSyncResponse, GPUBatchScoreResponse, GPUContextBundle
+from app.services.tracing import current_trace_id, recorder
 
 SYNC_TIMEOUT_S = 60.0
 HEALTH_TIMEOUT_S = 1.0
 COOLDOWN_S = 30.0
 STALE = (404, 409)
+logger = logging.getLogger(__name__)
 
 
 class WorkerUnavailable(RuntimeError):
@@ -19,7 +23,11 @@ class WorkerUnavailable(RuntimeError):
 
 
 class WorkerRejected(RuntimeError):
-    pass
+    """`for_record` is kept in place of the message, which may repeat the rows that were sent."""
+
+    def __init__(self, message: str, for_record: str = "the worker refused the request") -> None:
+        super().__init__(message)
+        self.for_record = for_record
 
 
 @dataclass
@@ -28,6 +36,12 @@ class Tier:
     http: httpx.AsyncClient
     synced: dict[str, tuple[str, str]] = field(default_factory=dict)
     down_until: float = 0.0
+
+
+async def add_trace_id(request: httpx.Request) -> None:
+    trace_id = current_trace_id()
+    if trace_id:
+        request.headers["X-Trace-Id"] = trace_id
 
 
 def bundle_hash(bundle: GPUContextBundle) -> str:
@@ -39,7 +53,10 @@ def checked(response: httpx.Response) -> httpx.Response:
     if response.status_code >= 500:
         response.raise_for_status()
     if response.status_code >= 400:
-        raise WorkerRejected(f"GPU worker refused the request ({response.status_code}): {response.text}")
+        raise WorkerRejected(
+            f"GPU worker refused the request ({response.status_code}): {response.text}",
+            for_record=f"status {response.status_code}",
+        )
     return response
 
 
@@ -57,6 +74,8 @@ class GpuClient:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.tiers = tiers
+        for tier in tiers:
+            tier.http.event_hooks["request"].append(add_trace_id)
         self.score_timeout_s = score_timeout_s
         self.clock = clock
 
@@ -84,6 +103,7 @@ class GpuClient:
         )
         synced = ContextSyncResponse.model_validate(checked(response).json())
         tier.synced[bundle.workspace_id] = (bundle_hash(bundle), synced.context_key)
+        recorder.add_step("model_compute", "model", synced.fit_ms, engine=synced.engine_used)
         return synced
 
     async def _score_on(
@@ -102,7 +122,9 @@ class GpuClient:
             if response.status_code in STALE and attempt == 1:
                 del tier.synced[bundle.workspace_id]
                 continue
-            return GPUBatchScoreResponse.model_validate(checked(response).json())
+            scored = GPUBatchScoreResponse.model_validate(checked(response).json())
+            recorder.add_step("model_compute", "model", scored.gpu_inference_ms, engine=scored.engine_used)
+            return scored
         raise AssertionError("unreachable")
 
     async def sync(self, bundle: GPUContextBundle, persist: bool = True) -> tuple[ContextSyncResponse, str]:
@@ -127,6 +149,29 @@ class GpuClient:
         except WorkerUnavailable:
             return {"connected": False, "tier": None}
         return {"connected": True, "tier": name} | body
+
+    async def probe(self, timeout_s: float) -> dict[str, Any] | None:
+        """The `/health` answer of the first tier, in order, that gives one in time; None if none does.
+
+        For the heartbeat: unlike `health`, asking never takes a tier out of use.
+        """
+
+        async def ask(tier: Tier) -> dict[str, Any]:
+            return checked(await tier.http.get("/health", timeout=timeout_s)).json()
+
+        # Asked together, so a tier that hangs does not use up the time of the next one.
+        asked = [asyncio.create_task(asyncio.wait_for(ask(tier), timeout_s)) for tier in self.tiers]
+        try:
+            for answer in asked:
+                try:
+                    return await answer
+                except (httpx.HTTPError, WorkerRejected, TimeoutError, OSError, ValueError) as error:
+                    logger.warning("A GPU worker did not answer /health: %s", type(error).__name__)
+            return None
+        finally:
+            for answer in asked:
+                answer.cancel()
+            await asyncio.gather(*asked, return_exceptions=True)
 
     async def simulate_preemption(self) -> tuple[dict[str, Any], str]:
         async def drill(tier: Tier) -> dict[str, Any]:

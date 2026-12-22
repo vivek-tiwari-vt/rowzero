@@ -83,6 +83,34 @@ class CertaintyBin(Contract):
     right: int | None
 
 
+class UsualValue(Contract):
+    """What a value looks like among orders known to be fine: a range for numbers, the commonest entry for names."""
+
+    column: str
+    low: float | None
+    middle: float | None
+    high: float | None
+    commonest: str | None
+
+
+class WhyRequest(Contract):
+    row: dict[str, Any]
+
+
+class Reason(Contract):
+    """The chance of trouble if this one value were the usual one and everything else stayed."""
+
+    column: str
+    value: LeverValue
+    usual: LeverValue
+    chance_bad_if_usual: float
+
+
+class Why(Contract):
+    chance_bad: float
+    reasons: list[Reason]
+
+
 class Insights(Contract):
     orders: int
     first_at: datetime | None
@@ -95,6 +123,7 @@ class Insights(Contract):
     batches: list[Batch]
     values: list[ValueShare]
     certainty: list[CertaintyBin]
+    usual: list[UsualValue]
 
 
 Measure = Literal["orders", "at_stake_usd", "worth_usd", "cost_usd", "certainty", "check_ms"]

@@ -1,10 +1,10 @@
 """Accounts, teams and roles. A visitor with no account is a guest and can use every demo business."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.profile import Contract
 
@@ -30,7 +30,9 @@ EMAIL = r"^[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+$"
 
 
 class Credentials(Contract):
-    email: str = Field(pattern=EMAIL, max_length=254)
+    email: Annotated[
+        str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=EMAIL, max_length=254)
+    ]
     password: str = Field(min_length=10, max_length=200)
 
 
@@ -80,6 +82,10 @@ class ProfileUpdate(Contract):
 class PasswordChange(Contract):
     current_password: str = Field(max_length=200)
     new_password: str = Field(min_length=10, max_length=200)
+
+
+class AccountDelete(Contract):
+    password: str = Field(max_length=200)
 
 
 class SessionOut(Contract):
