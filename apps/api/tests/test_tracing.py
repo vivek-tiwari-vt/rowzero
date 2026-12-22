@@ -262,10 +262,11 @@ async def test_a_request_line_has_status_and_time_and_an_unexpected_error_has_it
     assert request["status"] == 500 and request["ms"] >= 0 and request["route"] == "/api/v1/broken"
 
 
-async def test_the_work_done_for_a_business_is_recorded_under_it(api_with_llm: Api, token_factory) -> None:
+async def test_the_work_done_for_a_business_is_recorded_under_it(
+    api_with_llm: Api, token_factory, templates
+) -> None:
     api = api_with_llm
-    detail = (await api.client.get("/api/v1/workspaces/fintech_checkout")).json()
-    row = detail["anchors"][0]["row_payload"]
+    row = next(t for t in templates if t.slug == "fintech_checkout").stream[0]
     scored = await api.client.post("/api/v1/workspaces/fintech_checkout/score", json={"rows": [row]})
     assert scored.status_code == 200
     token_factory.replies = [{"content": '{"label": "x", "confidence": 1}'}] * 200
