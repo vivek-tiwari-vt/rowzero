@@ -239,15 +239,20 @@ generated = st.lists(
         st.floats(0, 5000),
         st.booleans(),
         st.booleans(),
+        st.sampled_from([200, 404, 500, 503]),
     ),
     max_size=40,
 )
 
 
+def rank(values: list[float], percent: int) -> float | None:
+    return sorted(values)[math.ceil(percent * len(values) / 100) - 1] if values else None
+
+
 @given(generated, st.integers(1, 168))
 def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> None:
     spans, expected = [], []
-    for index, (name, seconds_ago, ms, child, child_fails) in enumerate(runs):
+    for index, (name, seconds_ago, ms, child, child_fails, status) in enumerate(runs):
         started = NOW - timedelta(seconds=seconds_ago)
         root = Span(
             id=uuid.uuid4(),
@@ -256,7 +261,7 @@ def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> Non
             part="api",
             started_at=started,
             duration_ms=ms,
-            attributes={},
+            attributes={"status": status} if name == "api_request" else {},
         )
         spans.append(root)
         if child:
@@ -273,27 +278,79 @@ def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> Non
                     attributes={"model": "m", "role": "fast", "prompt_tokens": 3},
                 )
             )
-        expected.append((name, ms, child, child and child_fails))
+        server_error = name == "api_request" and status >= 500
+        errors = int(server_error) + int(child and child_fails)
+        expected.append((name, ms, child, errors, started))
 
     got = observability.figures(spans, hours, NOW, {}, {})
 
     orders = [ms for name, ms, *_ in expected if name == "check_order"]
-    assert got.orders == len(orders) == sum(bucket.orders for bucket in got.buckets)
+    assert got.orders == len(orders)
     assert got.requests == len(expected) - len(orders)
-    assert got.errors == sum(failed for *_, failed in expected) == sum(b.errors for b in got.buckets)
+    assert got.errors == sum(errors > 0 for *_, errors, _ in expected)
+
+    start = NOW - timedelta(hours=hours)
+    width = timedelta(minutes=got.bucket_minutes)
     assert len(got.buckets) <= observability.MAX_BUCKETS
-    assert sum(cell.orders for cell in got.speed) == len(orders)
-    for cell in got.speed:
-        assert cell.from_ms in observability.BANDS_MS
-    assert sum(call.calls for call in got.ai) == sum(child for _, _, child, _ in expected)
+    assert [bucket.at for bucket in got.buckets] == [start + i * width for i in range(len(got.buckets))]
+    speed = []
+    for bucket in got.buckets:
+        last = bucket is got.buckets[-1]
+        here = [run for run in expected if bucket.at <= run[4] and (last or run[4] < bucket.at + width)]
+        took = [ms for name, ms, *_ in here if name == "check_order"]
+        assert (bucket.orders, bucket.requests) == (len(took), len(here) - len(took))
+        assert bucket.errors == sum(errors > 0 for *_, errors, _ in here)
+        assert (bucket.p50_ms, bucket.p95_ms) == (rank(took, 50), rank(took, 95))
+        for low, high in ((0, 100), (100, 200), (200, 400), (400, 800), (800, 1600), (1600, None)):
+            within = sum(ms >= low and (high is None or ms < high) for ms in took)
+            if within:
+                speed.append((bucket.at, low, high, within))
+    assert [(cell.at, cell.from_ms, cell.to_ms, cell.orders) for cell in got.speed] == speed
+
+    assert sum(call.calls for call in got.ai) == sum(child for _, _, child, *_ in expected)
     assert sum(call.prompt_tokens for call in got.ai) == 3 * sum(call.calls for call in got.ai)
     assert all(call.cost_usd is None for call in got.ai)
     assert [run.duration_ms for run in got.slowest] == sorted((r[1] for r in expected), reverse=True)[:10]
+    # A run and its step count a 5xx request the same way the headline does.
+    failures = {str(index): errors for index, (*_, errors, _) in enumerate(expected)}
+    assert all(run.errors == failures[run.trace_id] for run in got.slowest)
+    assert sum(step.errors for step in got.steps) == sum(failures.values())
     stat = next((s for s in got.steps if s.name == "check_order"), None)
     if orders:
-        ordered = sorted(orders)
-        assert stat.p95_ms == ordered[math.ceil(0.95 * len(ordered)) - 1]
-        assert (stat.runs, stat.max_ms) == (len(orders), max(orders))
+        assert (stat.runs, stat.p95_ms, stat.max_ms) == (len(orders), rank(orders, 95), max(orders))
+
+
+@pytest.mark.parametrize("first", ["=", "+", "-", "@", "\t"])
+async def test_a_cell_that_could_be_read_as_a_formula_is_quoted(api: Api, first: str) -> None:
+    public = await business(api, "public_shop")
+    who = await member(api, "Ours", f"{first}name")
+    await write(api, "stop_pressed", who, public)
+    as_viewer(api, who)
+    rows = list(csv.reader(io.StringIO((await api.client.get(f"{V1}/activity.csv")).text)))
+    assert f"'{first}name" in rows[1]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "activity?before=0001-01-01T00:00:00%2B01:00",
+        "activity.csv?before=0001-01-01T00:00:00%2B01:00",
+        "notifications?since=9999-12-31T23:59:59-01:00",
+    ],
+)
+async def test_a_time_that_cannot_be_turned_into_utc_is_refused(api: Api, address: str) -> None:
+    assert (await api.client.get(f"{V1}/{address}")).status_code == 422
+
+
+async def test_the_run_of_an_order_is_the_one_that_checked_it(api: Api) -> None:
+    public = await business(api, "public_shop")
+    decision = await a_decision(api, public)
+    with recorder.run("check_order", part="api", workspace_id=public.id, decision_id=decision.id) as check:
+        pass
+    with recorder.run("investigate", part="ai", workspace_id=public.id, decision_id=decision.id):
+        pass
+    got = (await api.client.get(f"{V1}/decisions/{decision.id}/run")).json()
+    assert got["trace_id"] == check.trace_id
 
 
 async def test_nothing_of_an_order_or_a_prompt_reaches_the_record_or_the_log(

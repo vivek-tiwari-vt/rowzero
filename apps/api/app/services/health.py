@@ -37,6 +37,10 @@ class Reading(NamedTuple):
     latency_ms: float | None
 
 
+# The worker is given a little less than the whole limit, so a slow answer is not cut off as none.
+PROBE_SHARE = 0.9
+
+
 async def timed(part: str, question: Awaitable[bool | None]) -> Reading:
     """The answer True is running, False or no answer in time is down, None is not connected."""
     started = perf_counter()
@@ -70,20 +74,20 @@ class Health:
             return True
 
         async def model() -> bool:
-            worker = await self.gpu.health()
+            worker = await self.gpu.probe(LIMIT_S * PROBE_SHARE)
+            if worker is None:
+                return False
             store.append(worker.get("checkpoint_store") or "")
-            return worker["connected"]
+            return True
 
         async def ai() -> Reading:
             if self.llm.client is None:
                 return Reading("ai", "not_connected", None)
+            if self.ai is None and self.llm.connected:
+                # The list was read at start-up, so it is not asked for again straight away.
+                self.ai = (now, Reading("ai", "running", None))
             if self.ai is None or now - self.ai[0] >= AI_EVERY:
-
-                async def listed() -> bool:
-                    await self.llm.connect()
-                    return self.llm.connected
-
-                self.ai = (now, await timed("ai", listed()))
+                self.ai = (now, await timed("ai", self.llm.connect()))
             return self.ai[1]
 
         first, second, third = await asyncio.gather(
@@ -124,11 +128,15 @@ class Health:
             else:
                 live = live or {reading.part: reading for reading in await self.check(now)}
                 last = live[part]
+            detail = DETAIL[last.state]
+            if part == "storage" and last.state in UP:
+                # The worker only says which store is set up; nothing reads or writes it for this check.
+                detail = "Set up on the model worker, not checked by itself"
             out.append(
                 PartOut(
                     part=part,
                     state=last.state,
-                    detail=DETAIL[last.state],
+                    detail=detail,
                     latency_ms=last.latency_ms,
                     since=since,
                     uptime=bars(samples, now),

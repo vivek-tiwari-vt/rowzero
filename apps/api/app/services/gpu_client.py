@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -13,6 +15,7 @@ SYNC_TIMEOUT_S = 60.0
 HEALTH_TIMEOUT_S = 1.0
 COOLDOWN_S = 30.0
 STALE = (404, 409)
+logger = logging.getLogger(__name__)
 
 
 class WorkerUnavailable(RuntimeError):
@@ -146,6 +149,29 @@ class GpuClient:
         except WorkerUnavailable:
             return {"connected": False, "tier": None}
         return {"connected": True, "tier": name} | body
+
+    async def probe(self, timeout_s: float) -> dict[str, Any] | None:
+        """The `/health` answer of the first tier, in order, that gives one in time; None if none does.
+
+        For the heartbeat: unlike `health`, asking never takes a tier out of use.
+        """
+
+        async def ask(tier: Tier) -> dict[str, Any]:
+            return checked(await tier.http.get("/health", timeout=timeout_s)).json()
+
+        # Asked together, so a tier that hangs does not use up the time of the next one.
+        asked = [asyncio.create_task(asyncio.wait_for(ask(tier), timeout_s)) for tier in self.tiers]
+        try:
+            for answer in asked:
+                try:
+                    return await answer
+                except (httpx.HTTPError, WorkerRejected, TimeoutError, OSError, ValueError) as error:
+                    logger.warning("A GPU worker did not answer /health: %s", type(error).__name__)
+            return None
+        finally:
+            for answer in asked:
+                answer.cancel()
+            await asyncio.gather(*asked, return_exceptions=True)
 
     async def simulate_preemption(self) -> tuple[dict[str, Any], str]:
         async def drill(tier: Tier) -> dict[str, Any]:

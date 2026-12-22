@@ -58,6 +58,13 @@ def pick_model(model_ids: list[str], priority: tuple[str, ...], override: str = 
     return None
 
 
+def token_cost(prices: tuple[float, float], sent: int, answered: int) -> float | None:
+    """Dollars, from dollars per million input and output tokens; None when neither price is set."""
+    if not any(prices):
+        return None
+    return (sent * prices[0] + answered * prices[1]) / 1_000_000
+
+
 def reply_text(content: Any) -> str:
     """The reply as plain text: content parts joined, <think> blocks removed."""
     if content is None:
@@ -143,10 +150,13 @@ class NebiusLLM:
             else None
         )
 
-    async def connect(self) -> None:
-        """Lists the models once and picks the fast and the reasoning model. Never raises: the app starts without it."""
+    async def connect(self) -> bool:
+        """Lists the models and picks the fast and the reasoning model; says whether the list could be read.
+
+        Never raises: the app starts without it. A failure leaves an earlier connection as it was.
+        """
         if self.client is None:
-            return
+            return False
         try:
             try:
                 listed = await self.client.models.list(
@@ -155,14 +165,14 @@ class NebiusLLM:
             except OpenAIError:
                 listed = await self.client.models.list(timeout=MODELS_TIMEOUT_S)
         except OpenAIError:
-            self.connected = False
-            return
+            return False
         model_ids = [model.id for model in listed.data]
         self.models = {
             "fast": pick_model(model_ids, FAST_PRIORITY, self.overrides["fast"]),
             "reasoning": pick_model(model_ids, REASONING_PRIORITY, self.overrides["reasoning"]),
         }
         self.connected = True
+        return True
 
     def health(self) -> TokenFactoryHealth:
         return TokenFactoryHealth(
@@ -231,8 +241,9 @@ class NebiusLLM:
                 usage.prompt_tokens += sent
                 usage.completion_tokens += answered
                 step.set(prompt_tokens=sent, completion_tokens=answered)
-                if any(self.prices):
-                    step.set(cost_usd=(sent * self.prices[0] + answered * self.prices[1]) / 1_000_000)
+                cost = token_cost(self.prices, sent, answered)
+                if cost is not None:
+                    step.set(cost_usd=cost)
         message = completion.choices[0].message
         return Reply(
             text=reply_text(message.content),

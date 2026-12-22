@@ -3,6 +3,7 @@
 Also who may read a line or a timed step (`visible`), and the live `activity_added` event sent after a commit.
 """
 
+import asyncio
 import csv
 import io
 import json
@@ -29,6 +30,8 @@ from app.services.access import Viewer
 NOTIFICATIONS = 50
 # shortcut: the CSV stops at the newest 10,000 lines; stream it in pages if a record outgrows that.
 CSV_LINES = 10_000
+# Lines read between two turns of the event loop.
+CSV_CHUNK = 500
 EVERY_STREAM = ("part_down", "part_up")
 logger = logging.getLogger(__name__)
 
@@ -138,6 +141,33 @@ def _matching(
     return query
 
 
+def _newest(
+    viewer: Viewer,
+    limit: int,
+    workspace: Workspace | None,
+    kinds: tuple[str, ...] | None,
+    before: datetime | None,
+) -> Select:
+    query = (
+        select(Activity, Workspace.slug, User)
+        .outerjoin(Workspace, Workspace.id == Activity.workspace_id)
+        .outerjoin(User, User.id == Activity.user_id)
+        .order_by(Activity.created_at.desc(), Activity.id.desc())
+        .limit(limit)
+    )
+    return _matching(query, viewer, workspace, kinds, before)
+
+
+def _seen_by(viewer: Viewer, line: Activity, slug: str | None, user: User | None) -> ActivityOut:
+    """A name is given only for a member of the viewer's own team."""
+    actor = Actor(
+        kind=line.actor_kind,
+        name=user.name if user and viewer.team and user.team_id == viewer.team.id else None,
+        is_you=viewer.user is not None and line.user_id == viewer.user.id,
+    )
+    return _out(line, slug, actor)
+
+
 async def lines(
     session: AsyncSession,
     viewer: Viewer,
@@ -146,27 +176,9 @@ async def lines(
     kinds: tuple[str, ...] | None = None,
     before: datetime | None = None,
 ) -> list[ActivityOut]:
-    """Newest first. A name is given only for a member of the viewer's own team."""
-    query = (
-        select(Activity, Workspace.slug, User)
-        .outerjoin(Workspace, Workspace.id == Activity.workspace_id)
-        .outerjoin(User, User.id == Activity.user_id)
-        .order_by(Activity.created_at.desc(), Activity.id.desc())
-        .limit(limit)
-    )
-    found = await session.execute(_matching(query, viewer, workspace, kinds, before))
-    return [
-        _out(
-            line,
-            slug,
-            Actor(
-                kind=line.actor_kind,
-                name=user.name if user and viewer.team and user.team_id == viewer.team.id else None,
-                is_you=viewer.user is not None and line.user_id == viewer.user.id,
-            ),
-        )
-        for line, slug, user in found
-    ]
+    """Newest first."""
+    found = await session.execute(_newest(viewer, limit, workspace, kinds, before))
+    return [_seen_by(viewer, *row) for row in found]
 
 
 async def page(
@@ -199,18 +211,23 @@ async def as_csv(
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["time", "kind", "who", "name", "business", "order", "trace", "details"])
-    for item in await lines(session, viewer, CSV_LINES, workspace, kinds, before):
-        cells = [
-            item.created_at.isoformat(),
-            item.kind,
-            item.actor.kind,
-            item.actor.name,
-            item.workspace_slug,
-            item.decision_id,
-            item.trace_id,
-            json.dumps(item.details),
-        ]
-        writer.writerow([_cell(cell) for cell in cells])
+    query = _newest(viewer, CSV_LINES, workspace, kinds, before)
+    result = await session.stream(query.execution_options(yield_per=CSV_CHUNK))
+    async for chunk in result.partitions():
+        for row in chunk:
+            item = _seen_by(viewer, *row)
+            cells = [
+                item.created_at.isoformat(),
+                item.kind,
+                item.actor.kind,
+                item.actor.name,
+                item.workspace_slug,
+                item.decision_id,
+                item.trace_id,
+                json.dumps(item.details),
+            ]
+            writer.writerow([_cell(cell) for cell in cells])
+        await asyncio.sleep(0)
     return out.getvalue()
 
 

@@ -5,6 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import AfterValidator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +30,16 @@ Who = Annotated[Viewer, Depends(viewer)]
 Kinds = Annotated[list[ActivityKind] | None, Query()]
 
 
+def in_utc(moment: datetime) -> datetime:
+    try:
+        return activity.utc(moment)
+    except OverflowError as error:
+        raise ValueError("The time is outside the years 1 to 9999 once it is read as UTC.") from error
+
+
+Moment = Annotated[datetime, AfterValidator(in_utc)]
+
+
 async def seen_workspace(session: AsyncSession, slug: str | None, who: Viewer) -> Workspace | None:
     if slug is None:
         return None
@@ -44,7 +55,7 @@ async def activity_page(
     who: Who,
     workspace: str | None = None,
     kind: Kinds = None,
-    before: datetime | None = None,
+    before: Moment | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> ActivityPage:
     async with request.app.state.sessions() as session:
@@ -58,7 +69,7 @@ async def activity_csv(
     who: Who,
     workspace: str | None = None,
     kind: Kinds = None,
-    before: datetime | None = None,
+    before: Moment | None = None,
 ) -> Response:
     async with request.app.state.sessions() as session:
         business = await seen_workspace(session, workspace, who)
@@ -71,7 +82,7 @@ async def activity_csv(
 
 
 @router.get("/notifications")
-async def notifications(request: Request, who: Who, since: datetime | None = None) -> NotificationList:
+async def notifications(request: Request, who: Who, since: Moment | None = None) -> NotificationList:
     async with request.app.state.sessions() as session:
         return await activity.notifications(session, who, since)
 
@@ -107,7 +118,7 @@ async def decision_run(decision_id: UUID, request: Request, who: Who) -> RunOut:
             raise NotFound(f"No decision has the id {decision_id}.")
         trace_id = decision.trace_id or await session.scalar(
             select(Span.trace_id)
-            .where(Span.decision_id == decision_id)
+            .where(Span.decision_id == decision_id, Span.name == "check_order")
             .order_by(Span.started_at.desc())
             .limit(1)
         )

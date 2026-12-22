@@ -7,11 +7,12 @@ argument passed down, also across `await`, `asyncio.create_task` and `asyncio.to
         with recorder.step("ask_model", part="model") as step:
             step.set(rows=1)
         with recorder.step("save", part="database"):
+            decision.trace_id = run.trace_id  # how GET /decisions/{id}/run finds this run
             await session.commit()
         run.decision_id = decision.id  # stamped on every step of the run
 
-A step outside any run, or started after its run has ended, is dropped. Names and parts must be in `StepName`
-and `Part` of schemas/record.py. Attributes hold figures and stored names, never contents of a row or prompt
+A step outside any run, or started after its run has ended, is dropped. A name or part that is not in
+`StepName` or `Part` of schemas/record.py raises ValueError. Attributes hold figures and stored names, never contents of a row or prompt
 text. Raise an error with a `for_record` attribute when its message must not be stored.
 """
 
@@ -24,14 +25,15 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import ValidationError
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.entities import Span
+from app.models.entities import Span, StreamDecision, Workspace
+from app.schemas.record import Part, StepName
 
 BUFFER_CAP = 5_000
 FLUSH_S = 1.0
@@ -62,7 +64,10 @@ class Trace:
 
 
 class Step:
-    def __init__(self, trace: Trace | None, parent_id: uuid.UUID | None, name: str, part: str) -> None:
+    def __init__(self, trace: Trace | None, parent_id: uuid.UUID | None, name: StepName, part: Part) -> None:
+        # One stored step outside the lists would make every read that includes it fail.
+        if name not in get_args(StepName) or part not in get_args(Part):
+            raise ValueError(f"{name!r} in {part!r} is not in StepName and Part of schemas/record.py")
         self.id = uuid.uuid4()
         self.trace = trace
         self.parent_id = parent_id
@@ -140,9 +145,9 @@ class Recorder:
     @contextmanager
     def run(
         self,
-        name: str,
+        name: StepName,
         *,
-        part: str,
+        part: Part,
         workspace_id: uuid.UUID | None = None,
         decision_id: uuid.UUID | None = None,
     ) -> Iterator[Run]:
@@ -157,13 +162,13 @@ class Recorder:
             if not run.abandoned:
                 self._keep(run.trace, rows + run.trace.rows)
 
-    def step(self, name: str, *, part: str):
+    def step(self, name: StepName, *, part: Part):
         parent = _open_step()
         if parent is None:
             return nullcontext(Step(None, None, name, part))
         return self._timed(Step(parent.trace, parent.id, name, part), parent.trace.rows)
 
-    def add_step(self, name: str, part: str, duration_ms: float, **attributes: Any) -> None:
+    def add_step(self, name: StepName, part: Part, duration_ms: float, **attributes: Any) -> None:
         """A step measured elsewhere that has just ended."""
         parent = _open_step()
         if parent is None:
@@ -181,6 +186,9 @@ class Recorder:
             yield step
         except Exception as error:
             step.error = step.error or describe(error)
+            raise
+        except asyncio.CancelledError:
+            step.error = step.error or "cancelled"
             raise
         finally:
             duration_ms = (perf_counter() - started) * 1000
@@ -209,6 +217,18 @@ class Recorder:
             room = BUFFER_CAP - len(self.buffer)
             self.buffer.extend(rows[:room])
             self.dropped += max(0, len(rows) - room)
+
+    async def business_of(self, path_params: dict[str, Any]) -> uuid.UUID | None:
+        """The business an address names, by its slug or by one of its orders."""
+        if "slug" in path_params:
+            query = select(Workspace.id).where(Workspace.slug == path_params["slug"])
+        elif "decision_id" in path_params:
+            order = uuid.UUID(str(path_params["decision_id"]))
+            query = select(StreamDecision.workspace_id).where(StreamDecision.id == order)
+        else:
+            return None
+        async with self.sessions() as session:
+            return await session.scalar(query)
 
     async def flush(self) -> None:
         """Writes what is waiting. Never raises: a batch that fails twice is logged and dropped."""
@@ -257,7 +277,9 @@ recorder = Recorder()
 class RecordRequests:
     """ASGI middleware: one `api_request` run and one access log line for each request.
 
-    The route is the pattern below the API prefix. Assets and /health are not recorded, nor is an event stream unless something was timed inside it.
+    The route is the pattern below the API prefix. Assets and /health are not recorded, nor is an event stream
+    unless something was timed inside it. A run with steps belongs to the business its address names, so that
+    only those who may see the business see the work done for it.
     """
 
     def __init__(self, app, prefix: str) -> None:
@@ -289,12 +311,21 @@ class RecordRequests:
                 if run:
                     # Unexpected errors can quote what was sent, and this line is open to every visitor.
                     run.error = type(error).__name__
+                # Logged here, while the run is open, so that the line carries its trace id.
+                self.log.exception("A request failed")
                 raise
             finally:
                 route = "assets" if is_asset else getattr(scope.get("route"), "path", "unmatched")
                 if run:
                     run.set(route=route, method=scope["method"], status=status)
                     run.abandoned = is_stream and not run.trace.rows
+                    if run.trace.rows and run.workspace_id is None:
+                        try:
+                            run.workspace_id = await recorder.business_of(scope.get("path_params", {}))
+                        except Exception:
+                            # Without its business the run would be shown to everyone.
+                            self.log.exception("The business of a request could not be found")
+                            run.abandoned = True
                 self.log.info(
                     "request",
                     extra={

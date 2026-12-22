@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
@@ -11,11 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.entities import HealthSample, Span
 from app.services.access import SYSTEM
 from app.services.activity import record
-from app.services.health import UP, Health
+from app.services.health import UP, Health, Reading
 
 SPAN_DAYS = 7
 SPAN_ROWS = 50_000
 SAMPLE_DAYS = 30
+# Rounds kept while the database cannot be written: a day of them.
+UNWRITTEN_ROUNDS = 24 * 60
 Job = Callable[[datetime], Awaitable[object]]
 logger = logging.getLogger(__name__)
 
@@ -28,6 +31,7 @@ class Heartbeat:
         self.health = health
         self.every_s = every_s
         self.jobs: list[Job] = []
+        self.unwritten: deque[tuple[datetime, list[Reading]]] = deque(maxlen=UNWRITTEN_ROUNDS)
         self.task: asyncio.Task | None = None
 
     async def beat(self, now: datetime) -> None:
@@ -39,22 +43,30 @@ class Heartbeat:
                 logger.exception("A heartbeat job failed: %s", getattr(job, "__name__", "job"))
 
     async def sample(self, now: datetime) -> None:
-        """Stores each part's state, and writes one line when a part goes down or comes back."""
-        readings = await self.health.check(now)
+        """Stores each part's state, and writes one line when a part goes down or comes back.
+
+        Rounds that cannot be stored are kept and written, with their own times, by the next one that can.
+        """
+        self.unwritten.append((now, await self.health.check(now)))
         async with self.sessions() as session:
-            for reading in readings:
-                before = await session.scalar(
-                    select(HealthSample.state)
-                    .where(HealthSample.part == reading.part)
-                    .order_by(HealthSample.created_at.desc())
-                    .limit(1)
-                )
-                if reading.state == "down" and before != "down":
-                    record(session, "part_down", SYSTEM, part=reading.part)
-                elif before == "down" and reading.state in UP:
-                    record(session, "part_up", SYSTEM, part=reading.part)
-                session.add(HealthSample(created_at=now, **reading._asdict()))
+            for at, readings in self.unwritten:
+                for reading in readings:
+                    before = await session.scalar(
+                        select(HealthSample.state)
+                        .where(HealthSample.part == reading.part)
+                        .order_by(HealthSample.created_at.desc())
+                        .limit(1)
+                    )
+                    change = None
+                    if reading.state == "down" and before != "down":
+                        change = "part_down"
+                    elif before == "down" and reading.state in UP:
+                        change = "part_up"
+                    if change:
+                        record(session, change, SYSTEM, part=reading.part).created_at = at
+                    session.add(HealthSample(created_at=at, **reading._asdict()))
             await session.commit()
+        self.unwritten.clear()
 
     async def tidy(self, now: datetime) -> None:
         async with self.sessions() as session:

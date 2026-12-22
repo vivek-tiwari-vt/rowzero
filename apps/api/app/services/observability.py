@@ -3,6 +3,7 @@
 Figures are computed here from the rows in the window, so SQLite and Postgres agree.
 """
 
+import asyncio
 import math
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -29,6 +30,20 @@ from app.services.activity import utc, visible
 MAX_BUCKETS = 48
 BANDS_MS = (0, 100, 200, 400, 800, 1600, None)
 SLOWEST = 10
+# Rows read between two turns of the event loop.
+CHUNK = 1000
+COLUMNS = (
+    Span.trace_id,
+    Span.parent_id,
+    Span.name,
+    Span.part,
+    Span.started_at,
+    Span.duration_ms,
+    Span.error,
+    Span.attributes,
+    Span.workspace_id,
+    Span.decision_id,
+)
 
 
 def percentile(values: Sequence[float], percent: float) -> float:
@@ -52,7 +67,7 @@ def summary(
         "started_at": utc(root.started_at),
         "duration_ms": root.duration_ms,
         "steps": len(spans) - 1,
-        "errors": sum(span.error is not None for span in spans),
+        "errors": sum(failed(span) for span in spans),
         "decision_id": root.decision_id,
         "external_row_id": row_ids.get(root.decision_id),
         "workspace_slug": slugs.get(root.workspace_id),
@@ -96,6 +111,12 @@ async def run_of(session: AsyncSession, viewer: Viewer, trace_id: str) -> RunOut
             for span in spans
         ],
     )
+
+
+def slowest_of(spans: Sequence[Span]) -> list[Span]:
+    """The first steps of the slowest runs."""
+    roots = [span for span in spans if span.parent_id is None]
+    return sorted(roots, key=lambda root: root.duration_ms, reverse=True)[:SLOWEST]
 
 
 def figures(
@@ -149,7 +170,7 @@ def figures(
             name=name,
             part=part,
             runs=len(group),
-            errors=sum(span.error is not None for span in group),
+            errors=sum(failed(span) for span in group),
             p50_ms=percentile([span.duration_ms for span in group], 50),
             p95_ms=percentile([span.duration_ms for span in group], 95),
             max_ms=max(span.duration_ms for span in group),
@@ -175,7 +196,6 @@ def figures(
             )
         )
 
-    slowest = sorted(roots, key=lambda root: root.duration_ms, reverse=True)[:SLOWEST]
     return ObservabilityOverview(
         hours=hours,
         bucket_minutes=bucket_minutes,
@@ -186,7 +206,9 @@ def figures(
         speed=speed,
         steps=steps,
         ai=ai,
-        slowest=[RunSummary(**summary(traces[root.trace_id], root, slugs, row_ids)) for root in slowest],
+        slowest=[
+            RunSummary(**summary(traces[root.trace_id], root, slugs, row_ids)) for root in slowest_of(spans)
+        ],
     )
 
 
@@ -194,9 +216,13 @@ async def overview(
     session: AsyncSession, viewer: Viewer, hours: int, workspace: Workspace | None
 ) -> ObservabilityOverview:
     now = datetime.now(UTC)
-    query = select(Span).where(Span.started_at >= now - timedelta(hours=hours), visible(viewer, Span))
+    query = select(*COLUMNS).where(Span.started_at >= now - timedelta(hours=hours), visible(viewer, Span))
     if workspace:
         query = query.where(Span.workspace_id == workspace.id)
-    spans = list(await session.scalars(query))
-    roots = [span for span in spans if span.parent_id is None]
-    return figures(spans, hours, now, *await names(session, roots))
+    spans = []
+    result = await session.stream(query.execution_options(yield_per=CHUNK))
+    async for chunk in result.partitions():
+        spans.extend(chunk)
+        await asyncio.sleep(0)
+    found = await names(session, slowest_of(spans))
+    return await asyncio.to_thread(figures, spans, hours, now, *found)
