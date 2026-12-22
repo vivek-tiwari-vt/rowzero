@@ -56,6 +56,29 @@ class GPUBatchScoreResponse(Contract):
     unobserved_classes: list[str] = Field(default_factory=list)
 
 
+class FitPredictRequest(Contract):
+    """Learn from `rows` and `answers`, answer `ask`, keep nothing. The worker checks the limits."""
+
+    task: Literal["classification", "regression"]
+    column_kinds: dict[str, str]
+    rows: list[dict[str, Any]]
+    answers: list[str] | list[float]
+    ask: list[dict[str, Any]]
+    natural_language_policy: str = ""
+    column_descriptions: dict[str, str] = Field(default_factory=dict)
+    class_descriptions: dict[str, str] = Field(default_factory=dict)
+
+
+class FitPredictResponse(Contract):
+    """`chances[i][j]` is row i's chance of `classes[j]`; `quantiles[i]` is row i's p10, p50 and p90."""
+
+    classes: list[str] | None = None
+    chances: list[list[float]] | None = None
+    quantiles: list[tuple[float, float, float]] | None = None
+    ms: float
+    engine_used: str
+
+
 class ContextSyncResponse(Contract):
     workspace_id: str
     policy_version: int

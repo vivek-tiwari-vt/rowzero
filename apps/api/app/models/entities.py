@@ -3,7 +3,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -15,7 +25,17 @@ EXECUTION_STATUSES = (
     "awaiting_approval",
     "auto_executed",
     "approved",
+    "declined",
 )
+ROLES = ("admin", "approver", "viewer")
+AUTOMATION_OUTCOMES = ("start_fix", "ask_person", "note_only")
+DELIVERY_STATUSES = ("waiting", "sent", "failed", "unsure", "not_connected")
+ACTOR_KINDS = ("system", "guest", "member")
+SCREEN_SOURCES = ("example", "built", "generated")
+JOBS = ("problem", "amount", "new_kind", "column")
+MODEL_STATUSES = ("tested", "live", "past")
+WORKFLOW_KINDS = ("improve_models", "clear_queue", "health_round")
+RUN_STATUSES = ("running", "needs_you", "done", "failed", "stopped")
 ANCHOR_SOURCES = ("seed", "confirm", "override", "upload")
 ROW_SPLITS = ("validation", "stream", "holdout")
 
@@ -43,7 +63,52 @@ class Row(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Team(Row):
+    __tablename__ = "teams"
+
+    name: Mapped[str]
+    is_demo: Mapped[bool] = mapped_column(default=False)
+
+
+class User(Row):
+    __tablename__ = "users"
+    __table_args__ = (one_of("role", ROLES),)
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), index=True)
+    email: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    password_hash: Mapped[str | None]
+    role: Mapped[str]
+    notifications_seen_at: Mapped[datetime | None]
+    muted_kinds: Mapped[list[Any]] = mapped_column(default=list)
+
+
+class SignInSession(Row):
+    """A signed-in browser. Only the SHA-256 of its cookie is stored."""
+
+    __tablename__ = "sign_in_sessions"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    device: Mapped[str]
+    last_seen_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+
+
+class Invite(Row):
+    __tablename__ = "invites"
+    __table_args__ = (one_of("role", ROLES),)
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), index=True)
+    role: Mapped[str]
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+
+
 class Workspace(Row):
+    """A business. With no owner it is a public demo; otherwise only its team, or the browser that added it, sees it."""
+
     __tablename__ = "workspaces"
 
     slug: Mapped[str] = mapped_column(unique=True)
@@ -52,6 +117,9 @@ class Workspace(Row):
     value_at_risk_column: Mapped[str]
     schema_profile: Mapped[dict[str, Any]]
     controllable_levers: Mapped[list[Any]]
+    owner_team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id"), index=True)
+    owner_guest_hash: Mapped[str | None] = mapped_column(index=True)
+    is_stopped: Mapped[bool] = mapped_column(default=False)
 
 
 class Policy(Row):
@@ -127,6 +195,10 @@ class StreamDecision(Row):
     ground_truth_label: Mapped[str | None]
     executed_action: Mapped[dict[str, Any] | None]
     evidence_image: Mapped[str | None]
+    priced_fixes: Mapped[list[Any]] = mapped_column(default=list)
+    decided_by: Mapped[dict[str, Any] | None]
+    acted_at: Mapped[datetime | None]
+    trace_id: Mapped[str | None] = mapped_column(index=True)
 
 
 class ArenaRun(Row):
@@ -138,3 +210,179 @@ class ArenaRun(Row):
     xgboost_metrics: Mapped[dict[str, Any]]
     csv_llm_metrics: Mapped[dict[str, Any]]
     rowzero_metrics: Mapped[dict[str, Any]]
+
+
+class AutomationRule(Row):
+    """When every condition holds for an order that has a fix, `outcome` decides what happens. Lowest position wins."""
+
+    __tablename__ = "automation_rules"
+    __table_args__ = (one_of("outcome", AUTOMATION_OUTCOMES),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    position: Mapped[int]
+    is_enabled: Mapped[bool] = mapped_column(default=True)
+    conditions: Mapped[list[Any]]
+    outcome: Mapped[str]
+
+
+class ConnectedApp(Row):
+    """Whether a business sends its fixes to an app. No row means the app's default."""
+
+    __tablename__ = "connected_apps"
+    __table_args__ = (UniqueConstraint("workspace_id", "app"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    app: Mapped[str]
+    is_on: Mapped[bool]
+
+
+class Delivery(Row):
+    """One message to one app about one decision. The unique key is what makes a second click send nothing."""
+
+    __tablename__ = "deliveries"
+    __table_args__ = (UniqueConstraint("decision_id", "app"), one_of("status", DELIVERY_STATUSES))
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stream_decisions.id"), index=True)
+    app: Mapped[str]
+    title: Mapped[str]
+    body: Mapped[str]
+    payload: Mapped[dict[str, Any]]
+    status: Mapped[str] = mapped_column(default="waiting")
+    attempts: Mapped[int] = mapped_column(default=0)
+    last_error: Mapped[str | None]
+    external_url: Mapped[str | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PracticeOrder(Row):
+    """The order system built into the demo: what an approved fix really changes when no outside app is connected."""
+
+    __tablename__ = "practice_orders"
+    __table_args__ = (UniqueConstraint("workspace_id", "external_row_id"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    external_row_id: Mapped[str]
+    changes: Mapped[dict[str, Any]]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Activity(Row):
+    """The full record: one line for everything that was done, by whom. Lines are added and never edited."""
+
+    __tablename__ = "activities"
+    __table_args__ = (one_of("actor_kind", ACTOR_KINDS),)
+
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    team_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    decision_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    trace_id: Mapped[str | None]
+    actor_kind: Mapped[str]
+    user_id: Mapped[uuid.UUID | None]
+    kind: Mapped[str] = mapped_column(index=True)
+    details: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class Span(Row):
+    """One timed step of a run. Every step of one order shares its trace_id; the root has no parent."""
+
+    __tablename__ = "spans"
+    __table_args__ = (Index("ix_spans_name_started_at", "name", "started_at"),)
+
+    trace_id: Mapped[str] = mapped_column(index=True)
+    parent_id: Mapped[uuid.UUID | None]
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    decision_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    name: Mapped[str]
+    part: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(index=True)
+    duration_ms: Mapped[float]
+    error: Mapped[str | None]
+    attributes: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class HealthSample(Row):
+    __tablename__ = "health_samples"
+    __table_args__ = (Index("ix_health_samples_part_created_at", "part", "created_at"),)
+
+    part: Mapped[str]
+    state: Mapped[str]
+    latency_ms: Mapped[float | None]
+
+
+class SavedScreen(Row):
+    """A screen written in OpenUI Lang, kept for the team or the browser that saved it."""
+
+    __tablename__ = "saved_screens"
+    __table_args__ = (one_of("source", SCREEN_SOURCES),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    owner_team_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    owner_guest_hash: Mapped[str | None] = mapped_column(index=True)
+    title: Mapped[str]
+    question: Mapped[str]
+    program: Mapped[str]
+    source: Mapped[str]
+
+
+class DataVersion(Row):
+    """The exact rows a set of models learned from. Never changed after it is made."""
+
+    __tablename__ = "data_versions"
+    __table_args__ = (UniqueConstraint("workspace_id", "number"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    number: Mapped[int]
+    rows: Mapped[list[Any]]
+    removed: Mapped[int]
+    report: Mapped[dict[str, Any]]
+
+
+class TrainedModel(Row):
+    """A model is its data version, its recipe and a fixed seed; it is fitted again on start, so no file is unpickled."""
+
+    __tablename__ = "trained_models"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "job", "target", "number"),
+        one_of("job", JOBS),
+        one_of("status", MODEL_STATUSES),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    data_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("data_versions.id"))
+    job: Mapped[str]
+    target: Mapped[str]
+    number: Mapped[int]
+    family: Mapped[str]
+    recipe: Mapped[dict[str, Any]]
+    uses_made_up: Mapped[bool]
+    status: Mapped[str] = mapped_column(default="tested")
+    results: Mapped[dict[str, Any]]
+    fingerprint: Mapped[str]
+    went_live_at: Mapped[datetime | None]
+
+
+class Workflow(Row):
+    __tablename__ = "workflows"
+    __table_args__ = (UniqueConstraint("workspace_id", "kind"), one_of("kind", WORKFLOW_KINDS))
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    kind: Mapped[str]
+    is_on: Mapped[bool]
+    settings: Mapped[dict[str, Any]]
+
+
+class WorkflowRun(Row):
+    __tablename__ = "workflow_runs"
+    __table_args__ = (one_of("kind", WORKFLOW_KINDS), one_of("status", RUN_STATUSES))
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    kind: Mapped[str]
+    trigger: Mapped[str]
+    actor_kind: Mapped[str]
+    user_id: Mapped[uuid.UUID | None]
+    status: Mapped[str] = mapped_column(default="running")
+    settings: Mapped[dict[str, Any]]
+    steps: Mapped[list[Any]]
+    finished_at: Mapped[datetime | None]
+    trace_id: Mapped[str]

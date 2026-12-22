@@ -18,7 +18,7 @@ const Context = createContext<ThemeContext | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   // The inline script has already set the class; state catches up after mount so server and client markup agree.
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
     setTheme(document.documentElement.classList.contains(LIGHT_CLASS) ? "light" : "dark");

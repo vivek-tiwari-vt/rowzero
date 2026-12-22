@@ -16,6 +16,15 @@
             "title": "Anchor Source",
             "type": "string"
           },
+          "applies": {
+            "default": "now",
+            "enum": [
+              "now",
+              "next_run"
+            ],
+            "title": "Applies",
+            "type": "string"
+          },
           "decision_id": {
             "format": "uuid",
             "title": "Decision Id",
@@ -497,9 +506,65 @@
         "title": "ControllableLever",
         "type": "object"
       },
+      "DecidedBy": {
+        "additionalProperties": false,
+        "description": "Why an order was started, sent to a person or only noted.",
+        "properties": {
+          "automation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automation Id"
+          },
+          "by": {
+            "enum": [
+              "automation",
+              "limit",
+              "mode",
+              "stop"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "limit_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Usd"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "DecidedBy",
+        "type": "object"
+      },
       "DecisionOut": {
         "additionalProperties": false,
         "properties": {
+          "acted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acted At"
+          },
           "alternative_actions": {
             "items": {
               "$ref": "#/components/schemas/RescueAction"
@@ -518,6 +583,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "engine_used": {
             "title": "Engine Used",
@@ -551,7 +626,8 @@
               "shadow_logged",
               "awaiting_approval",
               "auto_executed",
-              "approved"
+              "approved",
+              "declined"
             ],
             "title": "Execution Status",
             "type": "string"
@@ -613,6 +689,13 @@
             "title": "Predicted Class",
             "type": "string"
           },
+          "priced_fixes": {
+            "items": {
+              "$ref": "#/components/schemas/RescueAction"
+            },
+            "title": "Priced Fixes",
+            "type": "array"
+          },
           "quantile_forecast": {
             "anyOf": [
               {
@@ -636,6 +719,17 @@
                 "type": "null"
               }
             ]
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
           },
           "value_at_risk_usd": {
             "title": "Value At Risk Usd",
@@ -667,6 +761,10 @@
           "forensic_report",
           "ground_truth_label",
           "evidence_image",
+          "priced_fixes",
+          "decided_by",
+          "acted_at",
+          "trace_id",
           "created_at"
         ],
         "title": "DecisionOut",
@@ -700,6 +798,7 @@
       },
       "FeedbackResponse": {
         "additionalProperties": false,
+        "description": "`applies`: the NVIDIA model reads its examples as it answers (now); a trained model waits for the next run.",
         "properties": {
           "anchor_count": {
             "title": "Anchor Count",
@@ -711,6 +810,15 @@
               "override"
             ],
             "title": "Anchor Source",
+            "type": "string"
+          },
+          "applies": {
+            "default": "now",
+            "enum": [
+              "now",
+              "next_run"
+            ],
+            "title": "Applies",
             "type": "string"
           },
           "engine_used": {
@@ -2369,6 +2477,14 @@
             ],
             "title": "Industry Template"
           },
+          "is_stopped": {
+            "title": "Is Stopped",
+            "type": "boolean"
+          },
+          "is_yours": {
+            "title": "Is Yours",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2393,7 +2509,9 @@
           "value_at_risk_column",
           "anchor_count",
           "execution_mode",
-          "policy_version"
+          "policy_version",
+          "is_yours",
+          "is_stopped"
         ],
         "title": "WorkspaceSummary",
         "type": "object"

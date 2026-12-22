@@ -18,6 +18,7 @@ const STATES: Record<Status, StateView> = {
   awaiting_approval: { label: "Needs review", tone: "warn", done: false },
   auto_executed: { label: "Auto-executed", tone: "safe", done: true },
   approved: { label: "Approved", tone: "safe", done: true },
+  declined: { label: "Declined", tone: "neutral", done: false },
 };
 
 export const stateView = (status: Status): StateView => STATES[status];

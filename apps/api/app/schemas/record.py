@@ -1,0 +1,224 @@
+"""The record of what happened: activity lines, notifications, timed steps and the health of each part."""
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from app.schemas.profile import Contract
+
+ActivityKind = Literal[
+    "order_checked",
+    "approval_needed",
+    "fix_started",
+    "fix_approved",
+    "fix_declined",
+    "correction_learned",
+    "delivery_sent",
+    "delivery_failed",
+    "delivery_not_connected",
+    "automation_added",
+    "automation_changed",
+    "automation_removed",
+    "limit_changed",
+    "rules_changed",
+    "example_switched",
+    "stop_pressed",
+    "stop_released",
+    "app_switched",
+    "replay_started",
+    "replay_paused",
+    "replay_reset",
+    "business_added",
+    "business_removed",
+    "benchmark_run",
+    "recovery_drill",
+    "investigation_run",
+    "screen_saved",
+    "signed_up",
+    "signed_in",
+    "sign_in_failed",
+    "signed_out",
+    "password_changed",
+    "invite_created",
+    "member_joined",
+    "member_removed",
+    "role_changed",
+    "part_down",
+    "part_up",
+    "workflow_changed",
+    "workflow_started",
+    "workflow_finished",
+    "workflow_failed",
+    "workflow_needs_you",
+    "model_went_live",
+    "score_dropped",
+]
+NOTIFY_KINDS: tuple[ActivityKind, ...] = (
+    "approval_needed",
+    "fix_started",
+    "correction_learned",
+    "delivery_failed",
+    "limit_changed",
+    "stop_pressed",
+    "stop_released",
+    "business_added",
+    "benchmark_run",
+    "recovery_drill",
+    "sign_in_failed",
+    "member_joined",
+    "role_changed",
+    "part_down",
+    "part_up",
+    "workflow_finished",
+    "workflow_failed",
+    "workflow_needs_you",
+    "model_went_live",
+    "score_dropped",
+)
+StepName = Literal[
+    "check_order",
+    "hide_details",
+    "load_rules",
+    "ask_model",
+    "model_compute",
+    "price_fixes",
+    "check_limits",
+    "save",
+    "send_to_app",
+    "ai_call",
+    "learn",
+    "investigate",
+    "benchmark",
+    "write_screen",
+    "workflow",
+    "workflow_step",
+    "api_request",
+]
+Part = Literal["api", "database", "model", "ai", "apps", "storage"]
+PartState = Literal["running", "slow", "down", "not_connected"]
+
+
+class Actor(Contract):
+    """`name` is given only to members of the same team; everyone else sees a guest or a member with no name."""
+
+    kind: Literal["system", "guest", "member"]
+    name: str | None = None
+    is_you: bool = False
+
+
+class ActivityOut(Contract):
+    id: UUID
+    created_at: datetime
+    kind: ActivityKind
+    actor: Actor
+    workspace_slug: str | None
+    decision_id: UUID | None
+    trace_id: str | None
+    details: dict[str, Any]
+
+
+class ActivityPage(Contract):
+    items: list[ActivityOut]
+    next_before: datetime | None
+
+
+class NotificationList(Contract):
+    items: list[ActivityOut]
+    unread: int
+    seen_at: datetime | None
+
+
+class SpanOut(Contract):
+    id: UUID
+    parent_id: UUID | None
+    name: StepName
+    part: Part
+    started_at: datetime
+    duration_ms: float
+    error: str | None
+    attributes: dict[str, Any]
+
+
+class RunSummary(Contract):
+    trace_id: str
+    name: StepName
+    started_at: datetime
+    duration_ms: float
+    steps: int
+    errors: int
+    decision_id: UUID | None
+    external_row_id: str | None
+    workspace_slug: str | None
+
+
+class RunOut(RunSummary):
+    spans: list[SpanOut]
+
+
+class StepStat(Contract):
+    name: StepName
+    part: Part
+    runs: int
+    errors: int
+    p50_ms: float
+    p95_ms: float
+    max_ms: float
+
+
+class TimeBucket(Contract):
+    at: datetime
+    orders: int
+    requests: int
+    errors: int
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class SpeedCell(Contract):
+    """How many orders in a time bucket took between `from_ms` and `to_ms` (None is no upper end)."""
+
+    at: datetime
+    from_ms: float
+    to_ms: float | None
+    orders: int
+
+
+class AiUse(Contract):
+    """One model's calls. `cost_usd` is None when the price per word is not configured."""
+
+    model: str
+    role: str
+    calls: int
+    errors: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost_usd: float | None
+
+
+class UptimeBar(Contract):
+    at: datetime
+    samples: int
+    running: int
+    latency_ms: float | None
+
+
+class PartOut(Contract):
+    part: Part
+    state: PartState
+    detail: str
+    latency_ms: float | None
+    since: datetime | None
+    uptime: list[UptimeBar]
+
+
+class ObservabilityOverview(Contract):
+    hours: int
+    bucket_minutes: int
+    orders: int
+    requests: int
+    errors: int
+    buckets: list[TimeBucket]
+    speed: list[SpeedCell]
+    steps: list[StepStat]
+    ai: list[AiUse]
+    slowest: list[RunSummary]

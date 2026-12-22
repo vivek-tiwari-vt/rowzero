@@ -189,4 +189,5 @@ def to_decision(
         gpu_latency_ms=evaluation.gpu_ms,
         engine_used=evaluation.engine_used,
         evidence_image=evidence_image,
+        priced_fixes=[action.model_dump() for action in evaluation.priced_candidates],
     )

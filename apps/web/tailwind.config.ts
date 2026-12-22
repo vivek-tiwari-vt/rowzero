@@ -5,7 +5,7 @@ const token = (name: string) => `var(--${name})`;
 const ramp = (name: string, from: number, to: number) =>
   Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`${name}-${from + i}`, token(`${name}-${from + i}`)]));
 
-// The theme is REPLACED, not extended: only token colours, the seven type sizes, four radii and the
+// The theme is REPLACED, not extended: only token colours, the eight type sizes, four radii and the
 // spacing steps of docs/03 exist. A class outside this vocabulary is not generated.
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
@@ -66,20 +66,21 @@ const config: Config = {
       safe: token("status-safe"),
     },
     fontSize: {
-      micro: ["11px", "16px"],
-      dense: ["12px", "16px"],
-      base: ["13px", "20px"],
-      title: ["15px", "22px"],
-      figure: ["20px", "28px"],
-      hero: ["28px", "32px"],
-      display: ["36px", "40px"],
+      micro: ["12px", "16px"],
+      dense: ["13px", "18px"],
+      base: ["14px", "21px"],
+      title: ["16px", "23px"],
+      lede: ["18px", "28px"],
+      figure: ["22px", "28px"],
+      hero: ["30px", "36px"],
+      display: ["46px", "50px"],
     },
     fontWeight: { normal: "400", medium: "500", semibold: "600" },
     fontFamily: {
       sans: ['"IBM Plex Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
       mono: ['"JetBrains Mono Variable"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
     },
-    borderRadius: { none: "0", sm: "4px", md: "6px", lg: "10px", full: "9999px" },
+    borderRadius: { none: "0", sm: "4px", md: "8px", lg: "12px", full: "9999px" },
     boxShadow: { none: "none", float: token("shadow-float"), tile: token("shadow-tile") },
     spacing: {
       0: "0px",
@@ -91,6 +92,8 @@ const config: Config = {
       4: "16px",
       6: "24px",
       8: "32px",
+      12: "48px",
+      18: "72px",
     },
     transitionDuration: {
       DEFAULT: token("dur-fast"),
@@ -105,20 +108,20 @@ const config: Config = {
       // Fixed sizes of the shell and controls (docs/03 2.3).
       height: {
         pill: "20px",
-        control: "28px",
-        row: "32px",
+        control: "32px",
+        row: "36px",
         toolbar: "44px",
-        bar: "48px",
+        bar: "52px",
         band: "216px",
         toast: "64px",
         dvh: "100dvh",
         track: "4px",
       },
       maxHeight: { notify: "480px" },
-      minHeight: { control: "28px", row: "32px", dvh: "100dvh" },
+      minHeight: { control: "32px", row: "36px", touch: "44px", dvh: "100dvh" },
       width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px", guide: "380px" },
-      minWidth: { control: "28px" },
-      maxWidth: { prose: "72ch", menu: "280px", modal: "480px" },
+      minWidth: { control: "32px" },
+      maxWidth: { prose: "68ch", menu: "280px", modal: "480px", form: "400px", page: "1180px", site: "1120px", full: "100%" },
       size: { dot: "6px" },
       scale: { press: "0.97" },
       borderWidth: { 3: "3px" },

@@ -170,8 +170,8 @@
     background: var(--bg-canvas);
     color: var(--text-primary);
     font-family: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
-    font-size: 13px;
-    line-height: 20px;
+    font-size: 14px;
+    line-height: 21px;
     font-weight: 400;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -206,7 +206,6 @@
 
 @layer components {
   .num {
-    font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
 

@@ -171,7 +171,7 @@ async def workspace_kpis(session: AsyncSession, workspace: Workspace) -> Workspa
     )
 
 
-async def summary(session: AsyncSession, workspace: Workspace) -> WorkspaceSummary:
+async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = False) -> WorkspaceSummary:
     policy = await active_policy(session, workspace)
     anchors = await session.scalar(
         select(func.count())
@@ -186,4 +186,6 @@ async def summary(session: AsyncSession, workspace: Workspace) -> WorkspaceSumma
         anchor_count=anchors,
         execution_mode=policy.execution_mode,
         policy_version=policy.version,
+        is_yours=is_yours,
+        is_stopped=workspace.is_stopped,
     )

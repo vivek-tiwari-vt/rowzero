@@ -8,6 +8,8 @@ ENGINE_FALLBACK = "cpu-dev-fallback"
 MAX_CLASSES = 10
 MAX_ROWS = 128
 MIN_ANCHORS = 2
+MAX_LEARN_ROWS = 400
+MAX_ASK_ROWS = 200
 ColumnKind = Literal["numeric", "categorical", "free_text"]
 
 
@@ -91,6 +93,42 @@ class GPUBatchScoreResponse(Contract):
     engine_used: str
     context_key: str
     unobserved_classes: list[str] = Field(default_factory=list)
+
+
+class FitPredictRequest(Contract):
+    """Learn from `rows` and `answers`, answer `ask`, keep nothing."""
+
+    task: Literal["classification", "regression"]
+    column_kinds: dict[str, ColumnKind] = Field(min_length=1)
+    rows: list[dict[str, Any]] = Field(min_length=MIN_ANCHORS, max_length=MAX_LEARN_ROWS)
+    answers: list[str] | list[float]
+    ask: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_ASK_ROWS)
+    natural_language_policy: str = ""
+    column_descriptions: dict[str, str] = Field(default_factory=dict)
+    class_descriptions: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def answers_fit(self) -> Self:
+        if len(self.answers) != len(self.rows):
+            raise ValueError(f"{len(self.rows)} rows need as many answers; {len(self.answers)} were sent")
+        names = all(isinstance(answer, str) for answer in self.answers)
+        if names != (self.task == "classification"):
+            raise ValueError(
+                "classification needs answers that are names, regression answers that are numbers"
+            )
+        if names and not 2 <= len(set(self.answers)) <= MAX_CLASSES:
+            raise ValueError(f"classification needs 2 to {MAX_CLASSES} different answers")
+        return self
+
+
+class FitPredictResponse(Contract):
+    """`chances[i][j]` is row i's chance of `classes[j]`; `quantiles[i]` is row i's p10, p50 and p90."""
+
+    classes: list[str] | None = None
+    chances: list[list[float]] | None = None
+    quantiles: list[tuple[float, float, float]] | None = None
+    ms: float
+    engine_used: str
 
 
 class ContextSyncResponse(Contract):

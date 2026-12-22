@@ -9,6 +9,7 @@ const ICON: Record<Status, LucideIcon> = {
   awaiting_approval: CircleAlert,
   auto_executed: Check,
   approved: Check,
+  declined: Minus,
 };
 
 const TONE: Record<StateTone, ChipTone> = { neutral: "muted", warn: "warn", critical: "critical", safe: "safe" };

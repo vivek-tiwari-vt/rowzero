@@ -34,9 +34,11 @@ let serial = 0;
 const decision = (overrides: Partial<Decision> = {}): Decision => {
   serial += 1;
   return {
+    acted_at: null,
     alternative_actions: [],
     class_probabilities: { ok: 0.5, fraud: 0.5 },
     created_at: "2026-12-21T10:00:00Z",
+    decided_by: null,
     engine_used: "kumo-tabular-small-cpu",
     evidence_image: null,
     executed_action: null,
@@ -51,8 +53,10 @@ const decision = (overrides: Partial<Decision> = {}): Decision => {
     ood_score: 0.1,
     p_safe: 0.8,
     predicted_class: "ok",
+    priced_fixes: [],
     quantile_forecast: null,
     recommended_action: null,
+    trace_id: null,
     value_at_risk_usd: 0,
     workspace_slug: "w",
     ...overrides,

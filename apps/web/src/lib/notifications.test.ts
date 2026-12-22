@@ -218,10 +218,10 @@ test("mappers read the API's fields", () => {
   assert.equal(fromPolicy(3, 412).detail, "Version 3 in 412 ms");
   assert.equal(fromApiError({ status: 0, detail: "Cannot reach the API" })?.key, "system:api-unreachable");
   assert.equal(fromApiError({ status: 500, detail: "boom" }), null);
-  const lift = fromLift({ anchor_count: 33, anchor_source: "confirm", decision_id: "d1", engine_used: "e", f1_before: 0.71, f1_after: 0.75, validation_rows: 120 });
+  const lift = fromLift({ applies: "now", anchor_count: 33, anchor_source: "confirm", decision_id: "d1", engine_used: "e", f1_before: 0.71, f1_after: 0.75, validation_rows: 120 });
   assert.equal(lift.title, "Anchor taught, F1 +0.04");
   assert.equal(lift.detail, "0.71 → 0.75 on 120 validation rows");
-  assert.equal(fromLift({ anchor_count: 33, anchor_source: "override", decision_id: "d2", engine_used: "e", f1_before: null, f1_after: null, validation_rows: 0 }).title, "Anchor taught");
+  assert.equal(fromLift({ applies: "now", anchor_count: 33, anchor_source: "override", decision_id: "d2", engine_used: "e", f1_before: null, f1_after: null, validation_rows: 0 }).title, "Anchor taught");
 });
 
 test("the same drill from the stream and from the click is one notification", () => {

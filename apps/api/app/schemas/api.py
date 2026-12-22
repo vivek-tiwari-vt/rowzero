@@ -6,12 +6,19 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.schemas.automations import DecidedBy
 from app.schemas.profile import Contract, ControllableLever, LeverValue, SchemaProfile
 
 MAX_SCORE_ROWS = 64
 ExecutionMode = Literal["shadow", "copilot", "autonomous"]
 ExecutionStatus = Literal[
-    "no_action", "no_viable_action", "shadow_logged", "awaiting_approval", "auto_executed", "approved"
+    "no_action",
+    "no_viable_action",
+    "shadow_logged",
+    "awaiting_approval",
+    "auto_executed",
+    "approved",
+    "declined",
 ]
 
 
@@ -69,6 +76,8 @@ class WorkspaceSummary(Contract):
     anchor_count: int
     execution_mode: ExecutionMode
     policy_version: int
+    is_yours: bool
+    is_stopped: bool
 
 
 class AnchorOut(Contract):
@@ -102,6 +111,10 @@ class DecisionOut(Contract):
     forensic_report: dict[str, Any] | None
     ground_truth_label: str | None
     evidence_image: str | None
+    priced_fixes: list[RescueAction]
+    decided_by: DecidedBy | None
+    acted_at: datetime | None
+    trace_id: str | None
     created_at: datetime
 
 
@@ -284,6 +297,9 @@ class FeedbackRequest(Contract):
 
 
 class FeedbackResponse(Contract):
+    """`applies`: the NVIDIA model reads its examples as it answers (now); a trained model waits for the next run."""
+
+    applies: Literal["now", "next_run"] = "now"
     anchor_count: int
     anchor_source: Literal["confirm", "override"]
     f1_before: float | None

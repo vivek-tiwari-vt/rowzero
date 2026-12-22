@@ -336,6 +336,12 @@ export interface components {
              */
             anchor_source: "confirm" | "override";
             /**
+             * Applies
+             * @default now
+             * @enum {string}
+             */
+            applies: "now" | "next_run";
+            /**
              * Decision Id
              * Format: uuid
              */
@@ -534,8 +540,25 @@ export interface components {
             /** Options */
             options: components["schemas"]["LeverOption"][];
         };
+        /**
+         * DecidedBy
+         * @description Why an order was started, sent to a person or only noted.
+         */
+        DecidedBy: {
+            /** Automation Id */
+            automation_id?: string | null;
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "automation" | "limit" | "mode" | "stop";
+            /** Limit Usd */
+            limit_usd?: number | null;
+        };
         /** DecisionOut */
         DecisionOut: {
+            /** Acted At */
+            acted_at: string | null;
             /** Alternative Actions */
             alternative_actions: components["schemas"]["RescueAction"][];
             /** Class Probabilities */
@@ -547,6 +570,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            decided_by: components["schemas"]["DecidedBy"] | null;
             /** Engine Used */
             engine_used: string;
             /** Evidence Image */
@@ -556,7 +580,7 @@ export interface components {
              * Execution Status
              * @enum {string}
              */
-            execution_status: "no_action" | "no_viable_action" | "shadow_logged" | "awaiting_approval" | "auto_executed" | "approved";
+            execution_status: "no_action" | "no_viable_action" | "shadow_logged" | "awaiting_approval" | "auto_executed" | "approved" | "declined";
             /** External Row Id */
             external_row_id: string;
             /** Forensic Report */
@@ -584,11 +608,15 @@ export interface components {
             p_safe: number;
             /** Predicted Class */
             predicted_class: string;
+            /** Priced Fixes */
+            priced_fixes: components["schemas"]["RescueAction"][];
             /** Quantile Forecast */
             quantile_forecast: {
                 [key: string]: number;
             } | null;
             recommended_action: components["schemas"]["RescueAction"] | null;
+            /** Trace Id */
+            trace_id: string | null;
             /** Value At Risk Usd */
             value_at_risk_usd: number;
             /** Workspace Slug */
@@ -601,7 +629,10 @@ export interface components {
             /** Rationale */
             rationale?: string | null;
         };
-        /** FeedbackResponse */
+        /**
+         * FeedbackResponse
+         * @description `applies`: the NVIDIA model reads its examples as it answers (now); a trained model waits for the next run.
+         */
         FeedbackResponse: {
             /** Anchor Count */
             anchor_count: number;
@@ -610,6 +641,12 @@ export interface components {
              * @enum {string}
              */
             anchor_source: "confirm" | "override";
+            /**
+             * Applies
+             * @default now
+             * @enum {string}
+             */
+            applies: "now" | "next_run";
             /** Engine Used */
             engine_used: string;
             /** F1 After */
@@ -1151,6 +1188,10 @@ export interface components {
             execution_mode: "shadow" | "copilot" | "autonomous";
             /** Industry Template */
             industry_template: string | null;
+            /** Is Stopped */
+            is_stopped: boolean;
+            /** Is Yours */
+            is_yours: boolean;
             /** Name */
             name: string;
             /** Policy Version */

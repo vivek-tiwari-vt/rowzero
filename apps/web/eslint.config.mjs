@@ -25,7 +25,7 @@ const HEX = [
   { selector: `TemplateElement[value.cooked=/${COLOUR}/]`, message: COLOUR_MESSAGE },
 ];
 
-// Class-name bans (docs/03 2.7) over string and template literals. `B` is the boundary before a class name.
+// Class-name bans (docs/03 10) over string and template literals. `B` is the boundary before a class name.
 const B = "(^|[\\s:!])";
 const E = "($|\\s)";
 const PALETTE =
@@ -34,25 +34,24 @@ const classBan = (pattern, message) => [
   { selector: `Literal[value=/${pattern}/]`, message },
   { selector: `TemplateElement[value.cooked=/${pattern}/]`, message },
 ];
-// Gradients are allowed in exactly three places, all data (docs/03 2.1): an area fill, a ramp legend and the Connect drop field.
-// The chart kit draws the first two, so only it may use a gradient class.
+// Gradients are data only (docs/03 10): an area fill and a ramp legend. The chart kit draws both, so only it may use a gradient class.
 const GRADIENT = classBan(
   `${B}bg-gradient-`,
-  "No gradient classes outside src/components/charts (docs/03 2.1, 2.7). Use a flat token colour, or build the area fill or ramp legend in the chart kit.",
+  "No gradient classes outside src/components/charts (docs/03 2, 10). Use a flat token colour, or build the area fill or ramp legend in the chart kit.",
 );
 const CLASSES = [
   classBan(
     `${B}(bg|text|border|ring|fill|stroke|outline|divide|from|via|to)-(${PALETTE})(-[0-9]+)?($|[^a-z-])`,
-    "Tailwind palette colours do not exist here. Use a token class: text-primary/secondary/muted, bg-canvas/panel/elevated/subtle, text-warn, bg-warn-bg, text-accent-text, series-1..6, heat-0..7, cool-0..7, div-neg-3..div-pos-3, border-strong, and so on (see docs/03 2.1).",
+    "Tailwind palette colours do not exist here. Use a token class: text-primary/secondary/muted, bg-canvas/panel/elevated/subtle, text-warn, bg-warn-bg, text-accent-text, series-1..6, heat-0..7, cool-0..7, div-neg-3..div-pos-3, border-strong, and so on (see docs/03 2).",
   ),
-  classBan(`${B}(backdrop-blur|blur)(-|${E})`, "No blur or glass (docs/03 2.7). Dim with a flat scrim, separate with a hairline."),
+  classBan(`${B}(backdrop-blur|blur)(-|${E})`, "No blur or glass (docs/03 10). Dim with a flat scrim, separate with a hairline."),
   classBan(`${B}shadow-(sm|md|lg|xl|2xl|inner)${E}`, "No default shadows. In-flow elements have none, a tile uses shadow-tile, and floating layers (menu, popover, toast, modal) use shadow-float."),
   classBan(`${B}rounded(-[trbl]{1,2})?-(xl|2xl|3xl)${E}`, "No radius above lg. Use rounded-sm, rounded-md, rounded-lg or rounded-full."),
-  classBan(`${B}animate-`, "No animate-* utilities. Motion is only the twelve items of docs/03 2.6: use a class of globals.css (data-fresh, live-dot, ood-ring, toast-life, press), the motion components, or a CSS animation with onAnimationEnd."),
-  classBan(`${B}uppercase${E}`, "No uppercase labels (docs/03 2.7). Write the label in sentence case."),
-  classBan(`${B}tracking-[a-z]+${E}`, "No letter-spacing on labels (docs/03 2.2). Remove it."),
-  classBan(`${B}italic${E}`, "No italics (docs/03 2.2). Use weight (font-medium) to emphasise."),
-  classBan(`${B}text-(xs|sm|lg|xl|[2-9]xl)${E}`, "Use the type scale: text-micro, text-dense, text-base, text-title, text-figure, text-hero, text-display."),
+  classBan(`${B}animate-`, "No animate-* utilities. Motion is only what docs/03 section 6 lists: use a class of globals.css (data-fresh, live-dot, ood-ring, toast-life, press), the motion components, or a CSS animation with onAnimationEnd."),
+  classBan(`${B}uppercase${E}`, "No uppercase labels (docs/03 10). Write the label in sentence case."),
+  classBan(`${B}tracking-[a-z]+${E}`, "No letter-spacing on labels (docs/03 2). Remove it."),
+  classBan(`${B}italic${E}`, "No italics (docs/03 2). Use weight (font-medium) to emphasise."),
+  classBan(`${B}text-(xs|sm|lg|xl|[2-9]xl)${E}`, "Use the type scale: text-micro, text-dense, text-base, text-title, text-lede, text-figure, text-hero, text-display."),
   classBan(
     `${B}(bg|text|border|rounded|shadow|ring|fill|stroke)-\\[`,
     "No arbitrary values for colour, radius or font size. Add a token to globals.css and tailwind.config.ts, or use the scale.",
@@ -75,6 +74,7 @@ const CLIENT = ban(
   ["@/lib/api/client", "@/lib/api/client.ts", "**/api/client", "**/api/client.ts", "./client", "./client.ts"],
   "Do not import the API client here. Only src/hooks and src/state may; add or use a hook (useAction, useWorkspaceStream, ...).",
 );
+const SCREENS = ["site", "watch", "home", "inbox", "results", "ask", "automations", "models", "apps", "add", "proof", "record", "team", "account", "auth", "command", "arena", "connect", "finops"];
 const imports = (...patterns) => ["error", { patterns }];
 const LIB_UP = ban(
   [...area("hooks"), ...area("state"), ...area("components"), ...area("app")],
@@ -85,21 +85,21 @@ const DOWN = ban(
   "src/hooks and src/state must not import components or app. Pass data in through arguments or return it.",
 );
 const UI_UP = ban(
-  ["shell", "command", "arena", "connect", "finops"].flatMap(sibling),
+  ["shell", ...SCREENS].flatMap(sibling),
   "src/components/ui is the primitive layer and imports no screen or shell folder. Pass things in as props or children.",
 );
 const CHARTS_UP = ban(
-  ["shell", "command", "arena", "connect", "finops"].flatMap(sibling),
+  ["shell", ...SCREENS].flatMap(sibling),
   "src/components/charts is the chart kit, on the same level as src/components/ui: it imports lib, hooks, state and ui, never the shell or a screen folder. Pass data and handlers in as props.",
 );
 const screenPeers = (self) =>
   ban(
-    ["command", "arena", "connect", "finops"].filter((name) => name !== self).flatMap(sibling),
+    SCREENS.filter((name) => name !== self).flatMap(sibling),
     "Screen folders must not import each other. Move the shared piece into src/components/ui (or src/lib) and import it from there.",
   );
 
+const OPENUI = ban(["@openuidev/*"], "Only src/components/ask/openui may import OpenUI. Render a screen through its GeneratedScreen component.");
 const base = [FETCH, TIMERS, HEX];
-const SCREENS = ["command", "arena", "connect", "finops"];
 
 const config = [
   { ignores: [".next/**", "node_modules/**", "src/lib/api/schema.d.ts"] },
@@ -116,15 +116,19 @@ const config = [
     files: ["src/components/charts/**/*.{ts,tsx}"],
     rules: { "no-restricted-syntax": syntax(...base, EFFECTS, CLASSES) },
   },
-  { files: ["src/lib/**/*.ts"], rules: { "no-restricted-imports": imports(LIB_UP, CLIENT) } },
-  { files: ["src/hooks/**/*.{ts,tsx}", "src/state/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(DOWN) } },
-  { files: ["src/app/**/*.{ts,tsx}", "src/components/shell/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(CLIENT) } },
-  { files: ["src/components/ui/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(UI_UP, CLIENT) } },
-  { files: ["src/components/charts/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(CHARTS_UP, CLIENT) } },
+  { files: ["src/lib/**/*.ts"], rules: { "no-restricted-imports": imports(LIB_UP, CLIENT, OPENUI) } },
+  { files: ["src/hooks/**/*.{ts,tsx}", "src/state/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(DOWN, OPENUI) } },
+  { files: ["src/app/**/*.{ts,tsx}", "src/components/shell/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(CLIENT, OPENUI) } },
+  { files: ["src/components/ui/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(UI_UP, CLIENT, OPENUI) } },
+  { files: ["src/components/charts/**/*.{ts,tsx}"], rules: { "no-restricted-imports": imports(CHARTS_UP, CLIENT, OPENUI) } },
   ...SCREENS.map((name) => ({
     files: [`src/components/${name}/**/*.{ts,tsx}`],
-    rules: { "no-restricted-imports": imports(screenPeers(name), CLIENT) },
+    rules: { "no-restricted-imports": imports(screenPeers(name), CLIENT, OPENUI) },
   })),
+  {
+    files: ["src/components/ask/openui/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": imports(screenPeers("ask"), CLIENT) },
+  },
 ];
 
 export default config;
