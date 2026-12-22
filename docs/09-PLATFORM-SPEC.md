@@ -216,8 +216,8 @@ Looked at and left out: NeMo Curator (text, image and video only, no tables), Ne
 **What it is for.** "Show me which problems cost the most this week": a screen nobody designed, with figures nobody made up. The model writes a layout in OpenUI Lang; every figure is fetched by `query/{tool}` when the screen is shown, so an old screen shows today's figures.
 
 - **Pieces a layout may use:** `Screen, Section, Row, Figure, Bars, Ring, Trend, HeatGrid, Dots, Spread, Table, OrderList, Note, Choice`. They wrap our own chart kit in `src/components/ask/openui/`. A chart's headline is worked out from its rows by our code, not by the model.
-- **The check** (`services/screens.py`, line by line, because a statement is one line): only those pieces; `Query` only with the tools of section 5; no `Mutation`; no action that leaves the page or talks to a model; at most 8,000 characters; and **no figure from the model**: a number may stand only inside a `Query`'s arguments or a built-in function (`@Round(x, 1)`), and a text may hold no digit at all. Every program is checked before it is sent on, and again before it is stored.
-- `POST /workspaces/{slug}/screens/write` `{question, program?}` streams `SCREEN_EVENTS` (`program` is the screen to change). `screen_delta` carries only whole lines that passed the check. When a line fails, the model is told why and writes once more; `screen_done` carries the complete checked program. If that fails too, `screen_error` says so and the page keeps the lines that passed. Without a Token Factory key it answers 503 with the reason, and the page offers the prepared screens and the chart builder, which need no key.
+- **The check** (`services/screens.py`, line by line, because a statement is one line): only those pieces; `Query` only with the tools of section 5; no `Mutation`; no action that leaves the page or talks to a model; at most 8,000 characters; and **no figure from the model**: a number may stand only inside a `Query`'s arguments or a built-in function (`@Round(x, 1)`), and a text may hold no digit at all. The rows of `orders` and `trend` may not be counted, because the model chose how many it asked for. Pieces may not contain each other, and one screen draws at most 2,000 statements. Every program is checked before it is sent on, and again before it is stored.
+- `POST /workspaces/{slug}/screens/write` `{question, program?}` streams `SCREEN_EVENTS` (`program` is the screen to change). `screen_delta` carries only whole lines that passed the check. When a line fails, the model is told why and writes once more; `screen_done` carries the complete checked program. If that fails too, `screen_error` says so in one fixed sentence that never quotes the model, and the page keeps the lines that passed. Without a Token Factory key it answers 503 with the reason, and the page offers the prepared screens and the chart builder, which need no key.
 - The names above and the prompt are generated from the web's library by a script into `apps/api/app/prompts/screen_words.json` and `screen_writer.txt`; a test fails when they differ from the library.
 - `GET/POST /workspaces/{slug}/screens`, `DELETE /screens/{id}`: at most 30 kept per owner in one business; seen only by the team or browser that saved them. Each written, saved and deleted screen is a line in the record.
 
@@ -378,3 +378,38 @@ A run that cannot rent (no key, no limit, a guest) still finishes with the other
 ### 9.10 Before it is called working
 
 `make smoke-train` runs a 30-step job on the smallest model as soon as there is GPU credit (at most $1.57 for the job and $0.75 for the endpoint, by the estimate), and answers what no page could: is getting ready billed, does the image read each family on our list, does the endpoint load the LoRA and answer as the training job did, how far off was the estimate. One question it cannot answer, because nothing outside can end a container: whether an endpoint whose container has ended stops costing. Until someone has seen that on a bill it is counted as costing, and such an endpoint is stopped at once. Until it has passed, the page says "not run on Nebius yet", and shows no trained model.
+
+## 10. Outside apps, web search and Nebius tracing
+
+Built and tested against stand-ins; nothing here has run against a real key. `make check-apps` makes one real call to each part that is set up. All of it is off until its keys are in `.env`, and the page then says "Not connected", with the reason.
+
+### 10.1 Sending through Composio
+
+- **Four fixed messages, no agent.** An approved fix can change the order's line in a Google Sheet, open a GitHub to-do, put a follow-up in a calendar and post in a Slack channel. The four tools and every argument stand in one table (`services/connectors/composio.py`); no model chooses a tool or writes an argument. Calls go straight to Composio's address with `httpx`.
+- **Visitor input never leaves.** Only a public demo's own rows may go out, and their text is filled from our templates. An uploaded table, a typed order and a changed row are withheld and stored as `not_sent`, with the reason.
+- **Once, or not at all.** One order goes to one app once. An answer that leaves doubt is `unsure` and is never sent again by itself; only an answer that proves nothing happened may be tried again.
+- **Limits.** `OUTSIDE_SENDS_PER_HOUR` (20) and `OUTSIDE_SENDS_PER_DAY` (75), counted over tries; automatic starts may use half of each, so that a person's click still works. Stop and each app's switch hold everything.
+- **Apps are off** in a demo until someone switches one on; an hour without use puts the demo back.
+
+### 10.2 The web search through Tavily
+
+- Once a day one fixed question per topic, on a short list of official sites. The question holds nothing of the business. Two demos have no topic and are never searched: subscriptions and the hospital.
+- A page that was found is a quote with its site, date and link. It may only **offer** one rule, "ask a person about every <problem>". A person adds it or refuses it. No model reads a found page, and no search result reaches a score, a message or a rule by itself; the dependency checker enforces both.
+- `POST /decisions/{id}/lookup` answers with what is stored, or searches when the topic was not searched that day.
+
+### 10.3 A copy of the steps for Nebius
+
+Every stored step is also sent to Nebius Tracing over gRPC when `NEBIUS_TRACING_KEY` is set: name, time, length, model, tokens and cost, never a prompt, an answer or a row. Our own record stays complete without it.
+
+### 10.4 Addresses
+
+| Address | Answer |
+|---|---|
+| `GET /workspaces/{slug}/apps`, `PUT /workspaces/{slug}/apps/{app}` | `ConnectedApp`; state `on`, `off`, `needs_key`, `failing` or `stand_in` (a simple model answers in place of the NVIDIA one) |
+| `GET /decisions/{id}/messages` | the exact text each app would get, and `why` when it would get none |
+| `GET /workspaces/{slug}/news`, `POST …/news/{find_id}/accept`, `POST …/news/{find_id}/refuse` | the found pages; the last two need `change_rules` |
+| `POST /decisions/{id}/lookup` | `state`: `searched`, `stored`, `no_topic`, `needs_key` or `failed` |
+
+## 11. The demo's week
+
+`make demo-seed` scores each demo business's orders, answers part of them as a person would, runs the workflows and comparisons, and lays the orders over the seven days before. **Only times are moved; no duration, score, answer time or uptime is.** The screens say that these are sample orders. Each business has its own rhythm, limit and rules. What the seed left is stored, and an hour without use puts the demo back to it. How an order truly ended counts once the order is a day old, or as soon as a person says so.
