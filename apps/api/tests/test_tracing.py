@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from sqlalchemy import select
 
 from app.models.entities import Span, StreamDecision, Workspace
+from app.schemas.seed import SeedTemplate
 from app.services import logs, tracing
 from app.services.nebius_llm import LlmUnavailable
 from app.services.tracing import BUFFER_CAP, Recorder, current_trace_id, describe, recorder
@@ -272,7 +273,9 @@ async def test_the_work_done_for_a_business_is_recorded_under_it(api_with_llm: A
     assert await tracing.recorder.business_of({"slug": "no_such"}) is None
 
 
-async def test_a_request_without_steps_is_filed_under_its_business(api: Api) -> None:
+async def test_a_request_without_steps_is_filed_under_its_business(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
     async with api.app.state.sessions() as session:
         mine = Workspace(
             slug="mine",
@@ -291,6 +294,10 @@ async def test_a_request_without_steps_is_filed_under_its_business(api: Api) -> 
     for address in ("workspaces/mine", "decisions/not-an-id", "workspaces/nobody"):
         assert (await api.client.get(f"/api/v1/{address}")).status_code in (404, 422)
     await api.client.get("/api/v1/workspaces/fintech_checkout/apps")
+    scored = await api.client.post(
+        "/api/v1/workspaces/fintech_checkout/score", json={"rows": templates[0].stream[:1]}
+    )
+    await api.client.get(f"/api/v1/decisions/{scored.json()['decisions'][0]['id']}")
     await recorder.flush()
     async with api.app.state.sessions() as session:
         stored = list(await session.scalars(select(Span).where(Span.name == "api_request")))
@@ -299,6 +306,7 @@ async def test_a_request_without_steps_is_filed_under_its_business(api: Api) -> 
     assert by_route["/workspaces/{slug}/apps", 200] == demo
     # An id that is no UUID names no business; that is not an error.
     assert by_route["/decisions/{decision_id}", 422] is None
+    assert by_route["/decisions/{decision_id}", 200] == demo
     private = [row for row in stored if row.workspace_id == mine.id]
     assert [row.attributes["status"] for row in private] == [404]
     # Who may not see the business does not see the request either.

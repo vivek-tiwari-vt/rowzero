@@ -657,3 +657,27 @@ def test_every_seeded_order_has_its_own_line_and_a_demo_shaped_id(templates: lis
     assert len(set(taken)) == len(taken) and min(taken) == 2
     ids = [str(row[t.id_column]) for t in templates for row in t.stream]
     assert all(re.fullmatch(DEMO_ORDER_ID, order) for order in ids) and len(ids) > 1000
+
+
+async def test_by_itself_stops_at_37_a_day_and_goes_again_when_the_hour_is_over(
+    api_apps: Api, fake: FakeComposio, templates: list[SeedTemplate]
+) -> None:
+    await switch_on(api_apps, "chat")
+    assert (await api_apps.client.post(f"{BASE}/automations", json=RULE)).status_code == 201
+    rows = demo_of(templates).stream[:40]
+    await earlier_tries(api_apps, "chat", 37, timedelta(hours=5))
+    await score(api_apps, rows)
+    await sent(api_apps)
+    assert await not_sent(api_apps) == "Not sent: the limit of 37 tries a day for this app is reached."
+    assert not fake.calls
+
+    # A day later the old tries no longer count; then the hour fills and empties again.
+    later = datetime.now(UTC) + timedelta(days=1)
+    api_apps.app.state.sender.clock = lambda: later
+    await score(api_apps, rows)
+    await sent(api_apps)
+    assert len(fake.calls) == 10
+    api_apps.app.state.sender.clock = lambda: later + timedelta(minutes=61)
+    await score(api_apps, rows)
+    await sent(api_apps)
+    assert len(fake.calls) > 10

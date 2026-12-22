@@ -209,3 +209,24 @@ async def test_a_first_worker_that_only_answers_probes_does_not_name_the_engine(
     await gpu.score(bundle_of(templates[0]), templates[0].validation[:2])
     await gpu.probe(2.0)
     assert gpu.engine == "cpu-dev-fallback"
+
+
+async def test_an_nvidia_name_in_a_score_answer_is_kept(
+    worker: Worker, templates: list[SeedTemplate]
+) -> None:
+    """The real worker's answers, renamed on the way back as a worker with the NVIDIA model would name them."""
+    inner = tier("inner", worker).http
+
+    async def renamed(request: httpx.Request) -> httpx.Response:
+        response = await inner.request(
+            request.method, request.url.raw_path.decode(), content=request.content, headers=request.headers
+        )
+        body = response.content.replace(b"cpu-dev-fallback", b"kumo-tabular-small-cpu")
+        return httpx.Response(response.status_code, content=body)
+
+    gpu = GpuClient(
+        [Tier("primary", httpx.AsyncClient(transport=httpx.MockTransport(renamed), base_url="http://w"))],
+        score_timeout_s=3.0,
+    )
+    await gpu.score(bundle_of(templates[0]), templates[0].validation[:2])
+    assert gpu.engine == "kumo-tabular-small-cpu"

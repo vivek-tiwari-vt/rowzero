@@ -117,7 +117,7 @@ async def tavily(checks: Checks, settings: Settings) -> None:
         if results is None:
             raise RuntimeError("the search did not work")
         kept = [find.site for result in results if (find := found(problem, industry, result))]
-        return f"{len(results)} results, {len(kept)} kept from {sorted(set(kept))}, 1 credit used"
+        return f"{len(results)} results, {len(kept)} kept from {sorted(set(kept))}"
 
     await checks.run("tavily", repr(topic.query), search())
     await web.stop()
