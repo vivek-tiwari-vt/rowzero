@@ -2,7 +2,6 @@
 per class, in the task's class order), one amount per row for numbers, or how unusual each row is."""
 
 import asyncio
-import hashlib
 import time
 from collections.abc import Callable
 from typing import Any
@@ -204,9 +203,3 @@ async def timed_answers(model: Model, rows: list[dict[str, Any]]) -> tuple[np.nd
     started = time.perf_counter()
     answers = await model.answers(rows)
     return answers, (time.perf_counter() - started) * 1000 / len(rows)
-
-
-def fingerprint(answers: list[Any]) -> str:
-    """A hash of the exam answers, numbers rounded, to tell whether a model fitted again is the same."""
-    rounded = [a if isinstance(a, str) else f"{float(a):.4f}" for a in answers]
-    return hashlib.sha256("\x1f".join(rounded).encode()).hexdigest()

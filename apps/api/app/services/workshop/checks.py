@@ -14,7 +14,15 @@ from app.schemas.workshop import Exam, Family, Finding, Job, MadeUpReport, MapPo
 from app.services.gpu_client import GpuClient
 from app.services.workshop import made_up
 from app.services.workshop.clean import clean, exam_copy
-from app.services.workshop.exam import answered, built_in_answers, macro_f1, sit, sitting, verdict
+from app.services.workshop.exam import (
+    answered,
+    built_in_answers,
+    fingerprint,
+    macro_f1,
+    sit,
+    sitting,
+    verdict,
+)
 from app.services.workshop.models import (
     NAME_FAMILIES,
     NUMBER_FAMILIES,
@@ -24,7 +32,6 @@ from app.services.workshop.models import (
     Model,
     Nvidia,
     Trained,
-    fingerprint,
     timed_answers,
 )
 from app.services.workshop.pool import MAX_LEARN_ROWS, Pool, Row, Task, prepare
@@ -313,12 +320,16 @@ async def train_job(
     )
 
     exam, said, judged = None, [], None
+    # Every exam row is answered, for the fingerprint; only those with an answer for this job are marked.
+    everything: list[Any] = []
+    if pool.exam:
+        output, ms = await timed_answers(model, [row.masked_payload for row in pool.exam])
+        everything = output.tolist() if job == "new_kind" else answered(task, output)
     sat, truth = sitting(task)
     # No exam for "new_kind": no row says it is of a kind nobody has seen.
     if job != "new_kind" and sat:
-        output, ms = await timed_answers(model, [pool.exam[i].masked_payload for i in sat])
-        exam = sit(task, output, ms, answers)
-        said = answered(task, output)
+        exam = sit(task, output[sat], ms, answers)
+        said = [everything[i] for i in sat]
         if live is None and job == "problem":
             live = await built_in_answers(gpu, pool)
         if live is not None:
@@ -341,5 +352,5 @@ async def train_job(
         exam=exam,
         exam_answers=said,
         verdict=judged,
-        fingerprint=fingerprint(said),
+        fingerprint=fingerprint(everything),
     )

@@ -1,5 +1,6 @@
 """Checks, the pick and the exam, on the real worker's CPU fallback engine."""
 
+import json
 import random
 
 import numpy as np
@@ -11,12 +12,25 @@ from sklearn.metrics import f1_score
 from app.schemas.gpu import FitPredictRequest
 from app.services.gpu_client import GpuClient, WorkerRejected
 from app.services.workshop.checks import FamilyResult, fit_model, pick, summed, train_job
-from app.services.workshop.exam import finish_alone, resampled_scores, verdict
+from app.services.workshop.exam import (
+    answered,
+    fingerprint,
+    finish_alone,
+    resampled_scores,
+    verdict,
+)
 from app.services.workshop.models import Trained
 from app.services.workshop.pool import prepare
 from app.services.workspaces import Rejected
 from tests.conftest import Api
 from tests.test_workshop_rows import make_pool, pool_of, separable
+
+
+async def refitted(task, result, gpu):
+    """The model fitted again from its recipe as a JSON column would hand it back, answering the exam rows."""
+    stored = json.loads(json.dumps(result.recipe))
+    model = await fit_model(task, result.rows, result.answers, stored, gpu)
+    return await model.answers([row.masked_payload for row in task.pool.exam])
 
 
 @pytest.mark.parametrize("slug", ["fintech_checkout", "clinical_readmission"])
@@ -37,16 +51,9 @@ async def test_the_picked_model_beats_always_guessing_the_commonest_problem(api:
     assert {f.family for f in result.families} >= {"nvidia_tabular", "blend", "logistic"}
     assert result.map and len(result.map) <= 300
 
-    again = await fit_model(
-        prepare(pool, "problem", pool.policy.target_column),
-        result.rows,
-        result.answers,
-        result.recipe,
-        api.app.state.gpu,
-    )
-    answers = await again.answers([row.masked_payload for row in pool.exam])
-    classes = list(pool.policy.class_definitions)
-    assert [classes[i] for i in answers.argmax(axis=1)] == result.exam_answers
+    task = prepare(pool, "problem", pool.policy.target_column)
+    again = await refitted(task, result, api.app.state.gpu)
+    assert fingerprint(answered(task, again)) == result.fingerprint
 
 
 async def test_the_pick_never_looks_at_the_exam_answers(gpu: GpuClient) -> None:
@@ -81,8 +88,11 @@ async def test_a_number_column_is_learned_without_reading_itself(gpu: GpuClient)
 
 
 async def test_a_new_kind_detector_is_checked_by_hiding_problems(gpu: GpuClient) -> None:
-    result = await train_job(make_pool(separable(40)), "new_kind", "problem", gpu)
+    pool = make_pool(separable(40), separable(12, seed=2))
+    result = await train_job(pool, "new_kind", "problem", gpu)
     assert result.check.value > 90 and result.exam is None and "line" in result.recipe
+    again = await refitted(prepare(pool, "new_kind", "problem"), result, gpu)
+    assert fingerprint(again.tolist()) == result.fingerprint != fingerprint([])
 
 
 async def test_eight_rows_are_refused_in_plain_words(gpu: GpuClient) -> None:

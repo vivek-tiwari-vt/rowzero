@@ -1,5 +1,6 @@
 """The exam (spec 6.4): rows no model was trained or picked on, scored the way the Arena scores."""
 
+import hashlib
 from collections import Counter
 from typing import Any
 
@@ -29,6 +30,15 @@ def answered(task: Task, answers: np.ndarray) -> list[Any]:
     if task.numeric:
         return [float(a) for a in answers]
     return [task.classes[i] for i in answers.argmax(axis=1)]
+
+
+def fingerprint(answers: list[Any]) -> str:
+    """A hash of a model's answers to all of `pool.exam`, numbers rounded: equal after a faithful refit.
+
+    Every model has one, with or without a sitting; only a pool with no exam rows gives nothing to tell apart.
+    """
+    rounded = [a if isinstance(a, str) else f"{float(a):.4f}" for a in answers]
+    return hashlib.sha256("\x1f".join(rounded).encode()).hexdigest()
 
 
 def macro_f1(truth: list[str], said: list[str]) -> float:
