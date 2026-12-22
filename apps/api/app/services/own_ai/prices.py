@@ -8,7 +8,7 @@ from app.schemas.own_ai import GpuName
 READ_ON = date(2026, 12, 21)
 NEBIUS = "https://docs.nebius.com, without tax"
 TOKEN_FACTORY = "https://docs.nebius.com, the Token Factory figures of docs/09-PLATFORM-SPEC.md 9.5"
-DISK = "https://docs.nebius.com, network SSD, as given in docs/09-PLATFORM-SPEC.md 9.5"
+DISK = "https://docs.nebius.com/compute/resources/pricing"
 
 
 @dataclass(frozen=True)
