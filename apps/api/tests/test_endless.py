@@ -1,10 +1,13 @@
 """What keeps a shared demo usable for weeks: a replay that never ends, and a week that stays this week."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from test_composio import FakeComposio, connected
 
+from app.config import Settings
 from app.models.entities import (
     Activity,
     AutomationRule,
@@ -19,10 +22,15 @@ from app.schemas.seed import SeedTemplate
 from app.services import replay_rows
 from app.services.access import GUEST
 from app.services.activity import record, utc
+from app.services.connectors import outside
+from app.services.gpu_client import GpuClient
+from app.services.own_ai.store import _from_orders
 from app.services.restore import seeded_state
-from app.services.sample_week import keep_week
+from app.services.sample_week import belongings, keep_week
 from app.services.stream_manager import StreamManager
 from app.services.tracing import recorder
+from app.services.workshop.pool import collect, key
+from app.services.workspaces import active_policy
 from conftest import Api
 
 V1 = "/api/v1"
@@ -241,3 +249,226 @@ async def test_a_demo_that_is_being_seeded_is_not_put_back(api: Api) -> None:
     assert await rules() == 1
     await api.app.state.heartbeat.beat(datetime.now(UTC) + timedelta(hours=25))
     assert await rules() == 0
+
+
+async def test_a_replay_nobody_watches_stops_where_its_round_ends(api: Api) -> None:
+    streams = api.app.state.streams
+    jump(api, 198)
+    await streams.control(SHOP, "start", 1)
+    async with asyncio.timeout(10):
+        await streams.stream(SHOP).task
+    assert streams.stream(SHOP).position == 200
+
+    queue = streams.subscribe(SHOP)
+    jump(api, 399)
+    await streams.control(SHOP, "start", 1)
+    async with asyncio.timeout(10):
+        for _ in range(3):
+            while (await queue.get())[0] != "decision_created":
+                pass
+    assert streams.stream(SHOP).position >= 402 and streams.stream(SHOP).running
+    streams.unsubscribe(SHOP, queue)
+    await streams.stop(SHOP)
+
+
+async def names_by_time(api: Api) -> list[str]:
+    async with api.app.state.sessions() as session:
+        query = select(StreamDecision.external_row_id).order_by(StreamDecision.created_at)
+        return list(await session.scalars(query))
+
+
+async def test_later_orders_stay_after_the_seeded_ones(api: Api, templates: list[SeedTemplate]) -> None:
+    await seeded_demo(api, templates)
+    await api.app.state.streams.step(SHOP)
+    before = await names_by_time(api)
+    assert await move(api, 9) == SHOP
+    assert await names_by_time(api) == before
+
+
+async def test_one_demo_that_cannot_be_moved_does_not_stop_the_others(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    await seeded_demo(api, templates)
+    async with api.app.state.sessions() as session:
+        first = await business(session, OTHER)  # before the shop by name
+        session.add(DemoSeed(workspace_id=first.id, state={"last_order": "broken"}))
+        await session.commit()
+    assert await move(api, 9) == SHOP
+
+
+async def visitors_orders(api: Api, count: int) -> list[str]:
+    return [(await api.app.state.streams.step(SHOP)).external_row_id for _ in range(count)]
+
+
+async def test_visitors_orders_above_the_limit_go_before_the_week_moves(
+    api: Api, templates: list[SeedTemplate], monkeypatch
+) -> None:
+    await seeded_demo(api, templates)
+    seeded = await names_by_time(api)
+    await visitors_orders(api, 3)
+    monkeypatch.setattr(replay_rows, "MAX_ROWS", 10)
+    assert await move(api, 9) == SHOP
+    assert await names_by_time(api) == seeded
+
+
+async def test_the_limit_holds_within_the_week_too_and_a_few_go_at_a_time(
+    api: Api, templates: list[SeedTemplate], monkeypatch
+) -> None:
+    await seeded_demo(api, templates)
+    seeded = await names_by_time(api)
+    later = await visitors_orders(api, 3)
+    monkeypatch.setattr(replay_rows, "MAX_ROWS", 10)
+    monkeypatch.setattr(replay_rows, "BATCH", 2)
+
+    async def drop() -> list[str]:
+        async with api.app.state.sessions() as session:
+            await replay_rows.drop_old(session, await business(session), 200, datetime.now(UTC))
+            await session.commit()
+        return await names_by_time(api)
+
+    assert await drop() == seeded + later  # recent orders stay below the ceiling
+    monkeypatch.setattr(replay_rows, "CEILING_ROWS", 100)
+    assert await drop() == seeded + later[2:]
+    assert await drop() == seeded
+
+
+async def test_the_newest_seeded_order_is_never_removed(
+    api: Api, templates: list[SeedTemplate], monkeypatch
+) -> None:
+    ids = await seeded_demo(api, templates)
+    monkeypatch.setattr(replay_rows, "MAX_ROWS", 1)
+    async with api.app.state.sessions() as session:
+        workspace = await business(session)
+        await replay_rows.drop_old(session, workspace, 200, datetime.now(UTC) + timedelta(days=9))
+        await session.commit()
+        assert list(await session.scalars(select(StreamDecision.id))) == ids[-1:]
+
+
+async def steps_of(api: Api, ids: list[uuid.UUID]) -> int:
+    async with api.app.state.sessions() as session:
+        workspace = await business(session)
+        orders = list(await session.scalars(select(StreamDecision).where(StreamDecision.id.in_(ids))))
+        found = await belongings(session, workspace, orders)
+        return sum(name == "started_at" for rows in found.values() for _, name in rows)
+
+
+async def test_the_retention_keeps_every_step_of_the_seed_and_no_later_one(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    ids = await seeded_demo(api, templates)
+    async with api.app.state.sessions() as session:
+        await session.execute(delete(DemoSeed))
+        await session.commit()
+    # A correction is a request of its own: its steps carry no order id.
+    order = await api.client.get(f"{V1}/decisions/{ids[0]}")
+    reply = await api.client.post(
+        f"{V1}/decisions/{ids[0]}/feedback", json={"corrected_label": order.json()["predicted_class"]}
+    )
+    assert reply.status_code == 200, reply.text
+    await recorder.flush()
+    async with api.app.state.sessions() as session:
+        workspace = await business(session)
+        state = await seeded_state(session, workspace) | {"last_order": str(ids[-1])}
+        session.add(DemoSeed(workspace_id=workspace.id, state=state))
+        await session.commit()
+    # Long after the seed: more than the hour a seed takes to answer an order.
+    async with api.app.state.sessions() as session:
+        for span in await session.scalars(select(Span)):
+            span.started_at -= timedelta(hours=2)
+        for one in await session.scalars(select(StreamDecision)):
+            one.created_at -= timedelta(hours=2)
+        await session.commit()
+    seeded = await steps_of(api, ids)
+    await visitors_orders(api, 2)
+    await recorder.flush()
+    async with api.app.state.sessions() as session:
+        later = set(await session.scalars(select(StreamDecision.id))) - set(ids)
+    assert await steps_of(api, list(later))
+    await api.app.state.heartbeat.tidy(datetime.now(UTC) + timedelta(days=9))
+    assert await steps_of(api, ids) == seeded
+    assert await steps_of(api, list(later)) == 0
+
+
+async def test_a_moved_week_brings_nothing_back_as_unread(api: Api, templates: list[SeedTemplate]) -> None:
+    ids = await seeded_demo(api, templates)
+
+    async def say() -> None:
+        async with api.app.state.sessions() as session:
+            decision = await session.get(StreamDecision, ids[0])
+            record(session, "approval_needed", GUEST, await business(session), decision)
+            await session.commit()
+
+    async def unread(since: datetime) -> int:
+        reply = await api.client.get(f"{V1}/notifications", params={"since": since.isoformat()})
+        return reply.json()["unread"]
+
+    async with api.app.state.sessions() as session:
+        for line in await session.scalars(select(Activity)):
+            line.created_at -= timedelta(days=3)
+        for one in await session.scalars(select(StreamDecision)):
+            one.created_at -= timedelta(days=3)
+        for span in await session.scalars(select(Span)):
+            span.started_at -= timedelta(days=3)
+            span.created_at -= timedelta(days=3)
+        await session.commit()
+    seen = datetime.now(UTC) - timedelta(days=1)
+    assert await unread(seen) == 0
+    state = api.app.state
+    assert await keep_week(state.sessions, state.streams, datetime.now(UTC)) == SHOP
+    assert await unread(seen) == 0
+    await say()
+    assert await unread(seen) == 1
+
+
+async def test_a_second_round_teaches_each_thing_once(settings: Settings, gpu: GpuClient) -> None:
+    async with connected(settings, gpu, FakeComposio()) as api:
+        streams = api.app.state.streams
+        async with api.app.state.sessions() as session:
+            workspace = await business(session, OTHER)
+
+        async def stepped(position: int) -> StreamDecision:
+            stream = streams.stream(OTHER)
+            stream.position, stream.restored = position, True
+            made = await streams.step(OTHER)
+            async with api.app.state.sessions() as session:
+                return await session.get(StreamDecision, made.id)
+
+        position = 0
+        while not (first := await stepped(position)).recommended_action:
+            position += 1
+        await stepped(199)  # the next round is added
+        again = await stepped(200 + position)
+        assert again.external_row_id != first.external_row_id
+        async with api.app.state.sessions() as session:
+            pool = await collect(session, workspace, await active_policy(session, workspace))
+            wanted = key(first.masked_payload, pool.kinds)
+            learned = [r for r in pool.rows if key(r.values, pool.kinds) == wanted]
+            assert len([r for r in learned if r.origin == "known_outcome"]) == 1
+            first.recommended_action = first.recommended_action or again.recommended_action
+            lines = [await outside.line_of(session, one, workspace) for one in (first, again)]
+            assert lines[0] == lines[1]
+
+
+async def test_orders_that_look_alike_and_ended_differently_are_both_learned(api: Api) -> None:
+    rows = await rows_of(api)
+    one, two = rows[0], next(r for r in rows if r.ground_truth_label != rows[0].ground_truth_label)
+    async with api.app.state.sessions() as session:
+        stored = await session.get(WorkspaceRow, two.id)
+        stored.masked_payload = one.masked_payload | {"shipment_id": stored.external_row_id}
+        await session.commit()
+    for position in (one.position, two.position):
+        jump(api, position)
+        await api.app.state.streams.step(SHOP)
+    async with api.app.state.sessions() as session:
+        workspace = await business(session)
+        pool = await collect(session, workspace, await active_policy(session, workspace))
+    ended = {r.label for r in pool.rows if r.origin == "known_outcome"}
+    assert {one.ground_truth_label, two.ground_truth_label} <= ended
+
+
+async def test_notes_that_came_again_are_gathered_once(api: Api) -> None:
+    async with api.app.state.sessions() as session:
+        workspace = await business(session, "saas_churn_guard")
+        once = await _from_orders(session, workspace, 5000)
+        await replay_rows.add_round(session, workspace, 200)
+        assert await _from_orders(session, workspace, 5000) == once

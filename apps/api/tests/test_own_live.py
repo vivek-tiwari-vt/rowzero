@@ -12,7 +12,7 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from test_access import add_business, browser, sign_up
 
 from app.config import Settings
@@ -22,6 +22,7 @@ from app.services.gpu_client import GpuClient
 from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.ready_made import PROJECTS
 from app.services.seeder import load_templates
+from app.services.tracing import recorder
 from conftest import DATASETS_DIR, Api, ScriptedTokenFactory, running
 from tests.fakes import FakeCloud
 from tests.test_nebius_cloud import FakeS3
@@ -414,8 +415,8 @@ async def test_the_ready_made_project_is_open_to_everyone_and_can_only_be_looked
         assert checks.pop("enough_rows") == "caution", "the stand-in is small"
         assert len(checks) == 5 and set(checks.values()) == {"passed"} and "beats_guess" in checks
         exam = f"{V1}/own-ai/{own}/exam"
-        rows = (await guest.get(exam, params={"model_id": model["id"], "limit": 5})).json()
-        assert len(rows) == 5 and all(
+        rows = (await guest.get(exam, params={"model_id": model["id"], "limit": 240})).json()
+        assert len(rows) == card["exam_rows"] and all(
             row["before"] is None and row["is_right_before"] is None for row in rows
         )
         assert any(row["is_right_after"] for row in rows)
@@ -427,6 +428,12 @@ async def test_the_ready_made_project_is_open_to_everyone_and_can_only_be_looked
         copied = await guest.post(f"{V1}/own-ai/{own}/copy")
         assert copied.status_code == 201 and copied.json()["examples"] > 100, copied.text
         assert (await browser(api).get(f"{V1}/own-ai/{copied.json()['id']}")).status_code == 404
+        # The card says what the live model learned from, whatever became of the examples since.
+        async with api.app.state.sessions() as session:
+            await session.execute(delete(OwnExample).where(OwnExample.answer == PROJECTS[0]["answers"][0]))
+            await session.commit()
+        again = (await guest.get(f"{V1}/own-ai/sort-customer-messages/card")).json()
+        assert again["learned_by_answer"] == card["learned_by_answer"]
 
 
 async def test_removing_a_business_or_an_old_sample_team_takes_its_own_ais(app: Api) -> None:
@@ -445,3 +452,63 @@ async def test_removing_a_business_or_an_old_sample_team_takes_its_own_ais(app: 
         await remove_expired_demo_teams(session, later)
         for table in (OwnAi, OwnExample, OwnModel, WorkflowRun):
             assert await session.scalar(select(func.count()).select_from(table)) == 0, table.__name__
+
+
+async def test_the_exam_shows_what_training_changed_first(app: Api) -> None:
+    guest = browser(app)
+    own = await make(guest)
+
+    def row(key: str, answer: str, before: str, after: str) -> dict[str, str]:
+        return {"id": key, "question": key, "answer": answer, "before": before, "after": after}
+
+    exam = [row("a", "x", "x", "x"), row("b", "x", "y", "x"), row("c", "x", "x", "y")]
+    second = {"votes": {"b": "new", "c": "start"}}
+    async with app.app.state.sessions() as session:
+        results = {"exam": {"before": 50}, "second_ai": second}
+        model = OwnModel(
+            own_ai_id=uuid.UUID(own),
+            number=1,
+            way="instructions",
+            recipe={},
+            status="tested",
+            results=results,
+            exam_answers=exam,
+        )
+        session.add(model)
+        await session.commit()
+
+    async def shown() -> list[dict[str, Any]]:
+        reply = await guest.get(f"{V1}/own-ai/{own}/exam", params={"model_id": str(model.id)})
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+
+    found = [(r["question"], r["is_right_before"], r["is_right_after"], r["vote"]) for r in await shown()]
+    assert found == [("b", False, True, None), ("c", True, False, None), ("a", True, True, None)]
+    async with app.app.state.sessions() as session:
+        (await session.get(OwnAi, uuid.UUID(own))).kind = "write"
+        await session.commit()
+    found = [(r["question"], r["is_right_before"], r["is_right_after"], r["vote"]) for r in await shown()]
+    assert found == [("b", None, None, "new"), ("c", None, None, "start"), ("a", None, None, None)]
+
+
+async def test_the_steps_of_a_private_training_run_are_its_owners(app: Api) -> None:
+    guest, other = browser(app), browser(app)
+    own = await make(guest, rows=ROWS[:7])  # too few: the run fails
+    started = await guest.post(f"{V1}/own-ai/{own}/train", json={"ways": ["simple"], "approved_limit_usd": 0})
+    assert started.status_code == 202, started.text
+    run = await until(guest, started.json()["id"], "failed", "needs_you", "done")
+    assert run["status"] == "failed"
+    await recorder.flush()
+
+    async def seen(by: httpx.AsyncClient) -> tuple[int, list[str]]:
+        found = (await by.get(f"{V1}/observability")).json()
+        listed = [r["workflow"] for r in found["failed"] + found["slowest"]]
+        return (await by.get(f"{V1}/runs/{run['trace_id']}")).status_code, listed
+
+    status, listed = await seen(guest)
+    assert status == 200 and "train_own_ai" in listed
+    status, listed = await seen(other)
+    assert status == 404 and "train_own_ai" not in listed
+    # Removing the AI removes its runs, and with them what said whose the steps were.
+    assert (await guest.delete(f"{V1}/own-ai/{own}")).status_code == 204
+    assert (await seen(other))[0] == 404

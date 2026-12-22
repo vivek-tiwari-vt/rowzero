@@ -4,6 +4,7 @@ Health samples, uptime, response times and model scores are not touched: they st
 """
 
 import json
+import logging
 import random
 import uuid
 from bisect import bisect_left
@@ -11,7 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from itertools import accumulate
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import (
@@ -26,7 +27,8 @@ from app.models.entities import (
     WorkflowRun,
     Workspace,
 )
-from app.services.activity import utc
+from app.services.activity import LONGEST_LAG, utc
+from app.services.replay_rows import drop_old
 from app.services.restore import is_idle, public_demos, seeded_state
 from app.services.stream_manager import StreamManager
 from app.services.workshop.pool import CORRECTIONS
@@ -34,9 +36,8 @@ from app.services.workspaces import Conflict
 
 # Just under seven days, so that no step is already older than the seven the record keeps.
 WINDOW = timedelta(days=6, hours=20)
-# A seed answers its orders minutes after scoring them. A longer wait would pin the week to that moment.
-LONGEST_LAG = timedelta(hours=1)
 SEED = "rowzero-week"
+logger = logging.getLogger(__name__)
 
 
 def hours(quiet: float, **busy: tuple[range, float]) -> list[float]:
@@ -168,23 +169,35 @@ async def keep_week(
 ) -> str | None:
     """For the heartbeat: a seeded demo that is idle, and whose newest seeded order is more than a day old,
     moves all its orders and what belongs to them forward by whole days. One business at a time, never while
-    it replays or a workflow of it is open. Returns the slug of the one that moved.
+    it replays or a workflow of it is open. Returns the slug of the one that moved. A business that cannot
+    be moved is logged and does not stop the others.
     """
     async with sessions() as session:
-        for workspace in await public_demos(session):
-            stored = await session.scalar(select(DemoSeed.state).where(DemoSeed.workspace_id == workspace.id))
-            seeded = (stored or {}).get("last_order")
-            if not seeded or streams.stream(workspace.slug).running:
-                continue
-            # Holding the lock, no order can be checked while the others move.
-            async with streams.stream(workspace.slug).lock:
-                if await _move(session, workspace, uuid.UUID(seeded), now):
-                    await session.commit()
-                    return workspace.slug
+        demos = [(workspace.id, workspace.slug) for workspace in await public_demos(session)]
+    for workspace_id, slug in demos:
+        if streams.stream(slug).running:
+            continue
+        try:
+            async with sessions() as session:
+                stored = await session.scalar(select(DemoSeed).where(DemoSeed.workspace_id == workspace_id))
+                if not stored or "last_order" not in stored.state:
+                    continue
+                workspace = await session.get(Workspace, workspace_id)
+                originals = streams.originals.get(workspace.industry_template)
+                # Holding the lock, no order can be checked while the others move.
+                async with streams.stream(slug).lock:
+                    if await _move(session, workspace, stored, originals, now):
+                        await session.commit()
+                        return slug
+        except Exception:
+            logger.exception("The week of %s could not be moved", slug)
     return None
 
 
-async def _move(session: AsyncSession, workspace: Workspace, seeded: uuid.UUID, now: datetime) -> bool:
+async def _move(
+    session: AsyncSession, workspace: Workspace, stored: DemoSeed, originals: int | None, now: datetime
+) -> bool:
+    seeded = uuid.UUID(stored.state["last_order"])
     newest_seeded = await session.scalar(select(StreamDecision.created_at).where(StreamDecision.id == seeded))
     if newest_seeded is None or now - utc(newest_seeded) <= timedelta(days=1):
         return False
@@ -193,6 +206,15 @@ async def _move(session: AsyncSession, workspace: Workspace, seeded: uuid.UUID, 
     )
     if not await is_idle(session, workspace, now) or await session.scalar(open_run.limit(1)):
         return False
+    newest = await session.scalar(
+        select(func.max(StreamDecision.created_at)).where(StreamDecision.workspace_id == workspace.id)
+    )
+    # Cheap, before everything is loaded: a visitor's order of the last day rules a move out.
+    if now - utc(newest) < timedelta(days=1):
+        return False
+    # Moved orders are recent again, so the cap has to apply before the move.
+    if originals:
+        await drop_old(session, workspace, originals, now, moving=True)
     orders = list(
         await session.scalars(select(StreamDecision).where(StreamDecision.workspace_id == workspace.id))
     )
@@ -204,11 +226,13 @@ async def _move(session: AsyncSession, workspace: Workspace, seeded: uuid.UUID, 
         if getattr(row, name)
     ]
     # Whole days, so each hour keeps its orders; counted from the latest of all, so nothing is in the future.
-    days = timedelta(days=(now - max(utc(getattr(row, name)) for row, name in moving)).days)
-    if days < timedelta(days=1):
+    days = (now - max(utc(getattr(row, name)) for row, name in moving)).days
+    if days < 1:
         return False
     for row, name in moving:
-        setattr(row, name, utc(getattr(row, name)) + days)
+        setattr(row, name, utc(getattr(row, name)) + timedelta(days=days))
+    # Kept so that what a person has seen is not unread again (`activity.notifications`).
+    stored.state = stored.state | {"moves": [*stored.state.get("moves", []), [now.isoformat(), days]]}
     return True
 
 
@@ -240,8 +264,20 @@ async def belongings(
     # A workflow run that answered many orders belongs to none of them.
     for run in await rows(WorkflowRun):
         traces.pop(run.trace_id, None)
-    # A request with no steps of its own, such as a decline, is stored without its business.
-    spans = select(Span).where(or_(Span.workspace_id == workspace.id, Span.trace_id.in_(traces)))
+    # A request with no steps of its own, such as a decline, is stored without its business. Found by
+    # subqueries: one bound value per order is more than a database takes.
+    mine = workspace.id
+    spans = select(Span).where(
+        or_(
+            Span.workspace_id == mine,
+            Span.trace_id.in_(select(StreamDecision.trace_id).where(StreamDecision.workspace_id == mine)),
+            Span.trace_id.in_(
+                select(Activity.trace_id).where(
+                    Activity.workspace_id == mine, Activity.decision_id.is_not(None)
+                )
+            ),
+        )
+    )
     for span in await session.scalars(spans):
         order_id = span.decision_id if span.decision_id in ids else traces.get(span.trace_id)
         if order_id:

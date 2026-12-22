@@ -77,6 +77,11 @@ async def next_order(api: Api) -> StreamDecision:
 async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     for _ in range(5):
         await next_order(api)
+    # A typed order: it is tried, and how it ended is not known.
+    async with api.app.state.sessions() as session:
+        typed = dict((await session.scalar(select(StreamDecision))).masked_payload)
+    typed = {name: value * 1.5 if isinstance(value, float) else value for name, value in typed.items()}
+    assert (await api.client.post(f"{BASE}/score", json={"rows": [typed]})).status_code == 200
     queue = api.app.state.streams.subscribe(HOSPITAL)
     made = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
     events = await watch_until(queue, "train_models")
@@ -90,7 +95,7 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
     assert "nvidia_tabular" not in found["train_models"]["families"]
     # Of the five orders answered before the run, four are learned from; the newest and the later one are tried.
     trial = found["trial_run"]
-    assert trial["orders"] == trial["known"] == 2 and trial["right_after"] == trial["right_before"] == 2
+    assert (trial["orders"], trial["known"]) == (3, 2) and trial["right_after"] == trial["right_before"] == 2
     offered = {(o["job"], o["target"]) for o in found["go_live"]["live"]}
     assert offered and len(offered) + len(found["go_live"]["kept"]) == len(found["compare_models"]["picked"])
 

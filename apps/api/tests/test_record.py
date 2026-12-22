@@ -294,7 +294,7 @@ def test_the_overview_matches_a_brute_force_count(runs: list, hours: int) -> Non
         errors = int(server_error) + int(child and child_fails)
         expected.append((name, ms, child, errors, started))
 
-    got = observability.figures(spans, hours, NOW, ({}, {}))
+    got = observability.figures(spans, hours, NOW, ({}, {}), observability.shown_of(spans))
 
     orders = [ms for name, ms, *_ in expected if name == "check_order"]
     assert got.orders == len(orders)
