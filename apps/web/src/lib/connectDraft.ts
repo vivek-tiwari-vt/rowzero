@@ -1,8 +1,5 @@
 import type { ColumnProfile, IngestResponse, VisionDraft } from "./api/types.ts";
-import type { Segment } from "./chartData.ts";
-import { integer } from "./format.ts";
 import { parseMoney } from "./money.ts";
-import { classIdentity, classToken, type SeriesKey } from "./palette.ts";
 
 export type Cell = string | number;
 export type Row = Record<string, unknown>;
@@ -198,7 +195,8 @@ export type Action =
   | { type: "removeClass"; id: number }
   | { type: "tag"; row: number; classId: number | null }
   | { type: "name"; text: string }
-  | { type: "policy"; text: string };
+  | { type: "policy"; text: string }
+  | { type: "describe"; column: string; text: string };
 
 export function reduce(state: Draft, action: Action): Draft {
   switch (action.type) {
@@ -253,6 +251,8 @@ export function reduce(state: Draft, action: Action): Draft {
       return { ...state, name: action.text };
     case "policy":
       return { ...state, policy: action.text };
+    case "describe":
+      return { ...state, columns: state.columns.map((column) => (column.name === action.column ? { ...column, description: action.text } : column)) };
   }
 }
 
@@ -269,16 +269,16 @@ export const costOf = (text: string): number | null => (text.trim() === "" ? 0 :
 
 /** The first thing wrong with the schema step, in the API's own terms, or null. */
 export function checkSchema(draft: Draft): string | null {
-  if (!draft.target) return "Choose the target column.";
+  if (!draft.target) return "Choose the column it should work out.";
   const value = draft.columns.find((column) => column.name === draft.valueColumn);
-  if (!value) return "Choose the value-at-risk column.";
-  if (value.kind !== "numeric") return "The value-at-risk column must be numeric.";
+  if (!value) return "Choose the column that holds the money.";
+  if (value.kind !== "numeric") return "The money column must hold numbers.";
   const levers = Object.entries(draft.levers);
-  if (levers.length < MIN_LEVERS) return `Mark at least ${MIN_LEVERS} lever column.`;
+  if (levers.length < MIN_LEVERS) return `Mark at least ${MIN_LEVERS} column that a fix can change.`;
   for (const [column, options] of levers) {
-    if (options.length < MIN_LEVER_OPTIONS) return `Lever ${column} needs at least ${MIN_LEVER_OPTIONS} options.`;
+    if (options.length < MIN_LEVER_OPTIONS) return `${column} needs at least ${MIN_LEVER_OPTIONS} choices.`;
     const bad = options.find((option) => costOf(option.cost) === null);
-    if (bad) return `Check the unit cost of ${column} ${bad.value}.`;
+    if (bad) return `Check the cost of ${column} ${bad.value}.`;
   }
   return null;
 }
@@ -292,22 +292,22 @@ export const tagged = (draft: Draft): number => Object.keys(draft.tags).length;
 /** The first thing wrong before Launch, or null. `taken` are the slugs that already exist. */
 export function checkLaunch(draft: Draft, taken: readonly string[]): string | null {
   const name = draft.name.trim();
-  if (!name) return "Name the workspace.";
+  if (!name) return "Give your data a name.";
   if (name.length > NAME_MAX) return `The name can be at most ${NAME_MAX} characters.`;
   const slug = slugify(name);
   if (!SLUG.test(slug)) return "Start the name with a letter and use at least three letters or digits.";
-  if (taken.includes(slug)) return "A workspace with this name already exists. Choose another name.";
+  if (taken.includes(slug)) return "That name is taken. Choose another one.";
   const names = draft.classes.map((item) => item.name.trim());
-  if (draft.classes.length < MIN_CLASSES) return `Describe at least ${MIN_CLASSES} classes.`;
-  if (names.some((item) => item === "")) return "Give every class a name.";
-  if (new Set(names).size !== names.length) return "Class names must be different.";
-  if (!draft.classes.some((item) => item.safe)) return "Mark at least one class as safe.";
+  if (draft.classes.length < MIN_CLASSES) return `Describe at least ${MIN_CLASSES} kinds of outcome.`;
+  if (names.some((item) => item === "")) return "Give every outcome a name.";
+  if (new Set(names).size !== names.length) return "Outcome names must be different.";
+  if (!draft.classes.some((item) => item.safe)) return "Mark at least one outcome that needs nothing.";
   if (draft.kind === "image") {
     const count = tagged(draft);
-    if (count < MIN_ANCHORS) return `Tag at least ${MIN_ANCHORS} rows with a class.`;
-    if (count > MAX_ANCHORS) return `Tag at most ${MAX_ANCHORS} rows.`;
+    if (count < MIN_ANCHORS) return `Say the outcome of at least ${MIN_ANCHORS} rows.`;
+    if (count > MAX_ANCHORS) return `Say the outcome of at most ${MAX_ANCHORS} rows.`;
   }
-  if (!draft.policy.trim()) return "Write the policy.";
+  if (!draft.policy.trim()) return "Write what trouble looks like.";
   return null;
 }
 
@@ -344,30 +344,4 @@ export function errorHome(error: { status: number; detail: string }): "name" | "
 }
 
 export const cellText = (value: unknown): string =>
-  value === null || value === undefined || value === "" ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
-
-/** The colour each named class will wear on the workspace: safe classes grey, the others in the order they are listed. */
-export function classColours(draft: Pick<Draft, "classes">): (name: string) => SeriesKey {
-  const named = draft.classes.filter((item) => item.name.trim() !== "");
-  const identity = classIdentity(
-    named.map((item) => item.name.trim()),
-    named.filter((item) => item.safe).map((item) => item.name.trim()),
-  );
-  return (name) => classToken(identity, name.trim());
-}
-
-/** Sample rows per class, read off the target column: the rows that become anchors. */
-export function sampleBalance(draft: Pick<Draft, "classes" | "rows" | "target">): Segment[] {
-  const colour = classColours(draft);
-  const counts = new Map<string, number>();
-  for (const row of draft.rows) {
-    const value = draft.target === null ? undefined : row[draft.target];
-    if (typeof value === "string" || typeof value === "number") counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
-  }
-  return draft.classes
-    .filter((item) => item.name.trim() !== "")
-    .map((item) => {
-      const count = counts.get(item.name.trim()) ?? 0;
-      return { key: String(item.id), label: item.name.trim(), value: count, token: colour(item.name), text: integer(count) };
-    });
-}
+  value === null || value === undefined || value === "" ? "Empty" : typeof value === "object" ? JSON.stringify(value) : String(value);

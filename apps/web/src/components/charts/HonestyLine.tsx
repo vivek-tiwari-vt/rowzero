@@ -1,6 +1,7 @@
 "use client";
 
 import { CHART_HEIGHT, edgeOf, type HonestyPoint } from "@/lib/charts";
+import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
 import { drawWave } from "@/lib/motion";
 import { linear, squareRoot } from "@/lib/scale";
@@ -16,7 +17,7 @@ const RIGHT = 16;
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
 
 /** How sure it said it was against how often it was right. Both are fractions of 1. */
-export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { points: readonly HonestyPoint[]; height?: number; onPick?: (id: string) => void }) {
+export function HonestyLine({ points, height = CHART_HEIGHT.mid, chosen = -1, onPick }: { points: readonly HonestyPoint[]; height?: number; chosen?: number; onPick?: (index: number) => void }) {
   const known = points.filter((point): point is HonestyPoint & { was: number } => point.was !== null && point.count > 0).sort((a, b) => a.said - b.said);
   const radius = squareRoot([0, Math.max(0, ...known.map((point) => point.count))], [0, 10]);
 
@@ -73,8 +74,8 @@ export function HonestyLine({ points, height = CHART_HEIGHT.mid, onPick }: { poi
                   count={known.length}
                   content={{ label, rows: [{ label: "Right", value: formatAs("percent", point.was), color: "series-1" }, { label: "Times", value: formatAs("count", point.count) }] }}
                   tips={tips}
-                  onPick={onPick && (() => onPick(label))}
-                  className="hit-dot move draw-pop absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-series-1"
+                  onPick={onPick && (() => onPick(points.indexOf(point)))}
+                  className={cn("hit-dot move draw-pop absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-series-1", chosen >= 0 && chosen !== points.indexOf(point) && "opacity-30")}
                   style={{ left: x(point.said), top: y(point.was), width: size, height: size, boxShadow: "0 0 0 2px var(--bg-panel)", ...drawWave(point.said) }}
                 />
               );

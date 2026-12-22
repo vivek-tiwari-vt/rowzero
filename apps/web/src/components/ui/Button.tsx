@@ -1,7 +1,8 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import Link from "next/link";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
@@ -16,6 +17,17 @@ const VARIANT: Record<ButtonVariant, string> = {
   "outline-warn": "border border-warn text-warn hover:bg-warn-bg disabled:border-strong disabled:text-muted disabled:hover:bg-transparent",
   danger: "text-secondary hover:bg-critical-bg hover:text-critical disabled:text-muted disabled:hover:bg-transparent disabled:hover:text-muted",
 };
+
+const BASE = "press hit inline-flex h-control shrink-0 whitespace-nowrap min-w-control select-none items-center justify-center gap-2 rounded-md px-3 text-base font-medium";
+
+/** A link that looks like a button, for going somewhere. */
+export function ButtonLink({ href, variant = "quiet", className, children }: { href: string; variant?: ButtonVariant; className?: string; children: ReactNode }) {
+  return (
+    <Link href={href} className={cn(BASE, VARIANT[variant], className)}>
+      {children}
+    </Link>
+  );
+}
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -33,7 +45,8 @@ export function Button({ variant = "ghost", pending = false, icon, className, ch
       aria-disabled={pending || undefined}
       onClick={pending ? undefined : onClick}
       className={cn(
-        "press hit inline-flex h-control shrink-0 whitespace-nowrap min-w-control select-none items-center justify-center gap-2 rounded-md px-3 text-base font-medium disabled:cursor-not-allowed",
+        BASE,
+        "disabled:cursor-not-allowed",
         VARIANT[variant],
         pending && !icon && "words-away",
         className,

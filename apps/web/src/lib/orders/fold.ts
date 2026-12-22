@@ -5,7 +5,7 @@ export type Line<T> = { kind: "row"; row: T } | { kind: "fold"; id: string; rows
 
 /**
  * Three or more ordinary rows in a row become one line; an open fold is followed by its rows. A fold is named by its
- * last row, so it stays the same fold while new rows arrive on top.
+ * last row and is open while any of its rows is in `opened`, so it stays open when rows join it at either end.
  */
 export function fold<T extends { id: string }>(rows: readonly T[], isOrdinary: (row: T) => boolean, opened: ReadonlySet<string> = new Set()): Line<T>[] {
   const lines: Line<T>[] = [];
@@ -13,7 +13,7 @@ export function fold<T extends { id: string }>(rows: readonly T[], isOrdinary: (
   const flush = () => {
     if (run.length >= FOLD_AT) {
       const id = run[run.length - 1]!.id;
-      const open = opened.has(id);
+      const open = run.some((row) => opened.has(row.id));
       lines.push({ kind: "fold", id, rows: run, open });
       if (open) lines.push(...run.map((row) => ({ kind: "row" as const, row })));
     } else lines.push(...run.map((row) => ({ kind: "row" as const, row })));
@@ -28,4 +28,14 @@ export function fold<T extends { id: string }>(rows: readonly T[], isOrdinary: (
   }
   flush();
   return lines;
+}
+
+/** `opened` after a press on a fold: all of its rows go in or come out. */
+export function toggleFold(opened: ReadonlySet<string>, line: { rows: readonly { id: string }[]; open: boolean }): ReadonlySet<string> {
+  const next = new Set(opened);
+  for (const { id } of line.rows) {
+    if (line.open) next.delete(id);
+    else next.add(id);
+  }
+  return next;
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { CHART_HEIGHT, type ChartBase, type Reference, type Series } from "@/lib/charts";
+import type { PlacedMoment } from "@/lib/layout/moments";
+import type { Reading } from "@/lib/stretch";
 import type { TrendData } from "@/lib/trendLayout";
 import { Plot } from "./Plot";
 import { TrendLegend } from "./TrendLegend";
@@ -10,6 +12,8 @@ export interface TrendProps extends ChartBase {
   labels: readonly string[];
   series: readonly Series[];
   reference?: Reference;
+  reading?: Reading;
+  moments?: readonly PlacedMoment[];
   /** `onPick` receives the label of the point. */
   onPick?: (id: string) => void;
 }
@@ -19,11 +23,9 @@ export function TrendChart(props: TrendProps & Pick<TrendData, "kind" | "range">
   const height = props.height ?? CHART_HEIGHT.mid;
   return (
     <Plot>
-      {(width) => (
+      {(width, tips) => (
         <div className="trend">
-          <div className="relative" style={{ height }}>
-            <TrendSurface {...props} width={width} height={height} />
-          </div>
+          <TrendSurface {...props} tips={tips} width={width} height={height} />
           <TrendLegend {...props} />
         </div>
       )}

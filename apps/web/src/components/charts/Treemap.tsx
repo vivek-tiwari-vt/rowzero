@@ -17,7 +17,7 @@ const DEPTH = [30, 26, 22, 19, 16];
  * Areas by size, grouped. Legends name the groups; a name is printed where it fits, and from 96 px on the
  * first line even when it has to be cut; the tooltip has everything.
  */
-export function Treemap({ groups, format, height = CHART_HEIGHT.mid, onPick }: ChartBase & { groups: readonly TreeGroup[] }) {
+export function Treemap({ groups, format, height = CHART_HEIGHT.mid, chosen, onPick }: ChartBase & { groups: readonly TreeGroup[]; chosen?: ReadonlySet<string> }) {
   return (
     <Plot height={height}>
       {(width, tips) => {
@@ -42,7 +42,7 @@ export function Treemap({ groups, format, height = CHART_HEIGHT.mid, onPick }: C
                   content={{ label: child.label, rows: [{ label: group.label, value: figure, color: group.color }] }}
                   tips={tips}
                   onPick={onPick && (() => onPick(child.id))}
-                  className={cn("absolute overflow-hidden rounded-sm text-left hover:border hover:border-strong", each && "draw-pop move")}
+                  className={cn("absolute overflow-hidden rounded-sm text-left hover:border hover:border-strong", each && "draw-pop move", chosen && !chosen.has(child.id) && "opacity-30")}
                   style={{ left: rect.x, top: rect.y, width: Math.max(1, w), height: Math.max(1, h), background: tintOf(group.color, DEPTH[Math.min(depth, DEPTH.length - 1)]), boxShadow: `inset 0 0 0 2px ${edgeOf(group.color)}`, ...(each && drawWave(rect.x / width)) }}
                 >
                   {words.title || words.fix ? (

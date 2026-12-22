@@ -1,5 +1,6 @@
 import type { Decision, Run } from "../api/types.ts";
 import { usd } from "../format.ts";
+import { costParts } from "./change.ts";
 
 /** Cents only where there are some. */
 const money = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
@@ -20,9 +21,9 @@ export const approveLabel = (cost: number): string => (cost > 0 ? `Approve for $
 
 /** The limit counts more than what is paid; this names both parts. Null when they are the same. */
 export function costLine(fix: { direct_cost_usd: number; total_cost_usd: number }): string | null {
-  const caused = fix.total_cost_usd - fix.direct_cost_usd;
-  if (caused < 0.005) return null;
-  return `${money(fix.direct_cost_usd)} to pay and ${usd(caused, 2)} for the trouble it causes: ${money(fix.total_cost_usd)} in all.`;
+  const { direct, trouble, total } = costParts(fix);
+  if (trouble <= 0) return null;
+  return `${money(direct)} to pay and ${money(trouble)} for the trouble it causes: ${money(total)} in all.`;
 }
 
 export const APP_STATE = { ready: "Will be sent", off: "Switched off", needs_key: "Not connected", failing: "Failing" } as const;

@@ -1,29 +1,71 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useStretch } from "@/hooks/useStretch";
+import type { Tips } from "@/hooks/useTip";
 import { edgeOf, fillStops } from "@/lib/charts";
 import { formatAs } from "@/lib/format";
 import { cssVar } from "@/lib/palette";
+import type { PlacedMoment } from "@/lib/layout/moments";
+import { stretchSaid, stripTexts, type Reading } from "@/lib/stretch";
 import { hasThickness, layerEdge, thickRoof } from "@/lib/paths";
 import { curveAt } from "@/lib/pointer";
 import { BOTTOM, TOP, trendLayout, type TrendData } from "@/lib/trendLayout";
+import { MomentPins, PIN } from "./MomentPins";
 import { MorphPath } from "./MorphPath";
+import { StretchReading } from "./StretchReading";
 import { TrendPointer } from "./TrendPointer";
 
 interface SurfaceProps extends TrendData {
   onPick?: (id: string) => void;
+  /** Lets a person drag over a part and read what it comes to. */
+  reading?: Reading;
+  /** Things that happened, pinned above the plot. The row is kept even while there are none. */
+  moments?: readonly PlacedMoment[];
+  tips: Tips;
   width: number;
   height: number;
 }
 
 /** The drawing itself, which the pointer never renders again: that is TrendPointer's part. */
 export function TrendSurface(props: SurfaceProps) {
-  const { kind, labels, series, reference, range, format, onPick, width, height } = props;
+  const { kind, labels, series, reference, range, format, onPick, reading, moments, tips, width, height } = props;
   const fade = useId();
   const [drawnCount, setDrawnCount] = useState({ count: 0, hasChanged: false });
   if (width && labels.length && labels.length !== drawnCount.count) setDrawnCount({ count: labels.length, hasChanged: drawnCount.count > 0 });
-  if (!width || !labels.length) return null;
+  // Laid out before the early return, as the hook needs it: trendLayout copes with no width and no points.
   const { ticks, axis, left, right, x, y, lines, floors, band, last, nameAt, nameY, named, referenceAt } = trendLayout(props, width, height);
+  const [said, setSaid] = useState("");
+  const count = labels.length;
+  const values = series.map((entry) => entry.values);
+  const stretch = useStretch({ labels, x, left, right, words: (ends) => (reading ? stripTexts(values, ends, count, reading, format) : []) });
+  const tell = (ends: readonly [number, number] | null) =>
+    reading && setSaid(stretchSaid(values, ends ?? [0, count - 1], reading, format, series.map((entry) => entry.label)));
+  const canRead = reading !== undefined && count > 1;
+  const box = { height, marginTop: moments ? PIN : 0 };
+  const strip = reading ? (
+    <StretchReading
+      ref={stretch.strip}
+      reading={reading}
+      series={series}
+      format={format}
+      isChosen={stretch.kept !== null}
+      onClear={() => {
+        stretch.keep(null);
+        tell(null);
+        stretch.box.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus({ preventScroll: true });
+      }}
+    />
+  ) : null;
+  const veil = (name: string) => <span aria-hidden className={`stretch stretch-${name}`} style={{ top: TOP, bottom: BOTTOM }} />;
+  // The strip and the plot keep their room before the first measurement.
+  if (!width || !count)
+    return (
+      <>
+        {strip}
+        <div style={box} />
+      </>
+    );
 
   const rowsAt = (index: number) => [
     ...series.map((entry) => ({ label: entry.label, value: formatAs(format, entry.values[index] ?? null), color: entry.color })),
@@ -49,7 +91,10 @@ export function TrendSurface(props: SurfaceProps) {
 
   return (
     <>
-      <svg width={width} height={height} aria-hidden className="block overflow-visible text-micro">
+      {strip}
+      <div ref={stretch.box} className="relative" style={box}>
+      {canRead ? veil("wash") : null}
+      <svg width={width} height={height} aria-hidden className="relative block overflow-visible text-micro">
         {kind === "area" && series[0] ? (
           // Pinned to the plot, not to the shape, so the colour does not pump while the shape glides. `x2` must be 0.
           <linearGradient id={fade} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={TOP} y2={height - BOTTOM}>
@@ -118,7 +163,15 @@ export function TrendSurface(props: SurfaceProps) {
           ) : null,
         )}
       </svg>
-      <TrendPointer labels={labels} lines={drawn} printed={axis} xAt={x} left={left} right={right} width={width} height={height} rowsAt={rowsAt} onPick={onPick}>
+      {canRead ? (
+        <>
+          {veil("before")}
+          {veil("after")}
+          {veil("first")}
+          {veil("last")}
+        </>
+      ) : null}
+      <TrendPointer labels={labels} lines={drawn} printed={axis} xAt={x} left={left} right={right} width={width} height={height} rowsAt={rowsAt} onPick={onPick} stretch={canRead ? stretch : undefined} tell={tell}>
         {/* HTML and above the overlay, so a name can be pointed at and focused to raise its series. */}
         {names.map(({ entry, at }) => (
           <span
@@ -133,6 +186,11 @@ export function TrendSurface(props: SurfaceProps) {
           </span>
         ))}
       </TrendPointer>
+      {moments ? <MomentPins placed={moments} x={x} width={width} depth={height - BOTTOM} tips={tips} /> : null}
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {said}
+      </span>
     </>
   );
 }

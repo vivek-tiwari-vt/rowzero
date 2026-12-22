@@ -87,3 +87,8 @@ test("loop: tick texts of one axis say their own value, so they are distinct and
   assert.deepEqual(formatTicks("percent", [0.91, 0.9125, 0.915]), ["91.00%", "91.25%", "91.50%"]);
   assert.deepEqual(formatTicks("usd", [100, 102.5, 105]), ["$100.00", "$102.50", "$105.00"]);
 });
+
+test("a chance is written out of 100, on an axis too", () => {
+  assert.equal(formatAs("chance", 0.666), "67 in 100");
+  assert.deepEqual(formatTicks("chance", [0, 0.5, 1]), ["0", "50", "100"]);
+});

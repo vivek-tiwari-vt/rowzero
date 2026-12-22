@@ -32,10 +32,12 @@ interface Props {
   /** The height of the chart this card holds, so an empty or waiting one is as tall as a full one. A trend's own
    * legend row is under its plot and has to be counted in. */
   height?: number;
+  /** What the chart keeps above its plot, so an empty or waiting card is as tall as a full one. */
+  room?: ReactNode;
 }
 
 /** The only way to put a chart on a screen (docs/03 5.1). */
-export function ChartCard({ words, children, legend, controls, empty = null, waiting = null, height = CHART_HEIGHT.mid }: Props) {
+export function ChartCard({ words, children, legend, controls, empty = null, waiting = null, height = CHART_HEIGHT.mid, room }: Props) {
   const [all] = useExplainAll();
   // A card's own choice holds until the page switch is flipped again.
   const [own, setOwn] = useState<boolean | null>(null);
@@ -75,7 +77,9 @@ export function ChartCard({ words, children, legend, controls, empty = null, wai
         <p className="text-pretty text-dense text-secondary">{words.shows}</p>
       </div>
       {controls}
-      <div className="relative flex flex-col gap-3" style={waiting ? { height } : undefined}>
+      <div className="relative flex flex-col gap-3" style={waiting && !room ? { height } : undefined}>
+        {isBare ? room : null}
+        {waiting && room ? <div style={{ height }} /> : null}
         {waiting ? null : empty ? (
           // The axes stand where the chart will, so nothing moves when it arrives.
           <div className="flex items-center justify-center border-b border-l border-strong px-4 text-center" style={{ height }}>

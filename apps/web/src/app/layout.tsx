@@ -9,6 +9,8 @@ import { AccountProvider } from "@/state/account";
 import { ThemeProvider } from "@/state/theme";
 
 export const metadata: Metadata = {
+  // Where the site is reached: the picture for shared links needs a full address. Read when building.
+  metadataBase: new URL(process.env.SITE_URL || "http://localhost:3000"),
   title: { default: "RowZero", template: "%s, RowZero" },
   description: "It spots orders about to go wrong, prices each fix, and starts the best one.",
 };

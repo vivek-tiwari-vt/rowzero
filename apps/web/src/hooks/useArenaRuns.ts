@@ -1,19 +1,12 @@
-import { useEffect, useState } from "react";
-import { listArenaRuns } from "@/lib/api/client";
 import type { ArenaRunRecord } from "@/lib/api/types";
+import { listArenaRuns } from "@/lib/api/client";
+import { useLoad } from "./useLoad";
 
-/** The workspace's stored runs, newest first. Loads on a workspace change and again whenever `reloadKey` changes. A failed load leaves the screen without past runs. */
-export function useArenaRuns(slug: string, reloadKey: unknown): ArenaRunRecord[] {
-  const [loaded, setLoaded] = useState<{ slug: string; runs: ArenaRunRecord[] } | null>(null);
+const NONE: ArenaRunRecord[] = [];
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listArenaRuns(slug, controller.signal).then(
-      (runs) => setLoaded({ slug, runs }),
-      () => undefined,
-    );
-    return () => controller.abort();
-  }, [slug, reloadKey]);
-
-  return loaded?.slug === slug ? loaded.runs : [];
+/** The workspace's stored runs, newest first. Loads on a workspace change and again whenever `reloadKey` changes. */
+export function useArenaRuns(slug: string, reloadKey: unknown) {
+  const load = useLoad(async () => ({ slug, runs: await listArenaRuns(slug) }), `${slug} ${String(reloadKey)}`);
+  const runs = load.data?.slug === slug ? load.data.runs : null;
+  return { runs: runs ?? NONE, isLoading: !runs && !load.error, loadError: runs ? null : load.error, reload: load.reload };
 }

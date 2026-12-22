@@ -21,11 +21,13 @@ interface Props {
   edges: readonly FlowEdge[];
   format?: Format;
   height?: number;
+  /** The node whose ways stay lit while nothing is pointed at. */
+  chosen?: string;
   onPick?: (id: string) => void;
 }
 
 /** Ribbons between stages: how much went from where to where. Pointing at a node lights all that passes through it. */
-export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.high, onPick }: Props) {
+export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.high, chosen, onPick }: Props) {
   const [over, setOver] = useState<string | null>(null);
   const stages = [...new Set(nodes.map((node) => node.stage))].sort((x, y) => x - y);
   // Room per node of the fullest column, so the height never depends on the width.
@@ -46,7 +48,8 @@ export function Flow({ nodes, edges, format = "count", height = CHART_HEIGHT.hig
         const keyOf = (edge: FlowEdge) => `${edge.source} to ${edge.target}`;
         // A ribbon under the pointer is lit by itself; a node under it lights all that passes through.
         const held = tips.at && !tips.at.isLeaving ? layout.ribbons.find((ribbon) => keyOf(ribbon.edge) === tips.at?.id)?.edge : undefined;
-        const lit = over !== null ? through(over, layout.ribbons.map((ribbon) => ribbon.edge)) : held ? { nodes: new Set([held.source, held.target]), edges: new Set([held]) } : null;
+        const way = over ?? (held ? null : (chosen ?? null));
+        const lit = way !== null ? through(way, layout.ribbons.map((ribbon) => ribbon.edge)) : held ? { nodes: new Set([held.source, held.target]), edges: new Set([held]) } : null;
         const left = (column: number) => column * step;
         const at = new Map(layout.nodes.map((item) => [item.node.id, item]));
         return (

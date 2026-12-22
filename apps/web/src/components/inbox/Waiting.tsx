@@ -4,6 +4,7 @@ import { ChartCard } from "@/components/charts/ChartCard";
 import { Squares } from "@/components/charts/Squares";
 import { Waterfall } from "@/components/charts/Waterfall";
 import { Correction } from "@/components/data/Correction";
+import { Messages } from "@/components/data/Messages";
 import { standoutsOf } from "@/components/data/Standouts";
 import { StatusWord } from "@/components/data/StatusWord";
 import { Button } from "@/components/ui/Button";
@@ -22,7 +23,6 @@ import { inSentence, whatSeemsWrong, worthSteps } from "@/lib/orders/change";
 import { looksOf, orderTitle, orderWhen } from "@/lib/orders/describe";
 import { waits } from "@/lib/orders/queue";
 import { approveLabel, costLine, decidedText } from "@/lib/orders/waiting";
-import { Messages } from "./Messages";
 
 interface Props {
   order: Decision;

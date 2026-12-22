@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isOrdinary } from "./filter.ts";
-import { fold, FOLD_AT } from "./fold.ts";
+import { fold, FOLD_AT, toggleFold } from "./fold.ts";
 
 let seed = 11;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -25,4 +25,17 @@ test("an open fold keeps its line and shows its rows, and keeps its name when ro
   const rows = ["a", "b", "c"].map((id) => ({ id }));
   assert.deepEqual(fold(rows, () => true, new Set(["c"])).map((line) => line.kind), ["fold", "row", "row", "row"]);
   assert.equal(fold([{ id: "new" }, ...rows], () => true, new Set(["c"]))[0]!.kind, "fold");
+});
+
+test("an open fold stays open when an older page adds rows at its end, and a press closes all of them", () => {
+  const rows = ["a", "b", "c"].map((id) => ({ id }));
+  const press = (opened: ReadonlySet<string>, list: typeof rows) => {
+    const line = fold(list, () => true, opened)[0]!;
+    assert.ok(line.kind === "fold");
+    return toggleFold(opened, line);
+  };
+  const open = press(new Set(), rows);
+  const longer = [...rows, { id: "d" }, { id: "e" }];
+  assert.equal(fold(longer, () => true, open).length, 6);
+  assert.equal(fold(longer, () => true, press(open, longer)).length, 1);
 });

@@ -13,6 +13,13 @@ const config: NextConfig = {
     webpack.resolve.alias["@openuidev/devtools"] = path.resolve("src/lib/noDevtools.ts");
     return webpack;
   },
+  // docs/03 3.5: the old front page took the business in the address, and three screens moved. The query is kept.
+  redirects: async () => [
+    { source: "/", has: [{ type: "query", key: "ws" }], destination: "/app", permanent: false },
+    { source: "/arena", destination: "/app/proof", permanent: false },
+    { source: "/connect", destination: "/app/add", permanent: false },
+    { source: "/finops", destination: "/app/proof#recovery", permanent: false },
+  ],
   rewrites: async () => [{ source: "/api/v1/:path*", destination: `${apiProxy}/api/v1/:path*` }],
 };
 

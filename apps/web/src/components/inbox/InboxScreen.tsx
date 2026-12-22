@@ -3,8 +3,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExplainSwitch } from "@/components/charts/ExplainSwitch";
+import { NewOnes } from "@/components/data/NewOnes";
+import { ShowOlder } from "@/components/data/ShowOlder";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -14,14 +16,20 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAnswer } from "@/hooks/useAnswer";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
+import { useHeightLeft } from "@/hooks/useHeightLeft";
 import { useInsights } from "@/hooks/useInsights";
 import { useMinWidth } from "@/hooks/useMinWidth";
+import { useOlderOrders } from "@/hooks/useOlderOrders";
+import { useOrder } from "@/hooks/useOrder";
 import { useOrderContext } from "@/hooks/useOrderContext";
 import { useShortcuts } from "@/hooks/useShortcuts";
-import type { Decision, WorkspaceSummary } from "@/lib/api/types";
+import { useWhenSeen } from "@/hooks/useWhenSeen";
+import type { ApiError } from "@/lib/api/errors";
+import type { Decision } from "@/lib/api/types";
 import { LIST_ITEM } from "@/lib/motion";
 import { orderWhen } from "@/lib/orders/describe";
 import { learnt } from "@/lib/orders/learnt";
+import { heldBack } from "@/lib/orders/older";
 import { heldOrder, nextWaiting, waits } from "@/lib/orders/queue";
 import { pageAt, withBusiness } from "@/lib/pages";
 import { refusal } from "@/lib/roles";
@@ -48,7 +56,23 @@ function Inbox({ slug }: { slug: string }) {
   /** A link from an order's panel names it. */
   const asked = useSearchParams().get("order");
   const [selectedId, setSelected] = useState<string | null>(asked);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(asked !== null);
+  const [seenAsked, setSeenAsked] = useState(asked);
+  if (seenAsked !== asked) {
+    setSeenAsked(asked);
+    if (asked) {
+      setSelected(asked);
+      setSheet(true);
+    }
+  }
+  const older = useOlderOrders(slug, true);
+  const link = useOrder(slug, selectedId);
+  /** Why the order asked for is not the one shown. */
+  const [missed, setMissed] = useState<ApiError | "gone" | null>(null);
+  /** While someone reads further down the list, new ones wait above it. */
+  const [heldAt, setHeldAt] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const column = useHeightLeft<HTMLDivElement>(wide);
   const [decliningId, setDeclining] = useState<string | null>(null);
   /** The order approved here, while its button still draws the check. */
   const [sentId, setSent] = useState<string | null>(null);
@@ -57,31 +81,41 @@ function Inbox({ slug }: { slug: string }) {
 
   const page = pageAt("/app/inbox");
   const workspace = workspaces.find((candidate) => candidate.slug === slug);
-  const waiting = state.decisions.filter(waits);
-  const selected = heldOrder(state.decisions, selectedId);
+  const loaded = older.orders;
+  const waiting = loaded.filter(waits);
+  const listed = heldBack(waiting, heldAt);
+  const held = waiting.length - listed.length;
+  const count = workspace?.waiting ?? waiting.length;
+  // The top of the list leaves by the list's own scroll, and on a phone by the page's.
+  const top = useWhenSeen((entry) => {
+    const away = !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.bottom ?? window.innerHeight);
+    setHeldAt((now) => (away ? (now ?? waiting[0]?.created_at ?? null) : null));
+  });
+  const selected = link.order ?? (link.looking ? null : heldOrder(loaded, selectedId));
+  const trouble = link.gone ? "gone" : (link.error ?? missed);
   // Held from the moment it is shown, so what arrives later never takes its place under the person's eyes.
-  if (selected && selected.id !== selectedId) setSelected(selected.id);
-  // Counted when the server's number or the loaded list changes: an answer changes the list's statuses first.
-  const [counted, setCounted] = useState<{ from?: WorkspaceSummary; loaded: number; older: number }>({ loaded: 0, older: 0 });
-  if (counted.from !== workspace || counted.loaded !== state.decisions.length) {
-    setCounted({ from: workspace, loaded: state.decisions.length, older: Math.max(0, (workspace?.waiting ?? 0) - waiting.length) });
+  if (selected && selected.id !== selectedId) {
+    setSelected(selected.id);
+    if (selectedId) setMissed(trouble);
+    // On a phone the sentence about it is under the sheet, which would show another order.
+    if (selectedId && trouble) setSheet(false);
   }
-  const older = state.complete ? 0 : counted.older;
   const refused = refusal(me, "approve");
 
   const choose = (id: string) => {
     setSelected(id);
+    setMissed(null);
     setDeclining(null);
     setSent(null);
     answer.reset();
     setSheet(true);
   };
   const move = (step: 1 | -1) => {
-    const next = selected && nextWaiting(state.decisions, selected.id, step);
+    const next = selected && nextWaiting(loaded, selected.id, step);
     if (next) choose(next);
   };
   const advance = (from: string) => {
-    const next = nextWaiting(state.decisions, from, 1) ?? nextWaiting(state.decisions, from, -1);
+    const next = nextWaiting(loaded, from, 1) ?? nextWaiting(loaded, from, -1);
     // Unless the person has chosen another one meanwhile.
     setSelected((now) => (now === from ? next : now));
     setSent(null);
@@ -92,6 +126,8 @@ function Inbox({ slug }: { slug: string }) {
     if (answer.pending || refused || !context || !waits(order)) return;
     setSent(approve ? order.id : null);
     if (!(await answer.run(order.id, approve))) return setSent(null);
+    // What was said about another order does not belong under this answer.
+    setMissed(null);
     setDone(`${approve ? "Approved" : "Declined"}: ${orderWhen(context.words, order)}.`);
     setDeclining(null);
     teach.reset();
@@ -134,7 +170,7 @@ function Inbox({ slug }: { slug: string }) {
       />
     ) : null;
 
-  const count = (status: Decision["execution_status"]) => state.decisions.filter((order) => order.execution_status === status).length;
+  const answered = (status: Decision["execution_status"]) => state.decisions.filter((order) => order.execution_status === status).length;
 
   return (
     <PageColumn>
@@ -144,12 +180,13 @@ function Inbox({ slug }: { slug: string }) {
           {done ? <p>{done}</p> : null}
           {teach.data ? <p>{learnt(teach.data)}</p> : null}
           {teach.error ? <ErrorNote error={teach.error} /> : null}
-          {waiting.length > 0 ? (
+          {count > 0 ? (
             <p>
-              {waiting.length} {waiting.length === 1 ? "waits" : "wait"} for you.
-              {older > 0 ? ` ${older} more from earlier ${older === 1 ? "is" : "are"} not loaded here.` : ""}
+              {count} {count === 1 ? "waits" : "wait"} for you.
             </p>
           ) : null}
+          {trouble === "gone" && context ? <p>That {context.words.noun.one} is no longer there.</p> : null}
+          {trouble && trouble !== "gone" ? <ErrorNote error={trouble} /> : null}
         </div>
         {insightsError && !insights ? (
           <div className="flex flex-col items-start gap-2">
@@ -159,15 +196,13 @@ function Inbox({ slug }: { slug: string }) {
             </Button>
           </div>
         ) : null}
-        {!context || (!selected && !state.complete && state.decisions.length === 0) ? (
+        {!context || (!selected && (link.looking || older.loading)) ? (
           <Skeleton className="h-band" />
+        ) : !selected && (older.hasMore || older.error) ? (
+          <ShowOlder older={older} />
         ) : !selected ? (
           <EmptyState
-            message={
-              older > 0
-                ? `${older} from earlier still ${older === 1 ? "waits, and is" : "wait, and are"} not loaded here.`
-                : `Nothing waits for you. Among the ${state.decisions.length} newest ${context.words.noun.many}: ${count("auto_executed")} started a fix alone, ${count("approved")} approved, ${count("declined")} declined.`
-            }
+            message={`Nothing waits for you. Among the ${state.decisions.length} newest ${context.words.noun.many}: ${answered("auto_executed")} started a fix alone, ${answered("approved")} approved, ${answered("declined")} declined.`}
             action={
               <Link href={withBusiness("/app/orders", slug)} className="lone-link">
                 See all {context.words.noun.many}
@@ -176,15 +211,34 @@ function Inbox({ slug }: { slug: string }) {
           />
         ) : (
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-3">
-            <ul className="gutter flex min-w-0 flex-col overflow-y-auto md:max-h-notify">
-              <AnimatePresence initial={false}>
-                {waiting.map((order) => (
-                  <motion.li key={order.id} {...LIST_ITEM} className="border-b last:border-b-0">
-                    <InboxItem order={order} context={context} chosen={wide && order.id === selected.id} onChoose={() => choose(order.id)} />
-                  </motion.li>
-                ))}
-              </AnimatePresence>
-            </ul>
+            {/* As high as the window allows, and it stays while the page beside it goes on. */}
+            <div ref={column} className="relative flex min-w-0 flex-col md:sticky md:top-4 md:max-h-search">
+              {held > 0 ? (
+                <div className="sticky top-2 z-20 flex h-0 items-start justify-center">
+                  <NewOnes
+                    count={held}
+                    noun={context.words.noun}
+                    onShow={() => {
+                      setHeldAt(null);
+                      scroller.current?.firstElementChild?.scrollIntoView({ block: "nearest" });
+                    }}
+                  />
+                </div>
+              ) : null}
+              <div ref={scroller} data-scrolls className="gutter min-h-0 overflow-y-auto">
+                <div ref={top} aria-hidden className="h-px shrink-0" />
+                <ul className="flex flex-col">
+                  <AnimatePresence initial={false}>
+                    {listed.map((order, place) => (
+                      <motion.li key={order.id} {...LIST_ITEM} className="border-b last:border-b-0">
+                        <InboxItem order={order} context={context} chosen={wide && order.id === selected.id} place={held + place} onChoose={() => choose(order.id)} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+                <ShowOlder older={older} />
+              </div>
+            </div>
             {wide ? (
               <div data-detail tabIndex={-1} className="min-w-0 md:col-span-2">
                 {detail}

@@ -270,10 +270,15 @@
     }
   }
 
-  /* The part of the screen a tour step is explaining. */
-  [data-guide-active] {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
+  /* What only scripts can fill is not shown without them. */
+  @media (scripting: none) {
+    .needs-script {
+      display: none;
+    }
+    /* Nothing would ever start a drawing, so nothing waits for it. */
+    [data-draw] :is(.draw-x, .draw-y, .draw-round, .draw-pop, .draw-end, .grow-x, .grow-y) {
+      opacity: 1 !important;
+    }
   }
 
   /* A row that scrolls sideways without showing its scrollbar. */
@@ -767,4 +772,76 @@ dialog[open]:has([data-grown="true"]),
   .toast-life {
     animation: toast-out 1ms linear var(--toast-hold, 5s) forwards !important;
   }
+}
+
+/* The strip above a trend chart: two rows, or one when there is room. Its height never depends on its texts. */
+.reading {
+  display: grid;
+  gap: 8px;
+}
+.reading [data-say] {
+  min-height: 1lh;
+}
+.reading-cells {
+  display: grid;
+  grid-template-columns: 3fr 4fr 4fr;
+  column-gap: 12px;
+}
+.reading-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+}
+@container (min-width: 560px) {
+  .reading {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: end;
+    column-gap: 24px;
+  }
+}
+
+/* The part of a trend chart being read. hooks/useStretch.ts sets the four places, in pixels. */
+.stretch {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+[data-stretch] > .stretch {
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--move) var(--ease-out);
+}
+.stretch-wash {
+  background: var(--accent-soft);
+  transform: translateX(calc(var(--stretch-from) * 1px)) scaleX(calc(var(--stretch-to) - var(--stretch-from)));
+}
+.stretch-first,
+.stretch-last {
+  background: var(--accent-text);
+}
+.stretch-first {
+  transform: translateX(calc(var(--stretch-from) * 1px));
+}
+.stretch-last {
+  transform: translateX(calc(var(--stretch-to) * 1px));
+}
+.stretch-before,
+.stretch-after {
+  background: var(--bg-panel);
+}
+/* The full-size view stands on another colour in the dark theme. */
+[data-grown] :is(.stretch-before, .stretch-after) {
+  background: var(--bg-elevated);
+}
+.stretch-before {
+  transform: translateX(calc(var(--stretch-start) * 1px)) scaleX(calc(var(--stretch-from) - var(--stretch-start)));
+}
+.stretch-after {
+  transform: translateX(calc(var(--stretch-to) * 1px)) scaleX(calc(var(--stretch-end) - var(--stretch-to)));
+}
+[data-stretch] > :is(.stretch-before, .stretch-after) {
+  opacity: 0.6;
 }

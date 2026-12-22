@@ -46,13 +46,24 @@ export function whatSeemsWrong(problem: string, certainty: "may be" | "probably"
   return [what, standing.length === 0 ? "No single value is far outside what is usual." : `What stands out: ${listed(standing)}.`];
 }
 
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+/** A fix's cost in whole cents: what is paid and what the trouble costs add up to the total. */
+export function costParts({ direct_cost_usd, total_cost_usd }: { direct_cost_usd: number; total_cost_usd: number }) {
+  const total = cents(total_cost_usd);
+  const direct = cents(direct_cost_usd);
+  return { direct, trouble: cents(total - direct), total };
+}
+
 /** Where a fix's worth comes from; the steps add up to the worth. */
 export function worthSteps(fix: { delta_ev_usd: number; total_cost_usd: number; direct_cost_usd: number }) {
+  const { direct, trouble, total } = costParts(fix);
+  const worth = cents(fix.delta_ev_usd);
   return [
-    { id: "kept", label: "Money kept safe", value: fix.delta_ev_usd + fix.total_cost_usd, kind: "add" as const },
-    { id: "direct", label: "Cost of the fix", value: fix.direct_cost_usd, kind: "take" as const },
-    { id: "friction", label: "Cost of the trouble it causes", value: fix.total_cost_usd - fix.direct_cost_usd, kind: "take" as const },
-    { id: "worth", label: "Worth", value: fix.delta_ev_usd, kind: "total" as const },
+    { id: "kept", label: "Money kept safe", value: cents(worth + total), kind: "add" as const },
+    { id: "direct", label: "Cost of the fix", value: direct, kind: "take" as const },
+    { id: "friction", label: "Cost of the trouble it causes", value: trouble, kind: "take" as const },
+    { id: "worth", label: "Worth", value: worth, kind: "total" as const },
   ];
 }
 

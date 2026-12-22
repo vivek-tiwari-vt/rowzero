@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLoad } from "@/hooks/useLoad";
 import { markRead, mergeLines, toastLines, unreadCount } from "@/lib/activity";
 import { listNotifications, markNotificationsSeen } from "@/lib/api/client";
@@ -41,6 +41,17 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const { state } = useStream();
   const stored = useLoad(() => listNotifications(me?.user ? null : storedSince()));
   const [seenAt, setSeenAt] = useState<string | null>(null);
+  const [firstVisit] = useState(() => storedSince() === null);
+  // What happened before a guest's first visit is not news: their mark is the newest stored line, by the server's clock.
+  const since = firstVisit && me && !me.user && stored.data ? (stored.data.items[0]?.created_at ?? new Date(0).toISOString()) : null;
+  useEffect(() => {
+    if (since === null || storedSince() !== null) return;
+    try {
+      localStorage.setItem(SEEN_KEY, since);
+    } catch {
+      // Storage can be blocked; then every visit is a first one.
+    }
+  }, [since]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
 
   const muted = me?.user?.muted_kinds;
@@ -63,7 +74,8 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     void markRead(lines[0]?.created_at, markNotificationsSeen, keep).catch(() => undefined);
   }, [lines, me?.user]);
 
-  const unread = unreadCount(stored.data, lines, seenAt);
+  // Until it is known who asks, a first visit counts nothing.
+  const unread = firstVisit && !me ? 0 : unreadCount(stored.data, lines, seenAt ?? since);
   const value = useMemo(
     () => ({ lines, unread, toasts, latest, loading: stored.loading && !stored.data, failed: stored.error !== null, reload: stored.reload, markSeen, dismiss }),
     [lines, unread, toasts, latest, stored.loading, stored.data, stored.error, stored.reload, markSeen, dismiss],

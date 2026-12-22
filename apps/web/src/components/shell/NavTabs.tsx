@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/state/workspace";
 
 const TABS = [
-  { href: "/", label: "Command center" },
+  { href: "/app", label: "Home" },
   { href: "/arena", label: "Arena" },
   { href: "/connect", label: "Connect data" },
   { href: "/finops", label: "FinOps" },

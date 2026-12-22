@@ -139,6 +139,7 @@ const KINDS: Record<ActivityKind, Words> = {
   workflow_failed: { name: "A workflow failed", tone: "critical", page: "/app/automations", say: () => "A workflow stopped with an error" },
   workflow_needs_you: { name: "A workflow needs you", tone: "warn", page: "/app/automations", say: () => "A workflow is waiting for your answer" },
   model_went_live: { name: "A new model went live", tone: "safe", page: "/app/models", say: () => "A new model is now in use" },
+  model_refit_differs: { name: "A model answers differently now", tone: "warn", page: "/app/models", say: () => "The model in use answers a little differently than when it was tested" },
   score_dropped: { name: "The model's score fell", tone: "critical", page: "/app/models", say: () => "The model in use now scores lower than before" },
   own_ai_added: { name: "Your own AI was added", tone: "muted", page: "/app/own-ai", say: (f) => `${f.who} added an AI of your own` },
   own_ai_removed: { name: "Your own AI was removed", tone: "muted", page: "/app/own-ai", say: (f) => `${f.who} removed an AI of your own` },

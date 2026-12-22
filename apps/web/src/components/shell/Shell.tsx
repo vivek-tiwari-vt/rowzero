@@ -5,7 +5,6 @@ import { useShortcuts } from "@/hooks/useShortcuts";
 import { useNotifications } from "@/state/notifications";
 import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
-import { GuideCard } from "@/components/guide/GuideCard";
 import { ApiUnreachable } from "./ApiUnreachable";
 import { ContextRibbon } from "./ContextRibbon";
 import { ShortcutsModal } from "./ShortcutsModal";
@@ -49,7 +48,6 @@ export function Shell({ children }: { children: ReactNode }) {
           children
         )}
       </main>
-      <GuideCard />
       <ShortcutsModal open={shortcuts} onClose={() => setShortcuts(false)} />
       <OldToasts />
     </div>

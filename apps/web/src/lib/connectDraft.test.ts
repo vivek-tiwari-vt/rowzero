@@ -4,7 +4,6 @@ import type { IngestResponse } from "./api/types.ts";
 import {
   EMPTY,
   buildCreate,
-  classColours,
   classNamesFromFile,
   checkFile,
   checkLaunch,
@@ -13,7 +12,6 @@ import {
   fromIngest,
   parseOption,
   reduce,
-  sampleBalance,
   slugify,
   type Draft,
 } from "./connectDraft.ts";
@@ -76,7 +74,7 @@ test("a table loads with the schema the API profiled and no choice made for the 
   assert.equal(draft.rowCount, 120);
   assert.equal(draft.target, null);
   assert.equal(draft.valueColumn, null);
-  assert.equal(checkSchema(draft), "Choose the target column.");
+  assert.equal(checkSchema(draft), "Choose the column it should work out.");
 });
 
 test("choosing the target reads the classes from the profiled values, read-only; no values falls back to the rows and drops a clashing lever", () => {
@@ -109,13 +107,13 @@ test("lever options come from the sample rows, at most four levers, only candida
 test("the schema step mirrors the API: numeric value column, a lever with two options and parseable costs", () => {
   let draft = reduce(table(), { type: "target", column: "outcome" });
   draft = reduce(draft, { type: "value", column: "channel" });
-  assert.equal(checkSchema(draft), "The value-at-risk column must be numeric.");
+  assert.equal(checkSchema(draft), "The money column must hold numbers.");
   draft = reduce(draft, { type: "value", column: "amount_usd" });
-  assert.equal(checkSchema(draft), "Mark at least 1 lever column.");
+  assert.equal(checkSchema(draft), "Mark at least 1 column that a fix can change.");
   draft = reduce(draft, { type: "lever", column: "queue" });
   assert.equal(checkSchema(draft), null);
   draft = reduce(draft, { type: "cost", column: "queue", value: "express", text: "oops" });
-  assert.equal(checkSchema(draft), "Check the unit cost of queue express.");
+  assert.equal(checkSchema(draft), "Check the cost of queue express.");
 });
 
 test("a table is created from its file with levers priced in dollars", () => {
@@ -150,7 +148,7 @@ test("an image draft is prefilled, masked columns are flagged and tagged rows be
   draft = reduce(draft, { type: "class", id: 1, patch: { safe: true } });
   assert.equal(checkLaunch(draft, []), null);
   draft = reduce(draft, { type: "tag", row: 1, classId: null });
-  assert.equal(checkLaunch(draft, []), "Tag at least 2 rows with a class.");
+  assert.equal(checkLaunch(draft, []), "Say the outcome of at least 2 rows.");
   draft = reduce(draft, { type: "tag", row: 2, classId: 2 });
   const { config, file } = buildCreate(draft);
   assert.equal(file, undefined);
@@ -162,10 +160,10 @@ test("removing a class untags its rows; names must be unique and one class safe"
   let draft = reduce(image(), { type: "removeClass", id: 2 });
   assert.deepEqual(draft.tags, { 0: 1 });
   draft = reduce(draft, { type: "name", text: "Shipments" });
-  assert.equal(checkLaunch(draft, []), "Describe at least 2 classes.");
+  assert.equal(checkLaunch(draft, []), "Describe at least 2 kinds of outcome.");
   draft = reduce(draft, { type: "addClass" });
   draft = reduce(draft, { type: "class", id: 2, patch: { name: "on_time" } });
-  assert.equal(checkLaunch(draft, []), "Class names must be different.");
+  assert.equal(checkLaunch(draft, []), "Outcome names must be different.");
 });
 
 test("names become slugs the API accepts, and a taken slug is caught before the call", () => {
@@ -174,7 +172,7 @@ test("names become slugs the API accepts, and a taken slug is caught before the 
   let draft = reduce(EMPTY, { type: "name", text: "42" });
   assert.equal(checkLaunch(draft, []), "Start the name with a letter and use at least three letters or digits.");
   draft = reduce(draft, { type: "name", text: "Support desk" });
-  assert.match(checkLaunch(draft, ["support_desk"]) ?? "", /already exists/);
+  assert.match(checkLaunch(draft, ["support_desk"]) ?? "", /name is taken/);
 });
 
 test("files are checked against the API's size limits before upload", () => {
@@ -192,31 +190,7 @@ test("a failed launch is shown where it belongs", () => {
   assert.equal(errorHome({ status: 422, detail: "At least 2 rows need a value in 'o'" }), "launch");
 });
 
-test("class colours: safe grey, risky in list order, blank names ignored", () => {
-  const draft = { classes: [
-    { id: 1, name: "resolve", meaning: "", safe: true },
-    { id: 2, name: "", meaning: "", safe: false },
-    { id: 3, name: "escalate", meaning: "", safe: false },
-  ] };
-  const colour = classColours(draft);
-  assert.equal(colour("resolve"), "series-none");
-  assert.equal(colour("escalate"), "series-1");
-  assert.equal(colour("unknown"), "series-none");
-});
-
-test("sample balance counts the target column per class and keeps empty classes", () => {
-  const segments = sampleBalance({
-    target: "outcome",
-    classes: [
-      { id: 1, name: "resolve", meaning: "", safe: true },
-      { id: 2, name: "escalate", meaning: "", safe: false },
-      { id: 3, name: "refund", meaning: "", safe: false },
-    ],
-    rows: [{ outcome: "resolve" }, { outcome: "resolve" }, { outcome: "escalate" }, { outcome: null }],
-  });
-  assert.deepEqual(segments.map((s) => [s.label, s.value, s.token, s.text]), [
-    ["resolve", 2, "series-none", "2"],
-    ["escalate", 1, "series-1", "1"],
-    ["refund", 0, "series-2", "0"],
-  ]);
+test("what a column means can be written, and goes with the business", () => {
+  const draft = reduce(table(), { type: "describe", column: "queue", text: "Which line it waits in" });
+  assert.equal(buildCreate(draft).config.column_descriptions.queue, "Which line it waits in");
 });

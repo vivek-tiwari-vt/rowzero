@@ -18,7 +18,7 @@ test("the columns never outgrow the frame, whatever was stored", () => {
     for (const column of COLUMNS) if (column.width && random() < 0.5) stored[column.key] = column.min + Math.floor(random() * (360 - column.min));
     const columns = layoutColumns(frame, stored);
     if (!columns) {
-      assert.ok(frame < 408);
+      assert.ok(frame < 424);
       continue;
     }
     const used = columns.reduce((sum, column) => sum + (column.width || column.min), 8 * (columns.length - 1) + 28);
@@ -37,7 +37,7 @@ test("a squeezed table keeps its shape with fewer columns", () => {
   const keys = (frame: number) => layoutColumns(frame, {})?.map((column) => column.key);
   assert.equal(keys(952)!.length, 6);
   assert.deepEqual(keys(672), ["order", "looks", "unusual", "fix", "status"]);
-  assert.deepEqual(keys(420), ["order", "looks", "status"]);
+  assert.deepEqual(keys(440), ["order", "looks", "status"]);
   assert.equal(keys(300), undefined);
   assert.equal(layoutColumns(952, { order: 360 })!.length, 6);
   assert.match(gridTemplate(layoutColumns(0, { order: 150 })!), /^150px minmax\(200px, 1fr\) 144px/);

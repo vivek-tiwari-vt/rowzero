@@ -71,16 +71,16 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
           shows: `Every ${noun.one} by money and risk.`,
           howToRead: `Right is more likely to go wrong, up is more money. A bigger dot has a fix worth more. Drag a box over dots to see them in the table.`,
           source,
-          table: { head: [noun.id, "Chance of going wrong, %", "At stake, $"], rows: points.map((point) => [rowName(words, point.external_row_id), Math.round(point.chance_bad * 100), Math.round(point.at_stake_usd)]) },
+          table: { head: [noun.id, "Chance of going wrong, in 100", "At stake, $"], rows: points.map((point) => [rowName(words, point.external_row_id), Math.round(point.chance_bad * 100), Math.round(point.at_stake_usd)]) },
         }}
       >
         {(size) => (
           <Bubbles
             points={bubbles}
-            xLabel="Chance of going wrong"
+            xLabel="Chance of going wrong, in 100"
             yLabel="At stake"
             sizeLabel="Fix is worth"
-            xFormat="percent"
+            xFormat="chance"
             yFormat="usd"
             sizeFormat="usd"
             xLine={0.5}

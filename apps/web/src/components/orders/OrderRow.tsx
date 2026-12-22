@@ -42,7 +42,7 @@ export const OrderRow = memo(function OrderRow({ order, context, compact, column
         {looks.fine ? <span className="text-dense text-muted">Fine</span> : <ChanceBar name={problemOf(words, looks.key).short} full={looks.problem} share={looks.share} color={context.colorOf(looks.key)} />}
       </span>
       {has("unusual") ? (
-        <span role="cell">
+        <span role="cell" className="pl-4">
           <UnusualSteps score={order.ood_score} threshold={context.threshold} />
         </span>
       ) : null}
@@ -62,7 +62,7 @@ export const OrderRow = memo(function OrderRow({ order, context, compact, column
           ) : null}
         </span>
       ) : null}
-      <span role="cell" className="min-w-0">
+      <span role="cell" className="min-w-0 pl-4">
         <StatusWord words={words} status={order.execution_status} />
       </span>
     </>

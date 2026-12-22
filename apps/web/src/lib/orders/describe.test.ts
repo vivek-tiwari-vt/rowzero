@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { wordsFor } from "../labels/index.ts";
-import { bestFix, looksOf, orderTitle, orderWhen } from "./describe.ts";
+import { bestFix, looksOf, orderTitle, orderWhen, troubleLine } from "./describe.ts";
 
 const words = wordsFor("fintech_checkout");
 
@@ -16,4 +16,12 @@ test("a fine order says so; no fix is nothing", () => {
   const fine = { execution_status: "no_action" as const, predicted_class: "legitimate", class_probabilities: { legitimate: 0.97 } };
   assert.deepEqual([looksOf(words, fine, ["legitimate"]).problem, looksOf(words, fine, ["legitimate"]).share], ["Fine", 0.97]);
   assert.equal(bestFix(words, { executed_action: null, recommended_action: null }), null);
+});
+
+test("the top of a panel says both chances in one line", () => {
+  const risky = { execution_status: "awaiting_approval" as const, predicted_class: "credential_stuffing_ato", class_probabilities: { legitimate: 0.25, credential_stuffing_ato: 0.67 }, p_safe: 0.25 };
+  assert.equal(troubleLine(words, risky, ["legitimate"]), "75 in 100 that something is wrong. Most likely “Someone else is in the account” (67).");
+  const fine = { execution_status: "no_action" as const, predicted_class: "legitimate", class_probabilities: { legitimate: 0.97 }, p_safe: 0.97 };
+  assert.equal(troubleLine(words, fine, ["legitimate"]), "3 in 100 that something is wrong. It looks fine.");
+  assert.equal(troubleLine(words, { ...fine, p_safe: 0.56 }, ["legitimate"]), "44 in 100 that something is wrong, too little to act on.");
 });

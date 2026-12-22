@@ -24,6 +24,15 @@ export function looksOf(words: IndustryWords, order: Pick<Decision, "execution_s
   return { key, fine, safe: fine, problem, share: order.class_probabilities[fine ? order.predicted_class : key] ?? 0 };
 }
 
+/** Both chances of one order in one line: of any trouble, and of the problem it is counted under. */
+export function troubleLine(words: IndustryWords, order: Pick<Decision, "execution_status" | "predicted_class" | "class_probabilities" | "p_safe">, safe: readonly string[]): string {
+  const looks = looksOf(words, order, safe);
+  const wrong = `${Math.round((1 - order.p_safe) * 100)} in 100 that something is wrong.`;
+  if (!looks.fine) return `${wrong} Most likely “${looks.problem}” (${Math.round(looks.share * 100)}).`;
+  // Fine only means under the business's limit, which can be close to half.
+  return Math.round((1 - order.p_safe) * 100) < 20 ? `${wrong} It looks fine.` : `${wrong.slice(0, -1)}, too little to act on.`;
+}
+
 /** "Face check, hold 15 min" */
 export const fixName = (words: IndustryWords, fix: RescueAction): string =>
   Object.entries(fix.changes)

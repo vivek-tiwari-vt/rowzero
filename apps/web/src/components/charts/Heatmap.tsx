@@ -13,17 +13,18 @@ import { Plot } from "./Plot";
 const STEPS = [1, 2, 3, 4, 5, 6, 7] as const;
 const CHAR = 7;
 
-interface Props extends ChartBase {
+interface Props extends Omit<ChartBase, "onPick"> {
   columns: readonly string[];
   rows: readonly HeatRow[];
   ramp: Ramp;
   showValues?: boolean;
-  /** `onPick` receives `row id:column name`, so column names are unique when it is given. */
-  onPick?: (id: string) => void;
+  /** The column that stays lit; the others dim. */
+  chosenColumn?: number;
+  onPick?: (row: number, column: number) => void;
 }
 
 /** Rows by columns in seven steps of one ramp. An unmeasured cell is an empty outline, never the lowest colour. */
-export function Heatmap({ columns, rows, ramp, showValues = true, format, height, onPick }: Props) {
+export function Heatmap({ columns, rows, ramp, showValues = true, format, height, chosenColumn, onPick }: Props) {
   const [over, setOver] = useState<{ row: number; column: number } | null>(null);
   const values = rows.flatMap((row) => row.cells.flatMap((cell) => (cell.value === null ? [] : [cell.value])));
   const domain = values.length ? ([values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))] as const) : ([0, 0] as const);
@@ -59,7 +60,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                         const cell = row.cells[c] ?? { value: null };
                         const step = rampStep(cell.value, domain);
                         const figure = formatAs(format, cell.value);
-                        const dim = over !== null && over.row !== r && over.column !== c;
+                        const dim = over !== null ? over.row !== r && over.column !== c : chosenColumn !== undefined && chosenColumn >= 0 && chosenColumn !== c;
                         return (
                           <div key={c} className="flex" onPointerEnter={() => setOver({ row: r, column: c })} onFocus={() => setOver({ row: r, column: c })} onBlur={() => setOver(null)}>
                             <Mark
@@ -68,7 +69,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                               columns={columns.length}
                               content={{ label: `${row.label}, ${column}`, rows: [{ value: figure }, ...(cell.note ? [{ value: cell.note, isNote: true }] : [])] }}
                               tips={tips}
-                              onPick={onPick && (() => onPick(`${row.id}:${column}`))}
+                              onPick={onPick && (() => onPick(r, c))}
                               className={cn(each && "draw-pop cell", "press flex w-full self-stretch items-center justify-center overflow-hidden whitespace-nowrap leading-none", cell.value === null && "border border-dashed border-strong", dim && "opacity-60")}
                               style={{ ...size, borderRadius: 3, fontSize: 12, background: cell.value === null ? undefined : cssVar(rampToken(ramp, step)), color: cssVar(rampInk(step)), ...(each && wave(r, c)) }}
                             >

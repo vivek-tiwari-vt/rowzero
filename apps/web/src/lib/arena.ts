@@ -1,12 +1,13 @@
+import { parts } from "./labels/general.ts";
 import type { ArenaEvent, ArenaProgress, ArenaRunRecord, ArenaSummary, LaneMetrics } from "./api/types.ts";
 
 export type ArenaLane = ArenaProgress["lane"];
 
 /** In the order the API runs them. */
-export const LANES: readonly { id: ArenaLane; name: string; description: string }[] = [
-  { id: "cold_start_xgboost", name: "Cold-start XGBoost", description: "Gradient-boosted trees fitted on the anchor rows alone." },
-  { id: "csv_prompt_llm", name: "CSV-in-prompt LLM", description: "A language model given the anchor rows as CSV in its prompt." },
-  { id: "rowzero_gpu", name: "RowZero", description: "The policy and the anchor rows, scored by the GPU worker's engine." },
+export const LANES: readonly { id: ArenaLane; name: string; color: "series-1" | "series-2" | "series-3"; description: string }[] = [
+  { id: "rowzero_gpu", name: "RowZero", color: "series-1", description: "Reads the rules and the examples, and needs no training." },
+  { id: "cold_start_xgboost", name: "Tree model", color: "series-2", description: "A tree model that needs training, here on the same few examples." },
+  { id: "csv_prompt_llm", name: parts.readingAi, color: "series-3", description: "Given the examples as text." },
 ];
 
 export interface LanePoint {
@@ -17,7 +18,7 @@ export interface LanePoint {
 }
 
 /** What the tiles read: a live summary, or a stored run, which has no zero-day figures. */
-export type ArenaResult = Pick<ArenaSummary, "run_id" | "anchor_count" | "test_row_count" | "lanes"> & { zero_day_start?: number | null };
+export type ArenaResult = Pick<ArenaSummary, "run_id" | "anchor_count" | "test_row_count" | "lanes"> & { zero_day_start?: number | null; zero_day_rows?: number };
 
 export interface ArenaState {
   slug: string | null;
@@ -43,7 +44,9 @@ export function arenaReducer(state: ArenaState, action: ArenaAction): ArenaState
       if (state.status === "running" && state.slug === action.slug) return state;
       const { run } = action;
       const summary = { run_id: run.run_id, anchor_count: run.anchor_count, test_row_count: run.test_row_count, lanes: run.lanes };
-      return { slug: action.slug, status: "finished", points: emptyPoints(), summary, error: null, storedAt: run.created_at };
+      // A run that failed or was stopped left no result: the stored one takes its place, and why it failed stays said.
+      const error = state.slug === action.slug && !state.summary ? state.error : null;
+      return { slug: action.slug, status: "finished", points: emptyPoints(), summary, error, storedAt: run.created_at };
     }
     case "end":
       return state.status === "running" ? { ...state, status: "finished" } : state;
@@ -91,42 +94,6 @@ export function chartRows(points: ArenaState["points"], field: "macroF1" | "net"
   return [...rows.values()].sort((a, b) => a.done - b.done);
 }
 
-/** The x axis ends at the number of test rows: from the summary, else from the progress events. */
-export function rowTotal(state: ArenaState): number {
-  if (state.summary) return state.summary.test_row_count;
-  return Math.max(0, ...LANES.flatMap(({ id }) => state.points[id].map((point) => point.total)));
-}
-
-export const hasProgress = (state: ArenaState) => LANES.some(({ id }) => state.points[id].length > 0);
-
-/** The completed lane with the highest net saved; the first of equals. Null when no completed lane reported one. */
-export function winnerLane(summary: ArenaResult | null): ArenaLane | null {
-  let best: { lane: ArenaLane; net: number } | null = null;
-  for (const entry of summary?.lanes ?? []) {
-    if (entry.status === "completed" && entry.net_saved_usd !== null && (best === null || entry.net_saved_usd > best.net)) best = { lane: entry.lane, net: entry.net_saved_usd };
-  }
-  return best?.lane ?? null;
-}
-
-export const RUN_TO_FILL = "Run the benchmark to fill this";
-
-/** What an empty chart frame says, or null when the chart has data. `progress` charts are fed by events, `summary` charts by the final summary. */
-export function emptyNote(state: ArenaState, source: "progress" | "summary"): string | null {
-  if (source === "progress" ? hasProgress(state) : state.summary !== null) return null;
-  if (state.status === "idle") return RUN_TO_FILL;
-  if (state.status === "running") return source === "progress" ? "Fills as the lanes score rows" : "Fills when the run finishes";
-  return source === "progress" ? "No lane reported progress" : "The run ended without a summary";
-}
-
-/** Macro-F1 is a fraction: two decimals. */
-export const score = (value: number | null): string => (value === null ? "—" : value.toFixed(2));
-
-/** One figure per lane from the summary; null where the lane is missing or the API reported none. */
-export function laneFigures(summary: ArenaResult | null, field: "p95_latency_ms" | "cost_per_10k_usd"): Record<ArenaLane, number | null> | null {
-  if (!summary) return null;
-  const figure = (lane: ArenaLane) => summary.lanes.find((entry) => entry.lane === lane)?.[field] ?? null;
-  return { cold_start_xgboost: figure("cold_start_xgboost"), csv_prompt_llm: figure("csv_prompt_llm"), rowzero_gpu: figure("rowzero_gpu") };
-}
 
 const laneOf = (run: ArenaRunRecord, lane: ArenaLane) => run.lanes.find((entry) => entry.lane === lane);
 
@@ -171,19 +138,4 @@ export function runRows(runs: readonly ArenaRunRecord[]): RunRow[] {
     testRows: run.test_row_count,
     lanes: { cold_start_xgboost: cell(run, "cold_start_xgboost"), csv_prompt_llm: cell(run, "csv_prompt_llm"), rowzero_gpu: cell(run, "rowzero_gpu") },
   }));
-}
-
-/** Moves label baselines apart so neighbours are at least `gap` px apart, keeping them inside [min, max]. Order by input value is kept. */
-export function spreadLabels(ys: number[], gap: number, min: number, max: number): number[] {
-  const order = ys.map((_, index) => index).sort((a, b) => ys[a] - ys[b]);
-  const placed = order.map((index) => Math.max(min, ys[index]));
-  for (let i = 1; i < placed.length; i += 1) placed[i] = Math.max(placed[i], placed[i - 1] + gap);
-  const last = placed.length - 1;
-  if (last >= 0) placed[last] = Math.min(placed[last], max);
-  for (let i = last - 1; i >= 0; i -= 1) placed[i] = Math.min(placed[i], placed[i + 1] - gap);
-  const result = new Array<number>(ys.length);
-  order.forEach((index, i) => {
-    result[index] = placed[i];
-  });
-  return result;
 }

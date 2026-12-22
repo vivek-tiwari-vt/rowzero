@@ -12,7 +12,7 @@ export type ColorKey =
   | "status-warn"
   | "status-critical";
 
-export type Format = "usd" | "usd_change" | "count" | "percent" | "ms" | "score" | "decimal" | "hours";
+export type Format = "usd" | "usd_change" | "count" | "percent" | "chance" | "ms" | "score" | "decimal" | "hours";
 
 /** The heights a chart is drawn at, so two beside each other match (docs/03 11.2). */
 export const CHART_HEIGHT = { low: 160, mid: 220, high: 300 } as const;

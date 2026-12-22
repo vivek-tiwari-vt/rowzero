@@ -47,6 +47,7 @@ const GROUP: Record<ActivityKind, KindGroup> = {
   benchmark_run: "models",
   recovery_drill: "models",
   model_went_live: "models",
+  model_refit_differs: "models",
   score_dropped: "models",
   own_ai_added: "models",
   own_ai_removed: "models",

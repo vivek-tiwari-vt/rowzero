@@ -9,7 +9,7 @@ const TEST_ROWS = 100;
 
 export type ArenaOptions = Pick<ArenaRequest, "anchor_count" | "include_zero_day">;
 
-/** Runs the benchmark for one workspace and reduces its events. Leaving the page or the workspace aborts the stream. A screen with no run of its own shows the newest stored one. */
+/** Runs the benchmark for one workspace and reduces its events. Leaving the page or the workspace aborts the stream. A screen with no result of its own shows the newest stored one. */
 export function useArenaRun(slug: string) {
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
   const [failure, setFailure] = useState<{ slug: string; error: ApiError } | null>(null);
@@ -25,13 +25,14 @@ export function useArenaRun(slug: string) {
 
   const current = state.slug === slug ? state : initialArenaState;
   const liveDone = current.status === "finished" && current.storedAt === null;
-  const runs = useArenaRuns(slug, liveDone);
+  const { runs, isLoading, loadError, reload } = useArenaRuns(slug, liveDone);
   const newest = runs[0];
-  const idle = current.status === "idle";
+  // Before any run here, and after one that was stopped or failed, the newest stored run is on screen.
+  const bare = current.status !== "running" && !current.summary;
 
   useEffect(() => {
-    if (idle && newest) dispatch({ type: "show", slug, run: newest });
-  }, [idle, newest, slug]);
+    if (bare && newest) dispatch({ type: "show", slug, run: newest });
+  }, [bare, newest, slug]);
 
   const show = useCallback((stored: ArenaRunRecord) => dispatch({ type: "show", slug, run: stored }), [slug]);
 
@@ -58,5 +59,5 @@ export function useArenaRun(slug: string) {
 
   const stop = useCallback(() => controller.current?.abort(), []);
 
-  return { state: current, error: failure?.slug === slug ? failure.error : null, running: current.status === "running", runs, run, stop, show };
+  return { state: current, error: failure?.slug === slug ? failure.error : null, running: current.status === "running", runs, isLoading, loadError, reload, run, stop, show };
 }

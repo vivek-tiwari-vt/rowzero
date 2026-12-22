@@ -134,7 +134,7 @@ const config: Config = {
       margin: { 24: "96px" },
       maxHeight: { notify: "480px", search: "calc(100dvh - 112px)" },
       minHeight: { control: token("control"), row: "36px", touch: "44px", dvh: "100dvh" },
-      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px", guide: "380px" },
+      width: { rail: "288px", inspector: "400px", menu: "280px", switcher: "400px", badge: "192px", notify: "360px" },
       minWidth: { control: token("control"), touch: "44px" },
       maxWidth: { prose: "68ch", menu: "280px", modal: "480px", search: "560px", narrow: "1056px", layer: "calc(100vw - 32px)", form: "400px", page: "1180px", site: "1120px", full: "100%" },
       size: { dot: "6px" },

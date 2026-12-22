@@ -33,7 +33,7 @@ export function ValueControl({ column, context, own, value, seen, onChange }: Pr
           <span className="text-secondary">{name}</span>
           <span className={changed ? "num font-medium text-accent-text" : "num text-primary"}>{valueText(words, column.name, value)}</span>
         </span>
-        <span className="relative flex h-6 items-center max-md:h-touch">
+        <span className="relative flex h-6 items-center max-md:h-toolbar">
           {usual?.low != null && usual.high != null ? (
             <span aria-hidden title="Usual range" className="absolute h-2 rounded-sm bg-accent-soft" style={{ left: place(usual.low), width: `calc(${place(usual.high)} - ${place(usual.low)})`, minWidth: 4 }} />
           ) : null}

@@ -145,6 +145,8 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 
 Header: name, Watch it work, Who it is for, How it works, Is it running?, "Sign in", filled "Open the app". Footer: every page. Column 1120 px. Pages: `/`, `/watch`, `/for/[industry]`, `/ai/[slug]` (an AI someone opened to users), `/how-it-works`, `/help`, `/status`, `/privacy`, `/developers`, `/changes`, `/signin`, `/signup`, `/join/[token]`, not found, error.
 
+The first screen of `/`, the stage of `/watch`, the head of `/for/[industry]` and the last call stand on a full-width band in the rail's navy, the same in both themes. On `/` it holds the headline, one real order being decided, and the path that order takes; the card and the path tell the same step. No two neighbouring sections share a grid. A section whose figures do not exist yet is a sentence, never an empty chart.
+
 ### 3.3 Signing in
 
 Nobody has to. A visitor is a **guest** and can use every demo business. Signing in adds a private space, a team and roles.
@@ -186,7 +188,7 @@ Shared pieces that know the product's words (`ValueStrip`, `ChanceBar`, `Unusual
 
 ### 3.5 Old addresses
 
-`/arena` → `/app/proof`, `/connect` → `/app/add`, `/finops` → `/app/record?tab=recovery`, `/?ws=x` keeps working on `/app?ws=x`.
+`/arena` → `/app/proof`, `/connect` → `/app/add`, `/finops` → `/app/proof#recovery` (the recovery drill), `/?ws=x` keeps working on `/app?ws=x`.
 
 ## 4. Words
 
@@ -288,7 +290,7 @@ Built once in `src/components/charts/`, generic data in, no product words inside
 
 ### 5.4 3D
 
-One place: the five-step path on the front page and Watch it work. Fixed-angle SVG, no 3D library. Orders travel along it as small blocks.
+The five-step path (front page, Watch it work, How it works) and the small drawings of the six businesses, all from the same blocks. Fixed-angle SVG, no 3D library. Orders travel along it as small blocks.
 
 ## 6. Motion
 

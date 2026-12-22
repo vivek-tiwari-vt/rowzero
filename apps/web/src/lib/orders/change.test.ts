@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeSentence, inSentence, shownAnswers, sliderRange, whatSeemsWrong, worthSteps } from "./change.ts";
+import { waterfall, waterfallFigures } from "../layout/waterfall.ts";
+import { changeSentence, costParts, inSentence, shownAnswers, sliderRange, whatSeemsWrong, worthSteps } from "./change.ts";
 
 const bad = { problem: "Stolen card", safe: false, share: 0.91 };
 
@@ -45,4 +46,23 @@ test("the answer after a change always has a bar", () => {
 
 test("nothing compared, nothing claimed", () => {
   assert.deepEqual(whatSeemsWrong("X", "may be", null), ["The problem may be “X”."]);
+});
+
+test("the cents of a cost add up, in the parts and in the worth's steps", () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const cent = (value: number) => Math.round(value * 100);
+  for (let run = 0; run < 500; run += 1) {
+    const direct = random() * (run % 2 ? 5 : 400);
+    const fix = { direct_cost_usd: direct, total_cost_usd: direct + random() * 20, delta_ev_usd: random() * 500 - 100 };
+    const parts = costParts(fix);
+    assert.equal(cent(parts.direct) + cent(parts.trouble), cent(parts.total));
+    const [kept, paid, trouble, worth] = worthSteps(fix).map((step) => cent(step.value));
+    assert.equal(kept! - paid! - trouble!, worth);
+  }
+});
+
+test("the chart prints the same cents as the sentence, above ten dollars too", () => {
+  const steps = worthSteps({ direct_cost_usd: 12.4, total_cost_usd: 27.7, delta_ev_usd: 52.9 });
+  assert.deepEqual(waterfallFigures(waterfall(steps).bars, "usd"), ["+$80.60", "−$12.40", "−$15.30", "= $52.90"]);
 });

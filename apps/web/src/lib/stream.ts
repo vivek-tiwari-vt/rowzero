@@ -44,6 +44,8 @@ export interface StreamViewState {
   connection: Connection;
   stream: StreamState | null;
   decisions: Decision[];
+  /** Orders known beyond that list: older pages, and one opened by a link. Answers change them too. */
+  others: Decision[];
   telemetry: Telemetry | null;
   kpis: WorkspaceKpis | null;
   lift: ActiveLearningLift | null;
@@ -55,6 +57,11 @@ export interface StreamViewState {
   complete: boolean;
   /** The connection was lost and the orders have not been read again: what came in or changed meanwhile is missing. */
   missed: boolean;
+  /** This connection has sent its opening state. */
+  greeted: boolean;
+  /** How often the stored orders were deleted, and how often a lost connection came back: what was paged is asked again. */
+  cleared: number;
+  reconnects: number;
   /** Lines of the record that ring the bell and arrived while connected, newest first. */
   activity: ActivityLine[];
   /** Id of the newest line of any kind: screens that show the record reload on it. */
@@ -77,12 +84,15 @@ export type StreamAction =
   | { type: "seed"; decisions: Decision[]; kpis?: WorkspaceKpis | null }
   /** A decision changed by approve, feedback or forensics. */
   | { type: "replace"; decision: Decision }
+  /** Orders fetched one by one or in older pages. What is already known stays as it is. */
+  | { type: "keep"; decisions: readonly Decision[] }
   | { type: "clear" };
 
 export const initialStreamState: StreamViewState = {
   connection: "connecting",
   stream: null,
   decisions: [],
+  others: [],
   telemetry: null,
   kpis: null,
   lift: null,
@@ -91,6 +101,9 @@ export const initialStreamState: StreamViewState = {
   fresh: [],
   complete: false,
   missed: false,
+  greeted: false,
+  cleared: 0,
+  reconnects: 0,
   activity: [],
   latest: "",
 };
@@ -103,22 +116,29 @@ function upsert(decisions: Decision[], decision: Decision): Decision[] {
   return next;
 }
 
+const swapped = (list: Decision[], decision: Decision) => list.map((d) => (d.id === decision.id ? decision : d));
+
+const stillWaits = (d: Decision) => d.execution_status === "awaiting_approval";
+
 function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
   switch (event.event) {
-    case "stream_status":
-      // The server deletes a workspace's stored decisions on reset, so position 0 means the list is empty.
+    case "stream_status": {
+      // The server deletes a workspace's stored decisions on reset and says position 0. A business that never played the
+      // sample stands at 0 all along, so the state a connection opens with deletes nothing unless the replay had moved.
+      const reset = event.data.position === 0 && (state.greeted || (state.stream?.position ?? 0) > 0);
       return {
         ...state,
         stream: event.data,
         error: null,
-        decisions: event.data.position === 0 ? [] : state.decisions,
-        complete: event.data.position === 0 || state.complete,
+        greeted: true,
+        ...(reset ? { decisions: [], others: [], complete: true, cleared: state.cleared + 1 } : null),
       };
+    }
     case "decision_created":
       return { ...state, decisions: upsert(state.decisions, event.data), fresh: [event.data.id] };
     case "decision_updated":
       // Replaced by id, never added: an answer to an order that is not loaded brings no second line.
-      return { ...state, decisions: state.decisions.map((d) => (d.id === event.data.id ? event.data : d)) };
+      return { ...state, decisions: swapped(state.decisions, event.data), others: swapped(state.others, event.data) };
     case "finops_telemetry":
       return { ...state, telemetry: event.data };
     case "workspace_kpis":
@@ -144,23 +164,37 @@ export function streamReducer(state: StreamViewState, action: StreamAction): Str
     case "connection":
       // The server never sends again what was missed.
       return action.connection === "reconnecting"
-        ? { ...state, connection: action.connection, complete: false, missed: true }
-        : { ...state, connection: action.connection };
+        ? { ...state, connection: action.connection, complete: false, missed: true, greeted: false }
+        : { ...state, connection: action.connection, reconnects: state.reconnects + (state.connection === "reconnecting" && action.connection === "open" ? 1 : 0) };
     case "seed": {
       const complete = action.decisions.length < RECENT_DECISIONS;
       const known = new Set((state.missed ? action.decisions : state.decisions).map((d) => d.id));
       const other = (state.missed ? state.decisions : action.decisions).filter((d) => !known.has(d.id));
       let decisions = [...state.decisions, ...other];
+      let others = state.others;
       if (state.missed) {
         // What was read just now wins. Held orders stay around it: newer ones, and older ones it did not reach back to.
         const newest = action.decisions[0]?.created_at ?? "";
         const oldest = action.decisions.at(-1)?.created_at ?? "";
-        decisions = [...other.filter((d) => d.created_at >= newest), ...action.decisions, ...(complete ? [] : other.filter((d) => d.created_at < oldest))];
+        const before = complete ? [] : other.filter((d) => d.created_at < oldest);
+        decisions = [...other.filter((d) => d.created_at >= newest), ...action.decisions, ...before.filter((d) => !stillWaits(d))];
+        // One of those that waited may have been answered meanwhile: it is listed again only if a page says so.
+        others = [...others, ...before.filter((d) => stillWaits(d) && !state.others.some((o) => o.id === d.id))];
       }
-      return { ...state, decisions: decisions.slice(0, MAX_DECISIONS), kpis: state.kpis ?? action.kpis ?? null, complete, missed: false };
+      return { ...state, decisions: decisions.slice(0, MAX_DECISIONS), others, kpis: state.kpis ?? action.kpis ?? null, complete, missed: false };
     }
     case "replace":
-      return { ...state, decisions: state.decisions.map((d) => (d.id === action.decision.id ? action.decision : d)) };
+      return { ...state, decisions: swapped(state.decisions, action.decision), others: swapped(state.others, action.decision) };
+    case "keep": {
+      const fetched = new Map(action.decisions.map((d) => [d.id, d]));
+      // What was fetched is newer, except that an answer is never undone: a page asked before it may arrive after it.
+      const fresher = (held: Decision) => {
+        const found = fetched.get(held.id);
+        return found && (stillWaits(held) || !stillWaits(found)) ? found : held;
+      };
+      const known = new Set([...state.decisions, ...state.others].map((d) => d.id));
+      return { ...state, decisions: state.decisions.map(fresher), others: [...state.others.map(fresher), ...action.decisions.filter((d) => !known.has(d.id))] };
+    }
     case "clear":
       return initialStreamState;
   }

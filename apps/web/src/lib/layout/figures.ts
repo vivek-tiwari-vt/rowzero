@@ -9,6 +9,8 @@ function stepFor(format: Format, values: readonly number[]): number {
     case "usd":
     case "usd_change":
       return some((size) => size < 10 && !Number.isInteger(size)) ? 0.01 : 1;
+    case "chance":
+      return 0.01;
     case "percent":
       return some((size) => size < 0.1) ? 0.001 : 0.01;
     case "ms":
@@ -29,7 +31,8 @@ export function sharedFigures(format: Format, values: readonly number[]) {
   const step = stepFor(plain, values);
   return {
     round: (value: number) => Math.round(value / step) * step,
-    text: (value: number) => formatTicks(plain, [0, step, value])[2],
+    // An axis leaves "in 100" to its name; a figure on its own says it.
+    text: (value: number) => formatTicks(plain, [0, step, value])[2] + (plain === "chance" ? " in 100" : ""),
   };
 }
 

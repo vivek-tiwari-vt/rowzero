@@ -3,14 +3,13 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ChanceBar } from "@/components/data/ChanceBar";
 import { StatusWord } from "@/components/data/StatusWord";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Icon } from "@/components/ui/Icon";
 import type { OrderContext } from "@/hooks/useOrderContext";
 import type { Decision } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { bestFix, looksOf, orderWhen } from "@/lib/orders/describe";
+import { bestFix, orderWhen, troubleLine } from "@/lib/orders/describe";
 import { decidedText } from "@/lib/orders/waiting";
 import { withBusiness } from "@/lib/pages";
 import { AllValues } from "./AllValues";
@@ -27,7 +26,6 @@ export function OrderPanel({ order, context }: { order: Decision; context: Order
   const [open, setOpen] = useState<PartName | null>("Why");
   // A part is built when first opened and kept, so it asks the server once and keeps what was changed.
   const [built, setBuilt] = useState<ReadonlySet<PartName>>(new Set(["Why"]));
-  const looks = looksOf(context.words, order, context.safe);
   const best = bestFix(context.words, order);
   const why = decidedText(order.decided_by, order.execution_status);
 
@@ -48,7 +46,7 @@ export function OrderPanel({ order, context }: { order: Decision; context: Order
         <StatusWord words={context.words} status={order.execution_status} />
       </div>
       {why ? <p className="text-dense text-secondary">{why}.</p> : null}
-      {looks.fine ? <p className="text-base text-secondary">Looks fine.</p> : <ChanceBar name={looks.problem} share={looks.share} color={context.colorOf(looks.key)} />}
+      <p className="text-base text-primary">{troubleLine(context.words, order, context.safe)}</p>
       {best ? (
         <p className="flex justify-between gap-2 text-base">
           <span className="min-w-0 break-words text-secondary">{best.name}</span>
@@ -71,13 +69,13 @@ export function OrderPanel({ order, context }: { order: Decision; context: Order
                   setOpen(open === part ? null : part);
                   setBuilt(new Set(built).add(part));
                 }}
-                className="flex min-h-toolbar w-full items-center justify-between gap-2 text-left text-base font-medium"
+                className="flex min-h-touch w-full items-center justify-between gap-2 text-left text-base font-medium"
               >
                 {part}
                 <Icon as={ChevronRight} className={cn("text-muted transition-transform", open === part && "rotate-90")} />
               </button>
             </h3>
-            <Disclosure open={open === part}>{built.has(part) ? <div className="pb-4 pt-1">{body(part)}</div> : null}</Disclosure>
+            <Disclosure open={open === part}>{built.has(part) ? <div className="pb-4 pt-3">{body(part)}</div> : null}</Disclosure>
           </div>
         ))}
       </div>

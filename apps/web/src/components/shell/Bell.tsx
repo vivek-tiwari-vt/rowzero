@@ -14,9 +14,12 @@ import { NoticeList } from "./NoticeList";
 export function Bell() {
   const { unread, latest, markSeen, reload } = useFeed();
   const [open, setOpen] = useState(false);
+  /** How many were news when the list was opened; opening reads them. */
+  const [news, setNews] = useState(0);
   const panel = useReturnFocus<HTMLDivElement>(open);
   const toggle = () => {
     if (!open) {
+      setNews(unread);
       markSeen();
       // Lines about the account and the team belong to no business, so no stream carries them.
       void reload();
@@ -38,8 +41,8 @@ export function Bell() {
             </span>
             {/* Navy, not amber: unread is news, not something that waits for you. */}
             {unread > 0 ? (
-              <span aria-hidden className="num absolute -right-2 -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-semibold text-accent-contrast">
-                {unread > 99 ? "99+" : unread}
+              <span aria-hidden className="num absolute bottom-1/2 left-1/2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-semibold text-accent-contrast">
+                {unread > 9 ? "9+" : unread}
               </span>
             ) : null}
           </span>
@@ -48,7 +51,8 @@ export function Bell() {
     >
       <div ref={panel} tabIndex={-1} role="dialog" aria-label="Notifications" className="flex min-h-0 flex-1 flex-col">
         <header className="flex h-toolbar shrink-0 items-center justify-between gap-2 border-b px-3">
-          <h2 className="text-base font-semibold text-primary">Notifications</h2>
+          <h2 className="min-w-0 flex-1 text-base font-semibold text-primary">Notifications</h2>
+          {news > 0 ? <span className="num text-dense text-muted">{news} new</span> : null}
           <Link href="/app/account" onClick={() => setOpen(false)} className="lone-link text-dense">
             Choose what rings
           </Link>

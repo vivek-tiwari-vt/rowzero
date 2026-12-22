@@ -16,7 +16,10 @@ export function waterfall(steps: readonly WaterfallStep[]) {
 
 /** The printed figures. Each step is the difference of the rounded running sums, so what is shown adds up. */
 export function waterfallFigures(bars: ReturnType<typeof waterfall>["bars"], format: Format): string[] {
-  const { round, text } = sharedFigures(format, bars.map((bar) => bar.change));
+  const changes = bars.map((bar) => bar.change);
+  // A cost with cents keeps them on every step, however large: whole dollars would differ from the sentence beside it.
+  const cents = format === "usd" && bars.some(({ step, change }) => step.kind === "take" && Math.round(change * 100) % 100 !== 0);
+  const { round, text } = sharedFigures(format, cents ? [...changes, 0.01] : changes);
   return bars.map(({ step, from, to }) => {
     const change = round(round(to) - round(from));
     // Nothing gained or taken has no direction.

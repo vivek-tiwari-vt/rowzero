@@ -106,10 +106,12 @@ export function useWorkspaceStream(slug: string, recent?: Decision[], initialKpi
     [run, slug],
   );
 
+  const keep = useCallback((decisions: readonly Decision[]) => dispatch({ type: "keep", decisions }), []);
   const speed = state.stream?.speed_ms ?? DEFAULT_SPEED_MS;
 
   return {
     state,
+    keep,
     control: { pending: control.pending, error: control.error },
     // The server stores `speed_ms` on every control call, so each one repeats the current speed.
     start: (speedMs: number = speed) => send({ action: "start", speed_ms: speedMs }),

@@ -58,9 +58,12 @@ export function modelShort(id: string): string {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const two = (value: number) => String(value).padStart(2, "0");
 
+/** Milliseconds since 1970. The API sometimes sends a time without its zone, which is UTC. */
+export const utcMs = (iso: string): number => Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : `${iso}Z`);
+
 /** `21 Dec 2026, 18:40 UTC`. The API sends UTC, sometimes without a zone suffix, so a bare time is read as UTC rather than local. */
 export function utcStamp(iso: string): string {
-  const date = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : `${iso}Z`);
+  const date = new Date(utcMs(iso));
   if (Number.isNaN(date.getTime())) return DASH;
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
 }
@@ -79,6 +82,8 @@ export function formatAs(format: Format, value: number | null): string {
       return integer(Math.round(value));
     case "percent":
       return pct(value, value !== 0 && Math.abs(value) < 0.1 ? 1 : 0);
+    case "chance":
+      return `${Math.round(value * 100)} in 100`;
     case "ms":
       return value === 0 ? "0 ms" : ms(value);
     case "decimal":
@@ -90,10 +95,10 @@ export function formatAs(format: Format, value: number | null): string {
 
 /**
  * The texts of one value axis. Every tick gets the decimals the step needs, so round, evenly spaced ticks are never
- * printed unevenly or twice. `ticks` rise in equal steps.
+ * printed unevenly or twice. `ticks` rise in equal steps. A chance is a bare number: the axis name says "in 100".
  */
 export function formatTicks(format: Format, ticks: readonly number[]): string[] {
-  const times = format === "percent" ? 100 : 1;
+  const times = format === "percent" || format === "chance" ? 100 : 1;
   const step = Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0)) * times;
   const money = format === "usd" || format === "usd_change";
   let digits = 0;

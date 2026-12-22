@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CHAR, edgeOf, type ChartBase, type ColorKey } from "@/lib/charts";
+import { cn } from "@/lib/cn";
 import { formatAs } from "@/lib/format";
 import { linear, nearestIndex } from "@/lib/scale";
 import { Mark } from "./Mark";
@@ -13,10 +14,12 @@ interface Props extends ChartBase {
   /** When each value was, oldest first. */
   labels: readonly string[];
   rows: readonly { id: string; label: string; values: readonly (number | null)[]; color: ColorKey; last: number | null }[];
+  /** The row that stays lit; the others dim. */
+  chosen?: string;
 }
 
 /** One small line per thing, all on the same scale, so their heights can be compared. */
-export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
+export function MiniTrends({ labels, rows, format, height, chosen, onPick }: Props) {
   const [over, setOver] = useState<{ id: string; index: number } | null>(null);
   const [drawnCount, setDrawnCount] = useState({ count: 0, hasChanged: false });
   if (labels.length && labels.length !== drawnCount.count) setDrawnCount({ count: labels.length, hasChanged: drawnCount.count > 0 });
@@ -49,7 +52,7 @@ export function MiniTrends({ labels, rows, format, height, onPick }: Props) {
               content={{ label: row.label, rows: [{ label: at === null ? "Latest" : labels[at], value: formatAs(format, at === null ? row.last : (row.values[at] ?? null)), color: row.color }] }}
               tips={tips}
               onPick={onPick && (() => onPick(row.id))}
-              className="flex items-center gap-3 rounded-sm border-b px-1 text-left text-dense last:border-b-0 hover:bg-subtle"
+              className={cn("flex items-center gap-3 rounded-sm border-b px-1 text-left text-dense last:border-b-0 hover:bg-subtle", chosen !== undefined && chosen !== row.id && "opacity-60")}
               style={{ minHeight: rowHeight }}
             >
               <span className="line-clamp-2 shrink-0 break-words text-secondary" style={{ width: `min(35%, ${CHAR.dense * longest}px)` }}>

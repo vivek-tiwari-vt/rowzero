@@ -162,6 +162,11 @@ export const approveDecision = (id: string, actionIndex = 0) =>
 
 export const declineDecision = (id: string) => call<Decision>("POST", `/decisions/${seg(id)}/decline`);
 
+export const getDecision = (id: string, signal?: AbortSignal) => call<Decision>("GET", `/decisions/${seg(id)}`, { signal });
+/** Newest first; `after` is the `next` of the page before. */
+export const listDecisions = (slug: string, waiting: boolean, after: string | null) =>
+  call<DecisionPage>("GET", `/workspaces/${seg(slug)}/decisions?waiting=${waiting}&limit=100${after ? `&after=${seg(after)}` : ""}`);
+
 export const getMessages = (id: string, signal?: AbortSignal) => call<Message[]>("GET", `/decisions/${seg(id)}/messages`, { signal });
 
 export const getDecisionRun = (id: string, signal?: AbortSignal) => call<Run>("GET", `/decisions/${seg(id)}/run`, { signal });

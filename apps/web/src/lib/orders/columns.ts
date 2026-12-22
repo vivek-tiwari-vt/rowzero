@@ -3,9 +3,9 @@ export const COLUMNS = [
   { key: "order", label: "Order", width: 184, min: 140 },
   { key: "standout", label: "What stands out", width: 0, min: 200 },
   { key: "looks", label: "Looks like", width: 144, min: 120 },
-  { key: "unusual", label: "How unusual", width: 88, min: 80 },
+  { key: "unusual", label: "How unusual", width: 104, min: 96 },
   { key: "fix", label: "Best fix", width: 152, min: 128 },
-  { key: "status", label: "Status", width: 104, min: 104 },
+  { key: "status", label: "Status", width: 120, min: 120 },
 ] as const;
 
 export type ColumnKey = (typeof COLUMNS)[number]["key"];

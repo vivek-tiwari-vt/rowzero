@@ -7,7 +7,6 @@ import { Icon } from "@/components/ui/Icon";
 import { Num } from "@/components/ui/Num";
 import { Popover } from "@/components/ui/Popover";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useGuideMark } from "@/hooks/useGuideMark";
 import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/state/workspace";
 import { workspaceIcon } from "./workspaceIcon";
@@ -15,7 +14,6 @@ import { workspaceIcon } from "./workspaceIcon";
 export function WorkspaceSwitcher() {
   const { workspaces, workspacesStatus, activeSlug, setActiveSlug } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const mark = useGuideMark<HTMLButtonElement>("workspace");
   const active = workspaces.find((workspace) => workspace.slug === activeSlug);
 
   if (workspacesStatus === "loading") return <Skeleton className="h-control w-badge" />;
@@ -29,7 +27,6 @@ export function WorkspaceSwitcher() {
       trigger={
         <button
           type="button"
-          {...mark}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
