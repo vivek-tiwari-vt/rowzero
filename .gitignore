@@ -38,3 +38,6 @@ analysis/
 # LLM eval reports
 apps/api/evals/reports/*
 !apps/api/evals/reports/.gitkeep
+
+# Builders' checkouts
+.claude/worktrees/

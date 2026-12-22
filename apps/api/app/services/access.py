@@ -1,0 +1,41 @@
+"""Who is asking, and what they may see. The loaders in workspaces.py are the only callers of `can_see`."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from app.models.entities import Team, User, Workspace
+from app.schemas.accounts import PERMISSIONS, Permission
+
+
+@dataclass(frozen=True)
+class Viewer:
+    """`system` is the product itself. A guest has a hash only once their browser holds a guest cookie."""
+
+    kind: Literal["system", "guest", "member"]
+    user: User | None = None
+    team: Team | None = None
+    guest_hash: str | None = None
+
+    @property
+    def can(self) -> tuple[Permission, ...]:
+        if self.kind == "system":
+            return PERMISSIONS["admin"]
+        return PERMISSIONS[self.user.role if self.user else "guest"]
+
+
+SYSTEM = Viewer("system")
+GUEST = Viewer("guest")
+
+
+def is_public(workspace: Workspace) -> bool:
+    return workspace.owner_team_id is None and workspace.owner_guest_hash is None
+
+
+def is_owner(workspace: Workspace, viewer: Viewer) -> bool:
+    if viewer.team is not None and workspace.owner_team_id == viewer.team.id:
+        return True
+    return viewer.guest_hash is not None and workspace.owner_guest_hash == viewer.guest_hash
+
+
+def can_see(workspace: Workspace, viewer: Viewer) -> bool:
+    return viewer.kind == "system" or is_public(workspace) or is_owner(workspace, viewer)
