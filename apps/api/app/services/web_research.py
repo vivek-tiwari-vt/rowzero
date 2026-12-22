@@ -79,7 +79,10 @@ def quote_of(title: str, content: str, words: tuple[str, ...]) -> str | None:
     holds one, the start of the first piece."""
 
     def holds(text: str) -> bool:
-        return any(word in text.lower() for word in words)
+        # Whole words, with a simple ending: "cracked" is a crack, "crackdown" and "heavy-duty" are not.
+        return any(
+            re.search(rf"(?<![\w-]){re.escape(word)}(?:s|d|es|ed|ing)?\b", text.lower()) for word in words
+        )
 
     # The content is up to three places of the page joined by " [...] "; a quote never runs two together.
     pieces = content.split(" [...] ")
@@ -247,15 +250,16 @@ class WebResearch:
             await session.commit()
             with recorder.run("web_search", part="apps") as run:
                 run.set(problem=problem)
-                results = await self._ask(TOPICS[industry, problem])
-                if results is None:
+                answer = await self._ask(TOPICS[industry, problem])
+                if answer is None:
                     run.error = "SearchFailed: the search did not work"
-            call.ok = results is not None
-            await self._keep(session, industry, problem, results or [])
+            call.ok = answer is not None
+            await self._keep(session, industry, problem, answer["results"] if answer else [])
             await session.commit()
             return "searched" if call.ok else "failed", now
 
-    async def _ask(self, topic: Topic) -> list[Any] | None:
+    async def _ask(self, topic: Topic) -> dict[str, Any] | None:
+        """The service's answer, with a list as `results`; None when the search did not work."""
         body = {
             "query": topic.query,
             "search_depth": "basic",
@@ -272,11 +276,12 @@ class WebResearch:
         try:
             response = await self.client.post(URL, json=body)
             response.raise_for_status()
-            results = response.json()["results"]
+            answer = response.json()
+            results = answer["results"]
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
             logger.warning("A search did not work: %s", type(error).__name__)
             return None
-        return results if isinstance(results, list) else None
+        return answer if isinstance(results, list) else None
 
     async def _keep(self, session: AsyncSession, industry: str, problem: str, results: list[Any]) -> None:
         """Stores the pages not stored before, and tells each public demo of this kind about them."""

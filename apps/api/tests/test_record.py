@@ -428,6 +428,9 @@ async def test_the_search_word_finds_an_orders_lines_and_nobody_elses(
     for q in ("%%", "__x", "gift%card"):
         assert await found(q) == [], q
     assert (await api.client.get(f"{V1}/activity", params={"q": "a"})).status_code == 422
+    for address, word in (("activity", "q"), ("activity.csv", "q"), ("activity", "workspace")):
+        reply = await api.client.get(f"{V1}/{address}", params={word: "a\x00b"})
+        assert reply.status_code == 422, (address, word)
     csv_lines = (await api.client.get(f"{V1}/activity.csv", params={"q": order_id})).text.splitlines()
     assert csv_lines[0] == "time,kind,who,name,business,order,decision,trace,details"
     assert len(csv_lines) == len(await found(order_id)) + 1 and f",{order_id},{order['id']}," in csv_lines[1]

@@ -54,22 +54,30 @@ def fix_of(decision: StreamDecision, workspace: Workspace) -> Fix | None:
 
 
 async def messages(
-    session: AsyncSession, decision: StreamDecision, workspace: Workspace, on: dict[str, bool]
+    session: AsyncSession,
+    decision: StreamDecision,
+    workspace: Workspace,
+    on: dict[str, bool],
+    now: datetime,
 ) -> list[Message]:
     """`on` is what `switched` answered."""
     fix = fix_of(decision, workspace)
     if fix is None:
         return []
+    withheld_why = None
+    if any(outside.is_set_up(name, workspace) for name in TOOLS):
+        try:
+            await outside.line_of(session, decision, workspace)
+        except Withheld as withheld:
+            withheld_why = str(withheld)
     out = []
     for name, app in SENDERS.items():
         title, body = app.message(fix)
         state, detail = state_of(name, workspace)
         why = detail if state in ("needs_key", "failing") else None
         if name in TOOLS and outside.is_set_up(name, workspace):
-            try:
-                await outside.line_of(session, decision, workspace)
-            except Withheld as withheld:
-                why = str(withheld)
+            # The full limit: this is asked before a person's click.
+            why = withheld_why or await outside.over_limit(session, name, False, now) or why
         if state == "ready" and not on[name]:
             state = "off"
         out.append(Message(app=name, state=state, title=title, body=body, why=why))

@@ -17,6 +17,7 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.schemas.seed import SeedTemplate
+from app.services import trace_export
 from app.services.trace_export import QUEUE, exporter
 from app.services.tracing import recorder
 from conftest import Api
@@ -102,6 +103,7 @@ async def test_ids_times_kinds_and_both_metadata_fields(exporting: None, collect
         attributes={"model": "m-1", "finish_reason": "stop", "prompt_tokens": 3, "cost_usd": 0.5},
     )
     exporter.take([root, child])
+    assert exporter.state() == ("needs_key", "The key is set. No steps have been accepted yet.")
     await exporter.send_once()
     [(request, metadata)] = collector.got
     assert metadata["authorization"] == "Bearer key-1" and metadata["iam-container"] == "project-1"
@@ -181,3 +183,55 @@ async def test_a_server_that_never_answers_slows_nothing(
     assert any(row["name"] == "check_order" for row in exporter.queue)
     collector.silent.set()
     await sending
+
+
+async def test_recorded_steps_are_sent_in_the_background(
+    api: Api,
+    channel: grpc.aio.Channel,
+    collector: Collector,
+    templates: list[SeedTemplate],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(trace_export, "EVERY_S", 0.02)
+    exporter.start(Settings(_env_file=None, **KEYS), channel)
+    scored = await api.client.post(
+        "/api/v1/workspaces/fintech_checkout/score", json={"rows": templates[0].stream[:1]}
+    )
+    assert scored.status_code == 200
+    await recorder.flush()
+    for _ in range(500):
+        if "check_order" in [span.name for span in collector.spans()]:
+            break
+        await asyncio.sleep(0.01)
+    assert "check_order" in [span.name for span in collector.spans()]
+
+
+async def test_an_error_of_any_kind_drops_the_batch_and_shutting_down_goes_on(
+    channel: grpc.aio.Channel,
+) -> None:
+    # A key with a line break makes grpc itself fail, with no status from a server.
+    exporter.start(Settings(_env_file=None, **KEYS | {"nebius_tracing_key": SecretStr("key-1\n")}), channel)
+    exporter.take([step()])
+    await exporter.send_once()
+    assert exporter.state()[0] == "failing" and not exporter.queue
+    exporter.take([step()])
+    await exporter.stop()
+    assert exporter.channel is None
+
+
+async def test_steps_cut_off_by_the_stop_go_out_with_the_last_try(
+    channel: grpc.aio.Channel, collector: Collector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(trace_export, "EVERY_S", 0.01)
+    collector.silent = asyncio.Event()
+    exporter.start(Settings(_env_file=None, **KEYS), channel)
+    exporter.take([step() for _ in range(3)])
+    for _ in range(500):
+        if collector.got:
+            break
+        await asyncio.sleep(0.01)
+    exporter.take([step()])
+    held, collector.silent = collector.silent, None
+    await exporter.stop()
+    held.set()
+    assert [len(request.resource_spans[0].scope_spans[0].spans) for request, _ in collector.got] == [3, 4]

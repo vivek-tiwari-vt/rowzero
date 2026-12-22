@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -73,7 +74,8 @@ async def decision_messages(decision_id: UUID, request: Request, who: Who) -> li
     """The exact text each app would get about this order's fix. Empty when the order has none."""
     async with request.app.state.sessions() as session:
         decision, workspace = await get_decision(session, decision_id, who)
-        return await messages(session, decision, workspace, await switched(session, workspace))
+        on = await switched(session, workspace)
+        return await messages(session, decision, workspace, on, datetime.now(UTC))
 
 
 @router.post("/{decision_id}/feedback")

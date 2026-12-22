@@ -23,12 +23,13 @@ from sqlalchemy import func, select
 from test_access import add_business, browser, sign_up
 
 from app.config import Settings
-from app.models.entities import OutsideCall
+from app.models.entities import OutsideCall, Span, Workspace
 from app.schemas.seed import SeedTemplate
 from app.services.connectors import outside
 from app.services.connectors.composio import TOOLS
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient
+from app.services.tracing import recorder
 from conftest import Api, running, tier
 
 V1 = "/api/v1"
@@ -222,7 +223,7 @@ async def test_with_no_account_a_message_fails_after_its_repeats_without_a_call(
 @pytest.mark.parametrize(
     ("accounts", "status", "state", "detail"),
     [
-        ([account("SLACK")], 200, "off", "Sends to the demo's own chat."),
+        ([account("SLACK")], 200, "ready", "Sends to the demo's own chat."),
         ([], 200, "needs_key", "Not connected: the account must be connected again."),
         (
             [account("slack"), account("slack")],
@@ -256,6 +257,7 @@ async def test_the_state_says_what_the_check_found(
 ) -> None:
     fake = FakeComposio(accounts=accounts, account_status=status)
     async with connected(settings, gpu, fake) as api:
+        await switch_on(api, "chat")
         chat = (await apps(api))["chat"]
         assert (chat["state"], chat["detail"]) == (state, detail)
         said = (await api.client.get(f"{BASE}/apps")).text
@@ -265,6 +267,21 @@ async def test_the_state_says_what_the_check_found(
         "https://backend.composio.dev/api/v3.1/connected_accounts?user_ids=demo&statuses=ACTIVE"
     )
     assert check.headers["x-api-key"] == "ck_test"
+
+
+async def test_a_target_the_owner_has_not_chosen_is_said_and_gets_nothing(
+    settings: Settings, gpu: GpuClient, fake: FakeComposio, templates: list[SeedTemplate]
+) -> None:
+    async with connected(settings, gpu, fake, chat_channel="") as api:
+        await switch_on(api, "chat")
+        chat = (await apps(api))["chat"]
+        assert (chat["state"], chat["detail"]) == (
+            "needs_key",
+            "Not connected: the owner has not chosen a channel.",
+        )
+        await approve(api, (await waiting(api, templates))[0])
+        assert (await deliveries(api, "chat"))[0]["status"] == "not_connected"
+        assert not fake.calls
 
 
 async def test_one_lost_check_keeps_the_last_state_for_a_round(api_apps: Api, fake: FakeComposio) -> None:
@@ -494,12 +511,16 @@ async def test_a_business_of_a_visitor_or_a_team_sends_nothing(
     assert not fake.calls
 
 
-@given(typed=st.text(min_size=12, max_size=60).map(lambda text: f"typed:{text}"))
+@given(
+    typed=st.text(min_size=12, max_size=60).map(lambda text: f"typed:{text}"),
+    # An id that a message would name letter for letter.
+    ident=st.from_regex(r"[a-z0-9]{12,30}", fullmatch=True),
+)
 @hypothesis_settings(
     max_examples=8, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 def test_no_text_put_in_a_row_reaches_a_request(
-    tmp_path: Path, templates: list[SeedTemplate], typed: str
+    tmp_path: Path, templates: list[SeedTemplate], typed: str, ident: str
 ) -> None:
     async def run() -> None:
         from adapters.fallback_engine import CalibratedHybridFallbackEngine
@@ -518,13 +539,18 @@ def test_no_text_put_in_a_row_reaches_a_request(
             await switch_on(api)
             template = demo_of(templates)
             free = template.free_text_column
-            rows = [row | {free: typed} for row in template.stream[:20]]
-            for decision in await score(api, rows):
-                if decision["execution_status"] == "awaiting_approval":
-                    await approve(api, decision)
+            rows = [
+                row | {free: typed, template.id_column: f"{ident}-{i}"}
+                for i, row in enumerate(template.stream[:40])
+            ]
+            held = [d for d in await score(api, rows) if d["execution_status"] == "awaiting_approval"]
+            assert held
+            for decision in held:
+                await approve(api, decision)
             await sent(api)
             said = b"".join(r.content + str(r.url).encode() for r in fake.requests).decode()
             assert typed not in said and json.dumps(typed)[1:-1] not in said
+            assert ident not in said
 
     asyncio.run(run())
 
@@ -535,11 +561,26 @@ async def test_the_limits_stop_at_20_in_an_hour_and_75_in_a_day(
     await switch_on(api_apps, "chat")
     orders = await waiting(api_apps, templates)
     await earlier_tries(api_apps, "chat", 19, timedelta(minutes=30))
-    for order in orders[:2]:
-        await approve(api_apps, order)
-        await sent(api_apps)
+
+    async def why(order: dict[str, Any]) -> str | None:
+        shown = (await api_apps.client.get(f"{V1}/decisions/{order['id']}/messages")).json()
+        return next(m for m in shown if m["app"] == "chat")["why"]
+
+    assert await why(orders[0]) is None
+    await approve(api_apps, orders[0])
+    await sent(api_apps)
+    assert await why(orders[1]) == "Not sent: the limit of 20 tries an hour for this app is reached."
+    await approve(api_apps, orders[1])
+    await sent(api_apps)
     assert await not_sent(api_apps) == "Not sent: the limit of 20 tries an hour for this app is reached."
     assert len(fake.calls) == 1
+
+    # Each app has its own count.
+    await switch_on(api_apps, "calendar")
+    await approve(api_apps, orders[2])
+    await sent(api_apps)
+    assert (await deliveries(api_apps, "calendar"))[0]["status"] == "sent"
+    assert (await api_apps.client.put(f"{BASE}/apps/calendar", json={"is_on": False})).status_code == 200
 
     # The count is not in the deliveries, so putting the demo back keeps it.
     assert (await api_apps.client.post(f"{BASE}/stream/control", json={"action": "reset"})).status_code == 200
@@ -610,14 +651,52 @@ async def test_a_silent_composio_holds_nothing_up(
     await switch_on(api_apps)
     order = (await waiting(api_apps, templates))[0]
     fake.gate = asyncio.Event()
-    async with asyncio.timeout(10):
-        await approve(api_apps, order)
-        await api_apps.client.post(f"{BASE}/automations", json=RULE)
-        await score(api_apps, demo_of(templates).stream[:40])
-        await api_apps.client.post(f"{BASE}/stream/control", json={"action": "start"})
-        await api_apps.app.state.heartbeat.beat(datetime.now(UTC))
-    await api_apps.client.post(f"{BASE}/stream/control", json={"action": "pause"})
-    fake.gate.set()
+    streams = api_apps.app.state.streams
+    try:
+        async with asyncio.timeout(20):
+            await approve(api_apps, order)
+            await api_apps.client.post(f"{BASE}/automations", json=RULE)
+            await score(api_apps, demo_of(templates).stream[:40])
+            queued = len(await deliveries(api_apps, "chat"))
+            while len(await deliveries(api_apps, "chat")) == queued:
+                assert await streams.step(DEMO)
+            position = streams.stream(DEMO).position
+            assert await streams.step(DEMO)
+            assert streams.stream(DEMO).position == position + 1
+            await api_apps.app.state.heartbeat.beat(datetime.now(UTC))
+    finally:
+        fake.gate.set()
+
+
+async def test_outside_sends_go_one_at_a_time_and_each_is_timed_under_its_order(
+    api_apps: Api, fake: FakeComposio, templates: list[SeedTemplate]
+) -> None:
+    await switch_on(api_apps, "chat")
+    orders = (await waiting(api_apps, templates))[:3]
+    fake.gate = asyncio.Event()
+    try:
+        for order in orders:
+            await approve(api_apps, order)
+        for _ in range(500):
+            if fake.calls:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.15)
+        assert len(fake.calls) == 1
+        statuses = sorted(d["status"] for d in await deliveries(api_apps, "chat"))
+        assert statuses == ["unsure", "waiting", "waiting"]
+    finally:
+        fake.gate.set()
+    await sent(api_apps)
+    await recorder.flush()
+    async with api_apps.app.state.sessions() as session:
+        # A run of its own; the step of the same name inside `check_order` has a parent.
+        runs = list(
+            await session.scalars(select(Span).where(Span.name == "send_to_app", Span.parent_id.is_(None)))
+        )
+        business = await session.scalar(select(Workspace.id).where(Workspace.slug == DEMO))
+    assert {str(run.decision_id) for run in runs} == {order["id"] for order in orders}
+    assert {run.workspace_id for run in runs} == {business}
 
 
 async def test_stop_holds_a_message_and_a_switch_off_drops_it(

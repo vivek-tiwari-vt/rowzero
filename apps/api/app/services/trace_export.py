@@ -182,6 +182,16 @@ class TraceExport:
                 self.wait_s = self.next_wait_s = EVERY_S
                 logger.warning("Nebius Tracing refused %d steps: %s", len(rows), error.code().name)
             return
+        except asyncio.CancelledError:
+            # Cut off by `stop`, whose last try sends them.
+            self.queue = deque([*rows, *self.queue], maxlen=QUEUE)
+            raise
+        except Exception as error:  # noqa: BLE001
+            # Only the class: the text can repeat the key, as for one with a line break.
+            self.accepted = False
+            self.wait_s = self.next_wait_s = EVERY_S
+            logger.warning("%d steps could not be sent and were dropped: %s", len(rows), type(error).__name__)
+            return
         rejected = answer.partial_success.rejected_spans
         if rejected:
             logger.warning("Nebius Tracing rejected %d of %d steps", rejected, len(rows))
@@ -210,10 +220,7 @@ class TraceExport:
     async def _run(self) -> None:
         while True:
             await asyncio.sleep(self.wait_s)
-            try:
-                await self.send_once()
-            except Exception:
-                logger.exception("Steps could not be sent to Nebius Tracing and were dropped")
+            await self.send_once()
 
 
 exporter = TraceExport()

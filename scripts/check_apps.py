@@ -55,14 +55,17 @@ async def composio(checks: Checks, settings: Settings, read_only: bool) -> None:
         async def accounts() -> str:
             if outside.problem:
                 raise RuntimeError(outside.problem)
-            said = []
+            said, broken = [], False
             for app, tool in TOOLS.items():
                 count = len(outside.accounts.get(app, ()))
-                said.append(
-                    f"{tool.toolkit}: connected"
-                    if count == 1
-                    else f"{tool.toolkit}: {count} accounts, connect it again with the user ID demo"
-                )
+                if count == 1:
+                    said.append(f"{tool.toolkit}: connected")
+                    continue
+                advice = "keep one" if count else "connect it again with the user ID demo"
+                said.append(f"{tool.toolkit}: {count} accounts, {advice}")
+                broken = broken or bool(outside.target(app))
+            if broken:
+                raise RuntimeError(", ".join(said))
             return ", ".join(said)
 
         await checks.run("composio", "read the accounts of demo", accounts())
@@ -78,7 +81,7 @@ async def composio(checks: Checks, settings: Settings, read_only: bool) -> None:
 
 async def write(checks: Checks, app: str, templates: list) -> None:
     target = outside.target(app)
-    if not target or len(outside.accounts.get(app, ())) != 1:
+    if not target:
         skipped(app)
         return
     delivery = Delivery(
@@ -113,11 +116,13 @@ async def tavily(checks: Checks, settings: Settings) -> None:
     web.client = httpx.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=10)
 
     async def search() -> str:
-        results = await web._ask(topic)
-        if results is None:
+        answer = await web._ask(topic)
+        if answer is None:
             raise RuntimeError("the search did not work")
+        results, credits = answer["results"], (answer.get("usage") or {}).get("credits")
         kept = [find.site for result in results if (find := found(problem, industry, result))]
-        return f"{len(results)} results, {len(kept)} kept from {sorted(set(kept))}"
+        sites = sorted(set(kept))
+        return f"{len(results)} results, {len(kept)} kept from {sites}, credits used: {credits}"
 
     await checks.run("tavily", repr(topic.query), search())
     await web.stop()

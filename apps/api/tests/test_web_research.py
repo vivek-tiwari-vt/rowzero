@@ -16,13 +16,22 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import SecretStr
 from sqlalchemy import func, select
+from test_access import add_business, browser
 from test_composio import demo_of, score
 
 from app.config import Settings
-from app.models.entities import WebAnswer, WebFind
+from app.models.entities import Activity, WebAnswer, WebFind, Workspace
 from app.schemas.seed import SeedTemplate
 from app.services.gpu_client import GpuClient
-from app.services.web_research import TOPICS, clean, official_host, published, quote_of, web
+from app.services.web_research import (
+    TOPICS,
+    clean,
+    found,
+    official_host,
+    published,
+    quote_of,
+    web,
+)
 from conftest import Api, running
 
 V1 = "/api/v1"
@@ -279,3 +288,76 @@ def test_a_page_without_a_word_of_the_topic_is_dropped() -> None:
 @pytest.mark.parametrize("value", [None, "", "soon", "32 Foo 2025", 7])
 def test_a_date_that_is_missing_or_cannot_be_read_is_none(value: object) -> None:
     assert published(value) is None
+
+
+@pytest.mark.parametrize(
+    ("problem", "industry", "site", "text", "kept"),
+    [
+        ("micro_fracture_scrap_hazard", "cnc_yield_guard", "gov.uk", "Crackdown on rogue operators.", False),
+        ("micro_fracture_scrap_hazard", "cnc_yield_guard", "gov.uk", "The housing cracked in use.", True),
+        ("micro_fracture_scrap_hazard", "cnc_yield_guard", "gov.uk", "Fractured hubs are recalled.", True),
+        ("customs_inspection_hold", "supply_chain_tariff", "cbp.gov", "New heavy-duty scanners.", False),
+        ("customs_inspection_hold", "supply_chain_tariff", "cbp.gov", "Duty-free entry ends.", True),
+        ("credential_stuffing_ato", "fintech_checkout", "mastercard.com", "Stolen passwords sold.", True),
+    ],
+)
+def test_the_words_of_a_topic_are_matched_as_whole_words(
+    problem: str, industry: str, site: str, text: str, kept: bool
+) -> None:
+    result = {"url": f"https://www.{site}/x", "title": text, "content": text}
+    assert (found(problem, industry, result) is not None) == kept
+
+
+async def test_only_a_public_demo_is_told_of_a_new_page(
+    searching: Api, templates: list[SeedTemplate]
+) -> None:
+    slug = await add_business(browser(searching), templates, "corner_shop")
+    async with searching.app.state.sessions() as session:
+        private = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+        private.industry_template = "fintech_checkout"
+        await session.commit()
+    await beat(searching, datetime.now(UTC))
+    async with searching.app.state.sessions() as session:
+        told = list(await session.scalars(select(Activity.workspace_id).where(Activity.kind == "page_found")))
+    assert told and private.id not in told
+
+
+async def test_a_find_about_a_problem_the_rules_do_not_hold_is_not_offered(searching: Api) -> None:
+    async with searching.app.state.sessions() as session:
+        find = WebFind(
+            industry="fintech_checkout",
+            problem="no_such_problem",
+            url="https://ftc.gov/x",
+            site="ftc.gov",
+            title="A title",
+            quote="A quote.",
+        )
+        session.add(find)
+        await session.commit()
+    assert await news(searching) == []
+    for answer in ("accept", "refuse"):
+        assert (await searching.client.post(f"{BASE}/news/{find.id}/{answer}")).status_code == 404
+
+
+async def test_the_lookup_is_rate_limited(
+    settings: Settings, gpu: GpuClient, templates: list[SeedTemplate]
+) -> None:
+    async with running(settings.model_copy(update={"rate_limit_forensics_per_15m": 2}), gpu) as api:
+        decision = await order_about(api, templates, "gift_card_triangulation")
+        for _ in range(2):
+            await lookup(api, decision)
+        assert (await api.client.post(f"{V1}/decisions/{decision['id']}/lookup")).status_code == 429
+
+
+async def test_two_finds_accepted_at_once_add_the_rule_once(searching: Api, search: FakeSearch) -> None:
+    """Only Postgres can run the four at the same moment (`make test-api-pg`)."""
+    search.results = [PAGE | {"url": f"{PAGE['url']}-{i}"} for i in range(4)]
+    await beat(searching, datetime.now(UTC))
+    finds = await news(searching)
+    # Four open connections first, or the requests queue behind each other's connecting.
+    await asyncio.gather(*(news(searching) for _ in finds))
+    replies = await asyncio.gather(
+        *(searching.client.post(f"{BASE}/news/{find['id']}/accept") for find in finds)
+    )
+    assert sorted(reply.status_code for reply in replies) == [200, 409, 409, 409]
+    assert len((await searching.client.get(f"{BASE}/automations")).json()) == 1

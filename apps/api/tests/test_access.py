@@ -2,7 +2,6 @@
 
 import asyncio
 import re
-import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -13,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from sqlalchemy import func, select
 
-from app.models.entities import Activity, Base, Team, User, Workspace
+from app.models.entities import Activity, Base, Team, User, WebFind, Workspace
 from app.routes import workspaces as workspace_routes
 from app.schemas.seed import SeedTemplate
 from app.services.access import Viewer, can_see
@@ -118,6 +117,20 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     run = await owner.post(f"{V1}/workspaces/{slug}/workflows/improve_models/run", json={"job": "problem"})
     await asyncio.gather(*api.app.state.workflows.tasks.values())
     boards = (await owner.get(f"{V1}/workspaces/{slug}/models")).json()["boards"]
+    # A find that fits the business, so that only the owner check can turn a stranger away.
+    async with api.app.state.sessions() as session:
+        mine = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+        mine.industry_template = FINTECH
+        find = WebFind(
+            industry=FINTECH,
+            problem="gift_card_triangulation",
+            url="https://ftc.gov/x",
+            site="ftc.gov",
+            title="A title",
+            quote="A quote.",
+        )
+        session.add(find)
+        await session.commit()
     values = {
         "run_id": run.json()["id"],
         "model_id": boards[0]["models"][0]["id"],
@@ -125,7 +138,7 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "automation_id": added.json()["id"],
         "delivery_id": sent[0]["id"],
         "app": "practice_orders",
-        "find_id": str(uuid.uuid4()),
+        "find_id": str(find.id),
         "slug": slug,
         "anchor_id": detail["anchors"][0]["id"],
         "decision_id": scored.json()["decisions"][0]["id"],

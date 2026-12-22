@@ -313,3 +313,19 @@ async def test_a_request_without_steps_is_filed_under_its_business(
     seen = await api.client.get("/api/v1/observability")
     assert not [run for run in seen.json()["slowest"] if run["workspace_slug"] == "mine"]
     assert (await api.client.get(f"/api/v1/runs/{private[0].trace_id}")).status_code == 404
+
+
+async def test_finding_a_requests_business_is_not_counted_in_its_time(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = recorder.business_of
+
+    async def slow(path_params: dict) -> uuid.UUID | None:
+        await asyncio.sleep(0.19)
+        return await found(path_params)
+
+    monkeypatch.setattr(recorder, "business_of", slow)
+    assert (await api.client.get("/api/v1/workspaces/fintech_checkout/automations")).status_code == 200
+    await recorder.flush()
+    [request] = [span for span in await stored(api) if span.name == "api_request"]
+    assert request.workspace_id and request.duration_ms < 180

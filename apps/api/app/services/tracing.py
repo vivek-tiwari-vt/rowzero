@@ -64,6 +64,9 @@ class Trace:
 
 
 class Step:
+    # A `perf_counter` reading, when the timed work ended before the step is closed.
+    ended: float | None = None
+
     def __init__(self, trace: Trace | None, parent_id: uuid.UUID | None, name: StepName, part: Part) -> None:
         # One stored step outside the lists would make every read that includes it fail.
         if name not in get_args(StepName) or part not in get_args(Part):
@@ -193,7 +196,7 @@ class Recorder:
             step.error = step.error or "cancelled"
             raise
         finally:
-            duration_ms = (perf_counter() - started) * 1000
+            duration_ms = ((step.ended or perf_counter()) - started) * 1000
             _current.reset(token)
             row = step.row(started_at, duration_ms)
             if isinstance(step, Run):
@@ -323,8 +326,11 @@ class RecordRequests:
                 self.log.exception("A request failed")
                 raise
             finally:
+                # Before the business lookup, which is our own bookkeeping and not part of the request.
+                ended = perf_counter()
                 route = "assets" if is_asset else getattr(scope.get("route"), "path", "unmatched")
                 if run:
+                    run.ended = ended
                     run.set(route=route, method=scope["method"], status=status)
                     run.abandoned = is_stream and not run.trace.rows
                     if not run.abandoned and run.workspace_id is None:
@@ -339,6 +345,6 @@ class RecordRequests:
                     extra={
                         "route": route,
                         "status": status,
-                        "ms": round((perf_counter() - started) * 1000, 1),
+                        "ms": round((ended - started) * 1000, 1),
                     },
                 )
