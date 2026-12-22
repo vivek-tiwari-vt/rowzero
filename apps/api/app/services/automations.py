@@ -325,6 +325,24 @@ async def add_rule(
     return rule
 
 
+async def add_first_rule(
+    session: AsyncSession, actor: Viewer, workspace: Workspace, body: AutomationCreate
+) -> None:
+    """Before every other rule, because the first that holds wins. Writes one line. The caller commits."""
+    # Or two requests at once both find the rule missing. `key_share`: the caller's rows that name this
+    # business already hold a key lock on it, which a plain FOR UPDATE would deadlock on.
+    await session.execute(
+        select(Workspace.id).where(Workspace.id == workspace.id).with_for_update(key_share=True)
+    )
+    rules = await rules_of(session, workspace)
+    conditions = [condition.model_dump() for condition in body.conditions]
+    if any(r.is_enabled and r.outcome == body.outcome and r.conditions == conditions for r in rules):
+        raise Conflict("This rule is already there.")
+    added = await add_rule(session, actor, workspace, body)
+    for position, rule in enumerate([added, *rules], start=1):
+        rule.position = position
+
+
 async def change_rule(
     session: AsyncSession,
     actor: Viewer,

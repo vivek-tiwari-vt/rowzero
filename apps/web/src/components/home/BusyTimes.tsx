@@ -8,7 +8,7 @@ import { problemOf, rowName } from "@/lib/labels";
 import { FINE } from "@/lib/orders/filter";
 
 /** As tall as the strip draws itself, so nothing moves when it arrives. */
-export const STRIP_HEIGHT = 132;
+export const STRIP_HEIGHT = 120;
 
 interface Props {
   context: OrderContext;
@@ -22,7 +22,7 @@ export const BusyTimes = memo(function BusyTimes({ context, insights, failed, on
   const { words } = context;
   const { noun } = words;
   const { shown, from, to } = busyWindow(insights?.points ?? []);
-  const nameOf = (problem: string) => (problem === FINE ? "Fine" : problemOf(words, problem).name);
+  const nameOf = (problem: string) => (problem === FINE ? "Fine" : problemOf(words, problem).short);
   const colorOf = (problem: string) => context.colorOf(problem === FINE ? "" : problem);
   const events = shown.map(({ point, at }) => ({ id: point.decision_id, at, color: colorOf(point.problem), label: `${rowName(words, point.external_row_id)}, ${nameOf(point.problem)}` }));
   const isWaiting = !insights && !failed;

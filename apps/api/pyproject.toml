@@ -27,6 +27,8 @@ dependencies = [
     "sse-starlette>=2.1.3",
     "nebius>=0.6.55,<0.7",
     "cryptography>=45",
+    "grpcio>=1.80",
+    "opentelemetry-proto==1.46.2",
 ]
 
 [project.optional-dependencies]
@@ -77,3 +79,21 @@ forbidden_modules = [
     "app.services.own_ai.ways",
     "app.services.own_ai.examples",
 ]
+
+[[tool.importlinter.contracts]]
+name = "a found page can never act: the search reaches no model, message or rule"
+type = "forbidden"
+source_modules = ["app.services.web_research"]
+forbidden_modules = [
+    "app.services.nebius_llm",
+    "app.services.deliveries",
+    "app.services.connectors",
+    "app.services.automations",
+    "app.services.scoring",
+]
+
+[[tool.importlinter.contracts]]
+name = "no model or score reads a found page"
+type = "forbidden"
+source_modules = ["app.services.forensics_agent", "app.services.scoring", "app.services.nebius_llm"]
+forbidden_modules = ["app.services.web_research"]

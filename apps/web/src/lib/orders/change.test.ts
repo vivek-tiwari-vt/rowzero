@@ -10,7 +10,7 @@ test("the sentence says what changed", () => {
   assert.equal(changeSentence(["distance at 420 km"], bad, { problem: "Real order", safe: true, share: 0.8 }), "With distance at 420 km, this would look fine.");
   assert.equal(changeSentence(["a", "b"], bad, { ...bad, share: 0.4 }), "With a and b, this would still look like “Stolen card”, 40 in 100 instead of 91.");
   assert.match(changeSentence(["a"], bad, { ...bad }), /as before\.$/);
-  assert.match(changeSentence(["a"], bad, { problem: "Offer abuse", safe: false, share: 0.6 }), /look like “Offer abuse” instead, 60 in 100\.$/);
+  assert.match(changeSentence(["a"], bad, { problem: "Fake accounts", safe: false, share: 0.6 }), /look like “Fake accounts” instead, 60 in 100\.$/);
 });
 
 test("a slider always holds the present value and has a width", () => {
@@ -31,7 +31,7 @@ test("the steps add up to the worth", () => {
 });
 
 test("two sentences, and names read inside them", () => {
-  assert.deepEqual(whatSeemsWrong("Offer abuse", "very likely", []), ["The problem is very likely “Offer abuse”.", "No single value is far outside what is usual."]);
+  assert.deepEqual(whatSeemsWrong("Fake accounts", "very likely", []), ["The problem is very likely “Fake accounts”.", "No single value is far outside what is usual."]);
   assert.equal(whatSeemsWrong("X", "may be", ["a", "b"])[1], "What stands out: a and b.");
   assert.equal(inSentence("Distance from home"), "distance from home");
   assert.equal(inSentence("GPU memory"), "GPU memory");

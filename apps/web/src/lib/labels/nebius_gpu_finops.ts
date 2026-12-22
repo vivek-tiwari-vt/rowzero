@@ -6,9 +6,9 @@ export const nebius_gpu_finops = industry({
   idPrefix: "GPU",
   goesWell: "the job is set up right",
   problems: {
-    optimal_gpu_placement: ["Running where it should", "Well placed", "The job is on a fitting chip at a fitting price, so nothing needs to change.", true],
-    spot_arbitrage_opportunity: ["Paying full price for no reason", "Paying too much", "The job could safely be paused, yet it pays full price instead of the cheaper rate."],
-    vram_overprovisioned_waste: ["Chip is much bigger than needed", "Chip too big", "The job uses a small part of a large chip's memory and would fit on a smaller one."],
+    optimal_gpu_placement: ["Well placed, nothing to change", "Well placed", "The job is on a fitting chip at a fitting price, so nothing needs to change.", true],
+    spot_arbitrage_opportunity: ["Paying too much for no reason", "Paying too much", "The job could safely be paused, yet it pays full price instead of the cheaper rate."],
+    vram_overprovisioned_waste: ["Chip too big for the job", "Chip too big", "The job uses a small part of a large chip's memory and would fit on a smaller one."],
     preemption_sla_violation_risk: ["Deadline at risk on the cheap rate", "Deadline at risk", "The job runs at a cheaper rate, so its chip can be taken away and it would finish late."],
   },
   columns: {

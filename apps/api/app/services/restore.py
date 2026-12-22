@@ -18,6 +18,7 @@ from app.models.entities import (
     Policy,
     StreamDecision,
     TrainedModel,
+    WebAnswer,
     Workflow,
     WorkflowRun,
     Workspace,
@@ -78,7 +79,8 @@ async def seeded_state(session: AsyncSession, workspace: Workspace) -> dict[str,
 async def restore(
     session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate], engine: Engine
 ) -> tuple[bool, list[WorkflowRun]]:
-    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples and corrections.
+    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples, corrections
+    and the answers to found pages.
 
     They go back to what `make demo-seed` left, or to the template where the business was never seeded.
 
@@ -113,6 +115,7 @@ async def restore(
     models = update(TrainedModel).where(TrainedModel.workspace_id == mine)
     anchors = update(AnchorRow).where(AnchorRow.workspace_id == mine)
     for statement in (
+        delete(WebAnswer).where(WebAnswer.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
         delete(Workflow).where(Workflow.workspace_id == mine),
         # The others first: one job has one live model at a time.

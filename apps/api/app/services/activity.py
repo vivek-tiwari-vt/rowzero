@@ -8,6 +8,7 @@ import csv
 import io
 import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -25,7 +26,8 @@ from app.schemas.record import (
     Actor,
     NotificationList,
 )
-from app.services.access import Viewer
+from app.services.access import Viewer, is_public
+from app.services.profiler import ID_VALUE
 
 NOTIFICATIONS = 50
 # shortcut: the CSV stops at the newest 10,000 lines; stream it in pages if a record outgrows that.
@@ -34,12 +36,39 @@ CSV_LINES = 10_000
 CSV_CHUNK = 500
 # The only lines without a business or a team that visitors may read; also sent to every open stream.
 FOR_EVERYONE = ("part_down", "part_up", "recovery_drill")
+ORDER_ID_CHARS = 40
+# The ids of the seeded demo orders. A public record is kept for good, so only these are stored from a demo.
+DEMO_ORDER_ID = r"[A-Z]{3}-S\d{3}"
 logger = logging.getLogger(__name__)
 
 
 def utc(moment: datetime) -> datetime:
     """SQLite gives back times without a zone; every stored time is UTC."""
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+def order_reference(decision: StreamDecision) -> str:
+    """How a message names an order. The id is what a visitor or a file gave, so anything that is not
+    shaped like an id is replaced by a reference of our own."""
+    order = decision.external_row_id
+    if len(order) <= ORDER_ID_CHARS and re.fullmatch(ID_VALUE, order):
+        return order
+    return f"ref-{decision.id.hex[:12]}"
+
+
+def _named(workspace: Workspace | None, decision: StreamDecision | None, details: dict) -> dict[str, Any]:
+    """The columns a line is found by: the order's id, and the words a search matches."""
+    order, words = None, []
+    if decision:
+        order = order_reference(decision)
+        if workspace and is_public(workspace) and not re.fullmatch(DEMO_ORDER_ID, order):
+            order = f"ref-{decision.id.hex[:12]}"
+        action = decision.executed_action or decision.recommended_action
+        changes = action["changes"] if action else {}
+        words = [order, decision.predicted_class, *(str(part) for pair in changes.items() for part in pair)]
+    elif isinstance(details.get("problem"), str):
+        words = [details["problem"]]
+    return {"external_row_id": order, "words": " ".join(words).lower().replace("_", " ") or None}
 
 
 def record(
@@ -63,6 +92,7 @@ def record(
         user_id=actor.user.id if actor.user else None,
         kind=kind,
         details=details,
+        **_named(workspace, decision, details),
     )
     session.add(line)
     session.info.setdefault("lines", []).append((line, workspace.slug if workspace else None))
@@ -121,6 +151,7 @@ def _out(line: Activity, slug: str | None, actor: Actor) -> ActivityOut:
         actor=actor,
         workspace_slug=slug,
         decision_id=line.decision_id,
+        external_row_id=line.external_row_id,
         trace_id=line.trace_id,
         details=line.details,
     )
@@ -132,8 +163,12 @@ def _matching(
     workspace: Workspace | None,
     kinds: tuple[str, ...] | None,
     before: datetime | None,
+    q: str | None = None,
 ) -> Select:
     query = query.where(visible(viewer, Activity))
+    needle = " ".join((q or "").lower().replace("_", " ").split())
+    if needle:
+        query = query.where(Activity.words.contains(needle, autoescape=True))
     if workspace:
         query = query.where(Activity.workspace_id == workspace.id)
     if kinds is not None:
@@ -149,6 +184,7 @@ def _newest(
     workspace: Workspace | None,
     kinds: tuple[str, ...] | None,
     before: datetime | None,
+    q: str | None = None,
 ) -> Select:
     query = (
         select(Activity, Workspace.slug, User)
@@ -157,7 +193,7 @@ def _newest(
         .order_by(Activity.created_at.desc(), Activity.id.desc())
         .limit(limit)
     )
-    return _matching(query, viewer, workspace, kinds, before)
+    return _matching(query, viewer, workspace, kinds, before, q)
 
 
 def _seen_by(viewer: Viewer, line: Activity, slug: str | None, user: User | None) -> ActivityOut:
@@ -177,9 +213,10 @@ async def lines(
     workspace: Workspace | None = None,
     kinds: tuple[str, ...] | None = None,
     before: datetime | None = None,
+    q: str | None = None,
 ) -> list[ActivityOut]:
-    """Newest first."""
-    found = await session.execute(_newest(viewer, limit, workspace, kinds, before))
+    """Newest first. `q` matches the order id, the problem and the fix of a line."""
+    found = await session.execute(_newest(viewer, limit, workspace, kinds, before, q))
     return [_seen_by(viewer, *row) for row in found]
 
 
@@ -190,8 +227,9 @@ async def page(
     workspace: Workspace | None,
     kinds: tuple[str, ...] | None,
     before: datetime | None,
+    q: str | None = None,
 ) -> ActivityPage:
-    items = await lines(session, viewer, limit + 1, workspace, kinds, before)
+    items = await lines(session, viewer, limit + 1, workspace, kinds, before, q)
     more = len(items) > limit
     items = items[:limit]
     return ActivityPage(items=items, next_before=items[-1].created_at if more else None)
@@ -209,11 +247,12 @@ async def as_csv(
     workspace: Workspace | None,
     kinds: tuple[str, ...] | None,
     before: datetime | None,
+    q: str | None = None,
 ) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["time", "kind", "who", "name", "business", "order", "trace", "details"])
-    query = _newest(viewer, CSV_LINES, workspace, kinds, before)
+    writer.writerow(["time", "kind", "who", "name", "business", "order", "decision", "trace", "details"])
+    query = _newest(viewer, CSV_LINES, workspace, kinds, before, q)
     result = await session.stream(query.execution_options(yield_per=CSV_CHUNK))
     async for chunk in result.partitions():
         for row in chunk:
@@ -224,6 +263,7 @@ async def as_csv(
                 item.actor.kind,
                 item.actor.name,
                 item.workspace_slug,
+                item.external_row_id,
                 item.decision_id,
                 item.trace_id,
                 json.dumps(item.details),

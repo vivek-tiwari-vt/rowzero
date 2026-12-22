@@ -6,7 +6,6 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { useAccount } from "@/state/account";
 import { FeedProvider } from "@/state/feed";
 import { HealthProvider } from "@/state/health";
-import { NotificationsProvider } from "@/state/notifications";
 import { StreamProvider } from "@/state/stream";
 import { WorkspaceProvider } from "@/state/workspace";
 import { FrameSkeleton } from "./FrameSkeleton";
@@ -27,14 +26,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <NotificationsProvider key={`${me?.user?.id ?? "guest"}:${me?.team?.id ?? ""}`}>
-      <HealthProvider>
-        <WorkspaceProvider>
-          <StreamProvider>
-            <FeedProvider>{children}</FeedProvider>
-          </StreamProvider>
-        </WorkspaceProvider>
-      </HealthProvider>
-    </NotificationsProvider>
+    <HealthProvider key={`${me?.user?.id ?? "guest"}:${me?.team?.id ?? ""}`}>
+      <WorkspaceProvider>
+        <StreamProvider>
+          <FeedProvider>{children}</FeedProvider>
+        </StreamProvider>
+      </WorkspaceProvider>
+    </HealthProvider>
   );
 }

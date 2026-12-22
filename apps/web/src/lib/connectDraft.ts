@@ -1,4 +1,5 @@
-import type { ColumnProfile, IngestResponse, VisionDraft } from "./api/types.ts";
+import type { ColumnProfile, IngestResponse, VisionDraft, WorkspaceCreated } from "./api/types.ts";
+import { integer } from "./format.ts";
 import { parseMoney } from "./money.ts";
 
 export type Cell = string | number;
@@ -75,9 +76,11 @@ export const EMPTY: Draft = {
 
 export const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-export function checkFile(file: Pick<File, "name" | "size" | "type">): string | null {
+/** `cannotSee`: no key for the model that reads pictures, so one is refused before it is sent. A drop passes `accept` by. */
+export function checkFile(file: Pick<File, "name" | "size" | "type">, cannotSee = false): string | null {
   const size = (file.size / MB).toFixed(1);
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
+    if (cannotSee) return `${file.name} is a picture, and the AI that reads and writes is not connected. Choose a CSV or Parquet table.`;
     return file.size > IMAGE_LIMIT_MB * MB ? `${file.name} is ${size} MB. Images can be at most ${IMAGE_LIMIT_MB} MB; resize it and try again.` : null;
   }
   if (/\.(csv|parquet)$/i.test(file.name)) {
@@ -345,3 +348,12 @@ export function errorHome(error: { status: number; detail: string }): "name" | "
 
 export const cellText = (value: unknown): string =>
   value === null || value === undefined || value === "" ? "Empty" : typeof value === "object" ? JSON.stringify(value) : String(value);
+
+/** The end screen's account of the rows: learnt from, kept to test itself, and still to be checked. */
+export function readyText(created: WorkspaceCreated, isChecking: boolean): string {
+  const { workspace, anchors_created: learnt, validation_rows: kept, stream_rows: coming, rows_dropped: dropped } = created;
+  const lead = `It learnt from ${integer(learnt)} rows of ${workspace.name}${kept ? ` and keeps ${integer(kept)} to try itself out on` : ""}.`;
+  if (!coming) return `${lead} Every row was used for that, so new orders appear as they come in.`;
+  if (!isChecking) return lead;
+  return `${lead} Now it checks ${dropped ? integer(coming) : `the remaining ${integer(coming)}`}, one by one.`;
+}

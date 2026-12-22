@@ -17,8 +17,8 @@ export function Squares({ data }: { data: SquaresData }) {
   return (
     <Plot>
       {(_, tips) => (
-        <Mark index={0} count={1} content={{ label: `${filled} in 100`, rows }} tips={tips} className="flex flex-wrap items-center gap-4 rounded-sm">
-          <span aria-hidden className="grid shrink-0 gap-0.5" style={{ width: 178, gridTemplateColumns: "repeat(10, 16px)", gridAutoRows: 16 }}>
+        <Mark index={0} count={1} content={{ label: `${filled} in 100`, rows }} tips={tips} className="flex flex-wrap items-center gap-3 rounded-sm">
+          <span aria-hidden className="grid shrink-0 gap-0.5" style={{ width: 158, gridTemplateColumns: "repeat(10, 14px)", gridAutoRows: 14 }}>
             {Array.from({ length: 100 }, (_, index) => (
               <span
                 key={index}
@@ -27,7 +27,8 @@ export function Squares({ data }: { data: SquaresData }) {
               />
             ))}
           </span>
-          <span className="flex min-w-0 flex-col" style={{ flex: "1 1 120px" }}>
+          {/* Beside the squares where "91 in 100" fits on one line, else under them. */}
+          <span className="flex min-w-0 flex-col" style={{ flex: "1 1 112px" }}>
             <span className="text-figure font-medium">{filled} in 100</span>
             <span className="break-words text-dense text-secondary">{data.filledLabel}</span>
             <span className="break-words pt-2 text-dense text-muted">

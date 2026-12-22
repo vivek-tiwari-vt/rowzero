@@ -1,10 +1,11 @@
 import { useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { approveDecision, declineDecision, getDecision, listDeliveries, submitFeedback } from "@/lib/api/client";
 import type { Decision, StreamState } from "@/lib/api/types";
 import { heldOrder } from "@/lib/orders/queue";
 import type { StreamSignal } from "@/lib/stream";
-import { isOver as isUsedUp, isStopped, watchMove, type Attempt } from "@/lib/watch";
+import { WATCH_STEP } from "@/lib/motion";
+import { isOver as isUsedUp, isPlaying, isStopped, stageOf, stageReducer, watchMove, type Attempt } from "@/lib/watch";
 import { useAction } from "./useAction";
 import { useLoad } from "./useLoad";
 import { useLater } from "./useWorkspaceStream";
@@ -83,16 +84,19 @@ export function useHeldOrder(stream: Stream, asked: string | null, isReady: bool
   return { id: held, order, isOver, isStopped: isStopped(attempt, isRunning, failure), follow, retry };
 }
 
+const NONE: readonly Decision[] = [];
+
 /** After a click, lets `count` more orders be decided, then pauses. It also ends when the replay stops by itself. */
 export function useNextOrders(stream: Stream, count: number) {
   const { decisions, status, pause, failure } = stream;
   const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
   const [ended, setEnded] = useState<number | null>(null);
   const { attempt, ask } = useStart(stream);
-  const since = before ? decisions.filter((order) => !before.has(order.id)) : [];
+  // Memoised with what is returned, so the story and its charts are not redrawn by every stream event.
+  const since = useMemo(() => (before ? decisions.filter((order) => !before.has(order.id)) : NONE), [before, decisions]);
   // The oldest after the click; once ended, what others let through later is not counted.
   const size = ended ?? Math.min(count, since.length);
-  const next = size ? since.slice(-size) : [];
+  const next = useMemo(() => (size ? since.slice(-size) : NONE), [since, size]);
   const isOver = isUsedUp(status);
   const isFull = since.length >= count || isOver;
   const hasStopped = isStopped(attempt, status?.running ?? false, failure);
@@ -103,25 +107,37 @@ export function useNextOrders(stream: Stream, count: number) {
     if (isFull) void pause();
   }, [before, ended, isFull, hasStopped, count, since.length, pause]);
 
-  const run = () => {
+  const run = useStable(() => {
     setBefore(new Set(decisions.map((order) => order.id)));
     setEnded(null);
     ask();
-  };
+  });
 
-  return { next, run, isOver, failure, isRunning: before !== null && ended === null, isAsked: before !== null };
+  const isRunning = before !== null && ended === null;
+  const isAsked = before !== null;
+  return useMemo(() => ({ next, run, isOver, failure, isRunning, isAsked }), [next, run, isOver, failure, isRunning, isAsked]);
 }
 
-/** The step of the path the held order has reached: it walks to the fourth, at once when motion is reduced. */
-export function usePathStep(orderId: string | null): number {
-  const isStill = useReducedMotion();
+/** Which step of one order is on screen. It moves on by itself up to the question; nothing is ever answered for anyone. */
+export function useStage(isWaiting: boolean) {
+  const isStill = useReducedMotion() === true;
   const later = useLater();
-  const [at, setAt] = useState({ id: orderId, step: 0 });
-  const step = at.id === orderId ? at.step : 0;
+  const [stage, move] = useReducer(stageReducer, null, () => stageOf(isWaiting, isStill));
+  const plays = !isStill && isPlaying(stage);
+  const { at, isMoved } = stage;
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (orderId && !isStill && step < 3) later(700, () => setAt({ id: orderId, step: step + 1 }));
-  }, [orderId, isStill, step, later]);
-  return isStill && orderId ? 3 : step;
+    // Standing still, a timer already set is replaced by one that does nothing.
+    later(plays ? WATCH_STEP : 0, () => {
+      if (plays) move({ type: "tick", from: at, isHolding: document.activeElement?.hasAttribute("data-leaves") });
+    });
+  }, [plays, at, later]);
+  useEffect(() => move({ type: "waiting", isWaiting }), [isWaiting]);
+  // Focus follows only what the visitor did.
+  useEffect(() => {
+    if (isMoved) heading.current?.focus({ preventScroll: true });
+  }, [at, isMoved]);
+  return { stage, move, heading, isStill };
 }
 
 /** The order the page was opened with, which may be older than those the business brings; it is handed to `keep`. */

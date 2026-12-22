@@ -11,9 +11,10 @@ from hypothesis import strategies as st
 from sqlalchemy import select
 
 from app.models.entities import Span, StreamDecision, Workspace
+from app.schemas.seed import SeedTemplate
 from app.services import logs, tracing
 from app.services.nebius_llm import LlmUnavailable
-from app.services.tracing import BUFFER_CAP, Recorder, current_trace_id, describe
+from app.services.tracing import BUFFER_CAP, Recorder, current_trace_id, describe, recorder
 from tests.conftest import Api
 
 
@@ -270,3 +271,61 @@ async def test_the_work_done_for_a_business_is_recorded_under_it(api_with_llm: A
         order = await session.scalar(select(StreamDecision.id).where(StreamDecision.workspace_id == business))
     assert await tracing.recorder.business_of({"decision_id": str(order)}) == business
     assert await tracing.recorder.business_of({"slug": "no_such"}) is None
+
+
+async def test_a_request_without_steps_is_filed_under_its_business(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    async with api.app.state.sessions() as session:
+        mine = Workspace(
+            slug="mine",
+            name="Mine",
+            value_at_risk_column="amount",
+            schema_profile={},
+            controllable_levers=[],
+            owner_guest_hash="somebody else",
+        )
+        session.add(mine)
+        await session.commit()
+    order = await api.client.post(
+        "/api/v1/workspaces/fintech_checkout/stream/control", json={"action": "pause"}
+    )
+    assert order.status_code == 200
+    for address in ("workspaces/mine", "decisions/not-an-id", "workspaces/nobody"):
+        assert (await api.client.get(f"/api/v1/{address}")).status_code in (404, 422)
+    await api.client.get("/api/v1/workspaces/fintech_checkout/apps")
+    scored = await api.client.post(
+        "/api/v1/workspaces/fintech_checkout/score", json={"rows": templates[0].stream[:1]}
+    )
+    await api.client.get(f"/api/v1/decisions/{scored.json()['decisions'][0]['id']}")
+    await recorder.flush()
+    async with api.app.state.sessions() as session:
+        stored = list(await session.scalars(select(Span).where(Span.name == "api_request")))
+        demo = await session.scalar(select(Workspace.id).where(Workspace.slug == "fintech_checkout"))
+    by_route = {(row.attributes["route"], row.attributes["status"]): row.workspace_id for row in stored}
+    assert by_route["/workspaces/{slug}/apps", 200] == demo
+    # An id that is no UUID names no business; that is not an error.
+    assert by_route["/decisions/{decision_id}", 422] is None
+    assert by_route["/decisions/{decision_id}", 200] == demo
+    private = [row for row in stored if row.workspace_id == mine.id]
+    assert [row.attributes["status"] for row in private] == [404]
+    # Who may not see the business does not see the request either.
+    seen = await api.client.get("/api/v1/observability")
+    assert not [run for run in seen.json()["slowest"] if run["workspace_slug"] == "mine"]
+    assert (await api.client.get(f"/api/v1/runs/{private[0].trace_id}")).status_code == 404
+
+
+async def test_finding_a_requests_business_is_not_counted_in_its_time(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = recorder.business_of
+
+    async def slow(path_params: dict) -> uuid.UUID | None:
+        await asyncio.sleep(0.19)
+        return await found(path_params)
+
+    monkeypatch.setattr(recorder, "business_of", slow)
+    assert (await api.client.get("/api/v1/workspaces/fintech_checkout/automations")).status_code == 200
+    await recorder.flush()
+    [request] = [span for span in await stored(api) if span.name == "api_request"]
+    assert request.workspace_id and request.duration_ms < 180

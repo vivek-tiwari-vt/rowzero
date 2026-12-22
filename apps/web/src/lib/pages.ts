@@ -11,8 +11,6 @@ export interface Page {
   question: string;
   /** Rows of a name and its buttons: the column is narrower. */
   narrow?: true;
-  /** The screen that still does this job until the page is built. */
-  old?: string;
 }
 
 export const PAGES: readonly Page[] = [

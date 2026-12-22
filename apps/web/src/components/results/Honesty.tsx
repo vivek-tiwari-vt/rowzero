@@ -3,7 +3,7 @@
 import { ChartCard, FULL_HEIGHT } from "@/components/charts/ChartCard";
 import { HonestyLine } from "@/components/charts/HonestyLine";
 import { honestyFinding, honestyPoints } from "@/lib/findings/results";
-import { pct } from "@/lib/format";
+import { formatAs } from "@/lib/format";
 import { emptyText, type ResultsData } from "./shared";
 
 /** How honest its certainty is, over the orders whose outcome is known. */
@@ -24,7 +24,7 @@ export function Honesty({ data }: { data: ResultsData }) {
         shows: "When it says 80, is it right 80 times in 100?",
         howToRead: "A dot on the dashed line was right exactly as often as it said. Below the line it was too sure. Bigger dots stand for more outcomes.",
         source: `${known} of ${insights?.orders ?? 0} stored ${noun.many} have a known outcome.`,
-        table: { head: ["It said", "It was right", "Known outcomes"], rows: points.map((point) => [pct(point.said), point.was === null ? "not measured" : pct(point.was), point.count]) },
+        table: { head: ["It said", "It was right", "Known outcomes"], rows: points.map((point) => [formatAs("chance", point.said), formatAs("chance", point.was), point.count]) },
       }}
     >
       {(size) => (

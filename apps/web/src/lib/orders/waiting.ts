@@ -3,7 +3,7 @@ import { usd } from "../format.ts";
 import { costParts } from "./change.ts";
 
 /** Cents only where there are some. */
-const money = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
+export const money = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
 
 /** Why this order waits, was started or was only noted, in words; "" when nothing was decided about it. */
 export function decidedText(decided: Decision["decided_by"], status: Decision["execution_status"]): string {
@@ -26,7 +26,7 @@ export function costLine(fix: { direct_cost_usd: number; total_cost_usd: number 
   return `${money(direct)} to pay and ${money(trouble)} for the trouble it causes: ${money(total)} in all.`;
 }
 
-export const APP_STATE = { ready: "Will be sent", off: "Switched off", needs_key: "Not connected", failing: "Failing" } as const;
+export const APP_STATE = { ready: "Will be sent", off: "Switched off", needs_key: "Not connected", failing: "Failing", stand_in: "A stand-in is running" } as const;
 
 export const STEP_WORDS: Record<Run["spans"][number]["name"], string> = {
   check_order: "Check the order",
@@ -46,6 +46,7 @@ export const STEP_WORDS: Record<Run["spans"][number]["name"], string> = {
   workflow: "Automation",
   workflow_step: "Automation step",
   api_request: "Request",
+  web_search: "Search official sites",
 };
 
 /** A stored run as the steps a timeline draws. */

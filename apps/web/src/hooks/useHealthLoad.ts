@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getHealth } from "@/lib/api/client";
 import type { Health } from "@/lib/api/types";
-import { fromApiError, fromHealth } from "@/lib/notifications";
-import { useNotifications } from "@/state/notifications";
 
 /** Loads health on mount and whenever the window regains focus. No polling. Read it through `useHealth` in `state/health`. */
 export function useHealthLoad() {
@@ -10,15 +8,6 @@ export function useHealthLoad() {
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const inflight = useRef<AbortController | null>(null);
-  const { notify } = useNotifications();
-
-  useEffect(() => {
-    if (health) notify(fromHealth(health));
-  }, [health, notify]);
-
-  useEffect(() => {
-    if (error) notify(fromApiError(error));
-  }, [error, notify]);
 
   const refresh = useCallback(async () => {
     inflight.current?.abort();

@@ -38,6 +38,16 @@ export function siteMetadata(path: string) {
 /** The demo businesses with a page of their own, and the slug their label file and data go by. */
 export const INDUSTRY_SLUGS = ["fintech_checkout", "supply_chain_tariff", "clinical_readmission", "saas_churn_guard", "nebius_gpu_finops", "cnc_yield_guard"] as const;
 
+/** One sentence for each business's card: what it looks for. */
+export const LOOKS_FOR: Record<(typeof INDUSTRY_SLUGS)[number], string> = {
+  fintech_checkout: "Looks for stolen cards, strangers in a customer's account and fake accounts taking offers.",
+  supply_chain_tariff: "Looks for shipments that customs may hold, that may spoil or that may miss their truck.",
+  clinical_readmission: "Looks for patients who may have to come back to hospital soon after going home.",
+  saas_churn_guard: "Looks for customers about to leave over errors or a competitor, or to pay for fewer people.",
+  nebius_gpu_finops: "Looks for jobs that pay too much, use too big a chip or may miss their deadline.",
+  cnc_yield_guard: "Looks for batches that may fail because of tiny cracks or sizes drifting with heat.",
+};
+
 /** The five steps of one order, for the path on the front page, "How it works" and "Watch it work". */
 export const STEPS = [
   { id: "arrives", label: "It arrives", hint: "A new order comes in" },
@@ -52,6 +62,7 @@ export const CHARTS: Record<string, { name: string; reads: string }> = {
   FigureTile: { name: "Figure with a trend", reads: "A total, how it changed, and a small line showing where it has been." },
   Squares: { name: "100 squares", reads: "Out of 100 squares, the filled ones are the chance it gives an answer." },
   BarRows: { name: "Ranked bars", reads: "The longer the bar, the more. The coloured bar is the one the title talks about." },
+  SplitBar: { name: "Split bars", reads: "Each bar is a whole cut into named parts. Bars share one scale, so a longer one holds more." },
   Waterfall: { name: "Money steps", reads: "Start at zero, add what is kept safe, take away what it costs, and the rest is the gain." },
   Slope: { name: "Before and after", reads: "Each line joins a value before a change to the value after it." },
   Strip: { name: "Position on a strip", reads: "The dot is this order on a line of all the others." },
@@ -94,6 +105,7 @@ const APPS: Record<ConnectedApp["state"], string> = {
   off: "Someone switched it off, so nothing goes to it.",
   needs_key: "It has no key or connection yet, so nothing goes to it.",
   failing: "It is connected, and the last calls did not work.",
+  stand_in: "A simple model answers in its place.",
 };
 const DELIVERIES: Record<Delivery["status"], string> = {
   waiting: "The message has not left yet.",
@@ -101,6 +113,7 @@ const DELIVERIES: Record<Delivery["status"], string> = {
   failed: "The app did not get it. A person may send it again.",
   unsure: "It may have arrived. It is never sent again by itself.",
   not_connected: "Nothing left, because the app is not connected.",
+  not_sent: "Nothing left: the order was not the demo's own, or the limit for this app was reached.",
 };
 
 const entries = <K extends string>(meanings: Record<K, string>, word: (key: K) => string): [string, string][] => (Object.keys(meanings) as K[]).map((key) => [word(key), meanings[key]]);
@@ -130,7 +143,11 @@ export const TERMS: ReadonlyArray<readonly [string, string]> = [
 export const CHANGES: ReadonlyArray<{ date: string; lines: readonly string[] }> = [
   {
     date: "22 December 2026",
-    lines: ["A public site, with a page where one order can be watched from start to finish.", "Behind the scenes and Connected apps.", "Orders and Needs your OK, with linked charts and one order explained and changed."],
+    lines: [
+      "The front page shows one real order being decided, and Watch it work takes it one step at a time.",
+      "A search on Words explained and a filter on For developers.",
+      "A public site, with a page where one order can be watched from start to finish.", "Behind the scenes and Connected apps.", "Orders and Needs your OK, with linked charts and one order explained and changed.",
+    ],
   },
   {
     date: "21 December 2026",

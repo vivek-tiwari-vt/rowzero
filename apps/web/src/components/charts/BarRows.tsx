@@ -18,10 +18,12 @@ interface Props extends ChartBase {
   lead?: string;
   /** When given, the other rows are dimmed. */
   chosen?: ReadonlySet<string>;
+  /** The rows share all of `height`, bars and gaps alike, so a few bars do not leave half a card empty. */
+  fills?: boolean;
 }
 
 /** Ranked bars in the order given: name, bar, figure. */
-export function BarRows({ rows, max, lead, chosen, format, height, onPick }: Props) {
+export function BarRows({ rows, max, lead, chosen, fills, format, height, onPick }: Props) {
   const values = rows.flatMap((row) => (row.value === null ? [] : [row.value]));
   const domain = [Math.min(0, ...values), Math.max(0, max ?? Math.max(0, ...values))] as const;
   const x = linear(domain, [0, 100]);
@@ -32,7 +34,8 @@ export function BarRows({ rows, max, lead, chosen, format, height, onPick }: Pro
   const leader = lead ?? rows.find((row) => row.value === largest)?.id;
   const labelWidth = Math.ceil(CHAR.dense * Math.max(0, ...rows.map((row) => row.label.length)));
   const figureWidth = Math.ceil((CHAR.dense + 1) * Math.max(1, ...rows.map((row) => formatAs(format, row.value).length)));
-  const rowHeight = height ? Math.min(48, Math.max(32, Math.floor(height / Math.max(1, rows.length)))) : 32;
+  const share = height ? Math.floor(height / Math.max(1, rows.length)) : 32;
+  const rowHeight = height ? Math.max(32, fills ? share : Math.min(48, share)) : 32;
 
   const order = rows.map((row) => row.id).join();
 

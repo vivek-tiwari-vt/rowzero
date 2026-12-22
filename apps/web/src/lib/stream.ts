@@ -8,6 +8,7 @@ import type {
   StreamEvent,
   StreamState,
   Telemetry,
+  WorkflowRun,
   WorkspaceKpis,
 } from "./api/types.ts";
 
@@ -26,6 +27,7 @@ export const STREAM_EVENT_NAMES = [
   "stream_error",
   "activity_added",
   "decision_updated",
+  "workflow_step",
 ] as const satisfies readonly StreamEvent["event"][];
 
 /** Turns one SSE message into a typed event; null for an unknown name or unparseable JSON. */
@@ -66,6 +68,8 @@ export interface StreamViewState {
   activity: ActivityLine[];
   /** Id of the newest line of any kind: screens that show the record reload on it. */
   latest: string;
+  /** Workflow runs as last published, by id. */
+  runs: Readonly<Record<string, WorkflowRun>>;
 }
 
 /** What the stream layer tells the notification layer. */
@@ -106,6 +110,7 @@ export const initialStreamState: StreamViewState = {
   reconnects: 0,
   activity: [],
   latest: "",
+  runs: {},
 };
 
 function upsert(decisions: Decision[], decision: Decision): Decision[] {
@@ -149,6 +154,8 @@ function apply(state: StreamViewState, event: StreamEvent): StreamViewState {
       return { ...state, failover: event.data };
     case "stream_error":
       return { ...state, error: event.data.message };
+    case "workflow_step":
+      return { ...state, runs: { ...state.runs, [event.data.id]: event.data } };
     case "activity_added":
       // Only lines that ring are kept: a busy stream of checked orders must not push them out.
       if (!(NOTIFY_KINDS as readonly string[]).includes(event.data.kind)) return { ...state, latest: event.data.id };

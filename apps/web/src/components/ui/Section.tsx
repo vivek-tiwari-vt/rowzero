@@ -15,7 +15,7 @@ export function Section({ title, line, actions, children, headingRef }: Props) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="break-words text-title font-semibold text-primary">
             {title}

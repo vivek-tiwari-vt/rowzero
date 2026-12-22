@@ -52,11 +52,14 @@ export function NeedsYou({ context, slug, count, stream }: Props) {
       // Only the newest 100 were looked at, so the claim says so.
       line={shows === "review" && waiting && !waiting.isAll ? `With the most at stake among the newest 100 that wait.` : undefined}
       actions={
-        shows === "review" ? (
-          <Button variant="primary" onClick={() => open(top[0].id)}>
-            Review the first
-          </Button>
-        ) : null
+        // As tall with no button as with one, so nothing below moves when the answer comes.
+        <span className="flex min-h-control items-center">
+          {shows === "review" ? (
+            <Button variant="primary" onClick={() => open(top[0].id)}>
+              Review the first
+            </Button>
+          ) : null}
+        </span>
       }
     >
       {shows === "review" ? (

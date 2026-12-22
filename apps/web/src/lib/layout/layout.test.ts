@@ -5,8 +5,8 @@ import { inBox, shownBubbles, toggled } from "./bubbles.ts";
 import { formatAs } from "../format.ts";
 import { changeWord, sharedFigures, slopeWords } from "./figures.ts";
 import { flowColumns, flowLayout, through } from "./flow.ts";
-import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups } from "./graph.ts";
-import { clipBands, fitsBand, lanes, minuteTicks, stackDots, utcTime } from "./lanes.ts";
+import { BOX_HEIGHT, BOX_MIN_WIDTH, graphHeight, graphLayout, graphPath, listGroups, wrapNodes } from "./graph.ts";
+import { clipBands, fitsBand, lanes, minuteTicks, stackDots, timeLabels, utcTime } from "./lanes.ts";
 import { isSideways, limitForKey, limitSaid, snapLimit, splitAtLimit } from "./limit.ts";
 import { block } from "./path.ts";
 import { namePlace, spread } from "./spread.ts";
@@ -340,4 +340,30 @@ test("a block's three faces share its near corner and fill its outline", () => {
   for (const face of [left, right, top]) assert.ok(pairs(face).some(([x, y]) => x === 0 && y === 36));
   const all = [left, right, top].flatMap(pairs);
   assert.deepEqual([Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], [-62.4, 62.4, -36, 54]);
+});
+
+test("a strip has at least three times under it on a phone, apart, with UTC after the last only", () => {
+  // Every whole-minute length from five minutes to a day, at 390 and 375 px phones and wider.
+  for (const width of [309, 324, 500, 1100])
+    for (const start of [0, 55_000, 7 * 60_000, 13 * 3_600_000 + 55_000])
+      for (let minutes = 5; minutes <= 1440; minutes += 1) {
+        const from = Date.UTC(2026, 11, 22) + start;
+        const to = from + minutes * 60_000;
+        const labels = timeLabels(from, to, (at) => 16 + ((at - from) / (to - from)) * (width - 32), width);
+        const where = `${minutes} minutes from ${new Date(from).toISOString()} at ${width}`;
+        assert.ok(labels.length >= 3, `${where}: ${labels.length}`);
+        assert.ok(labels.every((label, i) => label.text.endsWith(" UTC") === (i === labels.length - 1)), where);
+        assert.ok(labels.every((label, i) => !i || label.left - labels[i - 1]!.left >= ((label.text.length + labels[i - 1]!.text.length) * 7) / 2), where);
+      }
+});
+
+test("a wrapped path keeps its columns aligned and its line between the rows", () => {
+  const path = Array.from({ length: 9 }, (_, column): GraphNode => ({ id: `${column}`, label: "s", column, row: 0, state: "done" }));
+  const wrapped = wrapNodes(path, 5);
+  assert.deepEqual(wrapped.map((n) => [n.column, n.row]).slice(4, 7), [[4, 0], [0, 1], [1, 1]]);
+  const { boxes } = graphLayout(wrapped, 1084)!;
+  assert.equal(boxes[5].x, boxes[0].x);
+  const [from, to] = [boxes[4].x + boxes[4].width / 2, boxes[5].width / 2];
+  assert.equal(graphPath(boxes[4], boxes[5], boxes), `M${from} 80L${from} 88L${to} 88L${to} 96`);
+  assert.equal(graphHeight(wrapped, [{ source: "4", target: "5" }]), 176);
 });

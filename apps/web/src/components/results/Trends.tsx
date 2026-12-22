@@ -33,7 +33,7 @@ export function Trends({ data }: { data: ResultsData }) {
         table: { head: [noun.many, ...rows.map((row) => row.label)], rows: runs.map((run, index) => [run.label, ...rows.map((row) => row.values[index]!)]) },
       }}
     >
-      {(size) => <MiniTrends labels={runs.map((run) => run.label)} rows={rows} format="count" height={size === "full" ? undefined : CHART_HEIGHT.mid} chosen={filter.problem} onPick={(id) => onFilter({ problem: id })} />}
+      {(size) => <MiniTrends labels={runs.map((run) => run.label)} rows={rows} format="count" height={size === "full" ? undefined : CHART_HEIGHT.high} chosen={filter.problem} onPick={(id) => onFilter({ problem: id })} />}
     </ChartCard>
   );
 }

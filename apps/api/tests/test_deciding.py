@@ -338,7 +338,7 @@ async def test_a_refused_delivery_is_tried_again_after_1_4_and_16_seconds(
 
     sender = Sender(api.app.state.sessions, sleep=sleep)
     await sender.send([delivery_id])
-    await asyncio.gather(*sender.retries)
+    await asyncio.gather(*sender.tasks.values())
     left = await delivery(api, delivery_id)
     assert (waits, app.calls, left.status) == ([1, 4, 16], 4, "failed")
     assert len(await lines(api, "delivery_failed")) == 1
@@ -875,3 +875,26 @@ async def test_a_benchmark_that_fails_is_recorded_as_failed(api: Api) -> None:
         run = await session.scalar(select(Span).where(Span.name == "benchmark"))
     assert run.error
     assert not await lines(api, "benchmark_run")
+
+
+async def test_nvidia_is_connected_only_when_an_nvidia_engine_answered(
+    api: Api, templates: list[SeedTemplate]
+) -> None:
+    async def model() -> tuple[str, str]:
+        listed = (await api.client.get(f"{V1}/workspaces/{DEMO}/apps")).json()
+        row = next(a for a in listed if a["app"] == "nvidia_tabular")
+        return row["state"], row["detail"]
+
+    await scored(api, templates, 5)
+    assert await model() == ("stand_in", "A simple stand-in is running, not the NVIDIA model.")
+    api.app.state.gpu.engine = "kumo-tabular-small-cpu"
+    assert await model() == ("ready", "NVIDIA's small table model answered, on a processor.")
+    parts = (await api.client.get(f"{V1}/parts")).json()
+    assert next(p for p in parts if p["part"] == "model")["detail"].startswith("NVIDIA's small")
+    # With stored health rounds the page does not ask the worker itself.
+    await api.app.state.heartbeat.beat(datetime.now(UTC))
+    api.app.state.gpu.engine = None
+    assert await model() == ("needs_key", "The model has not answered yet.")
+    await api.app.state.gpu.aclose()
+    await api.app.state.heartbeat.beat(datetime.now(UTC))
+    assert (await model())[0] == "failing"

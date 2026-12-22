@@ -14,3 +14,4 @@ export function activityQuery(workspace: string | null, kinds: readonly string[]
 }
 
 export const activityCsvUrl = (workspace: string | null, kinds: readonly string[]) => `${API_BASE}/activity.csv${activityQuery(workspace, kinds)}`;
+export const dataCsvUrl = (versionId: string) => `${API_BASE}/data-versions/${encodeURIComponent(versionId)}.csv`;

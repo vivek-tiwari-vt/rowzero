@@ -1,0 +1,201 @@
+booking_id,workshop,days_ahead,deposit,reminder,past_visits,price_usd,outcome
+B-001,Weaving,9,Paid,Not sent,5,60,Came
+B-002,Pottery,22,Not paid,Text,2,35,No-show
+B-003,Weaving,41,Paid,Text,3,140,Came
+B-004,Weaving,44,Not paid,Text,2,95,No-show
+B-005,Weaving,33,Not paid,Not sent,0,35,No-show
+B-006,Weaving,17,Not paid,Email,0,140,Came
+B-007,Pottery,11,Not paid,Not sent,1,95,Came
+B-008,Woodwork,44,Not paid,Not sent,8,48,No-show
+B-009,Weaving,40,Not paid,Not sent,3,35,No-show
+B-010,Pottery,32,Paid,Text,8,48,Came
+B-011,Pottery,12,Not paid,Not sent,5,140,Came
+B-012,Woodwork,44,Not paid,Not sent,1,60,No-show
+B-013,Weaving,26,Not paid,Text,5,48,No-show
+B-014,Woodwork,26,Not paid,Email,0,95,No-show
+B-015,Woodwork,40,Paid,Not sent,3,35,Came
+B-016,Woodwork,16,Not paid,Not sent,1,140,No-show
+B-017,Pottery,30,Paid,Text,0,95,Came
+B-018,Weaving,38,Not paid,Text,3,95,No-show
+B-019,Pottery,19,Paid,Not sent,2,140,Came
+B-020,Woodwork,12,Paid,Email,2,140,Came
+B-021,Pottery,18,Not paid,Email,0,35,No-show
+B-022,Weaving,2,Not paid,Text,2,48,Came
+B-023,Woodwork,38,Paid,Text,2,60,Came
+B-024,Weaving,34,Not paid,Text,0,48,No-show
+B-025,Weaving,37,Paid,Text,8,95,Came
+B-026,Pottery,26,Paid,Text,1,140,Came
+B-027,Woodwork,14,Paid,Not sent,2,35,Came
+B-028,Pottery,7,Not paid,Text,1,35,No-show
+B-029,Weaving,43,Not paid,Email,3,48,No-show
+B-030,Woodwork,24,Not paid,Not sent,0,35,No-show
+B-031,Pottery,3,Paid,Text,0,95,Came
+B-032,Woodwork,26,Not paid,Not sent,2,60,Came
+B-033,Woodwork,6,Not paid,Text,3,60,Came
+B-034,Pottery,29,Not paid,Not sent,1,60,No-show
+B-035,Weaving,11,Not paid,Email,0,35,Came
+B-036,Weaving,35,Not paid,Email,1,48,No-show
+B-037,Pottery,31,Not paid,Not sent,0,140,No-show
+B-038,Woodwork,33,Not paid,Email,8,48,No-show
+B-039,Woodwork,33,Not paid,Not sent,0,48,No-show
+B-040,Woodwork,20,Paid,Email,0,140,Came
+B-041,Weaving,25,Paid,Not sent,2,95,Came
+B-042,Weaving,1,Not paid,Text,3,140,Came
+B-043,Pottery,14,Paid,Email,0,60,Came
+B-044,Pottery,5,Not paid,Not sent,0,35,No-show
+B-045,Pottery,42,Not paid,Not sent,8,95,No-show
+B-046,Pottery,24,Not paid,Text,0,60,No-show
+B-047,Pottery,3,Paid,Email,0,140,Came
+B-048,Woodwork,38,Not paid,Email,2,140,No-show
+B-049,Pottery,36,Paid,Not sent,0,48,No-show
+B-050,Woodwork,37,Not paid,Email,1,95,No-show
+B-051,Pottery,5,Paid,Not sent,5,95,Came
+B-052,Woodwork,12,Paid,Text,8,60,Came
+B-053,Weaving,38,Paid,Text,3,95,Came
+B-054,Weaving,12,Not paid,Text,1,60,Came
+B-055,Woodwork,13,Not paid,Not sent,2,48,Came
+B-056,Woodwork,26,Paid,Not sent,8,95,Came
+B-057,Woodwork,29,Not paid,Text,0,35,No-show
+B-058,Pottery,40,Not paid,Not sent,0,35,No-show
+B-059,Pottery,43,Not paid,Text,0,140,Came
+B-060,Pottery,28,Paid,Email,0,35,Came
+B-061,Weaving,1,Not paid,Text,2,35,Came
+B-062,Pottery,38,Paid,Text,1,35,Came
+B-063,Pottery,2,Paid,Email,0,140,Came
+B-064,Weaving,4,Not paid,Text,1,35,Came
+B-065,Pottery,22,Paid,Email,1,60,Came
+B-066,Weaving,22,Not paid,Not sent,0,60,No-show
+B-067,Weaving,1,Paid,Not sent,2,35,Came
+B-068,Pottery,24,Paid,Email,2,60,Came
+B-069,Woodwork,34,Not paid,Email,8,95,No-show
+B-070,Weaving,6,Paid,Email,5,35,Came
+B-071,Woodwork,29,Not paid,Not sent,1,35,No-show
+B-072,Pottery,40,Paid,Email,0,95,Came
+B-073,Woodwork,1,Paid,Text,8,95,Came
+B-074,Pottery,11,Paid,Email,3,140,Came
+B-075,Weaving,21,Paid,Text,2,35,Came
+B-076,Woodwork,30,Not paid,Not sent,0,35,No-show
+B-077,Woodwork,20,Paid,Text,1,140,Came
+B-078,Pottery,26,Paid,Not sent,3,35,Came
+B-079,Woodwork,27,Not paid,Email,5,60,No-show
+B-080,Woodwork,36,Paid,Email,5,35,Came
+B-081,Weaving,23,Not paid,Email,0,35,No-show
+B-082,Pottery,30,Not paid,Not sent,0,35,No-show
+B-083,Woodwork,11,Paid,Not sent,5,48,Came
+B-084,Woodwork,35,Not paid,Not sent,8,95,No-show
+B-085,Woodwork,14,Paid,Email,1,48,Came
+B-086,Weaving,38,Paid,Text,0,140,Came
+B-087,Weaving,12,Paid,Not sent,3,60,Came
+B-088,Weaving,26,Paid,Text,5,140,Came
+B-089,Pottery,12,Not paid,Text,3,60,Came
+B-090,Weaving,1,Paid,Text,5,95,Came
+B-091,Pottery,19,Not paid,Not sent,0,35,No-show
+B-092,Woodwork,40,Paid,Not sent,2,35,Came
+B-093,Weaving,37,Paid,Not sent,0,48,No-show
+B-094,Weaving,23,Not paid,Email,1,35,No-show
+B-095,Pottery,5,Not paid,Text,2,140,Came
+B-096,Woodwork,26,Not paid,Text,5,95,No-show
+B-097,Weaving,22,Not paid,Not sent,5,60,No-show
+B-098,Pottery,38,Paid,Not sent,0,48,No-show
+B-099,Weaving,21,Not paid,Text,8,48,Came
+B-100,Woodwork,36,Not paid,Not sent,0,95,No-show
+B-101,Woodwork,4,Not paid,Text,1,35,Came
+B-102,Pottery,5,Paid,Email,8,35,Came
+B-103,Pottery,37,Paid,Text,2,95,Came
+B-104,Woodwork,36,Paid,Not sent,5,95,Came
+B-105,Weaving,6,Paid,Text,1,35,Came
+B-106,Weaving,36,Paid,Email,5,95,Came
+B-107,Woodwork,33,Paid,Email,2,48,Came
+B-108,Woodwork,39,Paid,Not sent,3,35,Came
+B-109,Woodwork,1,Not paid,Email,3,140,Came
+B-110,Woodwork,5,Not paid,Email,1,140,Came
+B-111,Pottery,11,Not paid,Not sent,1,60,Came
+B-112,Pottery,18,Paid,Not sent,3,95,Came
+B-113,Woodwork,43,Not paid,Email,5,95,No-show
+B-114,Pottery,27,Paid,Not sent,2,95,Came
+B-115,Pottery,40,Not paid,Email,0,95,No-show
+B-116,Weaving,39,Paid,Email,0,60,Came
+B-117,Woodwork,45,Paid,Text,0,60,Came
+B-118,Weaving,13,Not paid,Email,8,35,Came
+B-119,Pottery,11,Not paid,Text,0,60,Came
+B-120,Woodwork,24,Paid,Text,3,48,Came
+B-121,Woodwork,28,Not paid,Email,3,48,No-show
+B-122,Weaving,30,Not paid,Text,2,35,No-show
+B-123,Pottery,11,Not paid,Not sent,8,60,Came
+B-124,Weaving,18,Paid,Text,5,35,Came
+B-125,Weaving,41,Paid,Text,0,48,Came
+B-126,Woodwork,35,Not paid,Not sent,0,95,No-show
+B-127,Pottery,10,Not paid,Text,0,95,Came
+B-128,Pottery,8,Paid,Not sent,0,35,Came
+B-129,Woodwork,1,Not paid,Not sent,0,60,No-show
+B-130,Woodwork,32,Paid,Not sent,3,95,Came
+B-131,Weaving,3,Not paid,Email,8,48,Came
+B-132,Weaving,9,Not paid,Email,3,48,Came
+B-133,Weaving,7,Not paid,Email,3,95,Came
+B-134,Pottery,9,Not paid,Text,0,140,No-show
+B-135,Pottery,10,Paid,Text,1,35,Came
+B-136,Woodwork,14,Not paid,Email,1,60,Came
+B-137,Pottery,34,Paid,Email,8,60,Came
+B-138,Woodwork,21,Paid,Not sent,8,48,Came
+B-139,Weaving,23,Paid,Email,1,140,Came
+B-140,Woodwork,11,Not paid,Text,0,48,Came
+B-141,Woodwork,27,Not paid,Email,5,140,No-show
+B-142,Weaving,15,Not paid,Text,0,48,No-show
+B-143,Pottery,30,Paid,Not sent,0,95,No-show
+B-144,Pottery,26,Not paid,Not sent,0,60,No-show
+B-145,Woodwork,27,Not paid,Email,8,140,No-show
+B-146,Pottery,34,Paid,Email,1,95,Came
+B-147,Weaving,27,Paid,Text,0,140,Came
+B-148,Woodwork,30,Not paid,Not sent,0,48,No-show
+B-149,Woodwork,9,Paid,Text,5,60,Came
+B-150,Woodwork,27,Not paid,Email,0,48,No-show
+B-151,Weaving,41,Paid,Text,0,95,Came
+B-152,Pottery,3,Paid,Not sent,0,60,No-show
+B-153,Weaving,43,Paid,Not sent,1,95,Came
+B-154,Weaving,24,Paid,Text,0,35,Came
+B-155,Weaving,41,Not paid,Email,2,140,No-show
+B-156,Weaving,26,Paid,Email,0,95,Came
+B-157,Pottery,14,Paid,Email,5,60,Came
+B-158,Weaving,7,Not paid,Email,0,35,Came
+B-159,Pottery,28,Paid,Email,8,35,Came
+B-160,Weaving,30,Not paid,Not sent,5,140,No-show
+B-161,Weaving,30,Paid,Text,3,140,Came
+B-162,Pottery,34,Paid,Email,8,60,Came
+B-163,Weaving,21,Not paid,Not sent,2,48,No-show
+B-164,Weaving,28,Paid,Not sent,2,140,Came
+B-165,Pottery,43,Paid,Email,0,95,Came
+B-166,Weaving,12,Paid,Email,0,140,Came
+B-167,Weaving,4,Not paid,Email,3,60,Came
+B-168,Woodwork,8,Paid,Text,5,95,Came
+B-169,Woodwork,32,Paid,Text,0,35,No-show
+B-170,Pottery,7,Paid,Not sent,2,48,Came
+B-171,Weaving,8,Paid,Not sent,0,95,No-show
+B-172,Woodwork,42,Paid,Email,3,48,Came
+B-173,Pottery,18,Paid,Text,0,48,Came
+B-174,Woodwork,11,Paid,Not sent,1,48,Came
+B-175,Woodwork,17,Not paid,Email,2,95,No-show
+B-176,Woodwork,15,Not paid,Not sent,2,95,No-show
+B-177,Weaving,18,Paid,Email,2,35,Came
+B-178,Woodwork,6,Not paid,Not sent,8,140,Came
+B-179,Woodwork,42,Paid,Email,1,48,Came
+B-180,Woodwork,17,Not paid,Text,8,35,No-show
+B-181,Weaving,26,Not paid,Email,8,95,No-show
+B-182,Weaving,25,Not paid,Email,0,95,No-show
+B-183,Pottery,19,Not paid,Not sent,2,35,No-show
+B-184,Woodwork,14,Not paid,Not sent,0,35,No-show
+B-185,Pottery,30,Paid,Email,1,60,Came
+B-186,Weaving,15,Paid,Text,1,48,Came
+B-187,Pottery,6,Not paid,Email,8,95,Came
+B-188,Pottery,14,Paid,Email,8,140,Came
+B-189,Woodwork,1,Paid,Not sent,0,95,No-show
+B-190,Weaving,35,Not paid,Not sent,8,95,No-show
+B-191,Pottery,25,Not paid,Text,5,48,No-show
+B-192,Pottery,35,Paid,Not sent,0,95,No-show
+B-193,Pottery,4,Not paid,Not sent,0,60,No-show
+B-194,Weaving,25,Not paid,Email,1,35,No-show
+B-195,Pottery,40,Paid,Email,3,95,No-show
+B-196,Weaving,16,Paid,Email,3,140,Came
+B-197,Pottery,6,Paid,Text,5,95,Came
+B-198,Woodwork,44,Not paid,Not sent,0,48,No-show
+B-199,Weaving,13,Not paid,Text,2,48,No-show
+B-200,Weaving,30,Paid,Not sent,8,48,No-show

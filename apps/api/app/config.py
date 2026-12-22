@@ -59,6 +59,15 @@ class Settings(BaseSettings):
     gpu_spend_limit_usd: float = 0.0
     token_spend_limit_usd_per_day: float = 2.0
     secrets_key: SecretStr = SecretStr("")
+    composio_api_key: SecretStr = SecretStr("")
+    order_sheet_id: str = ""
+    todo_repo: str = Field("", pattern=r"^([\w.-]+/[\w.-]+)?$")
+    calendar_id: str = ""
+    chat_channel: str = ""
+    outside_sends_per_hour: int = 20
+    outside_sends_per_day: int = 75
+    tavily_api_key: SecretStr = SecretStr("")
+    nebius_tracing_key: SecretStr = SecretStr("")
 
     _direct_nebius = field_validator("nebius_base_url")(validate_nebius_base_url)
 

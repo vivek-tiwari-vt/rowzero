@@ -1,15 +1,22 @@
-"""A message in the team's chat. Not connected yet: the text is shown, nothing is sent."""
+"""A message in the team's chat. Sent through Composio when it is connected, else only shown."""
 
+from app.models.entities import Delivery
 from app.services.connectors.fix import Fix
 
 APP = "chat"
-STATE = "needs_key"
 DEFAULT_ON = False
-DETAIL = "Not connected: needs a Composio key. The message it would get is shown on each order."
 
 
 def message(fix: Fix) -> tuple[str, str]:
     return (
         f"Fix started for order {fix.order}",
-        f"{fix.business}: order {fix.order} looks like {fix.problem}. Change {fix.change_list}. {fix.figures}",
+        f"{fix.business}: order {fix.order} looks like {fix.problem_name}. Change {fix.change_list}. {fix.figures}",
     )
+
+
+def arguments(delivery: Delivery, target: str, line: int) -> dict:
+    return {"channel": target, "markdown_text": f"{delivery.title}\n{delivery.body}"}
+
+
+def link(data: dict, target: str, line: int) -> None:
+    return None

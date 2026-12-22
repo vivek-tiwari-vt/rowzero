@@ -6,10 +6,10 @@ export const cnc_yield_guard = industry({
   idPrefix: "LOT",
   goesWell: "the batch passes inspection",
   problems: {
-    within_tolerance_spec: ["Parts are the right size", "Good batch", "The batch will pass its size checks.", true],
-    micro_fracture_scrap_hazard: ["Tiny cracks from tool shaking", "Cracks", "The cutting tool is shaking enough to crack the parts, so the batch would be thrown away."],
-    thermal_expansion_drift: ["Sizes drifting with heat", "Heat drift", "Heat is making the parts or the cooling liquid expand, so sizes are slowly going wrong."],
-    accelerometer_noise_artifact: ["False alarm from the sensor", "Sensor noise", "The shaking sensor is giving a wrong reading and the batch itself is fine.", true],
+    within_tolerance_spec: ["Good batch, the right size", "Good batch", "The batch will pass its size checks.", true],
+    micro_fracture_scrap_hazard: ["Cracks from a shaking tool", "Cracks", "The cutting tool is shaking enough to crack the parts, so the batch would be thrown away."],
+    thermal_expansion_drift: ["Heat drift in the sizes", "Heat drift", "Heat is making the parts or the cooling liquid expand, so sizes are slowly going wrong."],
+    accelerometer_noise_artifact: ["Sensor noise, a false alarm", "Sensor noise", "The shaking sensor is giving a wrong reading and the batch itself is fine.", true],
   },
   columns: {
     spindle_vibration_rms: ["Spindle shaking", "spindle shaking at {}", "mm/s"],

@@ -3,6 +3,7 @@
  * page's range and filter; fixes, values and certainty come from the server over every stored order.
  */
 import type { Insights } from "../api/types.ts";
+import { atRisk, fromPoint } from "../arrivals.ts";
 import { formatAs, usd } from "../format.ts";
 import type { FigureTileData } from "../charts.ts";
 import { outcomeText, type IndustryWords } from "../labels/index.ts";
@@ -104,7 +105,7 @@ export function flowOf(points: readonly Point[]): Insights["flow"] {
 
 export function flowFinding(points: readonly Point[], noun: Noun): string {
   if (!points.length) return `No ${noun.many} to follow`;
-  const wrong = points.filter((point) => point.status !== FINE_STATUS);
+  const wrong = points.filter((point) => fromPoint(point).isProblem);
   if (!wrong.length) return `All ${many(points.length, noun)} looked fine`;
   const started = wrong.filter((point) => STARTED.has(point.status)).length;
   return `${count(wrong.length)} of ${many(points.length, noun)} may go wrong, and a fix was started on ${count(started)}`;
@@ -139,6 +140,28 @@ export function runsOf({ points, numbers, cut, before }: Shown): Run[] {
   return runs;
 }
 
+const joined = (older: Run, newer: Run): Run => ({ ...newer, label: `${older.first}–${newer.last}`, first: older.first, points: [...older.points, ...newer.points] });
+
+/**
+ * A group with fewer orders than half a full one is joined to its neighbour: a share of one or two orders is a cliff, not
+ * a course. It is the oldest rest, and with a filter any group that few orders pass.
+ */
+export function joinSmallRest(runs: readonly Run[]): Run[] {
+  const newest = runs.at(-1);
+  if (!newest) return [];
+  const enough = (newest.last - newest.first + 1) / 2;
+  const out: Run[] = [];
+  let held: Run | null = null;
+  for (const run of runs) {
+    held = held ? joined(held, run) : run;
+    if (held.points.length < enough) continue;
+    out.push(held);
+    held = null;
+  }
+  if (held) out.push(out.length ? joined(out.pop()!, held) : held);
+  return out;
+}
+
 /** The totals over the orders shown, each with its course over the full groups. */
 export function resultsFigures(shown: Shown, noun: Noun): FigureTileData[] {
   const runs = runsOf(shown).filter((run) => !run.isShort);
@@ -151,10 +174,10 @@ export function resultsFigures(shown: Shown, noun: Noun): FigureTileData[] {
   });
   const over = `Over ${many(shown.points.length, noun)}`;
   return [
-    figure("Expected worth of fixes", "usd", (some) => worthSoFar(some).at(-1) ?? 0, "Not money received"),
+    figure("Expected worth of fixes", "usd", (some) => worthSoFar(some).at(-1) ?? 0, over),
     figure("Fixes started", "count", (some) => some.filter((point) => STARTED.has(point.status)).length, over),
     figure("Waiting for you", "count", (some) => some.filter((point) => point.status === "awaiting_approval").length, over),
-    figure("At stake", "usd", (some) => sum(some.map((point) => (point.status === FINE_STATUS ? 0 : point.at_stake_usd))), `In ${noun.many} that may go wrong`),
+    figure("At stake", "usd", (some) => atRisk(some.map(fromPoint)).atStake, `In ${noun.many} that may go wrong`),
   ];
 }
 
@@ -170,13 +193,13 @@ export const OUTCOMES = [
 
 export const outcomeColor = (status: Status) => OUTCOMES.find(({ statuses }) => (statuses as readonly Status[]).includes(status))!.color;
 
-/** Every layer, also an empty one, so the reading above the chart is as tall before the figures as after. */
+/** The share of each group that ended each way, null where a group has no order. An outcome that never happened has no layer. */
 export const outcomeSeries = (runs: readonly Run[], words: IndustryWords) =>
   OUTCOMES.map(({ statuses, ...layer }) => ({
     ...layer,
     label: outcomeText(words, statuses[0]).word,
-    values: runs.map((run) => run.points.filter((point) => (statuses as readonly Status[]).includes(point.status)).length),
-  }));
+    values: runs.map((run) => (run.points.length ? run.points.filter((point) => (statuses as readonly Status[]).includes(point.status)).length / run.points.length : null)),
+  })).filter((layer) => layer.values.some((value) => value !== null && value > 0));
 
 export function outcomesFinding(points: readonly Point[], noun: Noun): string {
   if (!points.length) return `No ${noun.many} to count`;
@@ -193,14 +216,19 @@ export function problemsIn(points: readonly Point[]): { problem: string; orders:
   return [...found].map(([problem, orders]) => ({ problem, orders })).sort((a, b) => b.orders - a.orders);
 }
 
+/** "More often" needs the later half to hold at least five more orders and half as many again; less than that is noise. */
 export function trendsFinding(rows: readonly { name: string; values: readonly number[] }[]): string {
   if (!rows.length) return "No problem has come up";
-  const half = (values: readonly number[]) => {
+  const halves = rows.map(({ name, values }) => {
     const middle = Math.floor(values.length / 2);
-    return sum(values.slice(values.length - middle)) - sum(values.slice(0, middle));
-  };
-  const top = rows.map((row) => ({ name: row.name, rise: half(row.values) })).sort((a, b) => b.rise - a.rise)[0]!;
-  return top.rise > 0 ? `“${top.name}” is coming up more often than it did` : "No problem is coming up more often than it did";
+    return { name, earlier: sum(values.slice(0, middle)), later: sum(values.slice(values.length - middle)), now: sum(values.slice(middle)) };
+  });
+  const rising = halves.filter(({ earlier, later }) => later - earlier >= 5 && later >= 1.5 * earlier).sort((a, b) => b.later - b.earlier - (a.later - a.earlier))[0];
+  if (rising) return `“${rising.name}” is coming up more often than it did`;
+  const most = Math.max(0, ...halves.map((row) => row.now));
+  if (!most) return "No problem has come up lately";
+  const top = halves.filter((row) => row.now === most);
+  return top.length > 1 ? `${count(top.length)} problems are level as the commonest now` : `“${top[0]!.name}” is the commonest problem now`;
 }
 
 type Fix = Insights["fixes"][number];
@@ -240,7 +268,7 @@ export function valueRows(values: readonly Share[], column: string, problems: re
 export function valueFinding(rows: readonly { label: string; shares: readonly { share: number }[] }[], problems: readonly string[]): string {
   let top = { share: 0, label: "", problem: "" };
   for (const row of rows) row.shares.forEach((one, index) => one.share > top.share && (top = { share: one.share, label: row.label, problem: problems[index]! }));
-  return top.share ? `With “${top.label}”, ${formatAs("percent", top.share)} looked like “${top.problem}”` : "No entry of this value has looked like a problem";
+  return top.share ? `With “${top.label}”, ${formatAs("chance", top.share)} looked like “${top.problem}”` : "No entry of this value has looked like a problem";
 }
 
 type Bin = Insights["certainty"][number];
@@ -258,5 +286,5 @@ export function honestyFinding(bins: readonly Bin[]): string {
   if (!known) return "No outcome is known yet, so its certainty cannot be checked";
   const right = sum(bins.map((bin) => bin.right ?? 0));
   const said = sum(bins.map((bin) => (bin.average_certainty ?? 0) * bin.known)) / known;
-  return `It was right ${formatAs("percent", right / known)} of the time when it said ${formatAs("percent", said)} on average, over ${count(known)} known ${known === 1 ? "outcome" : "outcomes"}`;
+  return `It was right ${formatAs("chance", right / known)} times when it said ${formatAs("chance", said)} on average, over ${count(known)} known ${known === 1 ? "outcome" : "outcomes"}`;
 }

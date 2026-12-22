@@ -7,6 +7,8 @@ import { Correction } from "@/components/data/Correction";
 import { Messages } from "@/components/data/Messages";
 import { standoutsOf } from "@/components/data/Standouts";
 import { StatusWord } from "@/components/data/StatusWord";
+import { Fold } from "@/components/report/Fold";
+import { Report } from "@/components/report/Report";
 import { Button } from "@/components/ui/Button";
 import { CardRow } from "@/components/ui/CardRow";
 import { CheckDraw } from "@/components/ui/CheckDraw";
@@ -17,6 +19,7 @@ import { useFocusSoon } from "@/hooks/useFocusSoon";
 import type { OrderContext } from "@/hooks/useOrderContext";
 import type { ApiError } from "@/lib/api/errors";
 import type { Decision } from "@/lib/api/types";
+import { CHART_HEIGHT } from "@/lib/charts";
 import { usd, usdDelta } from "@/lib/format";
 import { certainty, fixOf, reading } from "@/lib/labels";
 import { inSentence, whatSeemsWrong, worthSteps } from "@/lib/orders/change";
@@ -135,9 +138,14 @@ export function Waiting({ order, context, refused, stopped, pending, error, decl
             table: { head: ["Step", "$"], rows: steps.map((step) => [step.label, Math.round(step.value * 100) / 100]) },
           }}
         >
-          {() => <Waterfall steps={steps} format="usd" />}
+          {() => <Waterfall steps={steps} format="usd" height={CHART_HEIGHT.low} />}
         </ChartCard>
       </CardRow>
+      <div className="border-y">
+        <Fold label="What happened here?" isHeading>
+          <Report order={order} words={words} />
+        </Fold>
+      </div>
       {fix ? <Messages decisionId={order.id} /> : null}
     </Section>
   );
