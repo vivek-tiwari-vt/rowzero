@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ColumnKind = Literal["id", "numeric", "categorical", "timestamp", "free_text"]
 PiiKind = Literal["email", "phone", "ssn", "card"]
@@ -9,6 +9,14 @@ LeverValue = str | int | float
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def no_nul(cls, value: Any) -> Any:
+        """Postgres cannot store a NUL in text although SQLite can, so it is refused before either sees it."""
+        if isinstance(value, str) and "\0" in value:
+            raise ValueError("Text cannot contain the NUL character.")
+        return value
 
 
 class ColumnProfile(Contract):

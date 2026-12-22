@@ -8,6 +8,7 @@ from pydantic import Field
 
 from app.schemas.automations import DecidedBy
 from app.schemas.profile import Contract, ControllableLever, LeverValue, SchemaProfile
+from app.schemas.record import ActivityOut
 
 MAX_SCORE_ROWS = 64
 ExecutionMode = Literal["shadow", "copilot", "autonomous"]
@@ -445,6 +446,7 @@ STREAM_EVENTS: dict[str, type[Contract]] = {
     "active_learning_lift": ActiveLearningLift,
     "spot_failover_recovered": PreemptionDrill,
     "stream_error": StreamError,
+    "activity_added": ActivityOut,
 }
 ARENA_EVENTS: dict[str, type[Contract]] = {
     "arena_progress": ArenaProgress,

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -8,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.entities import StreamDecision, WorkspaceRow
 from app.schemas.api import DecisionOut, StreamError, StreamState
 from app.schemas.profile import Contract
+from app.services.access import SYSTEM
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.scoring import Meter, evaluate, to_decision
 from app.services.workspaces import (
+    NotFound,
     active_policy,
     decision_out,
     get_workspace,
@@ -83,7 +86,7 @@ class StreamManager:
         if stream.restored:
             return
         async with self.sessions() as session:
-            workspace = await get_workspace(session, slug)
+            workspace = await get_workspace(session, slug, SYSTEM)
             last = await session.scalar(
                 select(func.max(WorkspaceRow.position)).where(
                     WorkspaceRow.workspace_id == workspace.id,
@@ -103,7 +106,7 @@ class StreamManager:
             async with self.stream(slug).lock:
                 await self.restore(slug)
         async with self.sessions() as session:
-            workspace = await get_workspace(session, slug)
+            workspace = await get_workspace(session, slug, SYSTEM)
             total = await self.total(session, workspace.id)
         stream = self.stream(slug)
         return StreamState(
@@ -120,7 +123,7 @@ class StreamManager:
         stream = self.stream(slug)
         await self.restore(slug)
         async with self.sessions() as session:
-            workspace = await get_workspace(session, slug)
+            workspace = await get_workspace(session, slug, SYSTEM)
             row = await session.scalar(
                 select(WorkspaceRow).where(
                     WorkspaceRow.workspace_id == workspace.id,
@@ -153,11 +156,12 @@ class StreamManager:
                 if await self.step(slug) is None:
                     break
                 await asyncio.sleep(stream.speed_ms / 1000)
-        except (WorkerUnavailable, WorkerRejected) as error:
+        except (WorkerUnavailable, WorkerRejected, NotFound) as error:
             self.publish(slug, "stream_error", StreamError(message=str(error)))
         finally:
             stream.task = None
-            self.publish(slug, "stream_status", await self.state(slug))
+            with contextlib.suppress(NotFound):  # the business was removed while it was replaying
+                self.publish(slug, "stream_status", await self.state(slug))
 
     async def stop(self, slug: str) -> None:
         stream = self.stream(slug)
@@ -165,6 +169,11 @@ class StreamManager:
             task, stream.task = stream.task, None
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+    async def forget(self, slug: str) -> None:
+        """For a business that is being removed: stops its replay and drops its position."""
+        await self.stop(slug)
+        self.streams.pop(slug, None)
 
     async def control(self, slug: str, action: str, speed_ms: int) -> StreamState:
         stream = self.stream(slug)
@@ -177,7 +186,7 @@ class StreamManager:
             await self.stop(slug)
             async with stream.lock, self.sessions() as session:
                 stream.position, stream.restored = 0, True
-                workspace = await get_workspace(session, slug)
+                workspace = await get_workspace(session, slug, SYSTEM)
                 await session.execute(
                     delete(StreamDecision).where(StreamDecision.workspace_id == workspace.id)
                 )
@@ -187,7 +196,7 @@ class StreamManager:
             async with stream.lock:
                 await self.restore(slug)
                 async with self.sessions() as session:
-                    workspace = await get_workspace(session, slug)
+                    workspace = await get_workspace(session, slug, SYSTEM)
                     first_zero_day = await session.scalar(
                         select(func.min(WorkspaceRow.position)).where(
                             WorkspaceRow.workspace_id == workspace.id,

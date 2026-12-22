@@ -72,21 +72,23 @@ Only these two files hold a colour literal. Tailwind's palette, radii, shadows a
 - **Colour follows the thing.** A problem keeps its colour on every screen: safe classes wear `series-none`, the others take `series-1` upward in the policy's class order. Order outcomes have fixed colours: started and approved `series-1`, waiting `series-2`, no fix worth it `series-4`, noted `series-5`, declined `series-3`, fine `series-none`.
 - **Type.** IBM Plex Sans for everything, figures included, always with tabular numbers (`.num`). JetBrains Mono only for text quoted from a machine, inside "For engineers".
 
-| Class | Size / line | Use |
-|---|---|---|
-| `micro` | 12/16 | axis text, time stamps |
-| `dense` | 13/18 | chart notes, table cells, secondary lines |
-| `base` | 14/21 | app text |
-| `title` | 16/23, medium | chart findings, card titles |
-| `figure` | 22/28, medium | figures in tiles |
-| `hero` | 30/36, medium | page titles |
-| `display` | 46/50, medium | front page headline only |
-| `lede` | 18/28 | public page paragraphs |
+| Class | Size / line | Tracking | Use |
+|---|---|---|---|
+| `micro` | 12/16 | 0 | axis text, time stamps |
+| `dense` | 13/19 | 0 | chart notes, table cells, secondary lines |
+| `base` | 15/23 | 0 | app text |
+| `title` | 17/24, semibold | -0.006em | chart findings, card titles |
+| `lede` | 18/28 | -0.006em | public page paragraphs, a page's question |
+| `figure` | 26/32, medium | -0.015em | figures in tiles |
+| `hero` | 30/38, medium | -0.018em | page titles |
+| `display` | 52/56, medium | -0.025em | front page headline only |
 
-- **Space.** 4, 8, 12, 16, 24, 32, 48, 72. Page padding 32 (16 on a phone). Between sections 32, inside a card 16.
+  Tracking is part of the size token; a tracking class does not exist. Weights: 400, 500, and 550 under the name `semibold`.
+
+- **Space.** 4, 8, 12, 16, 24, 32, 48, 72. Page padding 48 at the sides and 32 above (16 on a phone). Between sections 48, a heading to its content 16, between cards 16, inside a card 24 (16 on a phone).
 - **Shape.** `sm` 4 bars and cells, `md` 8 buttons and inputs, `lg` 12 cards and dialogs, `full` dots and avatars.
-- **Card.** Panel colour, one hairline, `lg`, padding 16. A card holds one chart or one repeated thing. Never a card in a card. Lists and forms sit on the page with hairlines, not in cards.
-- **Icons.** Lucide, 16 or 20 px, stroke 1.5. No emoji, no sparkles for AI.
+- **Card.** Panel colour, one hairline, `shadow-tile`, `lg`, padding 24. A card holds one chart or one repeated thing. Never a card in a card. Lists and forms sit on the page with hairlines, not in cards.
+- **Icons.** Lucide, 16 or 20 px, stroke 1.5 beside normal text and 1.75 beside medium or heavier. No emoji, no sparkles for AI.
 - **Contrast.** Text 4.5:1, marks 3:1, both themes.
 
 ## 3. The shells
@@ -239,7 +241,7 @@ Shared pieces that know the product's words (`ValueStrip`, `ChanceBar`, `Unusual
 |---|---|
 | **Finding** (title) | One sentence computed from the data: "Stolen gift cards put $4,120 at stake, more than everything else together". It comes from a pure function in `src/lib/findings/` with property tests: ties, zero, one row, negatives, empty |
 | **What this shows** | One line, always visible |
-| **How to read it** | One or two lines. Opens in place from "Explain this chart"; the page's "Explain every chart" switch opens all of them and is remembered |
+| **How to read it** | One or two lines. Opens in place from a quiet "How to read this" at the foot of the card; the page's "Explain every chart" switch opens all of them and is remembered |
 | **Where the numbers come from** | Same place: the source and how many orders |
 | **Full size** | Opens a dialog with the chart large, all three texts and the table |
 | **Table** | Every chart has its values as a table, in the full-size view and for screen readers |
@@ -247,7 +249,7 @@ Shared pieces that know the product's words (`ValueStrip`, `ChanceBar`, `Unusual
 
 ### 5.2 Rules for marks
 
-Lines 2 px. Bars 24 px or thinner with a rounded data end on a flat baseline. 2 px gap between neighbouring fills. One value axis per chart, ever. Dotted horizontal gridlines. Up to four series are labelled at the line, otherwise a legend row. Ramps have seven stated steps. Every mark has a tooltip with a target larger than the mark. An unknown value is written "not measured", never drawn as zero. Marks that stand for one order open that order. No pie, radar, gauge, 3D chart, rainbow or second axis. A ring is allowed for a share of a whole with at most three parts.
+Lines 2 px. Bars of a ranking 12 px thick, bars of a histogram as wide as their range, both with a rounded data end on a flat baseline. 2 px gap between neighbouring fills. One value axis per chart, ever. Solid hairline gridlines, the zero line one step stronger; dashes are kept for targets and for "perfect". Section 11.3 says how marks are finished. Up to four series are labelled at the line, otherwise a legend row. Ramps have seven stated steps. Every mark has a tooltip with a target larger than the mark. An unknown value is written "not measured", never drawn as zero. Marks that stand for one order open that order. No pie, radar, gauge, 3D chart, rainbow or second axis. A ring is allowed for a share of a whole with at most three parts.
 
 ### 5.3 The forms
 
@@ -330,3 +332,76 @@ Eases: `--ease-out` for entering, linear for travel. Nothing the visitor waits f
 ## 10. Never
 
 Decorative gradients, glows, glass or blur; coloured left borders on notes; a card grid of identical cards as a page; an all-caps label above a heading; a hero made of one big number; tooltips that repeat a visible label; a large icon in an empty state; simulated numbers; text in a series colour; a status colour as a series; an AI answer with a number nobody checked.
+
+## 11. The finish
+
+Asked for by the owner on 2026-12-21: "make the whole UI more polished". Polish is finish, not more effects: things line up, nothing is heavier than it needs to be, and every state was drawn on purpose. Each rule below is measured, by lint, by a unit test or by `e2e/finish.spec.ts`, which walks every page in both themes at 390 and 1440 px.
+
+### 11.1 Depth
+
+Three levels and no more. The light canvas is `oklch(0.972 0.006 255)`, so a white card is seen without a heavy border.
+
+| Level | Made of | Used for |
+|---|---|---|
+| Page | canvas | background |
+| Card | panel, hairline, `shadow-tile`: two faint navy-tinted layers in light, a 1 px lit top edge in dark | charts, repeated things |
+| Floating | elevated, hairline, `shadow-float` | menus, tooltips, dialogs, toasts, an item being dragged |
+
+A card that opens something takes a stronger hairline on hover. It does not grow, tilt or jump.
+
+### 11.2 Alignment
+
+1. **Cards in one row end on the same line.** The grid stretches them, the foot of the card sits at the bottom. Charts side by side are drawn at the same height: 160, 220 or 300 px.
+2. **One left edge.** Title, line below it, chart, legend and foot of a card start at the same x. A quiet button's hover shape may stick out, its words may not.
+3. **Figures in a column** are right-aligned with the same number of decimals. A unit never breaks from its figure.
+4. **Controls in one row are equally high.** Buttons, inputs and selects are 36 px, 44 on a phone.
+5. **Corners are concentric:** the inner radius is the outer one minus the padding between them.
+6. **No lonely last word.** Headings are balanced, paragraphs use `text-wrap: pretty`.
+7. **Nothing moves by itself while loading.** Layout shift under 0.02; scroll areas keep room for their scrollbar.
+
+### 11.3 Marks
+
+1. **The finding decides the colour.** In a ranking by one measure, what the title talks about is `series-1` in full, the rest the same hue mixed 45% into the panel. Where colour names a thing (a problem, an outcome), every mark keeps its own colour.
+2. **Large areas are tints, edges are solid.** Stacked and plain areas, ribbons and treemap boxes fill at 16 to 30% with a 2 px edge in the full colour. Bubbles fill at 70% with a full ring and a 2 px gap to their neighbours. A ribbon under the pointer goes to 45%, the others fade.
+3. **Lines are smooth but honest:** a monotone curve through every measured point, never above or below what was measured. Up to 12 points show their dots. A gap stays a gap.
+4. **A grey track behind a bar means "out of the whole".** Without a whole there is no track, only the zero line.
+5. **Names at line ends** sit 8 px away on the height of their mark. When they would touch they are spread evenly and joined by a hairline. One dot per end, not two.
+6. **Axis labels are evenly spaced,** six at most. If they do not all fit, every second or third is shown, never an uneven rest.
+7. **Words over a ribbon or a line** have an outline in the panel colour, so they are readable without a box.
+8. **Legends** start at the plot's left edge, say what low and high mean in words, and point at a name to raise its marks.
+9. **Tooltip:** the name small and quiet above, figures larger and right-aligned. It fades in once in 100 ms and then glides between marks. A line chart shows a hairline and a ringed point.
+10. **A step worth zero** says "$0" without a sign.
+11. **Sparklines** use the colour of the thing they show, `series-1` when it has none.
+
+### 11.4 Controls
+
+- **Main button:** amber, 36 px, a lit top edge, `semibold` words. Pressed it goes to 0.97 and loses the lit edge.
+- **Quiet button:** words only, a soft shape on hover. **Second choice** beside a main one: hairline.
+- **Inputs** stand on the panel with a strong hairline, not on grey: grey reads as switched off. In focus the hairline turns navy with a 3 px soft ring. An error is under the field, in words, and the field keeps what was typed.
+- **Menus** grow from the button that opened them in 160 ms and close in 120. Their items are concentric with them, the chosen one has a check.
+- **Tables:** names of columns small and quiet, rows 44 px, one hairline between, none after the last. The header sticks and takes its hairline only once something has scrolled under it.
+- **The top bar** is the page's colour and takes its hairline the same way.
+
+### 11.5 Moments
+
+A few, chosen, each answering something the person did or something that just happened:
+
+| Moment | What happens |
+|---|---|
+| Full size | the card itself grows into the dialog and back |
+| Approve | the button draws its check, the row folds away, the count rolls down |
+| Theme | spreads from the switch |
+| Icons that change (play and pause, copy and copied) | cross over with a short blur |
+| Toasts | pointer over them stops the clock; longer words stay longer (4 s and 40 ms a letter, 10 s at most); three show, the rest wait behind and fan out; the same one again counts "3 times"; errors stay until closed |
+| Going live (workshop, own AI) | the flow lights up step by step, once, and ends on the live state |
+
+### 11.6 States drawn on purpose
+
+- **Loading:** blocks with the exact shape of what comes, then a 180 ms fade. No jump.
+- **Empty:** a chart keeps its height, its axes and one sentence about what fills it. A page gives one sentence and one action.
+- **Error:** the frame stays, the message sits where the content would be, with "Try again".
+- **First visit, one item, hundreds of items, very long names** are looked at before a screen counts as done.
+
+### 11.7 How it is checked
+
+`e2e/support/finish.ts` measures a page and returns what breaks a rule: cut-off words, words on top of each other, rows of cards that end at different heights, controls of different height in one row, targets that are too small, sizes and spaces off the scale, corners that are not concentric, a lonely last word in a heading, words in a series colour, more than one amber button, anything sideways, and layout shift. The main session also looks at every screen at full size, in both themes, before it counts as done.

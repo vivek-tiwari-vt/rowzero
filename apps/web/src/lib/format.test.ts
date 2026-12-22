@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compact, compactId, integer, modelShort, ms, pct, usd, usdDelta, utcStamp } from "./format.ts";
+import type { Format } from "./charts.ts";
+import { niceScale } from "./scale.ts";
+import { compact, compactId, formatAs, formatTicks, integer, modelShort, ms, pct, usd, usdDelta, utcStamp } from "./format.ts";
 
 test("usd and signed deltas", () => {
   assert.equal(usd(14200), "$14,200");
@@ -53,4 +55,35 @@ test("utcStamp reads a bare API time as UTC and converts an offset", () => {
   assert.equal(utcStamp("2026-12-21T18:40:00Z"), "21 Dec 2026, 18:40 UTC");
   assert.equal(utcStamp("2026-01-05T01:02:00+02:00"), "4 Jan 2026, 23:02 UTC");
   assert.equal(utcStamp("nope"), "—");
+});
+
+test("formatAs writes every format, and null as not measured", () => {
+  const written = (["usd", "usd_change", "count", "percent", "ms", "score", "decimal", "hours"] as const).map((format) => formatAs(format, 12));
+  assert.deepEqual(written, ["$12", "+$12", "12", "1200%", "12 ms", "12", "12", "12 h"]);
+  assert.equal(formatAs("percent", 0.57), "57%");
+  assert.equal(formatAs("usd", 0.52), "$0.52");
+  assert.equal(formatAs("usd", null), "not measured");
+  assert.equal(formatAs("count", Number.NaN), "not measured");
+});
+
+test("loop: tick texts of one axis say their own value, so they are distinct and evenly spaced, in every format", () => {
+  let seed = 3;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const formats: Format[] = ["usd", "usd_change", "count", "percent", "ms", "score", "decimal", "hours"];
+  for (let run = 0; run < 4000; run += 1) {
+    const format = formats[run % formats.length];
+    const size = 10 ** (random() * 7 - 3);
+    const base = (random() * 2 - (run % 3 === 0 ? 1 : 0)) * size;
+    const values = [base, base + random() * size * (run % 5 === 0 ? 0.01 : 1)];
+    const { ticks } = niceScale(values, { whole: format === "count" || format === "score" });
+    const texts = formatTicks(format, ticks);
+    const step = ticks[1] - ticks[0];
+    texts.forEach((text, index) => {
+      const read = Number(text.replace(/[$,%+]| ms| h/g, "").replace("−", "-")) / (format === "percent" ? 100 : 1);
+      assert.ok(Math.abs(read - ticks[index]) < step * 1e-6, `${format} ${ticks} -> ${texts}`);
+    });
+    assert.equal(new Set(texts).size, texts.length, `${format} ${ticks} -> ${texts}`);
+  }
+  assert.deepEqual(formatTicks("percent", [0.91, 0.9125, 0.915]), ["91.00%", "91.25%", "91.50%"]);
+  assert.deepEqual(formatTicks("usd", [100, 102.5, 105]), ["$100.00", "$102.50", "$105.00"]);
 });

@@ -27,7 +27,7 @@ from app.schemas.profile import Contract
 from app.services.context_bundle import build_bundle, feature_kinds
 from app.services.counterfactual import candidates
 from app.services.gpu_client import GpuClient
-from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM, parse_json
+from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM, parse_json, token_cost
 from app.services.scoring import Meter, levers_of, score_features, value_at_risk
 from app.services.workspace_builder import stratified
 from app.services.workspaces import Rejected, enabled_anchors, rows_of
@@ -308,11 +308,11 @@ async def run_arena(
                     await csv_batch(llm, usage, gate, anchors, policy, kinds, tests[start : start + BATCH])
                 )
                 yield progress("csv_prompt_llm", prompted, tests, workspace, policy)
-            priced = settings.llm_input_usd_per_mtok > 0 or settings.llm_output_usd_per_mtok > 0
-            spent = (
-                usage.prompt_tokens * settings.llm_input_usd_per_mtok
-                + usage.completion_tokens * settings.llm_output_usd_per_mtok
-            ) / 1_000_000
+            spent = token_cost(
+                (settings.llm_input_usd_per_mtok, settings.llm_output_usd_per_mtok),
+                usage.prompt_tokens,
+                usage.completion_tokens,
+            )
             lanes.append(
                 lane_metrics(
                     "csv_prompt_llm",
@@ -321,7 +321,7 @@ async def run_arena(
                     tests,
                     workspace,
                     policy,
-                    spent / len(tests) if priced else None,
+                    None if spent is None else spent / len(tests),
                     (usage.prompt_tokens + usage.completion_tokens) / len(tests),
                 )
             )

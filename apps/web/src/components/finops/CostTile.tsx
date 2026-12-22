@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BarRows } from "@/components/charts/BarRows";
+import { BarRows } from "@/components/charts/old/BarRows";
 import { Tile } from "@/components/ui/Tile";
 import { costBars, CSV_ROW, gpuRow, msPerRow, readPrice } from "@/lib/finopsCost";
 import { ms } from "@/lib/format";

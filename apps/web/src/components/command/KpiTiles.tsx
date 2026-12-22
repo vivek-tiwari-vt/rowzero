@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Sparkline } from "@/components/charts/Sparkline";
+import { Sparkline } from "@/components/charts/old/Sparkline";
 import { Odometer } from "@/components/ui/Odometer";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Decision, WorkspaceKpis } from "@/lib/api/types";

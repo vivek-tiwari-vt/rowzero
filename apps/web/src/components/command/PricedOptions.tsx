@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { HeatLegend } from "@/components/charts/HeatLegend";
-import { Heatmap } from "@/components/charts/Heatmap";
+import { HeatLegend } from "@/components/charts/old/HeatLegend";
+import { Heatmap } from "@/components/charts/old/Heatmap";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Tile } from "@/components/ui/Tile";
 import { useWhatIf } from "@/hooks/useDecisionActions";

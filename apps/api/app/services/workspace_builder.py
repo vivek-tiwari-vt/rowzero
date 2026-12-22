@@ -1,4 +1,5 @@
 import json
+import secrets
 from itertools import zip_longest
 from typing import Any
 
@@ -9,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.entities import AnchorRow, Policy, Workspace, WorkspaceRow
 from app.schemas.api import WorkspaceCreate, WorkspaceCreated
 from app.schemas.profile import ControllableLever, SchemaProfile
+from app.services.access import Viewer, can_see, is_owner
+from app.services.activity import record
 from app.services.counterfactual import constraint_columns
 from app.services.profiler import profile_frame, redact_row
 from app.services.workspaces import Conflict, Rejected, summary
@@ -56,6 +59,7 @@ async def create_workspace(
     frame: pd.DataFrame,
     pii_key: bytes,
     allow_external_db_uri: bool,
+    viewer: Viewer,
 ) -> WorkspaceCreated:
     """Turns uploaded rows and an operator's settings into a workspace with anchors, a validation slice and a stream."""
     if config.database_uri is not None:
@@ -65,8 +69,13 @@ async def create_workspace(
             if not allow_external_db_uri
             else "This build has no database connector. Upload a CSV or Parquet file instead."
         )
-    if await session.scalar(select(Workspace).where(Workspace.slug == config.slug)):
-        raise Conflict(f"A workspace with the slug {config.slug!r} already exists. Choose another slug.")
+    slug = config.slug
+    taken_by = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+    if taken_by is not None:
+        if can_see(taken_by, viewer):
+            raise Conflict(f"A workspace with the slug {slug!r} already exists. Choose another slug.")
+        # A 409 would tell the visitor that somebody else's business exists.
+        slug = f"{slug[:33]}_{secrets.token_hex(3)}"
 
     profile = profile_frame(frame, target_column=config.target_column)
     kinds = {column.name: column.kind for column in profile.columns}
@@ -111,8 +120,10 @@ async def create_workspace(
     stream_positions = [position for position in range(len(rows)) if position not in taken]
 
     workspace = Workspace(
-        slug=config.slug,
+        slug=slug,
         name=config.name,
+        owner_team_id=viewer.team.id if viewer.team else None,
+        owner_guest_hash=None if viewer.team else viewer.guest_hash,
         industry_template=None,
         value_at_risk_column=config.value_at_risk_column,
         schema_profile=profile.model_dump(),
@@ -160,9 +171,10 @@ async def create_workspace(
                     else None,
                 )
             )
+    record(session, "business_added", viewer, workspace)
     await session.flush()
     return WorkspaceCreated(
-        workspace=await summary(session, workspace),
+        workspace=await summary(session, workspace, is_owner(workspace, viewer)),
         anchors_created=len(anchor_positions),
         validation_rows=len(validation_positions),
         stream_rows=min(len(stream_positions), STREAM_ROWS_KEPT),

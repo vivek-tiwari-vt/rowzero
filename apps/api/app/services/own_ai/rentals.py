@@ -10,7 +10,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_UP, Decimal
 
 from sqlalchemy import func, select
@@ -20,7 +20,7 @@ from app.config import Settings
 from app.models.entities import Rental, Team, User
 from app.schemas.own_ai import CannotRent
 from app.services.access import SYSTEM, Viewer
-from app.services.activity import record
+from app.services.activity import record, utc
 from app.services.own_ai.nebius_cloud import (
     PREFIX,
     Cloud,
@@ -82,13 +82,8 @@ def may_rent(
     return None
 
 
-def _aware(moment: datetime) -> datetime:
-    """SQLite gives back naive times."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
 def _cost(rental: Rental, until: datetime) -> Decimal:
-    seconds = Decimal(max((until - _aware(rental.started_at)).total_seconds(), 0))
+    seconds = Decimal(max((until - utc(rental.started_at)).total_seconds(), 0))
     return (rental.usd_per_hour * seconds / 3600).quantize(Decimal("0.0001"), rounding=ROUND_UP)
 
 
@@ -374,9 +369,9 @@ class Rentals:
         if remote is not None and remote.state in ("done", "failed"):
             rental.error = remote.code or "ContainerFailed"
             return "Ended"
-        if now - _aware(rental.started_at) >= LONGEST_UP:
+        if now - utc(rental.started_at) >= LONGEST_UP:
             return "UpTooLong"
-        if rental.last_used_at and now - _aware(rental.last_used_at) >= IDLE:
+        if rental.last_used_at and now - utc(rental.last_used_at) >= IDLE:
             return "Idle"
         return None
 
@@ -410,7 +405,7 @@ class Rentals:
         if self.cloud is None:
             return None
         answered = rental.used.get("answered_at")
-        since = datetime.fromisoformat(answered) if answered else _aware(rental.started_at)
+        since = datetime.fromisoformat(answered) if answered else utc(rental.started_at)
         is_new = now - since < APPEARS_WITHIN
         try:
             if rental.remote_id is None:
@@ -439,7 +434,7 @@ class Rentals:
         until = now
         if rental.kind == "job":
             hours = timedelta(hours=_job_hours(rental.limit_usd, rental.usd_per_hour))
-            until = remote.finished_at or min(now, _aware(rental.started_at) + hours)
+            until = remote.finished_at or min(now, utc(rental.started_at) + hours)
         # Replaces the running figure, which went on counting while nobody could ask.
         rental.spent_usd = _cost(rental, until)
         by = await _member(session, rental.used.get("stopped_by"))

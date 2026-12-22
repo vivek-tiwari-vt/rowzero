@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import { StackedBar } from "@/components/charts/StackedBar";
+import { StackedBar } from "@/components/charts/old/StackedBar";
 import { Button } from "@/components/ui/Button";
 import { CheckDraw } from "@/components/ui/CheckDraw";
 import { Chip } from "@/components/ui/Chip";

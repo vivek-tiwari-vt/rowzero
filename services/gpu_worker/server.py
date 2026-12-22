@@ -1,4 +1,7 @@
+import logging
 import os
+import re
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -9,6 +12,9 @@ from adapters.tabular_foundation import select_engine
 from checkpoint_store import store_from_env
 from contracts import ContextSyncResponse, GPUBatchScoreRequest, GPUBatchScoreResponse, GPUContextBundle
 from worker import StaleContext, UnknownWorkspace, Worker
+
+TRACE_ID = re.compile(r"[0-9a-f]{32}")
+logger = logging.getLogger("uvicorn.error")
 
 
 def create_app(worker: Worker | None = None) -> FastAPI:
@@ -25,6 +31,18 @@ def create_app(worker: Worker | None = None) -> FastAPI:
 
     app = FastAPI(title="RowZero GPU worker", version="3.0.0", lifespan=lifespan)
     app.state.worker = worker
+
+    @app.middleware("http")
+    async def log_trace_id(request: Request, call_next):
+        started = time.perf_counter()
+        response = await call_next(request)
+        trace_id = request.headers.get("x-trace-id", "")
+        if TRACE_ID.fullmatch(trace_id):
+            ms = (time.perf_counter() - started) * 1000
+            logger.info(
+                "trace_id=%s path=%s status=%s ms=%.1f", trace_id, request.url.path, response.status_code, ms
+            )
+        return response
 
     @app.get("/health")
     async def health(request: Request) -> dict:

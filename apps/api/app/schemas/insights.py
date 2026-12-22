@@ -31,7 +31,10 @@ class ProblemStat(Contract):
 
 
 class FixStat(Contract):
-    """One set of changes. `worth_usd` and `cost_usd` are averages per order it was the best fix for."""
+    """One set of changes. `worth_usd` and `cost_usd` are averages per order it was the best fix for.
+
+    `acted` counts the orders it was started on, as the best fix or not. With `suggested` 0 the averages are over those.
+    """
 
     changes: dict[str, LeverValue]
     suggested: int
@@ -74,12 +77,16 @@ class ValueShare(Contract):
 
 
 class CertaintyBin(Contract):
-    """Orders whose top answer had a certainty in [from_share, to_share). `right` is None without known outcomes."""
+    """Orders whose top answer had a certainty in [from_share, to_share).
+
+    `known` of them have a known outcome and `right` of those were answered right; None when no order has one.
+    """
 
     from_share: float
     to_share: float
     orders: int
     average_certainty: float | None
+    known: int
     right: int | None
 
 
