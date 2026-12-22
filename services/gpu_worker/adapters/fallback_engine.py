@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from adapters.context import ScoringContext
-from contracts import ENGINE_FALLBACK
+from contracts import ENGINE_FALLBACK, FitPredictRequest
 
 TEMPERATURES = (0.03, 0.06, 0.12, 0.25, 0.5)
 PRIOR_WEIGHT = 0.5
@@ -23,25 +23,55 @@ class CalibratedHybridFallbackEngine:
     def vram_mb(self) -> float:
         return 0.0
 
+    def spare(self) -> "CalibratedHybridFallbackEngine":
+        return CalibratedHybridFallbackEngine()
+
     def fit(self, context: ScoringContext) -> None:
-        self.numeric = [column for column, kind in context.kinds.items() if kind == "numeric"]
-        self.textual = [column for column in context.kinds if column not in self.numeric]
-        numbers = context.features[self.numeric].to_numpy(dtype=float)
+        self._fit(context.kinds, context.features, context.labels, context.regression)
+
+    def fit_predict(
+        self, request: FitPredictRequest, kinds: dict[str, str], learn: pd.DataFrame, ask: pd.DataFrame
+    ) -> tuple[list[str] | None, np.ndarray]:
+        answers = pd.Series(request.answers)
+        if request.task == "classification":
+            self._fit(kinds, learn, answers, None)
+            return self.observed, self._predict(ask)[0].to_numpy()
+        self._fit(kinds, learn, None, answers.astype(float))
+        return None, self._predict(ask)[1].to_numpy()
+
+    def _fit(
+        self,
+        kinds: dict[str, str],
+        features: pd.DataFrame,
+        labels: pd.Series | None,
+        regression: pd.Series | None,
+    ) -> None:
+        self.numeric = [column for column, kind in kinds.items() if kind == "numeric"]
+        self.textual = [column for column in kinds if column not in self.numeric]
+        numbers = features[self.numeric].to_numpy(dtype=float)
         self.center = np.nan_to_num(np.nanmedian(numbers, axis=0)) if self.numeric else np.zeros(0)
         span = np.nanmax(numbers, axis=0) - np.nanmin(numbers, axis=0) if self.numeric else np.zeros(0)
         self.span = np.where(np.nan_to_num(span) > 0, span, 1.0)
-        self.anchor_numbers, self.anchor_text = self._split(context.features)
-        self.observed = sorted(set(context.labels))
-        self.votes = (context.labels.to_numpy()[:, None] == np.array(self.observed)[None, :]).astype(float)
-        self.prior = self.votes.mean(axis=0)
-        self.values = None
-        if context.regression is not None:
-            valued = np.flatnonzero(context.regression.notna().to_numpy())
-            self.valued = valued[np.argsort(context.regression.to_numpy(dtype=float)[valued])]
-            self.values = context.regression.to_numpy(dtype=float)[self.valued]
+        self.anchor_numbers, self.anchor_text = self._split(features)
+        self.observed, self.values = None, None
+        if regression is not None:
+            valued = np.flatnonzero(regression.notna().to_numpy())
+            self.valued = valued[np.argsort(regression.to_numpy(dtype=float)[valued])]
+            self.values = regression.to_numpy(dtype=float)[self.valued]
 
         gaps = self._distances(self.anchor_numbers, self.anchor_text)
         np.fill_diagonal(gaps, np.inf)
+        if labels is None:
+            # Numbers alone: leave-one-out average miss of the weighted middle.
+            answers = regression.to_numpy(dtype=float)
+            self.temperature = min(
+                TEMPERATURES,
+                key=lambda temperature: np.abs(self._quantiles(gaps, temperature)["p50"] - answers).mean(),
+            )
+            return
+        self.observed = sorted(set(labels))
+        self.votes = (labels.to_numpy()[:, None] == np.array(self.observed)[None, :]).astype(float)
+        self.prior = self.votes.mean(axis=0)
         truth = self.votes.astype(bool)
         self.temperature = min(
             TEMPERATURES, key=lambda temperature: -np.log(self._vote(gaps, temperature)[truth]).mean()
@@ -67,16 +97,21 @@ class CalibratedHybridFallbackEngine:
             weights.sum(axis=1, keepdims=True) + PRIOR_WEIGHT
         )
 
+    def _quantiles(self, gaps: np.ndarray, temperature: float) -> dict[str, np.ndarray]:
+        weights = np.exp(-gaps[:, self.valued] / temperature) + 1e-12
+        cumulative = np.cumsum(weights, axis=1) / weights.sum(axis=1, keepdims=True)
+        return {name: self.values[(cumulative >= level).argmax(axis=1)] for name, level in QUANTILES.items()}
+
     def predict(
         self, context: ScoringContext, frame: pd.DataFrame
     ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        return self._predict(frame)
+
+    def _predict(self, frame: pd.DataFrame) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
         gaps = self._distances(*self._split(frame))
-        probabilities = pd.DataFrame(self._vote(gaps, self.temperature), columns=self.observed)
+        probabilities = None
+        if self.observed is not None:
+            probabilities = pd.DataFrame(self._vote(gaps, self.temperature), columns=self.observed)
         if self.values is None:
             return probabilities, None
-        weights = np.exp(-gaps[:, self.valued] / self.temperature) + 1e-12
-        cumulative = np.cumsum(weights, axis=1) / weights.sum(axis=1, keepdims=True)
-        quantiles = {
-            name: self.values[(cumulative >= level).argmax(axis=1)] for name, level in QUANTILES.items()
-        }
-        return probabilities, pd.DataFrame(quantiles)
+        return probabilities, pd.DataFrame(self._quantiles(gaps, self.temperature))

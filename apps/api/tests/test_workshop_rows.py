@@ -1,0 +1,180 @@
+"""Where the workshop's rows come from, what the checks remove, and what made-up rows look like."""
+
+import random
+import uuid
+
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from sqlalchemy import select
+
+from app.models.entities import Policy, Workspace, WorkspaceRow
+from app.services.access import SYSTEM
+from app.services.workshop import made_up
+from app.services.workshop.clean import clean, exam_copy
+from app.services.workshop.pool import Pool, Row, collect, key, learnable_columns, prepare
+from app.services.workspaces import active_policy, get_workspace
+from tests.conftest import Api
+
+KINDS = {"amount": "numeric", "colour": "categorical"}
+CLASSES = {"fine": "nothing wrong", "bad": "something wrong"}
+
+
+def make_pool(
+    rows: list[tuple[dict, str | None]], exam: list[tuple[dict, str]] = (), kinds: dict = KINDS
+) -> Pool:
+    """A pool made of plain dicts, as `collect` would give it."""
+    workspace = Workspace(
+        slug="made", name="Made", value_at_risk_column="amount", controllable_levers=[], schema_profile={}
+    )
+    policy = Policy(
+        natural_language_rules="",
+        target_column="problem",
+        regression_column=None,
+        class_definitions=CLASSES,
+        safe_classes=["fine"],
+        risk_threshold=0.45,
+    )
+    return Pool(
+        workspace=workspace,
+        policy=policy,
+        kinds=dict(kinds),
+        descriptions={},
+        rows=[Row(values, label, None, "example", str(uuid.uuid4())) for values, label in rows],
+        exam=[WorkspaceRow(masked_payload=values, ground_truth_label=label) for values, label in exam],
+        bundle=None,
+    )
+
+
+def never(values: dict, answer: object) -> bool:
+    return False
+
+
+def separable(count: int, seed: int = 0) -> list[tuple[dict, str]]:
+    """Two problems that do not overlap: small red amounts are fine, large blue ones are bad."""
+    rng = random.Random(seed)
+    rows = []
+    for i in range(count):
+        bad = i % 2
+        rows.append(
+            (
+                {"amount": rng.randint(0, 40) + 1000 * bad + i / 1000, "colour": "blue" if bad else "red"},
+                "bad" if bad else "fine",
+            )
+        )
+    return rows
+
+
+cells = st.fixed_dictionaries(
+    {"amount": st.sampled_from([1, 1.0, "1", 2.5, 7, 40, None]), "colour": st.sampled_from("abc")}
+)
+labelled = st.tuples(cells, st.sampled_from([*CLASSES, None]))
+
+
+@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    rows=st.lists(labelled, max_size=30),
+    exam=st.lists(st.tuples(cells, st.sampled_from(list(CLASSES))), min_size=1, max_size=8),
+    data=st.data(),
+)
+def test_no_exam_row_or_copy_of_one_ever_reaches_training(rows, exam, data) -> None:
+    planted = [
+        (dict(values), data.draw(st.sampled_from(list(CLASSES))))
+        for values, _ in data.draw(st.lists(st.sampled_from(exam), min_size=1, max_size=4))
+    ]
+    task = prepare(make_pool(rows + planted, exam), "problem", "problem")
+    kept, answers, findings = clean(task)
+    forbidden = {key(values, KINDS) for values, _ in exam}
+    assert not {key(row.values, KINDS) for row in kept} & forbidden
+    real = [row.values for row in kept]
+    more, _ = made_up.make(task.kinds, real, answers, False, exam_copy(task))
+    assert not {key(row, KINDS) for row in more} & forbidden
+    assert sum(f.rows for f in findings if f.action == "removed") == len(task.rows) - len(kept)
+
+
+numbers = st.one_of(st.none(), st.integers(-50, 50), st.floats(-1e3, 1e3, allow_nan=False))
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    rows=st.lists(
+        st.tuples(
+            st.fixed_dictionaries({"amount": numbers, "colour": st.sampled_from("abcd")}),
+            st.sampled_from(list(CLASSES)),
+        ),
+        min_size=2,
+        max_size=25,
+    )
+)
+def test_made_up_rows_stay_inside_their_problem_and_repeat_with_the_seed(rows) -> None:
+    values, answers = [r for r, _ in rows], [a for _, a in rows]
+    more, their = made_up.make(KINDS, values, answers, False, never)
+    assert (more, their) == made_up.make(KINDS, values, answers, False, never)
+    for row, problem in zip(more, their, strict=True):
+        real = [r for r, a in rows if a == problem]
+        known = [r["amount"] for r in real if r["amount"] is not None]
+        if row["amount"] is not None:
+            assert min(known) <= row["amount"] <= max(known)
+        assert row["colour"] in {r["colour"] for r in real}
+
+
+def test_made_up_amounts_come_with_amounts_from_the_real_range() -> None:
+    values = [{"amount": i, "colour": "a"} for i in range(30)]
+    more, amounts = made_up.make(KINDS, values, [2.0 * i for i in range(30)], True, never)
+    assert more and all(0 <= a <= 58 for a in amounts)
+
+
+def test_a_planted_wrong_answer_is_flagged_and_a_planted_copy_removed() -> None:
+    rows = separable(60)
+    wrong = ({"amount": 13.5, "colour": "red"}, "bad")
+    copy = (dict(rows[4][0]), rows[4][1])
+    near = ({"amount": rows[6][0]["amount"] + 0.0001, "colour": rows[6][0]["colour"]}, rows[6][1])
+    task = prepare(make_pool([*rows, wrong, copy, near]), "problem", "problem")
+    kept, answers, findings = clean(task)
+    by_check = {f.check: f for f in findings}
+    assert by_check["exact_copy"].rows == 1 and len(kept) == 62
+    assert any(
+        e.row["amount"] == 13.5 and e.suggestion == "fine" for e in by_check["doubtful_answer"].examples
+    )
+    assert "near_copy" in by_check
+    assert all(set(e.row) == set(KINDS) for f in findings for e in f.examples)
+
+
+def test_a_far_out_number_is_flagged_and_kept() -> None:
+    rows = [*separable(40), ({"amount": 1e9, "colour": "blue"}, "bad")]
+    kept, _, findings = clean(prepare(make_pool(rows), "problem", "problem"))
+    [far] = [f for f in findings if f.check == "far_out_number"]
+    assert far.action == "flagged" and far.examples[0].column == "amount" and len(kept) == 41
+
+
+async def pool_of(api: Api, slug: str) -> Pool:
+    async with api.app.state.sessions() as session:
+        workspace = await get_workspace(session, slug, SYSTEM)
+        return await collect(session, workspace, await active_policy(session, workspace))
+
+
+async def test_collect_takes_outcomes_once_the_stream_has_shown_them(api: Api) -> None:
+    slug = "fintech_checkout"
+    before = await pool_of(api, slug)
+    assert len(before.rows) == 72 and len(before.exam) == 150
+    assert {r.origin for r in before.rows} == {"example", "known_outcome"}
+
+    first = await api.app.state.streams.step(slug)
+    await api.app.state.streams.step(slug)
+    async with api.app.state.sessions() as session:
+        truth = await session.scalar(
+            select(WorkspaceRow.ground_truth_label).where(
+                WorkspaceRow.external_row_id == first.external_row_id, WorkspaceRow.split == "stream"
+            )
+        )
+    assert len((await pool_of(api, slug)).rows) == 74
+
+    response = await api.client.post(
+        f"/api/v1/decisions/{first.id}/feedback", json={"corrected_label": truth}
+    )
+    assert response.status_code == 200, response.text
+    after = await pool_of(api, slug)
+    assert len(after.rows) == 74
+    assert [r.origin for r in after.rows].count("correction") == 1
+    assert not {r.source_id for r in after.rows} & {str(r.id) for r in after.exam}
+    assert {"account_tier", "cart_total_usd"} <= set(learnable_columns(after))
+    assert "analyst_context_note" not in learnable_columns(after)

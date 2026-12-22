@@ -28,6 +28,14 @@ def typed(rows: list[dict[str, Any]], column_kinds: dict[str, ColumnKind]) -> pd
     return pd.DataFrame(columns, index=raw.index)
 
 
+def readable(
+    rows: pd.DataFrame, column_kinds: dict[str, ColumnKind], predicates: list[Predicate]
+) -> pd.DataFrame:
+    """For engines that cannot read text: the policy as 0/1 columns in place of the free-text columns."""
+    kept = [column for column, kind in column_kinds.items() if kind != "free_text"]
+    return pd.concat([rows[kept], predicate_columns(predicates, rows)], axis=1)
+
+
 @dataclass
 class ScoringContext:
     """Everything derived from one bundle that scoring needs, independent of the engine."""
@@ -76,11 +84,10 @@ class ScoringContext:
         return context
 
     def model_features(self, rows: pd.DataFrame) -> pd.DataFrame:
-        """Engines that cannot read text get the policy as 0/1 columns in place of the free-text columns."""
+        """The rows as the engine reads them."""
         if not self.with_predicates:
             return rows
-        readable = [column for column, kind in self.bundle.column_kinds.items() if kind != "free_text"]
-        return pd.concat([rows[readable], predicate_columns(self.predicates, rows)], axis=1)
+        return readable(rows, self.bundle.column_kinds, self.predicates)
 
     @property
     def classes(self) -> list[str]:

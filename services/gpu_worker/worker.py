@@ -2,10 +2,18 @@ import threading
 import time
 from datetime import UTC, datetime
 
-from adapters.context import ScoringContext
+from adapters.context import ScoringContext, readable, typed
+from adapters.policy_predicates import parse_policy
 from adapters.tabular_foundation import Engine
 from checkpoint_store import CheckpointStore
-from contracts import ContextSyncResponse, GPUBatchScoreRequest, GPUBatchScoreResponse, GPUContextBundle
+from contracts import (
+    ContextSyncResponse,
+    FitPredictRequest,
+    FitPredictResponse,
+    GPUBatchScoreRequest,
+    GPUBatchScoreResponse,
+    GPUContextBundle,
+)
 
 
 def elapsed_ms(started: float) -> float:
@@ -34,6 +42,8 @@ class Worker:
         self.last_checkpoint_at: datetime | None = None
         self.last_restore_ms: float | None = None
         self.lock = threading.Lock()
+        self.checker: Engine | None = None
+        self.check_lock = threading.Lock()
 
     def _build(self, bundle: GPUContextBundle) -> ScoringContext:
         return ScoringContext.build(bundle, with_predicates=not self.engine.reads_policy_text)
@@ -94,6 +104,28 @@ class Worker:
             engine_used=self.engine.label,
             context_key=context.key,
             unobserved_classes=context.unobserved_classes,
+        )
+
+    def fit_predict(self, request: FitPredictRequest) -> FitPredictResponse:
+        """Learns, answers and keeps nothing, on a second engine under its own lock."""
+        with self.check_lock:
+            if self.checker is None:
+                self.checker = self.engine.spare()
+            started = time.perf_counter()
+            kinds = dict(request.column_kinds)
+            learn, ask = typed(request.rows, kinds), typed(request.ask, kinds)
+            if not self.checker.reads_policy_text:
+                predicates, _ = parse_policy(request.natural_language_policy, kinds, learn)
+                learn, ask = (readable(frame, request.column_kinds, predicates) for frame in (learn, ask))
+                kinds = {column: kinds.get(column, "categorical") for column in learn.columns}
+            classes, answers = self.checker.fit_predict(request, kinds, learn, ask)
+            ms = elapsed_ms(started)
+        return FitPredictResponse(
+            classes=classes,
+            chances=None if classes is None else answers.tolist(),
+            quantiles=answers.tolist() if classes is None else None,
+            ms=ms,
+            engine_used=self.checker.label,
         )
 
     def restore(self) -> int:

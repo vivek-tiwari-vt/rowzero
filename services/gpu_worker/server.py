@@ -10,7 +10,14 @@ from fastapi.concurrency import run_in_threadpool
 
 from adapters.tabular_foundation import select_engine
 from checkpoint_store import store_from_env
-from contracts import ContextSyncResponse, GPUBatchScoreRequest, GPUBatchScoreResponse, GPUContextBundle
+from contracts import (
+    ContextSyncResponse,
+    FitPredictRequest,
+    FitPredictResponse,
+    GPUBatchScoreRequest,
+    GPUBatchScoreResponse,
+    GPUContextBundle,
+)
 from worker import StaleContext, UnknownWorkspace, Worker
 
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -67,6 +74,10 @@ def create_app(worker: Worker | None = None) -> FastAPI:
                 detail=f"Workspace {error.args[0]!r} is served from a different bundle than the one requested. "
                 "Send the current bundle to POST /context/sync and score again.",
             ) from error
+
+    @app.post("/fit-predict")
+    async def fit_predict(body: FitPredictRequest, request: Request) -> FitPredictResponse:
+        return await run_in_threadpool(request.app.state.worker.fit_predict, body)
 
     @app.post("/preemption/simulate")
     async def simulate_preemption(request: Request) -> dict:

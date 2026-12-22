@@ -3,11 +3,12 @@
 import platform
 from typing import Protocol
 
+import numpy as np
 import pandas as pd
 
 from adapters.context import ScoringContext
 from adapters.fallback_engine import CalibratedHybridFallbackEngine
-from contracts import ENGINE_CPU, ENGINE_CUDA
+from contracts import ENGINE_CPU, ENGINE_CUDA, FitPredictRequest
 
 try:
     import sdm
@@ -20,6 +21,7 @@ STYPES = {"numeric": "numerical", "categorical": "categorical", "free_text": "te
 QUANTILE_COLUMNS = {"q100": "p10", "q500": "p50", "q900": "p90"}
 ESTIMATORS = 8
 SEED = 0
+ANSWER = "__answer__"
 
 
 class Engine(Protocol):
@@ -34,6 +36,16 @@ class Engine(Protocol):
     def predict(
         self, context: ScoringContext, frame: pd.DataFrame
     ) -> tuple[pd.DataFrame, pd.DataFrame | None]: ...
+
+    def spare(self) -> "Engine":
+        """A second engine of the same kind, so checks never touch the fitted live one."""
+        ...
+
+    def fit_predict(
+        self, request: FitPredictRequest, kinds: dict[str, str], learn: pd.DataFrame, ask: pd.DataFrame
+    ) -> tuple[list[str] | None, np.ndarray]:
+        """Classes and one row of chances each, or None and one (p10, p50, p90) each."""
+        ...
 
 
 class KumoEngine:
@@ -67,25 +79,26 @@ class KumoEngine:
         """The same bundle must always give the same scores, so every fit starts from one seed."""
         return torch.Generator(device=self.device).manual_seed(SEED)
 
-    def _table(self, frame: pd.DataFrame, context: ScoringContext, outcome: dict[str, str] | None = None):
-        stypes = {column: STYPES[kind] for column, kind in context.kinds.items()} | (outcome or {})
+    def _table(self, frame: pd.DataFrame, kinds: dict[str, str], outcome: dict[str, str] | None = None):
+        stypes = {column: STYPES[kind] for column, kind in kinds.items()} | (outcome or {})
         return sdm.TableTensor.from_pandas(df=frame, stypes=stypes, device=self.device)
 
-    def fit(self, context: ScoringContext) -> None:
-        bundle = context.bundle
-        target = bundle.target_column
-        labelled = self._table(
-            context.features.assign(**{target: context.labels.to_numpy()}), context, {target: "categorical"}
-        )
+    def _fit_classifier(
+        self,
+        kinds: dict[str, str],
+        features: pd.DataFrame,
+        target: str,
+        labels: np.ndarray,
+        description: str,
+        column_descriptions: dict[str, str],
+        class_descriptions: dict[str, str],
+    ) -> None:
+        labelled = self._table(features.assign(**{target: labels}), kinds, {target: "categorical"})
         if self.cuda:
             options = {
-                "description": bundle.natural_language_policy,
-                "column_descriptions": {
-                    column: text
-                    for column, text in bundle.column_descriptions.items()
-                    if column in context.kinds
-                },
-                "class_descriptions": bundle.class_descriptions,
+                "description": description,
+                "column_descriptions": {c: text for c, text in column_descriptions.items() if c in kinds},
+                "class_descriptions": class_descriptions,
             }
         else:
             options = {"num_estimators": ESTIMATORS}
@@ -93,33 +106,74 @@ class KumoEngine:
             x=labelled.drop_columns(target), y=labelled[target], generator=self._seeded(), **options
         )
 
+    def _fit_regressor(
+        self, kinds: dict[str, str], features: pd.DataFrame, value: str, values: np.ndarray
+    ) -> None:
+        if self.regressor is None:
+            self.regressor = sdm.models.KumoTabular(task="regression", size=self.size, device=self.device)
+        valued = self._table(features.assign(**{value: values}), kinds, {value: "numerical"})
+        self.regressor.fit(
+            x=valued.drop_columns(value),
+            y=valued[value],
+            num_estimators=ESTIMATORS,
+            generator=self._seeded(),
+        )
+
+    def fit(self, context: ScoringContext) -> None:
+        bundle = context.bundle
+        self._fit_classifier(
+            context.kinds,
+            context.features,
+            bundle.target_column,
+            context.labels.to_numpy(),
+            bundle.natural_language_policy,
+            bundle.column_descriptions,
+            bundle.class_descriptions,
+        )
         if context.regression is not None:
-            if self.regressor is None:
-                self.regressor = sdm.models.KumoTabular(task="regression", size=self.size, device=self.device)
-            value = bundle.regression_column
             known = context.regression.notna()
-            valued = self._table(
-                context.features[known].assign(**{value: context.regression[known].to_numpy()}),
-                context,
-                {value: "numerical"},
+            self._fit_regressor(
+                context.kinds,
+                context.features[known],
+                bundle.regression_column,
+                context.regression[known].to_numpy(),
             )
-            self.regressor.fit(
-                x=valued.drop_columns(value),
-                y=valued[value],
-                num_estimators=ESTIMATORS,
-                generator=self._seeded(),
-            )
+
+    def _chances(self, table) -> pd.DataFrame:
+        probabilities = self.classifier.predict(table).to_pandas()
+        probabilities.columns = [str(column) for column in probabilities.columns]
+        return probabilities
+
+    def _quantiles(self, table) -> pd.DataFrame:
+        quantiles = self.regressor.predict(table).to_pandas()[list(QUANTILE_COLUMNS)]
+        return quantiles.rename(columns=QUANTILE_COLUMNS)
 
     def predict(
         self, context: ScoringContext, frame: pd.DataFrame
     ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-        table = self._table(frame, context)
-        probabilities = self.classifier.predict(table).to_pandas()
-        probabilities.columns = [str(column) for column in probabilities.columns]
-        if context.regression is None:
-            return probabilities, None
-        quantiles = self.regressor.predict(table).to_pandas()[list(QUANTILE_COLUMNS)]
-        return probabilities, quantiles.rename(columns=QUANTILE_COLUMNS)
+        table = self._table(frame, context.kinds)
+        return self._chances(table), None if context.regression is None else self._quantiles(table)
+
+    def spare(self) -> "KumoEngine":
+        return KumoEngine(cuda=self.cuda)
+
+    def fit_predict(
+        self, request: FitPredictRequest, kinds: dict[str, str], learn: pd.DataFrame, ask: pd.DataFrame
+    ) -> tuple[list[str] | None, np.ndarray]:
+        if request.task == "classification":
+            self._fit_classifier(
+                kinds,
+                learn,
+                ANSWER,
+                np.array(request.answers, dtype=object),
+                request.natural_language_policy,
+                request.column_descriptions,
+                request.class_descriptions or {name: name for name in request.answers},
+            )
+            chances = self._chances(self._table(ask, kinds))
+            return list(chances.columns), chances.to_numpy(dtype=float)
+        self._fit_regressor(kinds, learn, ANSWER, np.array(request.answers, dtype=float))
+        return None, self._quantiles(self._table(ask, kinds)).to_numpy(dtype=float)
 
 
 def sdm_available() -> bool:

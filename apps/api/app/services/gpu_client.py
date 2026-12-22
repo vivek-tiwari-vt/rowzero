@@ -8,11 +8,19 @@ from typing import Any
 
 import httpx
 
-from app.schemas.gpu import MAX_ROWS, ContextSyncResponse, GPUBatchScoreResponse, GPUContextBundle
+from app.schemas.gpu import (
+    MAX_ROWS,
+    ContextSyncResponse,
+    FitPredictRequest,
+    FitPredictResponse,
+    GPUBatchScoreResponse,
+    GPUContextBundle,
+)
 from app.services.tracing import current_trace_id, recorder
 
 SYNC_TIMEOUT_S = 60.0
 HEALTH_TIMEOUT_S = 1.0
+FIT_PREDICT_TIMEOUT_S = 60.0
 COOLDOWN_S = 30.0
 STALE = (404, 409)
 logger = logging.getLogger(__name__)
@@ -139,6 +147,22 @@ class GpuClient:
                 f"{len(rows)} rows in one call; the worker takes at most {MAX_ROWS}. Send them in chunks."
             )
         return await self._first_answering(lambda tier: self._score_on(tier, bundle, rows, persist))
+
+    async def fit_predict(self, request: FitPredictRequest) -> tuple[FitPredictResponse, str]:
+        """Learn from the request's rows and answer its questions; the worker keeps nothing."""
+
+        async def ask(tier: Tier) -> FitPredictResponse:
+            response = await tier.http.post(
+                "/fit-predict",
+                content=request.model_dump_json(),
+                headers={"content-type": "application/json"},
+                timeout=FIT_PREDICT_TIMEOUT_S,
+            )
+            answered = FitPredictResponse.model_validate(checked(response).json())
+            recorder.add_step("model_compute", "model", answered.ms, engine=answered.engine_used)
+            return answered
+
+        return await self._first_answering(ask)
 
     async def health(self) -> dict[str, Any]:
         async def ask(tier: Tier) -> dict[str, Any]:
