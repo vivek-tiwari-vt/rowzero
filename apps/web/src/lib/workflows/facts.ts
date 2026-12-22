@@ -6,6 +6,7 @@ import { formatAs, integer, ms } from "../format.ts";
 import { stepTime } from "../layout/timeline.ts";
 import { columnName, problemOf, type IndustryWords } from "../labels/index.ts";
 import { capital } from "../labels/text.ts";
+import { modelName, within } from "../models/words.ts";
 import { stepName, type StepName } from "./run.ts";
 
 export type StepChart =
@@ -34,21 +35,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${integer(n)} ${n =
 const money = (value: number) => formatAs("usd", value);
 const score = (value: number) => `${Math.round(value)} out of 100`;
 
-export const FAMILY_WORDS: Record<string, string> = {
-  nvidia_tabular: "NVIDIA KumoTabular",
-  stand_in: "a simple stand-in",
-  logistic: "a logistic model",
-  ridge: "a straight-line model",
-  random_forest: "a random forest",
-  extra_trees: "extra trees",
-  boosted_trees: "boosted trees",
-  neighbours: "nearest neighbours",
-  blend: "a blend of the best three",
-  nearest_rows: "nearest rows",
-  local_density: "local density",
-  isolation_forest: "an isolation forest",
-};
-const family = (key: unknown) => FAMILY_WORDS[String(key)] ?? "a new kind of model";
+const family = (key: unknown) => within(modelName(String(key)));
 
 export function jobWords(words: IndustryWords, job: unknown, target: unknown): string {
   if (job === "problem") return "Which problem it is";
@@ -188,16 +175,16 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
     const inOrder = num(f.in_order_usd);
     return {
       lines: [
-        `Chose ${count(chosen, "fix", "fixes")} for ${money(cost)} of the ${money(num(f.budget_usd) ?? 0)} budget, worth ${money(worth)}.`,
-        ...(inOrder === null ? [] : [`Taking ${words.noun.many} as they came would be worth ${money(inOrder)}.`]),
+        `Chose ${count(chosen, "fix", "fixes")} for ${money(cost)} of the ${money(num(f.budget_usd) ?? 0)} budget, expected to keep ${money(worth)} safe.`,
+        ...(inOrder === null ? [] : [`Taking ${words.noun.many} as they came would keep ${money(inOrder)} safe.`]),
         ...(num(f.left_out) ? [`${count(num(f.left_out)!, `${words.noun.one} is`, `${words.noun.many} are`)} left for you.`] : []),
       ],
       chart: {
         type: "bars",
-        finding: `${money(cost)} buys ${money(worth)} of expected gain`,
+        finding: `${money(cost)} is expected to keep ${money(worth)} safe`,
         rows: [
           { id: "cost", label: "Cost", value: cost, color: "series-2" },
-          { id: "worth", label: "Worth", value: worth, color: "series-1" },
+          { id: "worth", label: "Kept safe", value: worth, color: "series-1" },
         ],
       },
     };
@@ -208,7 +195,7 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
     const skipped = num(f.skipped) ?? 0;
     return {
       lines: [
-        started ? `Started ${count(started, "fix", "fixes")} for ${money(num(f.cost_usd) ?? 0)}, worth ${money(num(f.worth_usd) ?? 0)}.` : "Started no fix yet.",
+        started ? `Started ${count(started, "fix", "fixes")} for ${money(num(f.cost_usd) ?? 0)}, expected to keep ${money(num(f.worth_usd) ?? 0)} safe.` : "Started no fix yet.",
         ...(skipped ? [`${count(skipped, "fix was", "fixes were")} left out: already answered, or over the ceiling.`] : []),
       ],
     };
@@ -288,7 +275,7 @@ export function questionOf(run: WorkflowRun, words: IndustryWords): Question | n
       return `${jobWords(words, m.job, m.target)}: ${family(m.family)}, ${marks}.`;
     });
     const rows = num(facts("collect_rows").exam);
-    const sat = rows && exam.some((r) => num(r.new) !== null) ? [`The final exam was on ${count(rows, "row")} neither model learned from.`] : [];
+    const sat = rows && exam.some((r) => num(r.new) !== null) ? [`The final exam was on ${count(rows, "row")} no model learned from.`] : [];
     const kept = items(asked.kept).map((m) => `${jobWords(words, m.job, m.target)} stays as it is: ${KEPT_WORDS[String(m.reason)] ?? "not offered"}.`);
     return {
       title: `Put ${count(offered.length, "new model")} to work?`,

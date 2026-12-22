@@ -166,6 +166,16 @@ async def compare_models(context: Context) -> dict[str, Any]:
                 "score": result.check.value,
                 "runner_up": others[0].family if others else None,
                 "runner_up_score": others[0].check.value if others else None,
+                "families": [
+                    {
+                        "family": entry.family,
+                        "score": entry.check.value,
+                        "low": entry.check.low,
+                        "high": entry.check.high,
+                        "used_made_up": entry.uses_made_up,
+                    }
+                    for entry in sorted(result.families, key=lambda f: -f.check.value)
+                ],
             }
         )
     return {"picked": picked}
