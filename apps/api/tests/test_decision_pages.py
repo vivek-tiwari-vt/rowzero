@@ -10,8 +10,8 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import delete, select
 
-from app.models.entities import Policy, StreamDecision, Workspace
-from app.services.workspaces import Rejected, page_mark, read_page_mark
+from app.models.entities import EXECUTION_STATUSES, Policy, StreamDecision, Workspace
+from app.services.workspaces import EXECUTED, Rejected, page_mark, read_page_mark
 from conftest import Api
 
 V1 = "/api/v1"
@@ -22,15 +22,18 @@ START = datetime(2026, 1, 1, tzinfo=UTC)
 times = st.integers(0, 3).map(lambda step: START + timedelta(microseconds=step))
 
 
-async def add_orders(api: Api, moments: list[datetime], status: str = "no_action") -> list[tuple]:
-    """Stores one order per moment and returns their (time, id)."""
+async def add_orders(
+    api: Api, moments: list[datetime | None], status: str = "no_action", slug: str = SLUG
+) -> list[tuple]:
+    """Stores one order per moment and returns their (time, id). None leaves the time to the database
+    model, and returns None as the time."""
     async with api.app.state.sessions() as session:
-        workspace = await session.scalar(select(Workspace).where(Workspace.slug == SLUG))
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == slug))
         policy = await session.scalar(select(Policy).where(Policy.workspace_id == workspace.id))
         rows = [
             StreamDecision(
                 id=uuid.uuid4(),
-                created_at=moment,
+                **({} if moment is None else {"created_at": moment}),
                 workspace_id=workspace.id,
                 policy_id=policy.id,
                 external_row_id="order",
@@ -42,6 +45,14 @@ async def add_orders(api: Api, moments: list[datetime], status: str = "no_action
                 is_ood=False,
                 value_at_risk_usd=1.0,
                 alternative_actions=[],
+                executed_action={
+                    "changes": {},
+                    "direct_cost_usd": 0.0,
+                    "friction_rate": 0.0,
+                    "delta_ev_usd": 0.0,
+                }
+                if status in EXECUTED
+                else None,
                 execution_status=status,
                 gpu_latency_ms=1.0,
                 engine_used="test",
@@ -50,7 +61,7 @@ async def add_orders(api: Api, moments: list[datetime], status: str = "no_action
         ]
         session.add_all(rows)
         await session.commit()
-        return [(row.created_at, row.id) for row in rows]
+        return [(moment, row.id) for moment, row in zip(moments, rows, strict=True)]
 
 
 async def empty(api: Api) -> None:
@@ -92,28 +103,68 @@ async def test_walking_the_pages_gives_every_order_once_in_one_order(
         page = await get_page(api, limit=limit, **after)
         assert len(page["decisions"]) <= limit and page["total"] == len(everything)
         seen += [d["id"] for d in page["decisions"]]
+        assert len(seen) == len(set(seen))
         if page["next"] is None:
             break
         after = {"after": page["next"]}
         if later:
             everything += await add_orders(api, later.pop())
 
-    assert len(seen) == len(set(seen))
     at_start = newest_first(there)
     assert [row_id for row_id in seen if row_id in set(at_start)] == at_start
+
+
+async def test_orders_saved_without_a_time_are_each_given_once(api: Api) -> None:
+    await empty(api)
+    await add_orders(api, [None] * 3)
+    whole = [d["id"] for d in (await get_page(api, limit=100))["decisions"]]
+
+    seen: list[str] = []
+    after: dict[str, str] = {}
+    for _ in whole:
+        page = await get_page(api, limit=1, **after)
+        seen += [d["id"] for d in page["decisions"]]
+        after = {"after": page["next"]}
+
+    assert seen == whole and len(set(seen)) == 3 and page["next"] is None
 
 
 async def test_waiting_gives_only_those_a_person_must_decide(api: Api) -> None:
     await empty(api)
     waiting = await add_orders(api, [START] * 3, "awaiting_approval")
-    await add_orders(api, [START] * 4, "declined")
+    for status in EXECUTION_STATUSES:
+        if status != "awaiting_approval":
+            await add_orders(api, [START], status)
+    other = "another_business"
+    async with api.app.state.sessions() as session:
+        workspace = Workspace(
+            slug=other,
+            name=other,
+            value_at_risk_column="amount",
+            schema_profile={},
+            controllable_levers=[],
+        )
+        session.add(workspace)
+        await session.flush()
+        session.add(
+            Policy(
+                workspace_id=workspace.id,
+                version=1,
+                natural_language_rules="",
+                target_column="outcome",
+                class_definitions={},
+                safe_classes=["fine"],
+            )
+        )
+        await session.commit()
+    await add_orders(api, [START], "awaiting_approval", slug=other)
 
     first = await get_page(api, waiting=True, limit=2)
     rest = await get_page(api, waiting=True, limit=2, after=first["next"])
 
     assert [d["id"] for d in first["decisions"] + rest["decisions"]] == newest_first(waiting)
     assert first["total"] == rest["total"] == 3 and rest["next"] is None
-    assert (await get_page(api))["total"] == 7
+    assert (await get_page(api))["total"] == 9
     detail = (await api.client.get(f"{V1}/workspaces/{SLUG}")).json()
     assert detail["recent_decisions"] == (await get_page(api))["decisions"]
     summaries = (await api.client.get(f"{V1}/workspaces")).json()
