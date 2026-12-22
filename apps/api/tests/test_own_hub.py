@@ -230,9 +230,9 @@ async def test_only_the_chosen_answers_are_asked_for():
     asked = []
     reader = client(dataset(asked))
     await reader.dataset_rows("a/b", "text", "label", ["why", "card arrival"], 20)
-    assert asked[-1].path == "/filter" and asked[-1].params["where"] == '"label" IN (2,1)'
+    assert asked[-1].path == "/filter" and asked[-1].params["where"] == '"label"=2 OR "label"=1'
     await client(dataset(asked)).dataset_rows("a/b", "label", "text", ["it's ') OR 1=1"], 20)
-    assert asked[-1].params["where"] == """"text" IN ('it''s '') OR 1=1')"""
+    assert asked[-1].params["where"] == """"text"='it''s '') OR 1=1'"""
     with pytest.raises(Rejected):
         await reader.dataset_rows("a/b", "text", "label", ["nonsense"], 20)
     with pytest.raises(Rejected):

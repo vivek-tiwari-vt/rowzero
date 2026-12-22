@@ -86,7 +86,7 @@ async def measure_engine(engine: Engine, rows_limit: int | None) -> dict[str, An
             database_url=f"sqlite+aiosqlite:///{scratch}/rowzero.db",
             rate_limit_scores_per_15m=1_000_000,
         )
-        app = create_app(settings, gpu=gpu)
+        app = create_app(settings, gpu=gpu, seed_own_ai=False)
         results: dict[str, Any] = {}
         async with (
             app.router.lifespan_context(app),
