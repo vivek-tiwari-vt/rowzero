@@ -244,8 +244,12 @@ class GpuClient:
             await tier.http.aclose()
 
 
-def gpu_client_from_urls(primary_url: str, fallback_url: str, score_timeout_s: float) -> GpuClient:
-    tiers = [Tier("primary", httpx.AsyncClient(base_url=primary_url))]
+def gpu_client_from_urls(
+    primary_url: str, fallback_url: str, score_timeout_s: float, token: str = ""
+) -> GpuClient:
+    """`token` is the workers' WORKER_TOKEN, when they ask for one."""
+    headers = {"authorization": f"Bearer {token}"} if token else None
+    tiers = [Tier("primary", httpx.AsyncClient(base_url=primary_url, headers=headers))]
     if fallback_url:
-        tiers.append(Tier("fallback", httpx.AsyncClient(base_url=fallback_url)))
+        tiers.append(Tier("fallback", httpx.AsyncClient(base_url=fallback_url, headers=headers)))
     return GpuClient(tiers, score_timeout_s)

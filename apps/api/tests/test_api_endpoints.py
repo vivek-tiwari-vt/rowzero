@@ -369,14 +369,14 @@ async def test_llm_features_say_what_is_missing_without_a_key(
     ).json()["decisions"]
     refused = await api.client.post(f"{V1}/decisions/{decision['id']}/forensics")
     assert refused.status_code == 503
-    assert "Set NEBIUS_API_KEY in .env" in refused.json()["detail"]
+    assert "Token Factory" in refused.json()["detail"]
     image = (
         api.app.state.settings.datasets_dir / "templates/generated/connect_samples/memo_policy.png"
     ).read_bytes()
     drafted = await api.client.post(
         f"{V1}/workspaces/new_one/ingest", files={"file": ("memo.png", image, "image/png")}
     )
-    assert drafted.status_code == 503 and "NEBIUS_API_KEY" in drafted.json()["detail"]
+    assert drafted.status_code == 503 and "Token Factory" in drafted.json()["detail"]
 
 
 async def test_the_preemption_drill_reports_measured_recovery(
@@ -765,7 +765,7 @@ async def test_the_arena_runs_its_lanes_and_leaves_the_live_workspace_alone(
     assert list(lanes) == ["cold_start_xgboost", "csv_prompt_llm", "rowzero_gpu"]
     assert (
         lanes["csv_prompt_llm"]["status"] == "skipped"
-        and "NEBIUS_API_KEY" in lanes["csv_prompt_llm"]["detail"]
+        and "Token Factory" in lanes["csv_prompt_llm"]["detail"]
     )
     assert lanes["csv_prompt_llm"]["macro_f1"] is None
     for name in ("cold_start_xgboost", "rowzero_gpu"):

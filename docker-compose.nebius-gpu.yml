@@ -8,6 +8,8 @@ services:
       - .env
     environment:
       GPU_EXECUTION_BACKEND: cuda
+      # The port below is open to other machines, so the worker must ask who is calling.
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN, the same value as on the API server}
     ports:
       - "8090:8090"
     stop_grace_period: 12s

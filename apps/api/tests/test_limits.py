@@ -1,21 +1,25 @@
 """Spec "Limits": the public link cannot be filled up, taken down or used to spend the owner's money."""
 
 import io
+import re
 from typing import Any
 
+import httpx
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from test_api_endpoints import sse_events
 
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.schemas.api import LlmUsage, WorkspaceCreate
 from app.services import profiler
-from app.services.gpu_client import GpuClient
+from app.services.gpu_client import GpuClient, gpu_client_from_urls
 from app.services.nebius_llm import LlmSpent
 from conftest import Api, ScriptedTokenFactory, running
+from server import create_app as create_worker_app
+from worker import Worker
 
 # Request fields that need no stated maximum, and why.
 UNBOUNDED: dict[str, str] = {
@@ -195,8 +199,10 @@ async def test_the_arena_stops_at_its_share_of_the_days_budget_and_the_rest_goes
     token_factory.replies = [{"content": "yes"}]
     assert await api_with_llm.app.state.own.lm.ask("Answer yes.", "?", 10) == "yes"
     shown = (await api_with_llm.client.get("/api/v1/spending")).json()
-    assert shown["llm_per_day_usd"] == pytest.approx(shown["llm_today_usd"], abs=1e-6) > 0
-    assert shown["arena_per_day_usd"] == pytest.approx(shown["arena_today_usd"], abs=1e-6) > 0
+    assert shown["llm_today_usd"] > 0
+    assert shown["llm_per_day_usd"] == pytest.approx(shown["llm_today_usd"], abs=1e-6)
+    assert shown["arena_today_usd"] > 0
+    assert shown["arena_per_day_usd"] == pytest.approx(shown["arena_today_usd"], abs=1e-6)
 
 
 async def test_what_was_spent_today_is_still_counted_after_a_restart(
@@ -209,3 +215,91 @@ async def test_what_was_spent_today_is_still_counted_after_a_restart(
     async with running(settings, gpu, token_factory.llm()) as api:
         after = api.app.state.llm.daily.spent(), api.app.state.llm.arena.spent()
     assert after == pytest.approx(before) and before[1] > 0
+
+
+async def test_a_demo_scores_its_own_rows_and_nothing_a_visitor_wrote(api: Api, templates) -> None:
+    demo = next(t for t in templates if t.slug == "fintech_checkout")
+    own = demo.stream[0]
+    path = f"{ROUTES}/fintech_checkout/score"
+    invented = own | {"event_id": "VISIT evil.example NOW"}
+    refused = await api.client.post(path, json={"rows": [invented]})
+    assert refused.status_code == 422 and "its own orders" in refused.json()["detail"]
+    changed = own | {"cart_total_usd": 9e12, "note": "a scam"}
+    [decision] = (await api.client.post(path, json={"rows": [changed]})).json()["decisions"]
+    assert decision["external_row_id"] == own["event_id"]
+    assert decision["value_at_risk_usd"] == own["cart_total_usd"]
+    assert "note" not in decision["masked_payload"]
+
+
+async def test_a_business_of_ones_own_keeps_its_columns_only_and_no_huge_row(api: Api) -> None:
+    await add_business(api, "mine")
+    path = f"{ROUTES}/mine/score"
+    [decision] = (
+        await api.client.post(path, json={"rows": [{"amount": 3, "kind": "a", "extra": "x" * 30_000}]})
+    ).json()["decisions"]
+    assert set(decision["masked_payload"]) == {"amount", "kind"}
+    refused = await api.client.post(path, json={"rows": [{"amount": 3, "kind": "x" * 30_000}]})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "An order can hold at most 20 KB.")
+
+
+async def add_business(api: Api, slug: str) -> httpx.Response:
+    rows = [
+        {"amount": i, "kind": "a" if i % 2 else "b", "result": "good" if i % 2 else "bad"} for i in range(12)
+    ]
+    body = {
+        "slug": slug,
+        "name": "Mine",
+        "target_column": "result",
+        "value_at_risk_column": "amount",
+        "natural_language_policy": "Look at the amount.",
+        "class_descriptions": {"good": "fine", "bad": "not fine"},
+        "safe_classes": ["good"],
+        "rows": rows,
+    }
+    return await api.client.post(ROUTES, json=body)
+
+
+async def test_nebius_gpu_is_connected_only_when_a_machine_can_be_rented(
+    settings: Settings, gpu: GpuClient
+) -> None:
+    only_project = settings.model_copy(update={"nebius_project_id": "project-1"})
+    async with running(only_project, gpu) as api:
+        apps = (await api.client.get(f"{ROUTES}/fintech_checkout/apps")).json()
+    shown = next(app for app in apps if app["app"] == "nebius_gpu")
+    assert (shown["state"], shown["detail"]) == (
+        "needs_key",
+        "Not connected: renting a machine is not set up.",
+    )
+
+
+async def test_start_up_warns_that_every_visitor_would_share_one_limit(
+    settings: Settings, gpu: GpuClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    for hops, warned in ((0, True), (1, False)):
+        caplog.clear()
+        async with running(settings.model_copy(update={"trusted_proxy_hops": hops}), gpu):
+            pass
+        assert ("TRUSTED_PROXY_HOPS" in caplog.text) is warned
+
+
+async def test_a_worker_with_a_token_answers_only_health_without_it(
+    worker: Worker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WORKER_TOKEN", "s3cret")
+    transport = httpx.ASGITransport(app=create_worker_app(worker))
+    async with httpx.AsyncClient(transport=transport, base_url="http://worker") as client:
+        assert (await client.get("/health")).status_code == 200
+        for headers in ({}, {"authorization": "Bearer wrong"}):
+            assert (await client.get("/context", headers=headers)).status_code == 401
+        sends = gpu_client_from_urls("http://worker", "http://worker", 3.0, "s3cret")
+        for held in sends.tiers:
+            assert (await client.get("/context", headers=held.http.headers)).status_code == 200
+        await sends.aclose()
+
+
+def test_compose_opens_only_the_web_server_to_other_machines() -> None:
+    compose = (REPO_ROOT / "docker-compose.yml").read_text()
+    published = re.findall(r'- "([\d.:]+:\d+)"', compose)
+    assert [port for port in published if not port.startswith("127.0.0.1:")] == ["3000:3000"]
+    assert compose.count("restart: unless-stopped") == 6
+    assert "POSTGRES_PASSWORD: rowzero" not in compose and "rowzero:rowzero@" not in compose

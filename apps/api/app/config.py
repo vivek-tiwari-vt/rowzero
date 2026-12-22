@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     nebius_reasoning_model_id: str = ""
     gpu_worker_url: str = "http://localhost:8090"
     gpu_worker_fallback_url: str = ""
+    worker_token: SecretStr = SecretStr("")
     gpu_timeout_s: float = 3.0
     rate_limit_scores_per_15m: int = 300
     rate_limit_forensics_per_15m: int = 30
@@ -39,6 +40,7 @@ class Settings(BaseSettings):
     allow_external_db_uri: bool = False
     auto_start_ceiling_usd: float = 500.0
     trusted_proxy_hops: int = 0
+    public_demo_mode: bool = True
     heartbeat_s: float = 60.0
     cors_origins: str = "http://localhost:3000"
     worker_hourly_usd: float = 0.0

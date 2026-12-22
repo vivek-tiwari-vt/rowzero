@@ -24,6 +24,7 @@ from app.models.entities import (
     TrainedModel,
     Workflow,
     Workspace,
+    WorkspaceRow,
 )
 from app.schemas.api import RescueAction
 from app.schemas.automations import Condition
@@ -410,13 +411,21 @@ async def test_no_rule_or_limit_starts_a_fix_above_the_ceiling(
         if with_rule:
             assert (await api.client.post(f"{base}/automations", json=rule)).status_code == 201
         # Large orders, so that a fix of 600 dollars is still worth it.
-        column = source(templates).value_at_risk_column
-        rows = [row | {column: 50_000} for row in source(templates).stream[:64]]
+        await raise_stakes(api, source(templates).value_at_risk_column, 50_000)
+        rows = source(templates).stream[:64]
         reply = await api.client.post(f"{base}/score", json={"rows": rows})
         fixes = [d for d in reply.json()["decisions"] if d["recommended_action"]]
         dear = [d for d in fixes if d["recommended_action"]["total_cost_usd"] > CEILING]
         assert dear, "no fix above the ceiling, so this test would prove nothing"
         assert {d["execution_status"] for d in dear} == {"awaiting_approval"}
+
+
+async def raise_stakes(api: Api, column: str, amount: float) -> None:
+    """A demo scores only its stored rows, so large orders are put into them."""
+    async with api.app.state.sessions() as session:
+        for row in await session.scalars(select(WorkspaceRow)):
+            row.masked_payload = row.masked_payload | {column: amount}
+        await session.commit()
 
 
 async def test_rules_start_fixes_count_them_and_can_be_tried(api: Api, templates: list[SeedTemplate]) -> None:
@@ -682,7 +691,9 @@ async def test_typed_text_reaches_no_message(api: Api, templates: list[SeedTempl
     levers[0]["options"].append(levers[0]["options"][-1] | {"value": sentence})
     refused = await api.client.put(f"{base}/policy", json={"controllable_levers": levers})
     assert refused.status_code == 422, refused.text
-    rows = [row | {"event_id": f"{sentence} {n}"} for n, row in enumerate(source(templates).stream[:40])]
+    typed = [source(templates).stream[0] | {"event_id": f"{sentence} 0"}]
+    assert (await api.client.post(f"{base}/score", json={"rows": typed})).status_code == 422
+    rows = source(templates).stream[:40]
     decision = waiting_in((await api.client.post(f"{base}/score", json={"rows": rows})).json()["decisions"])[
         0
     ]
@@ -695,10 +706,14 @@ async def test_typed_text_reaches_no_message(api: Api, templates: list[SeedTempl
 
 
 async def test_orders_without_an_id_never_share_a_name(api: Api, templates: list[SeedTemplate]) -> None:
+    config = business(templates, "no_ids")
+    config["rows"] = [{k: v for k, v in row.items() if k != "event_id"} for row in config["rows"]]
+    owner = browser(api)
+    assert (await owner.post(f"{V1}/workspaces", json=config)).status_code == 201
     rows = [{k: v for k, v in row.items() if k != "event_id"} for row in source(templates).stream[:2]]
     names = []
     for row in rows:
-        reply = await api.client.post(f"{V1}/workspaces/{DEMO}/score", json={"rows": [row]})
+        reply = await owner.post(f"{V1}/workspaces/no_ids/score", json={"rows": [row]})
         names.append(reply.json()["decisions"][0]["external_row_id"])
     assert names[0] != names[1]
 

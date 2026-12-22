@@ -61,12 +61,6 @@ async def test_runs_come_newest_first_and_only_from_their_workspace(api: Api) ->
     assert [run["anchor_count"] for run in await runs(api, TARIFF)] == [32]
 
 
-async def test_at_most_twenty_runs_are_listed(api: Api) -> None:
-    for age in range(21):
-        await store(api, FINTECH, 4 + age % 28, age)
-    assert len(await runs(api)) == 20
-
-
 async def test_the_lanes_keep_a_fixed_order(api: Api) -> None:
     await store(api, FINTECH, 4, 1)
     [run] = await runs(api)
@@ -76,3 +70,10 @@ async def test_the_lanes_keep_a_fixed_order(api: Api) -> None:
 async def test_an_unknown_workspace_is_a_404(api: Api) -> None:
     response = await api.client.get(f"{V1}/workspaces/nope_nothing/arena/runs")
     assert response.status_code == 404
+
+
+async def test_no_point_of_the_curve_by_examples_disappears(api: Api) -> None:
+    await store(api, FINTECH, 4, 100)
+    for age in range(7):
+        await store(api, FINTECH, 8, age)
+    assert [run["anchor_count"] for run in await runs(api)] == [8, 8, 8, 8, 8, 4]

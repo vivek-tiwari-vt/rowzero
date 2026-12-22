@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -66,6 +67,7 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 SCREENS_PER_15M = 20
+logger = logging.getLogger(__name__)
 STATUS = {
     SignInFailed: 401,
     Forbidden: 403,
@@ -99,6 +101,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logs.setup()
+        if config.public_demo_mode and config.trusted_proxy_hops == 0:
+            logger.warning(
+                "TRUSTED_PROXY_HOPS is 0: behind a proxy every visitor then shares one rate limit. Set it to "
+                "the number of proxies in front of the web server (1 behind ngrok)."
+            )
         engine = make_engine(config.database_url)
         await init_db(engine)
         state = app.state
@@ -106,7 +113,10 @@ def create_app(
         async with state.sessions() as session:
             await seed_if_empty(session, config.datasets_dir, config.pii_hash_secret.encode())
         state.gpu = gpu or gpu_client_from_urls(
-            config.gpu_worker_url, config.gpu_worker_fallback_url, config.gpu_timeout_s
+            config.gpu_worker_url,
+            config.gpu_worker_fallback_url,
+            config.gpu_timeout_s,
+            config.worker_token.get_secret_value(),
         )
         state.llm = llm or NebiusLLM(
             config.nebius_api_key,

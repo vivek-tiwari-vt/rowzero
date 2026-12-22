@@ -29,7 +29,7 @@ async def listed(request: Request, session, workspace) -> list[AppOut]:
         session,
         workspace,
         parts,
-        state.settings.nebius_project_id,
+        state.settings.is_nebius_connected,
         state.gpu.engine,
         await web.state(session, workspace),
         exporter.state(),

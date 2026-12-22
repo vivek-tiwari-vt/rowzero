@@ -35,7 +35,8 @@ from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
 RECENT_DECISIONS = 50
-RECENT_ARENA_RUNS = 20
+# Kept per number of examples, so that no point of the curve by examples can disappear.
+RECENT_ARENA_RUNS = 5
 NO_ACTION = "no_action"
 WAITING = "awaiting_approval"
 EXECUTED = ("auto_executed", "approved")
@@ -233,11 +234,17 @@ async def decision_page(
 
 
 async def recent_arena_runs(session: AsyncSession, workspace: Workspace) -> list[ArenaRunRecord]:
+    newest = (
+        func.row_number()
+        .over(partition_by=ArenaRun.anchor_count, order_by=(ArenaRun.created_at.desc(), ArenaRun.id))
+        .label("newest")
+    )
+    ranked = select(ArenaRun.id, newest).where(ArenaRun.workspace_id == workspace.id).subquery()
     runs = await session.scalars(
         select(ArenaRun)
-        .where(ArenaRun.workspace_id == workspace.id)
+        .join(ranked, ranked.c.id == ArenaRun.id)
+        .where(ranked.c.newest <= RECENT_ARENA_RUNS)
         .order_by(ArenaRun.created_at.desc(), ArenaRun.id)
-        .limit(RECENT_ARENA_RUNS)
     )
     return [
         ArenaRunRecord(

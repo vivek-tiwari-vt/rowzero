@@ -1,10 +1,14 @@
+import json
 import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.models.entities import Policy, StreamDecision, Workspace
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.entities import Policy, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.api import RescueAction, RowScore, Telemetry
 from app.schemas.automations import DecidedBy
 from app.schemas.gpu import MAX_ROWS, GPUBatchScoreResponse, GPUContextBundle, GPURowScore
@@ -13,6 +17,10 @@ from app.services.counterfactual import candidates, priced, rank
 from app.services.gpu_client import GpuClient
 from app.services.profiler import redact_row
 from app.services.tracing import recorder
+from app.services.workspaces import Rejected
+
+# One order of a business, as it is stored.
+MAX_ROW_BYTES = 20_000
 
 
 @dataclass
@@ -66,6 +74,35 @@ def masked(row: dict, workspace: Workspace, policy: Policy, key: bytes) -> dict:
     outcomes = {policy.target_column, policy.regression_column}
     features = {name: value for name, value in row.items() if name not in outcomes}
     return redact_row(features, SchemaProfile.model_validate(workspace.schema_profile), key)
+
+
+async def demo_rows(session: AsyncSession, workspace: Workspace, sent: list[dict]) -> list[dict]:
+    """A demo's own stored rows that `sent` names by id. Everyone sees what is scored in a shared demo, so
+    nothing but the id of a sent row is used."""
+    profile = SchemaProfile.model_validate(workspace.schema_profile)
+    id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
+    names = [str(row.get(id_column)) for row in sent]
+    found = await session.execute(
+        select(WorkspaceRow.external_row_id, WorkspaceRow.masked_payload).where(
+            WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.external_row_id.in_(names)
+        )
+    )
+    stored = {name: payload for name, payload in found}
+    if any(name not in stored for name in names):
+        raise Rejected(
+            "A demo that everyone shares only scores its own orders, named by their id. "
+            "Add your own business to score your own."
+        )
+    return [stored[name] for name in names]
+
+
+def known_values(row: dict, workspace: Workspace) -> dict:
+    """The row's values in the business's own columns. Refused when they are more than one order holds."""
+    columns = SchemaProfile.model_validate(workspace.schema_profile).columns
+    known = {column.name: row[column.name] for column in columns if column.name in row}
+    if len(json.dumps(known)) > MAX_ROW_BYTES:
+        raise Rejected(f"An order can hold at most {MAX_ROW_BYTES // 1000} KB.")
+    return known
 
 
 def levers_of(workspace: Workspace) -> list[ControllableLever]:

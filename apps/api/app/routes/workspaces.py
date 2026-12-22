@@ -57,8 +57,10 @@ from app.services.own_ai import store
 from app.services.profiler import off_loop, profile_frame, redact_row
 from app.services.scoring import (
     Meter,
+    demo_rows,
     evaluate,
     judged,
+    known_values,
     levers_of,
     masked,
     row_score,
@@ -346,7 +348,13 @@ async def score(slug: str, body: ScoreRequest, request: Request, who: DataAdder)
                 scorer, bundle = await scorer_for(session, workspace, policy, state.gpu)
             with recorder.step("hide_details", part="api") as step:
                 profile = SchemaProfile.model_validate(workspace.schema_profile)
-                rows = [masked(row, workspace, policy, pii_key(request)) for row in body.rows]
+                if is_public(workspace):
+                    rows = await demo_rows(session, workspace, body.rows)
+                else:
+                    rows = [
+                        masked(known_values(row, workspace), workspace, policy, pii_key(request))
+                        for row in body.rows
+                    ]
                 step.set(rows=len(rows))
             run.set(orders=len(rows))
             id_column = next((column.name for column in profile.columns if column.kind == "id"), None)
@@ -531,6 +539,6 @@ async def arena(slug: str, body: ArenaRequest, request: Request, who: Who) -> Ev
 
 @router.get("/{slug}/arena/runs")
 async def arena_runs(slug: str, request: Request, who: Who) -> list[ArenaRunRecord]:
-    """The 20 most recent finished Arena runs of the workspace, newest first."""
+    """The newest finished Arena runs of the workspace at each number of examples, at most 5 of each, newest first."""
     async with request.app.state.sessions() as session:
         return await recent_arena_runs(session, await get_workspace(session, slug, who))
