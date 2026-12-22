@@ -1,8 +1,9 @@
 /** The API's calls by subject, from the API's own description. */
 
 const GROUPS: readonly { title: string; line: string; under: RegExp }[] = [
+  { title: "Your own AI", line: "Gather examples, see what training costs, train, test and open it to users.", under: /^\/(own-|hub|spending|team\/hugging-face|workspaces\/\{slug\}\/own-ai)/ },
   { title: "Orders and decisions", line: "Check rows, read what was decided, and say yes or no.", under: /^\/(decisions|deliveries|workspaces\/\{slug\}\/(score|decisions|deliveries|stream|what-if|why|practice-orders|insights|query|fix-plan))/ },
-  { title: "Rules and apps", line: "Set what it may do alone and where an approved fix is sent.", under: /^\/(automations|workspaces\/\{slug\}\/(automations|policy|stop|apps))/ },
+  { title: "Rules and apps", line: "Set what it may do alone and where an approved fix is sent.", under: /^\/(automations|workspaces\/\{slug\}\/(automations|policy|stop|apps|news))/ },
   { title: "Models and automations", line: "Train, compare and put to use, one visible step at a time.", under: /^\/(models|data-versions|workflow-runs|finops|workspaces\/\{slug\}\/(data$|models|workflow|arena|anchors))/ },
   { title: "Accounts and teams", line: "Sign in, invite people and give them roles.", under: /^\/(auth|me|team|invites|notifications)/ },
   { title: "Records and health", line: "What happened, how long it took and whether each part runs.", under: /^\/(activity|observability|parts|runs|health)/ },
