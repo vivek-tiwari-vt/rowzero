@@ -72,6 +72,18 @@ def test_every_tampering_is_caught(case, data):
         assert "not_seen" in verdict(learning=[*learning, copy])
 
 
+def test_what_the_split_learns_from_is_never_called_seen():
+    rows = [examples.Row(f"r{i:03}", sentence(i), "ab"[i % 2], "typed") for i in range(100)]
+    rows += [examples.Row(f"c{r.id}", r.question + "?", r.answer, "typed") for r in rows[::3]]
+    rows += [examples.Row("w", rows[1].question + "!", "b", "made_up")]
+    parts = examples.split(rows, "sort")
+    exam = [ExamRow(r.id, r.question, r.answer) for r in parts.exam]
+    after = [(r.id, r.answer) for r in exam]
+    learning = [r.question for r in parts.learn + parts.tune]
+    report = judge(exam, learning, Sitting("sort", after), examples.seal(parts.exam), 100)
+    assert blocked(report) == set()
+
+
 def test_the_smallest_change_on_a_full_exam_is_caught():
     exam, learning, sitting, sealed, score = honest(240, 20, list(range(0, 240, 3)))
     codes = sorted({r.answer for r in exam})
@@ -120,6 +132,7 @@ REAL = Recomputed(score=82.447, low=76.02, high=88.5, better_than_start=True)
         ("it is 82.4 and was tested on 100 rows", "blocked"),
         ("scores -82", "blocked"),
         ("scores 82.0", "blocked"),
+        ("82." + "4" * 300, "blocked"),
         ("it scores ninety", "no_figure"),
         ("very good", "no_figure"),
     ],

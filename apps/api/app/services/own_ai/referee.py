@@ -199,6 +199,8 @@ def judge(
 def _written_as(score: float, figure: str) -> bool:
     """Whether the score, rounded to the digits the figure is written with, is that figure."""
     decimals = len(figure.partition(".")[2])
+    if decimals > 15:  # no score is that exact, and Decimal cannot round that far
+        return False
     return Decimal(repr(score)).quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP) == Decimal(figure)
 
 
@@ -214,7 +216,7 @@ def check_claim(text: str, exam: Recomputed) -> ClaimVerdict:
     real = (exam.score, exam.low, exam.high)
     if not figures:
         outcome = "no_figure"
-    elif len(figures) <= 20 and all(any(_written_as(v, figure) for v in real) for figure in figures):
+    elif all(any(_written_as(v, figure) for v in real) for figure in figures):
         outcome = "passed"
     else:
         outcome = "blocked"
