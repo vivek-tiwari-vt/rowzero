@@ -93,17 +93,17 @@ async def test_the_models_are_kept_fresh_from_end_to_end(api: Api) -> None:
             json={"job": "problem", "target": problem["target"], "model_id": model["id"]},
         )
         assert reply.status_code == 200, reply.text
+    assert (await api.client.get(f"{V1}/runs/{run['trace_id']}")).status_code == 200
     order = await next_order(api)
-    if model["family"] == "stand_in":
-        assert order.engine_used == "cpu-dev-fallback"
-    else:
-        assert order.engine_used == f"trained:{model['family']}:v{model['number']}"
+    assert model["family"] != "stand_in"
+    assert order.engine_used == f"trained:{model['family']}:v{model['number']}"
+    lines = (await api.client.get(f"{V1}/activity", params={"kind": "model_went_live"})).json()["items"]
+    assert lines and not any("refit_differs" in line["details"] for line in lines)
 
     row = order.masked_payload
     said = await api.client.post(f"{V1}/models/{model['id']}/predict", json={"row": row})
     assert said.status_code == 200, said.text
-    if model["family"] != "stand_in":
-        assert said.json()["answer"] == order.predicted_class
+    assert said.json()["answer"] == order.predicted_class
 
     data = (await api.client.get(f"{BASE}/data")).json()
     [version] = data["versions"]
@@ -144,15 +144,19 @@ async def test_trained_models_score_while_the_worker_is_down_and_corrections_wai
         f"{V1}/decisions/{order.id}/feedback", json={"corrected_label": order.predicted_class}
     )
     assert reply.status_code == 200, reply.text
-    if models["problem"]["family"] != "stand_in":
-        assert reply.json()["applies"] == "next_run"
-        assert reply.json()["f1_before"] == reply.json()["f1_after"]
-        for tier in gpu.tiers:
-            await tier.http.aclose()
-        down = await api.client.post(f"{BASE}/what-if", json=what_if)
-        assert down.status_code == 200, down.text
-        assert down.json()["baseline"] == first["baseline"]
-        assert down.json()["telemetry"]["tier"] == "trained"
+    assert models["problem"]["family"] != "stand_in"
+    assert reply.json()["applies"] == "next_run"
+    assert reply.json()["f1_before"] == reply.json()["f1_after"]
+    # A blend with a reading member still asks the worker for that member.
+    async with api.app.state.sessions() as session:
+        stored = await session.get(TrainedModel, uuid.UUID(models["problem"]["id"]))
+        assert "stand_in" not in stored.recipe.get("members", [])
+    for tier in gpu.tiers:
+        await tier.http.aclose()
+    down = await api.client.post(f"{BASE}/what-if", json=what_if)
+    assert down.status_code == 200, down.text
+    assert down.json()["baseline"] == first["baseline"]
+    assert down.json()["telemetry"]["tier"] == "trained"
 
 
 async def test_two_starts_at_once_give_one_run_and_one_refusal(api: Api) -> None:
@@ -398,3 +402,36 @@ async def test_a_score_that_fell_starts_the_models_being_kept_fresh(api: Api) ->
     assert restored.status_code == 200
     listed = (await api.client.get(f"{BASE}/workflow-runs")).json()
     assert listed[0]["status"] == "stopped"
+
+
+async def test_a_blend_steps_down_when_another_engine_answers_for_a_member(api: Api) -> None:
+    run = await start(api, "improve_models", job="problem")
+    await answer(api, run, go=False)
+    model = await put_live(api, "problem")
+    async with api.app.state.sessions() as session:
+        stored = await session.get(TrainedModel, uuid.UUID(model["id"]))
+        # The test worker is the stand-in, so a member stored as NVIDIA's is no longer the one answering.
+        stored.family = "blend"
+        stored.recipe = stored.recipe | {"family": "blend", "members": ["logistic", "nvidia_tabular"]}
+        await session.commit()
+    assert (await next_order(api)).engine_used == "cpu-dev-fallback"
+    assert (await api.client.get(f"{BASE}/models")).json()["boards"][0]["live_id"] is None
+
+
+async def test_a_run_stopped_while_it_trains_stores_nothing(api: Api) -> None:
+    queue = api.app.state.streams.subscribe(HOSPITAL)
+    run_id = (await api.client.post(f"{BASE}/workflows/improve_models/run", json={})).json()["id"]
+    training = False
+    while not training:
+        _, data = await queue.get()
+        training = any(
+            s["name"] == "train_models" and s["status"] == "running" for s in data.get("steps", [])
+        )
+    early = await api.client.post(f"{V1}/workflow-runs/{run_id}/answer", json={"go": True})
+    assert early.status_code == 409
+    run = await answer(api, {"id": run_id}, go=False)
+    assert run["status"] == "stopped", run
+    assert {s["status"] for s in run["steps"]} == {"done", "skipped"}
+    assert (await api.client.get(f"{BASE}/data")).json()["versions"] == []
+    again = await api.client.post(f"{BASE}/workflows/improve_models/run", json={})
+    assert again.status_code == 202, again.text

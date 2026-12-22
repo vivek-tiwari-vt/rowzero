@@ -158,7 +158,7 @@ async def go_live(session: AsyncSession, actor: Viewer, workspace: Workspace, bo
             workspace,
             job=body.job,
             target=body.target,
-            family=chosen.family if chosen else "nvidia_tabular",
+            family=chosen.family if chosen else None,
             number=chosen.number if chosen else None,
         )
 

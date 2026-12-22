@@ -98,6 +98,12 @@ class Context:
     memory: dict[str, Any] = field(default_factory=dict)
     step: WorkflowStep | None = None
     published: float = 0.0
+    stopped: bool = False
+
+    def check_stopped(self) -> None:
+        """For a step's loop: ends the work once a person has stopped the run."""
+        if self.stopped:
+            raise Stopped
 
     def facts(self, name: WorkflowStepName) -> dict[str, Any]:
         return next(s.facts for s in self.steps if s.name == name)
@@ -113,7 +119,10 @@ class Context:
         return workspace
 
     def progress(self, facts: dict[str, Any]) -> None:
-        """Shows figures of the running step to whoever watches, a few times a second at most."""
+        """Shows figures of the running step to whoever watches, a few times a second at most.
+
+        Raises `Stopped` once a person has stopped the run, which unwinds the work that reports here."""
+        self.check_stopped()
         self.step.facts = dict(facts)
         if perf_counter() - self.published >= PROGRESS_EVERY_S:
             self.published = perf_counter()
@@ -464,10 +473,13 @@ class Engine:
         workspace: Workspace,
         body: WorkflowAnswer,
     ) -> None:
-        """Continues or stops a run that needs a person. The second of two answers is a Conflict."""
+        """Continues or stops a run that needs a person; a no also stops one at work.
+
+        The second of two answers is a Conflict."""
+        answerable = ("needs_you",) if body.go else UNFINISHED
         claimed = await session.execute(
             update(WorkflowRun)
-            .where(WorkflowRun.id == row.id, WorkflowRun.status == "needs_you")
+            .where(WorkflowRun.id == row.id, WorkflowRun.status.in_(answerable))
             .values(status="running")
             .execution_options(synchronize_session=False)
         )
@@ -475,13 +487,16 @@ class Engine:
             raise Conflict("This run is not waiting for an answer.")
         await session.refresh(row)
         steps = [WorkflowStep.model_validate(step) for step in row.steps]
-        asking = next(step for step in steps if step.status == "needs_you")
+        asking = next((step for step in steps if step.status in ("needs_you", "running")), None)
         state = row.settings["state"] | {"answer": body.model_dump()}
         if body.go:
             asking.status = "waiting"
             state["approved"] = asking.name
         else:
-            asking.status = "skipped"
+            if context := self.working.get(row.id):
+                context.stopped = True
+            if asking:
+                asking.status = "skipped"
             skip_waiting(steps)
             row.status, row.finished_at = "stopped", datetime.now(UTC)
             record(session, "workflow_finished", actor, workspace, workflow=row.kind, stopped=True)

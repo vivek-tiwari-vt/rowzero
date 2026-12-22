@@ -18,11 +18,11 @@ from app.schemas.gpu import GPUBatchScoreResponse, GPUContextBundle, GPURowScore
 from app.services.access import SYSTEM
 from app.services.activity import record
 from app.services.context_bundle import build_bundle
-from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
+from app.services.gpu_client import HEALTH_TIMEOUT_S, GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.tracing import recorder
 from app.services.workshop.checks import enlarged, fit_model
 from app.services.workshop.exam import answered, fingerprint
-from app.services.workshop.models import READERS, Model
+from app.services.workshop.models import READERS, Model, engines_of, reader_name
 from app.services.workshop.pool import CORRECTIONS, Pool, Row, Task, collect, prepare
 from app.services.workspaces import enabled_anchors, live_bundle
 
@@ -39,6 +39,11 @@ class Fitted:
     task: Task
     model: Model
     recipe: dict[str, Any]
+
+    @property
+    def readers(self) -> set[str]:
+        """The reading models this one is built on: what a blend stored about who answered its contest."""
+        return set(self.recipe.get("members", ())) & set(READERS)
 
     @property
     def label(self) -> str:
@@ -145,6 +150,16 @@ async def reader_bundle(
     return build_bundle(workspace, policy, anchors)
 
 
+async def check_readers(gpu: GpuClient, model: Fitted) -> None:
+    """A blend built on a reading model is only itself while the same engine answers for it."""
+    if not model.readers:
+        return
+    # A worker that does not answer is left to fail when it is asked for its rows.
+    health = await gpu.probe(HEALTH_TIMEOUT_S)
+    if health and {reader_name({health["engine_used"]})} != model.readers:
+        raise ValueError("another engine now answers for one of its members")
+
+
 class LiveScorer:
     """`GpuClient.score` over the live models. Made once per request, so copies of one order are answered alike.
 
@@ -169,9 +184,9 @@ class LiveScorer:
             part = time.perf_counter()
             output = await live.model.answers(rows)
             self._apply(job, live, output, scores)
-            recorder.add_step(
-                "model_compute", "model", (time.perf_counter() - part) * 1000, engine=live.label
-            )
+            ms = (time.perf_counter() - part) * 1000
+            answered_by = sorted(engines_of(live.model))
+            recorder.add_step("model_compute", "model", ms, engine=live.label, answered_by=answered_by)
         problem = self.trained.get("problem")
         response = GPUBatchScoreResponse(
             scores=[GPURowScore(**score) for score in scores],
@@ -219,7 +234,7 @@ def step_down(session: AsyncSession, workspace: Workspace, row: TrainedModel) ->
         workspace,
         job=row.job,
         target=row.target,
-        family="nvidia_tabular",
+        family=None,
         number=None,
         stepped_down=row.number,
     )
@@ -250,7 +265,9 @@ async def scorer_for(
                 if reader is None or job == "problem":
                     reader = row
             else:
-                trained[job] = await fitted(session, workspace, policy, row, gpu)
+                model = await fitted(session, workspace, policy, row, gpu)
+                await check_readers(gpu, model)
+                trained[job] = model
         except (WorkerUnavailable, WorkerRejected, SQLAlchemyError):
             raise
         except Exception:

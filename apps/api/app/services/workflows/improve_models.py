@@ -1,5 +1,6 @@
 """ "Keep my models fresh": learn from what is new, examine, try on past orders, and ask before going live."""
 
+import asyncio
 import uuid
 from collections import Counter
 from typing import Any
@@ -15,9 +16,14 @@ from app.services.workflows.engine import Context, Kind, NeedsYou
 from app.services.workshop import made_up, store
 from app.services.workshop.checks import JobResult, train_job
 from app.services.workshop.clean import clean, exam_copy
-from app.services.workshop.exam import answered, finish_alone, macro_f1, sitting
+from app.services.workshop.exam import (
+    answered,
+    built_in_answers,
+    finish_alone,
+    macro_f1,
+    sitting,
+)
 from app.services.workshop.live import live_models, refit, scorer_for
-from app.services.workshop.models import table
 from app.services.workshop.pool import Pool, Task, collect, prepare
 from app.services.workspaces import Rejected, active_policy
 
@@ -51,7 +57,7 @@ async def collect_rows(context: Context) -> dict[str, Any]:
 async def clean_rows(context: Context) -> dict[str, Any]:
     """The first job's checks, shown; each job's training applies its own."""
     task = prepare(context.memory["pool"], *context.memory["jobs"][0])
-    kept, answers, findings = clean(task)
+    kept, answers, findings = await asyncio.to_thread(clean, task)
     context.memory["cleaned"] = task, kept, answers
     return {
         "kept": len(kept),
@@ -69,9 +75,11 @@ async def make_rows(context: Context) -> dict[str, Any]:
         most = min(made_up.most_per_problem(answers, task.numeric), context.settings.made_up_per_problem)
     if most:
         real = [row.values for row in kept]
-        more, _ = made_up.make(task.kinds, real, answers, task.numeric, exam_copy(task), most)
+        more, _ = await asyncio.to_thread(
+            made_up.make, task.kinds, real, answers, task.numeric, exam_copy(task), most
+        )
         if more:
-            apart = made_up.told_apart(task.trained_kinds, real, more)
+            apart = await asyncio.to_thread(made_up.told_apart, task.trained_kinds, real, more)
             # `used` is known once the models have been checked with and without them.
             facts |= {"rows": len(more), "told_apart": apart, "used": None}
     return facts
@@ -90,7 +98,6 @@ async def live_answers(context: Context, pool: Pool, task: Task) -> list[Any] | 
             if current is None:
                 return None
             found, _, _ = await refit(session, pool, current, context.engine.gpu)
-            table(rows, found.task.kinds)
             return answered(found.task, await found.model.answers(rows))
         if not live:
             return None
@@ -184,7 +191,8 @@ async def final_exam(context: Context) -> dict[str, Any]:
     for result in context.memory["results"]:
         said = context.memory["live"][result.job, result.target]
         if said is None and result.verdict is not None:
-            said = await built_in(context, pool, result)
+            numeric = result.exam.average_miss is not None
+            said = await built_in_answers(context.engine.gpu, pool, numeric)
         judged = result.verdict
         facts.append(
             {
@@ -203,14 +211,6 @@ async def final_exam(context: Context) -> dict[str, Any]:
     context.state["models"] = [str(model.id) for model in models]
     context.state["data_version"] = str(models[0].data_version_id)
     return {"results": facts}
-
-
-async def built_in(context: Context, pool: Pool, result: JobResult) -> list[Any]:
-    task = prepare(pool, result.job, result.target)
-    bundle = pool.bundle
-    rows = [row.masked_payload for row in pool.exam]
-    scores = await score_features(context.engine.gpu, bundle, rows, Meter(), persist=False)
-    return [s.quantiles["p50"] if task.numeric else s.predicted_class for s in scores]
 
 
 async def new_models(context: Context, session: Any) -> list[TrainedModel]:

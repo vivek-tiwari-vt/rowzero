@@ -83,6 +83,7 @@ async def start_fixes(context: Context) -> dict[str, Any]:
     actor = SYSTEM if by_itself else context.actor
     engine = context.engine
     for fix in chosen:
+        context.check_stopped()
         async with engine.sessions() as session:
             workspace = await context.workspace(session)
             if workspace.is_stopped:
