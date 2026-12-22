@@ -139,10 +139,11 @@ async def delete_me(body: AccountDelete, request: Request, response: Response, w
         files: list[str] = []
 
         async def halt(team_id: UUID, own_ai_ids: list[UUID]) -> None:
-            await store.stop_machines(state.own, who, team_id=team_id, own_ai_ids=own_ai_ids)
-            files.extend(await store.files_of(session, own_ai_ids))
+            files.extend(
+                await store.clear_out(state.own, state.workflows, session, who, own_ai_ids, team_id=team_id)
+            )
 
-        removed = await accounts.delete_account(session, body.password, who, state.streams.forget, halt)
+        removed = await accounts.delete_account(session, body.password, who, state.end_work, halt)
         await session.commit()
     await store.forget_files(state.own, files)
     for slug in removed:

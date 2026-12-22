@@ -2,6 +2,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Request
@@ -17,7 +18,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.config import Settings, get_settings
 from app.db import init_db, make_engine, make_sessions
-from app.models.entities import Workspace
+from app.models.entities import WorkflowRun, Workspace
 from app.routes import (
     accounts,
     apps,
@@ -150,9 +151,21 @@ def create_app(
             await ready_made.seed(state.own)
         await state.workflows.recover()
 
+        async def end_work(slug: str) -> None:
+            """Before a business is removed: nothing of it may still be at work."""
+            await state.streams.forget(slug)
+            named = select(Workspace.id).where(Workspace.slug == slug).scalar_subquery()
+            await state.workflows.forget(WorkflowRun.workspace_id == named)
+
+        state.end_work = end_work
+
         async def expire_demo_teams(now: datetime) -> None:
+            async def halt(_: UUID, own_ai_ids: list[UUID]) -> None:
+                # A demo team may not rent, so there is no machine to stop and no file to remove.
+                await state.workflows.forget(WorkflowRun.own_ai_id.in_(own_ai_ids))
+
             async with state.sessions() as session:
-                for slug in await remove_expired_demo_teams(session, now, state.streams.forget):
+                for slug in await remove_expired_demo_teams(session, now, end_work, halt):
                     await state.gpu.drop(slug)
 
         async def restore_idle_demos(now: datetime) -> None:

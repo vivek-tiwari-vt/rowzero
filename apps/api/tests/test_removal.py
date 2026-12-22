@@ -1,13 +1,17 @@
 """A removed business: the model worker forgets its examples, and work that meets the removal ends well."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import func, select
 from test_access import PASSWORD, add_business, browser, business, fintech, sign_up
 
+from app.models.entities import WorkflowRun
 from app.schemas.seed import SeedTemplate
 from app.services import automations
+from app.services.workflows import REGISTRY
 from conftest import Api
 from worker import Worker
 
@@ -152,3 +156,41 @@ async def test_the_last_member_leaving_takes_the_rows_from_the_worker(
     left = await owner.request("DELETE", f"{V1}/me", json={"password": PASSWORD})
     assert left.status_code == 200, left.text
     assert SHOP not in worker.contexts and SHOP not in stored(worker)
+
+
+@pytest.mark.parametrize("by", ["its owner", "the account", "the heartbeat"])
+async def test_a_removal_first_ends_the_run_at_work(
+    api: Api, templates: list[SeedTemplate], monkeypatch: pytest.MonkeyPatch, by: str
+) -> None:
+    """A run saves its row and then needs its business's, which a removal locks the other way round."""
+    owner = browser(api)
+    if by == "its owner":
+        await add_business(owner, templates, SHOP)
+    elif by == "the account":
+        await sign_up(owner, "ada@shop.test")
+        await add_business(owner, templates, SHOP)
+    else:
+        await owner.post(f"{V1}/auth/try-team")
+    mine = next(w for w in (await owner.get(f"{V1}/workspaces")).json() if w["is_yours"])["slug"]
+    at_work = asyncio.Event()
+
+    async def never_ends(_) -> dict:
+        at_work.set()
+        await asyncio.Event().wait()
+
+    steps = REGISTRY["health_round"].steps
+    monkeypatch.setitem(steps, next(iter(steps)), never_ends)
+    assert (
+        await owner.post(f"{V1}/workspaces/{mine}/workflows/health_round/run", json={})
+    ).status_code == 202
+    await at_work.wait()
+    if by == "its owner":
+        assert (await owner.delete(f"{V1}/workspaces/{mine}")).status_code == 204
+    elif by == "the account":
+        gone = await owner.request("DELETE", f"{V1}/me", json={"password": PASSWORD})
+        assert gone.status_code == 200, gone.text
+    else:
+        await api.app.state.heartbeat.beat(datetime.now(UTC) + timedelta(hours=25))
+    assert not api.app.state.workflows.tasks, "work goes on for a business that is gone"
+    async with api.app.state.sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(WorkflowRun)) == 0

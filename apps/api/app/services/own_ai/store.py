@@ -811,6 +811,16 @@ async def remove(own_ai: Own, engine, who: Viewer, own_id: uuid.UUID) -> None:
     await forget_files(own_ai, trained)
 
 
+async def clear_out(
+    own_ai: Own, engine, session: AsyncSession, who: Viewer, own_ai_ids: list[uuid.UUID], **owner: uuid.UUID
+) -> list[str]:
+    """Before these AIs are removed: stops their machines, then the work on their runs. Returns their bucket
+    folders for `forget_files`. Call it before the first write: stopping uses sessions of its own."""
+    await stop_machines(own_ai, who, own_ai_ids=own_ai_ids, **owner)
+    await engine.forget(WorkflowRun.own_ai_id.in_(own_ai_ids))
+    return await files_of(session, own_ai_ids)
+
+
 async def files_of(session: AsyncSession, own_ai_ids: list[uuid.UUID]) -> list[str]:
     """The bucket folders of these AIs' training runs. Read them before the rows go."""
     query = select(OwnModel.weights_path).where(

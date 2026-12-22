@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import AnchorRow, StreamDecision, User, Workflow, WorkflowRun, Workspace
@@ -231,6 +231,22 @@ class Engine:
         for task in list(self.tasks.values()):
             task.cancel()
         await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+
+    async def forget(self, *wanted: ColumnElement[bool]) -> None:
+        """For what is being removed: ends the work on its runs and waits for it.
+
+        A run saves its own row and then needs its business's; a removal locks them the other way round, and
+        on Postgres one of the two would fail. A run whose row stays after all is failed by the heartbeat."""
+        while True:  # a run that ends may have started another
+            async with self.sessions() as session:
+                ids = await session.scalars(select(WorkflowRun.id).where(*wanted))
+            tasks = {run_id: self.tasks[run_id] for run_id in ids if run_id in self.tasks}
+            if not tasks:
+                return
+            for task in tasks.values():
+                task.cancel()
+            await asyncio.gather(*tasks.values(), return_exceptions=True)
+            self.lost.update(tasks)
 
     async def settings_of(
         self, session: AsyncSession, workspace: Workspace, kind: WorkflowKind

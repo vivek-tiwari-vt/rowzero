@@ -186,10 +186,8 @@ async def remove(slug: str, request: Request, who: DataAdder) -> None:
         if is_public(workspace):
             raise Forbidden("This is a demo business that everyone shares, so it cannot be removed.")
         own_ai_ids = list(await session.scalars(select(OwnAi.id).where(OwnAi.workspace_id == workspace.id)))
-        # Before the first write: stopping uses sessions of its own.
-        await store.stop_machines(state.own, who, own_ai_ids=own_ai_ids)
-        files = await store.files_of(session, own_ai_ids)
-        await state.streams.forget(slug)
+        files = await store.clear_out(state.own, state.workflows, session, who, own_ai_ids)
+        await state.end_work(slug)
         await delete_workspace(session, workspace)
         record(session, "business_removed", who)
         await session.commit()

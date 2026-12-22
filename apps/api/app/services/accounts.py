@@ -596,16 +596,16 @@ async def delete_team(
 
 
 async def remove_expired_demo_teams(
-    session: AsyncSession, now: datetime, forget: Forget | None = None
+    session: AsyncSession, now: datetime, forget: Forget | None = None, halt: Halt | None = None
 ) -> list[str]:
     """Deletes demo teams older than a day with all they own and returns the removed slugs.
 
-    Commits team by team. Pass `StreamManager.forget` so that replays stop before their rows go.
+    Commits team by team. `forget` and `halt` end what is at work before its rows go.
     """
     cutoff = now - timedelta(hours=DEMO_TEAM_HOURS)
     slugs: list[str] = []
     for team in list(await session.scalars(select(Team).where(Team.is_demo))):
         if utc(team.created_at) < cutoff:
-            slugs += await delete_team(session, team, Viewer("system", team=team), forget)
+            slugs += await delete_team(session, team, Viewer("system", team=team), forget, halt)
             await session.commit()
     return slugs
