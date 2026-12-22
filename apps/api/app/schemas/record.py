@@ -16,6 +16,9 @@ ActivityKind = Literal[
     "delivery_sent",
     "delivery_failed",
     "delivery_not_connected",
+    "delivery_not_sent",
+    "page_found",
+    "suggestion_refused",
     "automation_added",
     "automation_changed",
     "automation_removed",
@@ -95,6 +98,7 @@ NOTIFY_KINDS: tuple[ActivityKind, ...] = (
     "gpu_started",
     "gpu_stopped",
     "gpu_limit_reached",
+    "page_found",
 )
 StepName = Literal[
     "check_order",
@@ -114,6 +118,7 @@ StepName = Literal[
     "workflow",
     "workflow_step",
     "api_request",
+    "web_search",
 ]
 Part = Literal["api", "database", "model", "ai", "apps", "storage"]
 PartState = Literal["running", "slow", "down", "not_connected"]
@@ -128,12 +133,15 @@ class Actor(Contract):
 
 
 class ActivityOut(Contract):
+    """`external_row_id` is the order's own id on lines about an order."""
+
     id: UUID
     created_at: datetime
     kind: ActivityKind
     actor: Actor
     workspace_slug: str | None
     decision_id: UUID | None
+    external_row_id: str | None
     trace_id: str | None
     details: dict[str, Any]
 

@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from sqlalchemy import func, select
 
-from app.models.entities import Activity, Base, Team, User, Workspace
+from app.models.entities import Activity, Base, Team, User, WebFind, Workspace
 from app.routes import workspaces as workspace_routes
 from app.schemas.seed import SeedTemplate
 from app.services.access import Viewer, can_see
@@ -93,9 +93,14 @@ PRIVATE = (
     "delivery_id",
     "app",
     "screen_id",
+    "find_id",
+    "own_id",
+    "example_id",
+    "own_model_id",
+    "ai_slug",
 )
 # Not private: an invite's token is the permission to read it, and a query tool is the same for everyone.
-OPEN = ("token", "tool", "kind")
+OPEN = ("token", "tool", "kind", "owner", "name")
 # Takes a slug but looks nothing up: it names a business that does not exist yet and stores nothing.
 NO_LOOKUP = {("POST", f"{V1}/workspaces/{{slug}}/ingest")}
 
@@ -119,14 +124,44 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
     boards = (await owner.get(f"{V1}/workspaces/{slug}/models")).json()["boards"]
     screen = {"title": "Mine", "question": "", "source": "built", "program": "root = Screen([])"}
     saved = await owner.post(f"{V1}/workspaces/{slug}/screens", json=screen)
+    # A find that fits the business, so that only the owner check can turn a stranger away.
+    async with api.app.state.sessions() as session:
+        mine = await session.scalar(select(Workspace).where(Workspace.slug == slug))
+        mine.industry_template = FINTECH
+        find = WebFind(
+            industry=FINTECH,
+            problem="gift_card_triangulation",
+            url="https://ftc.gov/x",
+            site="ftc.gov",
+            title="A title",
+            quote="A quote.",
+        )
+        session.add(find)
+        await session.commit()
+    sorts = {"name": "Sorter", "kind": "sort", "goal": "Sort a message by topic.", "answers": ["a", "b"]}
+    own = (await owner.post(f"{V1}/workspaces/{slug}/own-ai", json=sorts)).json()
+    pairs = [
+        {"question": f"message number {n} about {'ab'[n % 2] * 6}", "answer": "ab"[n % 2]} for n in range(20)
+    ]
+    example = (await owner.post(f"{V1}/own-ai/{own['id']}/examples", json={"rows": pairs})).json()["rows"][0]
+    choices = {"ways": ["simple"], "approved_limit_usd": 0}
+    assert (await owner.post(f"{V1}/own-ai/{own['id']}/train", json=choices)).status_code == 202
+    await asyncio.gather(*api.app.state.workflows.tasks.values())
+    attempt = (await owner.get(f"{V1}/own-ai/{own['id']}")).json()["models"][0]
     values = {
         "screen_id": saved.json()["id"],
+        "own_id": own["id"],
+        "example_id": example["id"],
+        "own_model_id": attempt["id"],
+        # Not opened to users, so the three open addresses answer 404 as well.
+        "ai_slug": own["slug"],
         "run_id": run.json()["id"],
         "model_id": boards[0]["models"][0]["id"],
         "version_id": (await owner.get(f"{V1}/workspaces/{slug}/data")).json()["versions"][0]["id"],
         "automation_id": added.json()["id"],
         "delivery_id": sent[0]["id"],
         "app": "practice_orders",
+        "find_id": str(find.id),
         "slug": slug,
         "anchor_id": detail["anchors"][0]["id"],
         "decision_id": scored.json()["decisions"][0]["id"],
@@ -165,6 +200,19 @@ async def test_a_second_visitor_finds_nothing_private(api: Api, templates: list[
         "POST /workflow-runs/{run_id}/answer": {"go": False},
         "POST /workspaces/{slug}/screens": screen,
         "POST /workspaces/{slug}/screens/write": {"question": "What costs most?"},
+    }
+    ask = {"question": "x"}
+    bodies |= {
+        "POST /workspaces/{slug}/own-ai": sorts,
+        "POST /own-ai/{own_id}/examples": {"rows": pairs[:1]},
+        "POST /own-ai/{own_id}/gather": {"source": "orders"},
+        "PATCH /own-examples/{example_id}": {"state": "removed"},
+        "POST /own-ai/{own_id}/estimate": {"ways": ["simple"]},
+        "POST /own-ai/{own_id}/train": choices,
+        "POST /own-ai/{own_id}/live": {"model_id": attempt["id"]},
+        "POST /own-models/{own_model_id}/claim": {"text": "97"},
+        "POST /own-ai/{ai_slug}/ask": ask,
+        "POST /own-ai/{ai_slug}/thumbs": {"is_good": True, "answer": "a", **ask},
     }
     # An admin passes every role check, so for them too only the owner check stands in the way.
     other_admin = browser(api)

@@ -17,6 +17,7 @@ const line = (kind: ActivityKind, id = "a", at = "2026-12-21T10:00:00Z", details
   details,
   actor: { kind: "guest", is_you: false, name: null },
   decision_id: null,
+  external_row_id: null,
   trace_id: null,
   workspace_slug: "shop",
 });

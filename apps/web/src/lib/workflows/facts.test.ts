@@ -17,7 +17,7 @@ const full: Partial<Record<StepName, Record<string, unknown>>> = {
   clean_rows: { kept: 100, removed: 2, flagged: 5, by_check: { exact_copy: 2, rare_problem: 5, later_check: 1 } },
   make_rows: { rows: 60, method: "pattern", told_apart: 0.61, used: false },
   train_models: { jobs: ["problem"], families: ["random_forest", "later_family"], fits: 3, done: 3, total: 3 },
-  compare_models: { picked: [{ job: "problem", target: "t", family: "blend", score: 80, runner_up: "ridge", runner_up_score: 78 }] },
+  compare_models: { picked: [{ job: "problem", target: "t", family: "blend", score: 80, runner_up: "ridge", runner_up_score: 78, families: [{ family: "blend", score: 80, low: 78, high: 82, used_made_up: false }] }] },
   final_exam: { results: [{ job: "problem", target: "t", new: 80, live: 75, outcome: "better", chance_better: 0.9 }] },
   trial_run: { orders: 10, same: 8, changed: [{ decision_id: "d", before: "a", after: "b" }], right_before: 7, right_after: 9 },
   go_live: { live: [{ job: "problem", target: "t", model_id: "m", family: "blend", number: 2 }], kept: [{ job: "amount", target: "a", reason: "worse" }] },
@@ -59,7 +59,7 @@ clean(question.lines);
 assert.ok(question.lines.includes("No new orders to try it on yet."));
 assert.equal(question.yes, "Put it to work");
 
-assert.equal(resultOf(run("4", [step("start_fixes", full.start_fixes)])), "Started 1 fix for $5, worth $80");
+assert.equal(resultOf(run("4", [step("start_fixes", full.start_fixes)])), "Started 1 fix for $5, expected to keep $80 safe");
 assert.equal(stepAt(asking, null)?.name, "start_fixes");
 assert.equal(stepAt(asking, "plan_fixes")?.name, "plan_fixes");
 assert.equal(graphOf(asking, words.noun).edges.length, 1);
@@ -107,7 +107,7 @@ assert.deepEqual(readStep(step("clean_rows", { kept: 9, removed: 2, flagged: 1, 
 assert.deepEqual(readStep(step("check_parts", { parts: {  ai: "not_connected" } }), words).lines, ["No part is connected."]);
 const one = questionOf(run("10", [step("collect_rows", full.collect_rows), ...models.steps], { kind: "improve_models", status: "needs_you" }), patients)!;
 assert.equal(one.yes, "Put it to work");
-assert.ok(one.lines.includes("The final exam was on 40 rows neither model learned from."));
+assert.ok(one.lines.includes("The final exam was on 40 rows no model learned from."));
 assert.ok(one.lines.includes("No new patients to try it on yet."));
 assert.equal(stepName("trial_run", patients.noun), "Try on past patients");
 

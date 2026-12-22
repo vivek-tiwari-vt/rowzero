@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,9 +14,11 @@ from app.models.entities import (
     AutomationRule,
     ConnectedApp,
     Delivery,
+    DemoSeed,
     Policy,
     StreamDecision,
     TrainedModel,
+    WebAnswer,
     Workflow,
     WorkflowRun,
     Workspace,
@@ -27,12 +31,58 @@ from app.services.workflows import Engine
 from app.services.workspaces import Conflict, active_policy
 
 IDLE = timedelta(minutes=60)
+# What a business made from a template holds before anything is added.
+AS_TEMPLATE = {"policy_version": 1, "rules": [], "live": [], "added": [], "switched_off": [], "answered": []}
+
+
+async def rules_held(session: AsyncSession, workspace: Workspace) -> list[dict[str, Any]]:
+    rules = await session.scalars(
+        select(AutomationRule)
+        .where(AutomationRule.workspace_id == workspace.id)
+        .order_by(AutomationRule.position, AutomationRule.id)
+    )
+    return [
+        {
+            "id": str(rule.id),
+            "position": rule.position,
+            "is_enabled": rule.is_enabled,
+            "conditions": rule.conditions,
+            "outcome": rule.outcome,
+        }
+        for rule in rules
+    ]
+
+
+async def seeded_state(session: AsyncSession, workspace: Workspace) -> dict[str, Any]:
+    """What `restore` will return this business to, if it is stored as the business's `DemoSeed`."""
+    mine = workspace.id
+
+    async def ids(column: Any, *wanted: Any) -> list[str]:
+        return [str(found) for found in await session.scalars(select(column).where(*wanted))]
+
+    return {
+        "policy_version": (await active_policy(session, workspace)).version,
+        "rules": await rules_held(session, workspace),
+        "live": await ids(TrainedModel.id, TrainedModel.workspace_id == mine, TrainedModel.status == "live"),
+        "added": await ids(AnchorRow.id, AnchorRow.workspace_id == mine, AnchorRow.source != "seed"),
+        "switched_off": await ids(
+            AnchorRow.id, AnchorRow.workspace_id == mine, AnchorRow.is_enabled.is_(False)
+        ),
+        "answered": await ids(
+            StreamDecision.id,
+            StreamDecision.workspace_id == mine,
+            StreamDecision.ground_truth_label.is_not(None),
+        ),
+    }
 
 
 async def restore(
     session: AsyncSession, workspace: Workspace, templates: list[SeedTemplate], engine: Engine
 ) -> tuple[bool, list[WorkflowRun]]:
-    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples and corrections.
+    """Rules, limit, mode, stop switch, workflows and their open runs, apps, live models, examples, corrections
+    and the answers to found pages.
+
+    They go back to what `make demo-seed` left, or to the template where the business was never seeded.
 
     A fix that Stop was holding is not sent by releasing it here: it fails, and a person can send it again.
     Returns whether anything differed, and the runs it stopped. The caller commits, then calls
@@ -52,28 +102,49 @@ async def restore(
             delivery.last_error = "Stop was holding this when the demo was put back."
             decision = await session.get(StreamDecision, delivery.decision_id)
             record(session, "delivery_failed", SYSTEM, workspace, decision, app=delivery.app, status="failed")
+    kept = await session.scalar(select(DemoSeed.state).where(DemoSeed.workspace_id == mine)) or AS_TEMPLATE
+    live, added, switched_off, answered = (
+        [UUID(found) for found in kept[name]] for name in ("live", "added", "switched_off", "answered")
+    )
+    if await rules_held(session, workspace) != kept["rules"]:
+        await session.execute(delete(AutomationRule).where(AutomationRule.workspace_id == mine))
+        session.add_all(
+            AutomationRule(**rule | {"id": UUID(rule["id"])}, workspace_id=mine) for rule in kept["rules"]
+        )
+        changed += 1
+    models = update(TrainedModel).where(TrainedModel.workspace_id == mine)
+    anchors = update(AnchorRow).where(AnchorRow.workspace_id == mine)
     for statement in (
-        delete(AutomationRule).where(AutomationRule.workspace_id == mine),
+        delete(WebAnswer).where(WebAnswer.workspace_id == mine),
         delete(ConnectedApp).where(ConnectedApp.workspace_id == mine),
         delete(Workflow).where(Workflow.workspace_id == mine),
-        update(TrainedModel)
-        .where(TrainedModel.workspace_id == mine, TrainedModel.status == "live")
-        .values(status="past"),
-        delete(AnchorRow).where(AnchorRow.workspace_id == mine, AnchorRow.source != "seed"),
-        update(AnchorRow)
-        .where(AnchorRow.workspace_id == mine, AnchorRow.is_enabled.is_(False))
-        .values(is_enabled=True),
+        # The others first: one job has one live model at a time.
+        models.where(TrainedModel.status == "live", TrainedModel.id.not_in(live)).values(status="past"),
+        models.where(TrainedModel.status != "live", TrainedModel.id.in_(live)).values(status="live"),
+        delete(AnchorRow).where(
+            AnchorRow.workspace_id == mine, AnchorRow.source != "seed", AnchorRow.id.not_in(added)
+        ),
+        anchors.where(AnchorRow.is_enabled.is_(False), AnchorRow.id.not_in(switched_off)).values(
+            is_enabled=True
+        ),
+        anchors.where(AnchorRow.is_enabled, AnchorRow.id.in_(switched_off)).values(is_enabled=False),
         # The correction is gone, so its order can be corrected again.
         update(StreamDecision)
-        .where(StreamDecision.workspace_id == mine, StreamDecision.ground_truth_label.is_not(None))
+        .where(
+            StreamDecision.workspace_id == mine,
+            StreamDecision.ground_truth_label.is_not(None),
+            StreamDecision.id.not_in(answered),
+        )
         .values(ground_truth_label=None),
     ):
         changed += (await session.execute(statement)).rowcount
     runs = await engine.stop_open(session, workspace)
     changed += len(runs)
 
-    # Version 1 is the seed: a change adds a version and never edits one.
-    seed = await session.scalar(select(Policy).where(Policy.workspace_id == mine, Policy.version == 1))
+    # A change adds a version and never edits one, so the seeded settings are still there.
+    seed = await session.scalar(
+        select(Policy).where(Policy.workspace_id == mine, Policy.version == kept["policy_version"])
+    )
     policy = await active_policy(session, workspace)
     settings = {
         column.name: getattr(seed, column.name)

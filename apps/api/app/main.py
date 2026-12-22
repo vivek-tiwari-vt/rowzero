@@ -1,14 +1,16 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from httpx import AsyncBaseTransport
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
@@ -21,9 +23,13 @@ from app.routes import (
     apps,
     automations,
     decisions,
+    hub,
     insights,
+    news,
+    own_ai,
     record,
     screens,
+    spending,
     system,
     workflows,
     workshop,
@@ -33,17 +39,26 @@ from app.routes.deps import RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
+from app.services.connectors import outside
 from app.services.counterfactual import ConstraintError
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.health import Health
 from app.services.heartbeat import Heartbeat
 from app.services.nebius_llm import LlmReplyInvalid, LlmUnavailable, NebiusLLM
+from app.services.own_ai import ready_made
+from app.services.own_ai.bucket import Bucket
+from app.services.own_ai.instructions import Budget, Lm
+from app.services.own_ai.rentals import Cloud
+from app.services.own_ai.rentals import connect as connect_rentals
+from app.services.own_ai.store import Own
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.restore import restore_idle
-from app.services.seeder import GENERATED, seed_if_empty
+from app.services.seeder import GENERATED, load_templates, seed_if_empty
 from app.services.stream_manager import StreamManager
+from app.services.trace_export import exporter
 from app.services.tracing import RecordRequests, recorder
+from app.services.web_research import web
 from app.services.workflows import Engine
 from app.services.workspaces import Conflict, NotFound, Rejected
 
@@ -64,8 +79,18 @@ STATUS = {
 
 
 def create_app(
-    settings: Settings | None = None, gpu: GpuClient | None = None, llm: NebiusLLM | None = None
+    settings: Settings | None = None,
+    gpu: GpuClient | None = None,
+    llm: NebiusLLM | None = None,
+    *,
+    outside_transport: AsyncBaseTransport | None = None,
+    cloud: Cloud | None = None,
+    bucket: Bucket | None = None,
+    hub_http: httpx.AsyncClient | None = None,
+    endpoint_http: httpx.AsyncClient | None = None,
 ) -> FastAPI:
+    """The keyword arguments stand in for Composio and Tavily, Nebius AI Cloud, its bucket, Hugging Face and a
+    model's endpoint."""
     config = settings or get_settings()
 
     @asynccontextmanager
@@ -92,6 +117,9 @@ def create_app(
         state.streams = StreamManager(state.sessions, state.gpu, state.sender, config.auto_start_ceiling_usd)
         activity.announce_on(state.sessions, state.streams)
         recorder.start(state.sessions)
+        outside.start(config, load_templates(config.datasets_dir), outside_transport)
+        web.start(state.sessions, config.tavily_api_key.get_secret_value(), outside_transport)
+        exporter.start(config)
         state.health = Health(state.sessions, state.gpu, state.llm)
         state.heartbeat = Heartbeat(state.sessions, state.health, config.heartbeat_s)
         state.workflows = Engine(
@@ -102,6 +130,22 @@ def create_app(
             state.health,
             config.auto_start_ceiling_usd,
         )
+        rentals = connect_rentals(config, state.sessions)
+        rentals.cloud = cloud or rentals.cloud
+        state.own = Own(
+            state.sessions,
+            config,
+            rentals,
+            bucket or (Bucket.connect(config) if config.is_nebius_connected else None),
+            hub_http or httpx.AsyncClient(),
+            Lm(state.llm, Budget(config.token_spend_limit_usd_per_day)),
+            endpoint_http or httpx.AsyncClient(),
+        )
+        state.workflows.own = state.own
+        async with state.sessions() as session:
+            await state.own.lm.budget.load(session)
+        await rentals.reconcile(datetime.now(UTC))
+        await ready_made.seed(state.own)
         await state.workflows.recover()
 
         async def expire_demo_teams(now: datetime) -> None:
@@ -123,16 +167,24 @@ def create_app(
             expire_demo_teams,
             restore_idle_demos,
             state.workflows.due,
+            state.own.rentals.beat,
             state.sender.beat,
             forget_removed_contexts,
+            web.due,
         ]
         state.heartbeat.start()
         yield
         await state.heartbeat.stop()
         await state.workflows.close()
+        await state.own.close()
+        if state.own.rentals.cloud is not None and cloud is None:
+            await state.own.rentals.cloud.aclose()
         await state.streams.close()
         await state.sender.close()
+        await web.stop()
+        await outside.stop()
         await recorder.stop()
+        await exporter.stop()
         await state.llm.aclose()
         await state.gpu.aclose()
         await engine.dispose()
@@ -143,6 +195,7 @@ def create_app(
     app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
     app.state.auth_limiter = SlidingWindowLimiter(config.rate_limit_auth_per_15m)
     app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
+    app.state.ask_limiter = SlidingWindowLimiter(60, window_s=3600)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
     app.add_middleware(SameOrigin, allowed=origins)
     app.add_middleware(
@@ -164,6 +217,10 @@ def create_app(
         workshop.router,
         workflows.router,
         screens.router,
+        news.router,
+        own_ai.router,
+        hub.router,
+        spending.router,
     )
     for router in routers:
         app.include_router(router, prefix=API)

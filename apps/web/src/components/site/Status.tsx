@@ -18,7 +18,7 @@ export function Status() {
   return (
     <div className="flex flex-col gap-6">
       <ChartCard
-        height={CHART_HEIGHT.high}
+        height={CHART_HEIGHT.mid}
         waiting={parts.data ? null : { kind: "rows", rows: 4 }}
         empty={parts.data && rows.length === 0 ? "Each part gets a row here once it is checked." : null}
         words={{

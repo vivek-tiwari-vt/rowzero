@@ -23,14 +23,12 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from threadpoolctl import threadpool_limits
 from xgboost import XGBClassifier, XGBRegressor
 
-from app.schemas.gpu import FitPredictRequest
+from app.schemas.gpu import NVIDIA_ENGINES, FitPredictRequest
 from app.schemas.workshop import Family
 from app.services.gpu_client import GpuClient
 from app.services.workshop.pool import MAX_LEARN_ROWS, Task, plain
 
 SEED = 0
-# The worker's names for NVIDIA's model. Any other answer came from its simple stand-in.
-NVIDIA_ENGINES = frozenset({"kumo-tlp+kumo-tabular-large-cuda", "kumo-tabular-small-cpu"})
 # Both read a set of rows over HTTP at every answer; which one a model is called follows who answered.
 READERS: tuple[Family, ...] = ("nvidia_tabular", "stand_in")
 THREADS = 2

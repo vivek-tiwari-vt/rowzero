@@ -12,6 +12,7 @@ import httpx
 from openai import AsyncOpenAI, BadRequestError, OpenAIError
 
 from app.schemas.api import LlmUsage, TokenFactoryHealth
+from app.services.own_ai.prices import token_prices
 from app.services.tracing import recorder
 
 FAST_PRIORITY = ("nemotron-3-5-lightning", "nemotron*nano", "nemotron*flash", "nemotron*super")
@@ -154,7 +155,7 @@ class NebiusLLM:
         self.models: dict[str, str | None] = {"fast": None, "reasoning": None}
         self.connected = False
         self.prices = (0.0, 0.0)
-        """Dollars per million input and output tokens; 0 and 0 means not set."""
+        """For a model that is not on the price list: dollars per million tokens; 0 and 0 means not set."""
         self.client = (
             AsyncOpenAI(
                 api_key=api_key,
@@ -217,7 +218,9 @@ class NebiusLLM:
         json_schema: tuple[str, dict[str, Any]] | None = None,
         thinking: bool = False,
         max_tokens: int = 1024,
+        feature: str | None = None,
     ) -> Reply:
+        """`feature` is stored on the step, so that one feature's spending can be added up."""
         request: dict[str, Any] = {
             "model": self.model(role),
             "messages": messages,
@@ -236,6 +239,8 @@ class NebiusLLM:
             }
         with recorder.step("ai_call", part="ai") as step:
             step.set(model=request["model"], role=role)
+            if feature:
+                step.set(feature=feature)
             try:
                 try:
                     completion = await self.client.chat.completions.create(**request)
@@ -252,7 +257,7 @@ class NebiusLLM:
                 ) from error
             usage.calls += 1
             step.set(finish_reason=completion.choices[0].finish_reason)
-            self._count(step, usage, completion.usage)
+            self._count(step, usage, request["model"], completion.usage)
         message = completion.choices[0].message
         return Reply(
             text=reply_text(message.content),
@@ -284,7 +289,7 @@ class NebiusLLM:
                 held, thinking = "", False
                 async with chunks:
                     async for chunk in chunks:
-                        self._count(step, usage, chunk.usage)
+                        self._count(step, usage, model, chunk.usage)
                         if not chunk.choices:
                             continue
                         if reason := chunk.choices[0].finish_reason:
@@ -302,7 +307,7 @@ class NebiusLLM:
                     for_record=type(error).__name__,
                 ) from error
 
-    def _count(self, step: Any, usage: LlmUsage, reported: Any) -> None:
+    def _count(self, step: Any, usage: LlmUsage, model: str, reported: Any) -> None:
         if not reported:
             return
         sent = reported.prompt_tokens or 0
@@ -310,10 +315,45 @@ class NebiusLLM:
         usage.prompt_tokens += sent
         usage.completion_tokens += answered
         step.set(prompt_tokens=sent, completion_tokens=answered)
-        cost = token_cost(self.prices, sent, answered)
+        cost = token_cost(token_prices(model) or self.prices, sent, answered)
         if cost is not None:
             step.set(cost_usd=cost)
 
     async def aclose(self) -> None:
         if self.client is not None:
             await self.client.close()
+
+
+async def ask_own_model(
+    address: str, token: str, http: httpx.AsyncClient, prompt: str, question: str, max_tokens: int
+) -> str:
+    """One question to a trained model on our own endpoint at Nebius AI Cloud (spec 9.8).
+
+    `http` is the caller's to close. Raises `LlmUnavailable` while the endpoint does not answer.
+    """
+    client = AsyncOpenAI(
+        base_url=f"{address if '://' in address else 'http://' + address}/v1",
+        api_key=token,
+        http_client=http,
+        timeout=60,
+        max_retries=0,
+    )
+
+    async def send(*turns: tuple[str, str]) -> str:
+        reply = await client.chat.completions.create(
+            model="own",
+            messages=[{"role": role, "content": text} for role, text in turns],
+            temperature=0,
+            max_tokens=max_tokens,
+            extra_body=NO_THINKING,
+        )
+        return reply_text(reply.choices[0].message.content)
+
+    try:
+        try:
+            return await send(("system", prompt), ("user", question))
+        except BadRequestError:
+            # The rule of services/trainer/train.py for a chat template without a system turn.
+            return await send(("user", f"{prompt}\n\n{question}"))
+    except OpenAIError as error:
+        raise LlmUnavailable("The model's endpoint did not answer.", type(error).__name__) from None

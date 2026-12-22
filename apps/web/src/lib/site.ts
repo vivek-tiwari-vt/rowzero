@@ -105,6 +105,7 @@ const APPS: Record<ConnectedApp["state"], string> = {
   off: "Someone switched it off, so nothing goes to it.",
   needs_key: "It has no key or connection yet, so nothing goes to it.",
   failing: "It is connected, and the last calls did not work.",
+  stand_in: "A simple model answers in its place.",
 };
 const DELIVERIES: Record<Delivery["status"], string> = {
   waiting: "The message has not left yet.",
@@ -112,6 +113,7 @@ const DELIVERIES: Record<Delivery["status"], string> = {
   failed: "The app did not get it. A person may send it again.",
   unsure: "It may have arrived. It is never sent again by itself.",
   not_connected: "Nothing left, because the app is not connected.",
+  not_sent: "Nothing left: the order was not the demo's own, or the limit for this app was reached.",
 };
 
 const entries = <K extends string>(meanings: Record<K, string>, word: (key: K) => string): [string, string][] => (Object.keys(meanings) as K[]).map((key) => [word(key), meanings[key]]);

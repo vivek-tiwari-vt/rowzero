@@ -27,6 +27,10 @@ from app.services.workspaces import NotFound, get_decision, get_workspace
 router = APIRouter()
 
 Kinds = Annotated[list[ActivityKind] | None, Query()]
+# Postgres takes no NUL in text, so one in a query would be a 500 there and nowhere else.
+NO_NUL = r"^[^\x00]*$"
+Search = Annotated[str | None, Query(min_length=2, max_length=80, pattern=NO_NUL)]
+Slug = Annotated[str | None, Query(pattern=NO_NUL)]
 
 
 def in_utc(moment: datetime) -> datetime:
@@ -47,27 +51,29 @@ async def seen_workspace(session: AsyncSession, slug: str | None, who: Viewer) -
 async def activity_page(
     request: Request,
     who: Who,
-    workspace: str | None = None,
+    workspace: Slug = None,
     kind: Kinds = None,
     before: Moment | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    q: Search = None,
 ) -> ActivityPage:
     async with request.app.state.sessions() as session:
         business = await seen_workspace(session, workspace, who)
-        return await activity.page(session, who, limit, business, kind and tuple(kind), before)
+        return await activity.page(session, who, limit, business, kind and tuple(kind), before, q)
 
 
 @router.get("/activity.csv", response_class=Response)
 async def activity_csv(
     request: Request,
     who: Who,
-    workspace: str | None = None,
+    workspace: Slug = None,
     kind: Kinds = None,
     before: Moment | None = None,
+    q: Search = None,
 ) -> Response:
     async with request.app.state.sessions() as session:
         business = await seen_workspace(session, workspace, who)
-        text = await activity.as_csv(session, who, business, kind and tuple(kind), before)
+        text = await activity.as_csv(session, who, business, kind and tuple(kind), before, q)
     return Response(
         text,
         media_type="text/csv",
@@ -121,7 +127,7 @@ async def observe(
     request: Request,
     who: Who,
     hours: Annotated[int, Query(ge=1, le=168)] = 24,
-    workspace: str | None = None,
+    workspace: Slug = None,
 ) -> ObservabilityOverview:
     await recorder.flush()
     async with request.app.state.sessions() as session:

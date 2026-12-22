@@ -1,21 +1,12 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "seed_demo.py"
 spec = importlib.util.spec_from_file_location("seed_demo", SCRIPT)
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
-
-
-def decision(name: str, status: str = "awaiting_approval", action: bool = True, **extra) -> dict:
-    return {
-        "id": name,
-        "created_at": f"2026-01-01T00:00:{name}",
-        "execution_status": status,
-        "recommended_action": {"changes": {}} if action else None,
-        "predicted_class": "safe",
-        "ground_truth_label": None,
-    } | extra
 
 
 def test_sse_lines_become_events_across_blank_lines_and_crlf() -> None:
@@ -38,20 +29,43 @@ def test_a_block_without_an_event_name_is_dropped() -> None:
     assert list(seed.parse_sse(['data: {"a": 1}\n', "\n"])) == []
 
 
-def test_approval_takes_the_newest_waiting_decisions_with_an_action_up_to_six() -> None:
-    decisions = [decision(f"{i:02d}") for i in range(10)]
-    decisions += [
-        decision("50", status="approved"),
-        decision("51", action=False),
-        decision("52", "shadow_logged"),
+def waiting(count: int) -> list[dict]:
+    return [
+        {"id": f"d{i:03d}", "created_at": f"{i:03d}", "external_row_id": f"R{i}", "predicted_class": "fraud"}
+        for i in range(count)
     ]
-    chosen = [d["id"] for d in seed.decisions_to_approve(decisions, executed=0)]
-    assert chosen == ["52", "09", "08", "07", "06", "05"]
 
 
-def test_approval_is_skipped_once_six_are_executed() -> None:
-    assert seed.decisions_to_approve([decision("01")], executed=6) == []
-    assert len(seed.decisions_to_approve([decision("01")], executed=5)) == 1
+ENDINGS = {f"R{i}": ["fraud", "fine", "abuse"][i % 3] for i in range(100)}
+
+
+@pytest.mark.parametrize("count", [0, 5, 12, 13, 47, 100])
+def test_a_person_leaves_five_to_twelve_waiting_and_answers_what_truly_happened(count: int) -> None:
+    orders = waiting(count)
+    answers = seed.answers_for(orders, ENDINGS, ["fine"], "seed")
+    assert answers == seed.answers_for(list(reversed(orders)), ENDINGS, ["fine"], "seed")
+    if count <= 5:
+        assert answers == []
+        return
+    assert count - len(answers) == 5 if count <= 12 else 5 <= count - len(answers) <= 12
+    corrected = sum(label is not None for *_, label in answers)
+    assert corrected >= 3 or count < 47
+    assert len({decision for decision, *_ in answers}) == len(answers)
+    assert corrected <= 5
+    for decision, verb, label in answers:
+        ended = ENDINGS[f"R{int(decision[1:])}"]
+        assert verb == ("decline" if ended == "fine" else "approve")
+        assert label in (None, ended) and label != "fraud"
+
+
+@pytest.mark.parametrize("count", [6, 8, 12])
+def test_a_business_a_person_has_been_to_is_not_answered_again(count: int) -> None:
+    assert seed.answers_for(waiting(count), ENDINGS, ["fine"], "seed", answered_before=True) == []
+
+
+def test_another_seed_answers_other_orders() -> None:
+    first, second = (seed.answers_for(waiting(60), ENDINGS, ["fine"], s) for s in ("a", "b"))
+    assert first != second
 
 
 def test_only_budgets_without_a_stored_run_are_left() -> None:

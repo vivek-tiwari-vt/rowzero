@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -20,7 +21,7 @@ from app.services.deliveries import messages, switched
 from app.services.forensics_agent import decision_facts, investigate, sandbox_tables
 from app.services.forensics_sandbox import ForensicsSandbox
 from app.services.seeder import GENERATED
-from app.services.tracing import recorder
+from app.services.tracing import current_trace_id, recorder
 from app.services.vision import image_mime
 from app.services.workspaces import (
     active_policy,
@@ -73,7 +74,8 @@ async def decision_messages(decision_id: UUID, request: Request, who: Who) -> li
     """The exact text each app would get about this order's fix. Empty when the order has none."""
     async with request.app.state.sessions() as session:
         decision, workspace = await get_decision(session, decision_id, who)
-        return messages(decision, workspace, await switched(session, workspace))
+        on = await switched(session, workspace)
+        return await messages(session, decision, workspace, on, datetime.now(UTC))
 
 
 @router.post("/{decision_id}/feedback")
@@ -94,6 +96,7 @@ async def feedback(
             who,
             workspace,
             decision,
+            trace_id=current_trace_id(),
             problem=body.corrected_label,
             f1_before=lift.f1_before,
             f1_after=lift.f1_after,

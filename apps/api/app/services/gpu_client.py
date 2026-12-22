@@ -86,6 +86,8 @@ class GpuClient:
             tier.http.event_hooks["request"].append(add_trace_id)
         self.score_timeout_s = score_timeout_s
         self.clock = clock
+        # The engine that last answered for the orders; a workshop check never sets it.
+        self.engine: str | None = None
 
     async def _first_answering(self, call: Callable[[Tier], Any], cool_down: bool = True) -> tuple[Any, str]:
         now = self.clock()
@@ -112,6 +114,7 @@ class GpuClient:
         )
         synced = ContextSyncResponse.model_validate(checked(response).json())
         tier.synced[bundle.workspace_id] = (bundle_hash(bundle), synced.context_key)
+        self.engine = synced.engine_used
         recorder.add_step("model_compute", "model", synced.fit_ms, engine=synced.engine_used)
         return synced
 
@@ -135,6 +138,7 @@ class GpuClient:
                 continue
             scored = GPUBatchScoreResponse.model_validate(checked(response).json())
             recorder.add_step("model_compute", "model", scored.gpu_inference_ms, engine=scored.engine_used)
+            self.engine = scored.engine_used
             return scored
         raise AssertionError("unreachable")
 
@@ -193,7 +197,10 @@ class GpuClient:
         try:
             for answer in asked:
                 try:
-                    return await answer
+                    body = await answer
+                    # The first worker is asked even while another answers the orders.
+                    self.engine = self.engine or body.get("engine_used")
+                    return body
                 except (httpx.HTTPError, WorkerRejected, TimeoutError, OSError, ValueError) as error:
                     logger.warning("A GPU worker did not answer /health: %s", type(error).__name__)
             return None

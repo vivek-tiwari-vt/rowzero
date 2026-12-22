@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.entities import HealthSample
 from app.schemas.api import PreemptionDrill
+from app.schemas.apps import State
+from app.schemas.gpu import NVIDIA_ENGINES
 from app.schemas.record import PartOut, UptimeBar
 from app.services.access import Viewer
 from app.services.activity import record, utc
@@ -43,6 +45,17 @@ class Reading(NamedTuple):
 PROBE_SHARE = 0.9
 
 
+def engine_state(engine: str | None) -> State:
+    """What the model's answers say about which model it is."""
+    if engine is None:
+        return State("needs_key", "The model has not answered yet.")
+    if engine not in NVIDIA_ENGINES:
+        return State("stand_in", "A simple stand-in is running, not the NVIDIA model.")
+    if engine.endswith("cuda"):
+        return State("ready", "NVIDIA's table model answered, on a GPU.")
+    return State("ready", "NVIDIA's small table model answered, on a processor.")
+
+
 async def timed(part: str, question: Awaitable[bool | None]) -> Reading:
     """The answer True is running, False or no answer in time is down, None is not connected."""
     started = perf_counter()
@@ -65,6 +78,23 @@ class Health:
         self.gpu = gpu
         self.llm = llm
         self.ai: tuple[datetime, Reading] | None = None
+        # By part: whether a stored sample was ever up. Read once, then kept by the heartbeat.
+        self.worked: dict[str, bool] = {}
+
+    async def has_worked(self, session: AsyncSession, part: str) -> bool:
+        if part not in self.worked:
+            mine = (HealthSample.part == part, HealthSample.state.in_(UP))
+            self.worked[part] = (
+                await session.scalar(select(HealthSample.id).where(*mine).limit(1)) is not None
+            )
+        return self.worked[part]
+
+    async def shown(self, session: AsyncSession, part: str, state: str) -> str:
+        """A reading as people are told it: "down" is a part that worked and stopped, one that never
+        worked was never connected."""
+        if state in UP:
+            return state
+        return "down" if await self.has_worked(session, part) else "not_connected"
 
     async def check(self, now: datetime) -> list[Reading]:
         """Asks every part at once. Token Factory is asked at most once in ten minutes."""
@@ -130,7 +160,10 @@ class Health:
             else:
                 live = live or {reading.part: reading for reading in await self.check(now)}
                 last = live[part]
+            last = last._replace(state=await self.shown(session, part, last.state))
             detail = DETAIL[last.state]
+            if part == "model" and last.state in UP and self.gpu.engine:
+                detail = engine_state(self.gpu.engine)[1]
             if part == "storage" and last.state in UP:
                 # The worker only says which store is set up; nothing reads or writes it for this check.
                 detail = "Set up on the model worker, not checked by itself"

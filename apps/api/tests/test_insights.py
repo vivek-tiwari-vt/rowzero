@@ -14,8 +14,9 @@ from sqlalchemy import select, update
 
 from app.models.entities import AnchorRow, StreamDecision, Workspace, WorkspaceRow
 from app.schemas.seed import SeedTemplate
-from app.services.insights import FINE, Order, problem_of, summarise, usual_values
+from app.services.insights import FINE, Order, insights, problem_of, summarise, usual_values
 from app.services.scoring import next_decided_at
+from app.services.workshop.pool import collect
 from app.services.workspaces import EXECUTED, active_policy
 from conftest import Api
 
@@ -357,3 +358,55 @@ async def test_two_thousand_orders(api: Api) -> None:
     reply = await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")
     print(f"\ninsights over 2,000 orders: {(time.perf_counter() - started) * 1000:.0f} ms")  # noqa: T201
     assert reply.status_code == 200 and reply.json()["orders"] == 2000
+
+
+async def test_an_ending_counts_once_the_order_is_a_day_old_or_a_person_answered(api: Api) -> None:
+    for _ in range(12):
+        await api.app.state.streams.step(FINTECH)
+    newest = (await api.client.get(f"{V1}/workspaces/{FINTECH}/decisions")).json()["decisions"][0]
+    answer = {"corrected_label": "legitimate"}
+
+    async def known() -> tuple[int, int]:
+        figures = (await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")).json()
+        return figures["known_outcomes"], sum(bin["known"] for bin in figures["certainty"])
+
+    assert await known() == (0, 0)
+    assert (await api.client.post(f"{V1}/decisions/{newest['id']}/feedback", json=answer)).status_code == 200
+    assert await known() == (1, 1)
+
+    async with api.app.state.sessions() as session:
+        await session.execute(update(StreamDecision).values(created_at=datetime.now(UTC) - timedelta(days=2)))
+        await session.commit()
+    assert await known() == (12, 12)
+
+    # A business with no endings at all: only what a person said is known, and nothing is right or wrong.
+    async with api.app.state.sessions() as session:
+        await session.execute(update(WorkspaceRow).values(ground_truth_label=None))
+        await session.execute(update(StreamDecision).values(ground_truth_label=None))
+        await session.commit()
+    figures = (await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")).json()
+    assert figures["known_outcomes"] == 0
+    assert all(bin["known"] == 0 and bin["right"] is None for bin in figures["certainty"])
+
+
+async def test_an_ending_is_known_from_one_day_on_and_only_for_the_row_itself(api: Api) -> None:
+    for _ in range(3):
+        await api.app.state.streams.step(FINTECH)
+    now = datetime(2026, 3, 10, 12, tzinfo=UTC)
+    day = timedelta(days=1)
+    async with api.app.state.sessions() as session:
+        young, old, other = await session.scalars(
+            select(StreamDecision).order_by(StreamDecision.external_row_id)
+        )
+        young.created_at, old.created_at = now - day + timedelta(minutes=1), now - day - timedelta(minutes=1)
+        # Checked by hand under a replayed order's name, with other values: another order.
+        other.created_at, other.masked_payload = old.created_at, other.masked_payload | {"hand": "checked"}
+        await session.commit()
+        workspace = await session.scalar(select(Workspace).where(Workspace.slug == FINTECH))
+        assert (await insights(session, workspace, now)).known_outcomes == 1
+        assert (await insights(session, workspace, now + day)).known_outcomes == 2
+        collected = await collect(session, workspace, await active_policy(session, workspace))
+        stored = dict((await session.execute(select(WorkspaceRow.id, WorkspaceRow.external_row_id))).all())
+    learned = {stored.get(uuid.UUID(r.source_id)) for r in collected.rows if r.origin == "known_outcome"}
+    assert {young.external_row_id, old.external_row_id} <= learned
+    assert other.external_row_id not in learned

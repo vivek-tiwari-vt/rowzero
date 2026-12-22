@@ -1,6 +1,6 @@
 "use client";
 
-import { CHART_HEIGHT, edgeOf, type Format, type ShapeBin } from "@/lib/charts";
+import { CHAR, CHART_HEIGHT, edgeOf, type Format, type ShapeBin } from "@/lib/charts";
 import { formatAs, formatTicks } from "@/lib/format";
 import { stepPath } from "@/lib/paths";
 import { fitLabels, linear, niceScale } from "@/lib/scale";
@@ -10,7 +10,6 @@ import { Plot } from "./Plot";
 
 const TOP = 8;
 const BOTTOM = 24;
-const CHAR = 7;
 
 interface Props {
   bins: readonly ShapeBin[];
@@ -24,7 +23,7 @@ interface Props {
 export function ShapePair({ bins, aLabel, bLabel, format = "count", height = CHART_HEIGHT.low }: Props) {
   const scale = niceScale(bins.flatMap((bin) => [bin.a, bin.b]), { zero: true, whole: format === "count" });
   const texts = formatTicks(format, scale.ticks);
-  const left = 8 + CHAR * Math.max(...texts.map((text) => text.length));
+  const left = 12 + CHAR.micro * Math.max(...texts.map((text) => text.length));
   const y = linear(scale.domain, [height - BOTTOM, TOP]);
 
   return (
@@ -61,7 +60,7 @@ export function ShapePair({ bins, aLabel, bLabel, format = "count", height = CHA
                   style={{ left: left + index * step, width: step, top: TOP, bottom: BOTTOM }}
                 />
               ))}
-              {fitLabels(bins.map((_, index) => left + (index + 0.5) * step), bins.map((bin) => Math.min(width, bin.label.length * CHAR)), 0, width).map(({ index, at }) => (
+              {fitLabels(bins.map((_, index) => left + (index + 0.5) * step), bins.map((bin) => Math.min(width, bin.label.length * CHAR.micro)), 0, width).map(({ index, at }) => (
                 <span key={index} aria-hidden className="absolute bottom-0 w-max -translate-x-1/2 truncate" style={{ left: at, maxWidth: width }}>
                   {bins[index].label}
                 </span>

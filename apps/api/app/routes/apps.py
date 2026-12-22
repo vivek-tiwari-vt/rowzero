@@ -14,6 +14,8 @@ from app.services import deliveries
 from app.services.activity import record, utc
 from app.services.connectors import SENDERS
 from app.services.connectors.status import apps_of
+from app.services.trace_export import exporter
+from app.services.web_research import web
 from app.services.workspaces import Conflict, NotFound, get_owned, get_workspace
 
 RECENT = 100
@@ -23,7 +25,15 @@ router = APIRouter()
 async def listed(request: Request, session, workspace) -> list[AppOut]:
     state = request.app.state
     parts = await state.health.parts(session, datetime.now(UTC))
-    return await apps_of(session, workspace, parts, state.settings.nebius_project_id)
+    return await apps_of(
+        session,
+        workspace,
+        parts,
+        state.settings.nebius_project_id,
+        state.gpu.engine,
+        await web.state(session, workspace),
+        exporter.state(),
+    )
 
 
 @router.get("/workspaces/{slug}/apps")

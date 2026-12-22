@@ -13,7 +13,7 @@ import { formatAs } from "@/lib/format";
 import { dayTime } from "@/lib/when";
 import { LastSent } from "./LastSent";
 
-const TONE = { ready: "safe", off: "muted", needs_key: "muted", failing: "critical" } as const;
+const TONE = { ready: "safe", off: "muted", needs_key: "muted", failing: "critical", stand_in: "muted" } as const;
 
 interface Props {
   slug: string;
@@ -33,7 +33,7 @@ export const AppRow = memo(function AppRow({ slug, app, last, would, example, ca
   const flip = useSwitchApp(slug, reload);
   const info = appInfo(app.app);
   const maySwitch = can?.includes("connect_apps") ?? false;
-  const why = app.state === "needs_key" ? (info.connect ?? app.detail) : app.state === "failing" ? app.detail : null;
+  const why = app.state === "needs_key" ? (info.connect ?? app.detail) : app.state === "failing" || app.state === "stand_in" ? app.detail : null;
   const used = app.last_used_at ? `Sent ${formatAs("count", app.sent)}, failed ${formatAs("count", app.failed)}. Last used ${dayTime(app.last_used_at)}.` : null;
 
   return (

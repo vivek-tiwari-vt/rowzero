@@ -10,7 +10,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -39,7 +39,7 @@ from app.services.context_bundle import feature_kinds
 from app.services.gpu_client import GpuClient
 from app.services.observability import CHUNK, percentile
 from app.services.scoring import Meter, sweep
-from app.services.workspaces import EXECUTED, NO_ACTION, active_policy
+from app.services.workspaces import EXECUTED, NO_ACTION, active_policy, ending
 
 FINE = "fine"
 NOT_GIVEN = "not given"
@@ -47,6 +47,8 @@ BATCHES = 24
 CERTAINTY_EDGES = [step / 10 for step in range(11)]
 # A stored amount is read as at most this, so that sums and averages of guests' orders cannot overflow.
 MOST_USD = 1e12
+# Until an order is this old, nobody knows how it ended unless a person has said.
+ENDS_AFTER = timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -97,7 +99,7 @@ def priced_within(fix: dict[str, Any] | None) -> dict[str, Any] | None:
     return fix and fix | {name: bounded(fix[name]) for name in ("delta_ev_usd", "total_cost_usd")}
 
 
-def as_orders(rows: list[Any]) -> list[Order]:
+def as_orders(rows: list[Any], replayed: dict[str, Any], now: datetime) -> list[Order]:
     return [
         Order(
             decision_id=row.id,
@@ -115,14 +117,19 @@ def as_orders(rows: list[Any]) -> list[Order]:
             check_ms=row.gpu_latency_ms,
             best_fix=priced_within(row.recommended_action),
             executed_action=priced_within(row.executed_action),
-            truth=row.ground_truth_label,
+            truth=ending(
+                row.ground_truth_label,
+                row.external_row_id,
+                row.masked_payload,
+                replayed if utc(row.created_at) <= now - ENDS_AFTER else {},
+            ),
             values=row.masked_payload,
         )
         for row in rows
     ]
 
 
-async def orders_of(session: AsyncSession, workspace: Workspace) -> list[Order]:
+async def orders_of(session: AsyncSession, workspace: Workspace, now: datetime | None = None) -> list[Order]:
     """Every stored decision of the business, oldest first. Other requests run between its chunks."""
     query = (
         select(
@@ -151,7 +158,20 @@ async def orders_of(session: AsyncSession, workspace: Workspace) -> list[Order]:
     async for chunk in stored.partitions():
         rows.extend(chunk)
         await asyncio.sleep(0)
-    return await asyncio.to_thread(as_orders, rows)
+    now = now or datetime.now(UTC)
+    replayed = {}
+    # The stored rows are read only when some order is old enough to have an ending and nobody gave one.
+    if any(row.ground_truth_label is None and utc(row.created_at) <= now - ENDS_AFTER for row in rows):
+        endings = await session.stream(
+            select(WorkspaceRow.external_row_id, WorkspaceRow.ground_truth_label, WorkspaceRow.masked_payload)
+            .where(WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.split == "stream")
+            .order_by(WorkspaceRow.position)
+            .execution_options(yield_per=CHUNK)
+        )
+        async for chunk in endings.partitions():
+            replayed.update((row.external_row_id, row) for row in chunk)
+            await asyncio.sleep(0)
+    return await asyncio.to_thread(as_orders, rows, replayed, now)
 
 
 def money(amounts: Iterable[float]) -> float:
@@ -394,8 +414,8 @@ def summarise(orders: list[Order], columns: dict[str, str], usual: list[UsualVal
     )
 
 
-async def insights(session: AsyncSession, workspace: Workspace) -> Insights:
-    orders = await orders_of(session, workspace)
+async def insights(session: AsyncSession, workspace: Workspace, now: datetime | None = None) -> Insights:
+    orders = await orders_of(session, workspace, now)
     policy = await active_policy(session, workspace)
     columns = feature_kinds(workspace, policy)
     usual = [shape for shape, _ in await usual_in(session, workspace, policy)] if orders else []

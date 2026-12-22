@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.entities import HealthSample, Span
+from app.models.entities import HealthSample, OutsideCall, Span
 from app.services.access import SYSTEM
 from app.services.activity import record
 from app.services.health import UP, Health, Reading
@@ -17,6 +17,7 @@ from app.services.health import UP, Health, Reading
 SPAN_DAYS = 7
 SPAN_ROWS = 50_000
 SAMPLE_DAYS = 30
+CALL_DAYS = 31
 # Rounds kept while the database cannot be written: a day of them.
 UNWRITTEN_ROUNDS = 24 * 60
 Job = Callable[[datetime], Awaitable[object]]
@@ -62,8 +63,11 @@ class Heartbeat:
                         change = "part_down"
                     elif before == "down" and reading.state in UP:
                         change = "part_up"
-                    if change:
+                    # A part that never answered was never connected: it neither stops nor comes back.
+                    if change and await self.health.has_worked(session, reading.part):
                         record(session, change, SYSTEM, part=reading.part).created_at = at
+                    if reading.state in UP:
+                        self.health.worked[reading.part] = True
                     session.add(HealthSample(created_at=at, **reading._asdict()))
             await session.commit()
         self.unwritten.clear()
@@ -78,6 +82,9 @@ class Heartbeat:
                 await session.execute(delete(Span).where(Span.started_at < oldest_kept))
             await session.execute(
                 delete(HealthSample).where(HealthSample.created_at < now - timedelta(days=SAMPLE_DAYS))
+            )
+            await session.execute(
+                delete(OutsideCall).where(OutsideCall.created_at < now - timedelta(days=CALL_DAYS))
             )
             await session.commit()
 

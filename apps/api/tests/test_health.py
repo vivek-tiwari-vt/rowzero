@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -12,6 +13,7 @@ from app.models.entities import Activity, HealthSample, Span
 from app.services import health as health_checks
 from app.services import heartbeat
 from app.services.gpu_client import Tier
+from app.services.workflows.health_round import check_parts
 from tests.conftest import Api, ScriptedTokenFactory
 
 V1 = "/api/v1"
@@ -246,3 +248,35 @@ async def test_storage_is_not_said_to_answer_when_nobody_asked_it(api: Api) -> N
     parts = (await api.client.get(f"{V1}/parts")).json()
     storage = next(part for part in parts if part["part"] == "storage")
     assert storage["state"] == "running" and "Answering" not in storage["detail"]
+
+
+async def test_a_part_that_never_answered_is_not_connected_and_no_news(api: Api) -> None:
+    beat = api.app.state.heartbeat.beat
+    worker = api.app.state.gpu.tiers[0]
+    send = worker.http.send
+
+    async def unreachable(*args: object, **kwargs: object) -> None:
+        raise httpx.ConnectError("unreachable")
+
+    async def model() -> str:
+        parts = (await api.client.get(f"{V1}/parts")).json()
+        return next(p["state"] for p in parts if p["part"] == "model")
+
+    now = datetime.now(UTC)
+    worker.http.send = unreachable
+    assert await model() == "not_connected"
+    await beat(now - timedelta(minutes=3))
+    await beat(now - timedelta(minutes=2))
+    assert await model() == "not_connected"
+    # The round people start by hand gives the same answer as the parts page.
+    round_context = SimpleNamespace(engine=api.app.state.workflows)
+    assert (await check_parts(round_context))["parts"]["model"] == "not_connected"
+    worker.http.send = send
+    await beat(now - timedelta(minutes=1))
+    assert await model() == "running"
+    async with api.app.state.sessions() as session:
+        lines = await session.scalars(select(Activity.kind))
+        assert not [kind for kind in lines if kind.startswith("part_")]
+    worker.http.send = unreachable
+    await beat(now)
+    assert await model() == "down"

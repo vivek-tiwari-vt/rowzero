@@ -33,11 +33,12 @@ export const NOTIFY_KINDS = [
   "gpu_started",
   "gpu_stopped",
   "gpu_limit_reached",
+  "page_found",
 ] as const satisfies readonly ActivityKind[];
 
 /** The account page's five names for them. Every kind that rings is in exactly one. */
 export const NOTIFY_GROUPS: ReadonlyArray<{ name: string; kinds: ReadonlyArray<(typeof NOTIFY_KINDS)[number]> }> = [
-  { name: "Orders and fixes", kinds: ["approval_needed", "fix_started", "correction_learned", "delivery_failed", "business_added", "workflow_finished", "workflow_failed", "workflow_needs_you"] },
+  { name: "Orders and fixes", kinds: ["approval_needed", "fix_started", "correction_learned", "delivery_failed", "business_added", "page_found", "workflow_finished", "workflow_failed", "workflow_needs_you"] },
   { name: "Models", kinds: ["model_went_live", "score_dropped", "benchmark_run"] },
   { name: "Your own AI", kinds: ["own_ai_opened", "own_ai_blocked"] },
   { name: "Money", kinds: ["gpu_started", "gpu_stopped", "gpu_limit_reached"] },
@@ -101,6 +102,9 @@ const KINDS: Record<ActivityKind, Words> = {
   delivery_sent: { name: "An app was told", tone: "muted", page: "/app/apps", say: (f) => `Sent to ${f.app}` },
   delivery_failed: { name: "Sending to an app failed", tone: "critical", page: "/app/apps", say: (f) => `Could not send to ${f.app}` },
   delivery_not_connected: { name: "An app is not connected", tone: "muted", page: "/app/apps", say: (f) => `Not sent: ${f.app} is not connected` },
+  delivery_not_sent: { name: "A message was held back", tone: "muted", page: "/app/apps", say: (f) => `Not sent to ${f.app}: it was held back` },
+  page_found: { name: "An official page was found", tone: "muted", page: "/app/automations", say: (f) => `Found an official page${f.problem ? ` about: ${f.problem}` : ""}` },
+  suggestion_refused: { name: "A suggested rule was refused", tone: "muted", page: "/app/automations", say: (f) => `${f.who} said no to a suggested rule` },
   automation_added: { name: "A rule was added", tone: "muted", page: "/app/automations", say: (f) => `${f.who} added a rule` },
   automation_changed: { name: "A rule was changed", tone: "muted", page: "/app/automations", say: (f) => `${f.who} changed the rules` },
   automation_removed: { name: "A rule was removed", tone: "muted", page: "/app/automations", say: (f) => `${f.who} removed a rule` },
@@ -118,7 +122,9 @@ const KINDS: Record<ActivityKind, Words> = {
   benchmark_run: { name: "A comparison with other tools finished", tone: "safe", page: "/app/proof", say: () => "The comparison with other tools finished" },
   recovery_drill: { name: "A recovery drill ran", tone: "muted", page: "/app/proof", say: () => "A drill checked that it recovers when a machine is lost" },
   investigation_run: { name: "An order was investigated", tone: "muted", page: "/app/record", say: (f) => `${f.who} had ${f.a} looked into` },
+  screen_written: { name: "A screen was written", tone: "muted", page: "/app/ask", say: (f) => `${f.who} had a screen written` },
   screen_saved: { name: "A screen was saved", tone: "muted", page: "/app/ask", say: (f) => `${f.who} saved a screen` },
+  screen_deleted: { name: "A screen was deleted", tone: "muted", page: "/app/ask", say: (f) => `${f.who} deleted a screen` },
   signed_up: { name: "An account was created", tone: "muted", page: "/app/team", say: (f) => `${f.who} created an account` },
   signed_in: { name: "Someone signed in", tone: "muted", page: "/app/account", say: (f) => `${f.who} signed in` },
   sign_in_failed: { name: "A sign-in failed", tone: "critical", page: "/app/account", say: () => "A sign-in with a wrong password was refused" },

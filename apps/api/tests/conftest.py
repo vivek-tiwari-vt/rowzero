@@ -132,6 +132,10 @@ def token_factory() -> ScriptedTokenFactory:
     return ScriptedTokenFactory()
 
 
+def no_internet(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("Tests never use the network.")
+
+
 @dataclass
 class Api:
     client: httpx.AsyncClient
@@ -139,8 +143,16 @@ class Api:
 
 
 @asynccontextmanager
-async def running(settings: Settings, gpu: GpuClient, llm: NebiusLLM | None = None) -> AsyncIterator[Api]:
-    app = create_app(settings, gpu=gpu, llm=llm)
+async def running(
+    settings: Settings,
+    gpu: GpuClient,
+    llm: NebiusLLM | None = None,
+    outside: httpx.AsyncBaseTransport | None = None,
+    **own_ai: Any,
+) -> AsyncIterator[Api]:
+    """`own_ai` are the stand-ins `create_app` takes. Without one, Hugging Face does not answer."""
+    own_ai.setdefault("hub_http", httpx.AsyncClient(transport=httpx.MockTransport(no_internet)))
+    app = create_app(settings, gpu=gpu, llm=llm, outside_transport=outside, **own_ai)
     transport = httpx.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),

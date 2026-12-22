@@ -292,7 +292,8 @@ async def test_workflows_start_after_corrections_after_orders_and_every_few_hour
     listed = (await api.client.get(f"{BASE}/workflow-runs")).json()
     await answer(api, listed[0], go=False)
     await beat(now)
-    assert (await runs())[-1] == ("clear_queue", "orders")
+    # Both began at the same `now`, so their order says nothing.
+    assert sorted(await runs()) == [("clear_queue", "orders"), ("improve_models", "corrections")]
 
     mine = await api.client.post(
         f"{V1}/workspaces",

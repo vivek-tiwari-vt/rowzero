@@ -6,6 +6,8 @@ from pydantic import Field
 
 from app.schemas.profile import Contract
 
+# The engine names that are NVIDIA's models (services/gpu_worker/contracts.py). Any other name is the stand-in.
+NVIDIA_ENGINES = frozenset({"kumo-tlp+kumo-tabular-large-cuda", "kumo-tabular-small-cpu"})
 MAX_CLASSES = 10
 MAX_ROWS = 128
 MIN_ANCHORS = 2

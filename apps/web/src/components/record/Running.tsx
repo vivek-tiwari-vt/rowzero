@@ -22,7 +22,7 @@ export const Running = memo(function Running({ changed }: { changed: string }) {
         <LoadError error={parts.error} onRetry={parts.reload} />
       ) : (
         <ChartCard
-          height={CHART_HEIGHT.high}
+          height={CHART_HEIGHT.mid}
           waiting={parts.data ? null : { kind: "rows", rows: 4 }}
           empty={parts.data && rows.length === 0 ? "Each part gets a row here once it is checked." : null}
           words={{
