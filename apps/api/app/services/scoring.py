@@ -1,4 +1,3 @@
-import json
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -15,12 +14,9 @@ from app.schemas.gpu import MAX_ROWS, GPUBatchScoreResponse, GPUContextBundle, G
 from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.counterfactual import candidates, priced, rank
 from app.services.gpu_client import GpuClient
-from app.services.profiler import redact_row
+from app.services.profiler import MAX_ROW_BYTES, redact_row, row_bytes
 from app.services.tracing import recorder
 from app.services.workspaces import Rejected
-
-# One order of a business, as it is stored.
-MAX_ROW_BYTES = 20_000
 
 
 @dataclass
@@ -100,7 +96,7 @@ def known_values(row: dict, workspace: Workspace) -> dict:
     """The row's values in the business's own columns. Refused when they are more than one order holds."""
     columns = SchemaProfile.model_validate(workspace.schema_profile).columns
     known = {column.name: row[column.name] for column in columns if column.name in row}
-    if len(json.dumps(known)) > MAX_ROW_BYTES:
+    if row_bytes(known) > MAX_ROW_BYTES:
         raise Rejected(f"An order can hold at most {MAX_ROW_BYTES // 1000} KB.")
     return known
 

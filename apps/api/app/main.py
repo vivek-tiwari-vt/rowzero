@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,7 +37,7 @@ from app.routes import (
     workshop,
     workspaces,
 )
-from app.routes.deps import BodyLimit, RateLimited, SameOrigin
+from app.routes.deps import BodyLimit, RateLimited, SameOrigin, note_visit
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
@@ -56,6 +56,7 @@ from app.services.own_ai.instructions import Lm
 from app.services.own_ai.rentals import Cloud
 from app.services.own_ai.rentals import connect as connect_rentals
 from app.services.own_ai.store import Own
+from app.services.profiler import TablesBusy
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.restore import restore_idle
 from app.services.seeder import GENERATED, load_templates, seed_if_empty
@@ -68,9 +69,11 @@ from app.services.workspaces import Conflict, NotFound, Rejected
 
 API = "/api/v1"
 SCREENS_PER_15M = 20
+NEW_BUSINESSES_PER_DAY = 30
 logger = logging.getLogger(__name__)
 STATUS = {
     SignInFailed: 401,
+    TablesBusy: 503,
     Forbidden: 403,
     NotFound: 404,
     Conflict: 409,
@@ -232,6 +235,7 @@ def create_app(
     app.state.forensics_limiter = SlidingWindowLimiter(config.rate_limit_forensics_per_15m)
     app.state.auth_limiter = SlidingWindowLimiter(config.rate_limit_auth_per_15m)
     app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
+    app.state.new_business_limiter = SlidingWindowLimiter(NEW_BUSINESSES_PER_DAY, window_s=86400)
     app.state.ask_limiter = SlidingWindowLimiter(60, window_s=3600)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
     app.add_middleware(BodyLimit)
@@ -261,7 +265,7 @@ def create_app(
         spending.router,
     )
     for router in routers:
-        app.include_router(router, prefix=API)
+        app.include_router(router, prefix=API, dependencies=[Depends(note_visit)])
     for folder in ("evidence", "connect_samples"):
         app.mount(
             f"{API}/assets/{folder}",

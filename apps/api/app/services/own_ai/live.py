@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.entities import OwnAi, OwnExample, OwnModel, Rental, Workspace
 from app.schemas.own_ai import Ask, AskOut, OwnAiCard, Thumbs
 from app.services.access import Forbidden, Viewer, require
+from app.services.idle_businesses import opened
 from app.services.nebius_llm import LlmUnavailable, ask_own_model
 from app.services.own_ai import examples, store, ways
 from app.services.own_ai.hub import licence_use
@@ -320,9 +321,15 @@ async def _open(session: AsyncSession, slug: str) -> tuple[OwnAi, OwnModel]:
     return own, live
 
 
+async def _used(own_ai: Own, own: OwnAi) -> None:
+    """A business whose open AI people use is not an idle one."""
+    await opened(own_ai.sessions, datetime.now(UTC), Workspace.id == own.workspace_id)
+
+
 async def card(own_ai: Own, slug: str) -> OwnAiCard:
     async with own_ai.sessions() as session:
         own, live = await _open(session, slug)
+        await _used(own_ai, own)
         exam = live.results["exam"]
         return OwnAiCard(
             slug=own.slug,
@@ -365,6 +372,7 @@ async def ask(own_ai: Own, slug: str, body: Ask, key: str | None) -> AskOut:
         if key is not None:
             check_key(own, key)
         rental = await store.endpoint_of(session, live.id) if live.way == "trained" else None
+    await _used(own_ai, own)
     chances, clear = None, True
     if live.way == "simple":
         model = await _simple(own_ai, live)

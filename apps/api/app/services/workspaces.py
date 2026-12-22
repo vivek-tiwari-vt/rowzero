@@ -365,3 +365,24 @@ def ending(answered: str | None, order: str, payload: dict, replayed: dict[str, 
         return answered
     row = replayed.get(order)
     return row.ground_truth_label if row and row.masked_payload == payload else None
+
+
+def owned_by(who: Viewer) -> dict[str, object]:
+    """The owner columns of what `who` adds."""
+    if who.team is not None:
+        return {"owner_team_id": who.team.id}
+    return {"owner_guest_hash": who.guest_hash}
+
+
+async def check_held(
+    session: AsyncSession, model: type[Workspace] | type[OwnAi], who: Viewer, most: int, refusal: str
+) -> None:
+    """Raises Rejected when the owner of `who` holds more than `most` of `model`, counting what this
+    transaction added: flush first. Requests made at the same time are then counted one after another."""
+    owner = owned_by(who)
+    # SQLite lets one transaction write at a time; Postgres needs to be told.
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(str(owner)))))
+    mine = [getattr(model, name) == value for name, value in owner.items()]
+    if await session.scalar(select(func.count()).select_from(model).where(*mine)) > most:
+        raise Rejected(refusal)

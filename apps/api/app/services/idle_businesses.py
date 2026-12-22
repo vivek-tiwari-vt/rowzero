@@ -3,9 +3,8 @@
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import datetime, timedelta
-from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,11 +20,17 @@ IDLE_DAYS = 14
 # A visit is stored again only after this long, so that reading a page rarely writes.
 SEEN_EVERY = timedelta(hours=1)
 EndWork = Callable[[str], Awaitable[None]]
+GUESTS = (Workspace.owner_guest_hash.is_not(None), Workspace.owner_team_id.is_(None))
 
 
-async def opened(sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, now: datetime) -> None:
-    """Notes that a guest's own business was opened."""
+async def opened(
+    sessions: async_sessionmaker[AsyncSession], now: datetime, *which: ColumnElement[bool]
+) -> None:
+    """Notes that the business `which` names was opened or used, if it is a guest's own."""
     async with sessions() as session:
+        workspace_id = await session.scalar(select(Workspace.id).where(*GUESTS, *which))
+        if workspace_id is None:
+            return
         visit = await session.scalar(select(GuestVisit).where(GuestVisit.workspace_id == workspace_id))
         if visit is None:
             session.add(GuestVisit(workspace_id=workspace_id, seen_at=now))
@@ -63,18 +68,20 @@ async def remove_business(
 async def remove_idle(own: Own, engine, gpu: GpuClient, end_work: EndWork, now: datetime) -> None:
     cutoff = now - timedelta(days=IDLE_DAYS)
     async with own.sessions() as session:
-        guests = select(Workspace).where(
-            Workspace.owner_guest_hash.is_not(None), Workspace.owner_team_id.is_(None)
-        )
-        for workspace in list(await session.scalars(guests)):
+        for workspace in list(await session.scalars(select(Workspace).where(*GUESTS))):
             seen = await session.scalar(
                 select(GuestVisit.seen_at).where(GuestVisit.workspace_id == workspace.id)
             )
+            if seen is None:
+                # Added before visits were stored: its 14 days start now.
+                session.add(GuestVisit(workspace_id=workspace.id, seen_at=now))
+                await session.commit()
+                continue
             # What the product does by itself is not somebody changing the business.
             changed = await session.scalar(
                 select(func.max(Activity.created_at)).where(
                     Activity.workspace_id == workspace.id, Activity.actor_kind != "system"
                 )
             )
-            if max(utc(at) for at in (workspace.created_at, seen, changed) if at) < cutoff:
+            if max(utc(at) for at in (seen, changed) if at) < cutoff:
                 await remove_business(own, engine, gpu, end_work, session, SYSTEM, workspace)
