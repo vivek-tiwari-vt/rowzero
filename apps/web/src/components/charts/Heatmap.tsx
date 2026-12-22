@@ -38,7 +38,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
     <Plot>
       {(width, tips) => {
         const named = 16 + CHAR * Math.max(0, ...rows.map((row) => row.label.length));
-        const labelWidth = Math.min(Math.ceil(width * 0.35), named);
+        const labelWidth = Math.min(Math.ceil(width * 0.3), named);
         const room = (width - labelWidth) / Math.max(1, columns.length);
         const gap = 2;
         const cellWidth = room - gap;
@@ -46,7 +46,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
         // Square where there is room, between 20 and 32 px; a given height is shared by the rows.
         // Cells stretch to their row, which a wrapped name makes taller, so the gaps stay 2 px.
         const size = height ? { minHeight: Math.round(Math.min(56, Math.max(20, height / Math.max(1, rows.length)))) } : { aspectRatio: "1", minHeight: 20, maxHeight: 32 };
-        const template = { gridTemplateColumns: `min(35%, ${named}px) repeat(${columns.length}, minmax(0, 1fr))`, columnGap: gap };
+        const template = { gridTemplateColumns: `min(30%, ${named}px) repeat(${columns.length}, minmax(0, 1fr))`, columnGap: gap };
         const centers = columns.map((_, index) => labelWidth + (index + 0.5) * room);
         const widths = columns.map((name) => name.length * CHAR);
         const printed = new Map(fitLabels(centers, widths, 0, width, 4).map(({ index, at }) => [index, at]));
@@ -55,7 +55,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
             <div className={cn("flex flex-col", !each && "draw-x")} style={{ rowGap: 2 }}>
               {rows.map((row, r) => (
                     <div key={row.id} className="grid" style={template}>
-                      <span className={cn("line-clamp-2 self-center break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
+                      <span className={cn("line-clamp-2 self-center text-balance break-words pr-2 text-right text-micro", over?.row === r ? "font-medium text-primary" : "text-muted")}>{row.label}</span>
                       {columns.map((column, c) => {
                         const cell = row.cells[c] ?? { value: null };
                         const step = rampStep(cell.value, domain);
@@ -85,7 +85,7 @@ export function Heatmap({ columns, rows, ramp, showValues = true, format, height
                 <div aria-hidden className="grid items-start text-center text-micro text-muted" style={template}>
                   <span />
                   {columns.map((column, c) => (
-                    <span key={c} className={cn("line-clamp-3 hyphens-auto break-words", over?.column === c && "font-medium text-primary")}>
+                    <span key={c} className={cn("-mx-0.5 line-clamp-3 hyphens-auto break-words", over?.column === c && "font-medium text-primary")}>
                       {column}
                     </span>
                   ))}

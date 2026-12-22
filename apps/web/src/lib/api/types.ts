@@ -153,3 +153,8 @@ export type Credit = Schemas["Credit"];
 // What the web search found
 export type NewsFind = Schemas["FindOut"];
 export type Lookup = Schemas["LookupOut"];
+
+// Ask for a screen
+export type ScreenOut = Schemas["ScreenOut"];
+export type ScreenCreate = Schemas["ScreenCreate"];
+export type QueryResult = Schemas["QueryResult"];

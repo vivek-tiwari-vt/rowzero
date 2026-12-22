@@ -598,3 +598,10 @@ async def test_a_team_sees_and_deletes_only_its_own_screens(api: Api) -> None:
         assert [s["id"] for s in (await second.get(f"{DEMO}/screens")).json()] == [theirs]
         assert (await second.delete(f"{V1}/screens/{mine}")).status_code == 404
         assert (await first.delete(f"{V1}/screens/{mine}")).status_code == 204
+
+
+def test_the_prepared_screens_and_the_chart_builder_pass_the_check() -> None:
+    """The file is written by apps/web/scripts/make-screen-files.mjs from the web's own programs."""
+    programs = json.loads((REPO_ROOT / "apps/api/app/prompts/screen_samples.json").read_text())
+    assert programs
+    assert {name: reason for name, program in programs.items() if (reason := check_program(program))} == {}

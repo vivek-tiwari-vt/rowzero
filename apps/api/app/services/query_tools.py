@@ -19,7 +19,7 @@ from app.schemas.insights import (
 from app.schemas.profile import Contract
 from app.services.access import Viewer
 from app.services.context_bundle import feature_kinds
-from app.services.insights import Order, mean, money, orders_of, point, runs, shown, worth_of
+from app.services.insights import FINE, Order, mean, money, orders_of, point, runs, shown, worth_of
 from app.services.observability import overview
 from app.services.workspaces import Rejected, active_policy
 
@@ -43,7 +43,8 @@ def measured(orders: list[Order], measure: str) -> float | None:
         case "orders":
             return len(orders)
         case "at_stake_usd":
-            return money(order.at_stake_usd for order in orders)
+            # As everywhere: only what may go wrong puts money at stake.
+            return money(order.at_stake_usd for order in orders if order.problem != FINE)
         case "worth_usd":
             return worth_of(orders)
         case "cost_usd":

@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
-import { BeingBuilt } from "@/components/shell/BeingBuilt";
+import { Suspense } from "react";
+import { AskScreen } from "@/components/ask/AskScreen";
 import { pageAt } from "@/lib/pages";
 
 export const metadata: Metadata = { title: pageAt("/app/ask").name };
 
 export default function Page() {
-  return <BeingBuilt path="/app/ask" />;
+  return (
+    <Suspense>
+      <AskScreen />
+    </Suspense>
+  );
 }

@@ -37,6 +37,9 @@ async def test_every_tool_reads_the_same_decisions(api: Api, templates: list[See
     for group_by in ("problem", "status", "fix"):
         groups = await rows(api, "breakdown", group_by=group_by)
         assert sum(group["orders"] for group in groups) == 40
+    found = (await api.client.get(f"{PATH}/insights")).json()["problems"]
+    assert sum(problem["at_stake_usd"] for problem in found) == pytest.approx(totals["at_stake_usd"])
+    assert totals["at_stake_usd"] > 0 and (await rows(api, "totals", problem="fine"))[0]["at_stake_usd"] == 0
     tiers = await rows(api, "breakdown", group_by="column", column="account_tier", measure="at_stake_usd")
     assert round(sum(tier["value"] for tier in tiers), 2) == totals["at_stake_usd"]
     assert [tier["value"] for tier in tiers] == sorted((tier["value"] for tier in tiers), reverse=True)

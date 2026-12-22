@@ -76,6 +76,9 @@ import type {
   Thumbs,
   Spending,
   HubAccountOut,
+  QueryResult,
+  ScreenCreate,
+  ScreenOut,
 } from "./types.ts";
 
 export { ApiError };
@@ -329,6 +332,29 @@ export const connectHubAccount = (token: string) => call<HubAccountOut>("PUT", "
 export const disconnectHubAccount = () => call<HubAccountOut>("DELETE", "/team/hugging-face");
 export const getSpending = () => call<Spending>("GET", "/spending");
 export const stopAllSpending = () => call<Spending>("POST", "/spending/stop-all");
+
+// Ask for a screen
+export const queryTool = (slug: string, tool: string, query: string) => call<QueryResult>("GET", `/workspaces/${seg(slug)}/query/${seg(tool)}${query}`);
+export const listScreens = (slug: string, signal?: AbortSignal) => call<ScreenOut[]>("GET", `/workspaces/${seg(slug)}/screens`, { signal });
+export const saveScreen = (slug: string, body: ScreenCreate) => call<ScreenOut>("POST", `/workspaces/${seg(slug)}/screens`, { json: body });
+export const deleteScreen = async (id: string) => void (await open("DELETE", `/screens/${seg(id)}`));
+
+/** Has a screen written: `onLine` gets each checked line as it comes. Resolves with the whole program. */
+export async function writeScreen(slug: string, body: { question: string; program?: string }, onLine: (text: string) => void, signal: AbortSignal): Promise<string> {
+  const response = await open("POST", `/workspaces/${seg(slug)}/screens/write`, { json: body, signal, accept: "text/event-stream" });
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  const parser = createSseParser();
+  for (;;) {
+    const { done, value } = (await reader?.read()) ?? { done: true, value: undefined };
+    if (done) throw new ApiError(0, "The connection ended before the screen was finished. Ask again.");
+    for (const message of parser.feed(value)) {
+      const data = JSON.parse(message.data) as { text?: string; program?: string; message?: string };
+      if (message.event === "screen_delta") onLine(data.text ?? "");
+      if (message.event === "screen_done") return data.program ?? "";
+      if (message.event === "screen_error") throw new ApiError(502, data.message ?? "The screen could not be written.");
+    }
+  }
+}
 
 const ARENA_EVENTS: ReadonlySet<string> = new Set<keyof ArenaEventMap>(["arena_progress", "arena_summary", "arena_error"]);
 
