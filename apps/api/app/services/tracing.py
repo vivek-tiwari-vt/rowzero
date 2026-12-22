@@ -41,6 +41,10 @@ ERROR_CHARS = 200
 logger = logging.getLogger(__name__)
 
 
+class NotAFailure(Exception):
+    """Ends a step early although nothing went wrong, so the record does not call the step failed."""
+
+
 def describe(error: BaseException) -> str:
     """`type: message`, cut short. Messages that repeat what was sent in are left out."""
     brief = getattr(error, "for_record", None)
@@ -189,6 +193,8 @@ class Recorder:
         started_at, started = datetime.now(UTC), perf_counter()
         try:
             yield step
+        except NotAFailure:
+            raise
         except Exception as error:
             step.error = step.error or describe(error)
             raise

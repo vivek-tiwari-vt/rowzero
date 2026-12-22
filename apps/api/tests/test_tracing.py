@@ -16,6 +16,7 @@ from app.schemas.seed import SeedTemplate
 from app.services import logs, tracing
 from app.services.nebius_llm import LlmUnavailable
 from app.services.tracing import BUFFER_CAP, Recorder, current_trace_id, describe, recorder
+from app.services.workflows.engine import NeedsYou, Skip, Stopped
 from tests.conftest import Api
 
 
@@ -78,6 +79,15 @@ def test_an_error_is_recorded_cut_short_and_raised_again() -> None:
             raise KeyError("x" * 500)
     for row in recorder.buffer:
         assert row["error"].startswith("KeyError: 'xxx") and len(row["error"]) == 200
+
+
+@pytest.mark.parametrize("early_end", [NeedsYou({}), Skip("Not asked for."), Stopped()])
+def test_a_question_a_skip_and_a_stop_are_not_errors(early_end: Exception) -> None:
+    recorder = Recorder()
+    with pytest.raises(type(early_end)), recorder.run("workflow", part="api"):
+        with recorder.step("workflow_step", part="api"):
+            raise early_end
+    assert [row["error"] for row in recorder.buffer] == [None, None]
 
 
 def test_a_message_that_may_repeat_what_was_sent_is_not_kept() -> None:

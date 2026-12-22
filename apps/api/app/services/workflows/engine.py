@@ -36,7 +36,7 @@ from app.services.activity import record, utc
 from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable
 from app.services.health import Health
-from app.services.tracing import describe, recorder
+from app.services.tracing import NotAFailure, describe, recorder
 from app.services.workshop.pool import CORRECTIONS
 from app.services.workspaces import Conflict, NotFound, Rejected
 
@@ -70,7 +70,7 @@ class Kind:
 REGISTRY: dict[WorkflowKind, Kind] = {}
 
 
-class NeedsYou(Exception):
+class NeedsYou(NotAFailure):
     """A step raises this to stop and ask; `facts` say what a yes would do."""
 
     def __init__(self, facts: dict[str, Any]) -> None:
@@ -78,11 +78,11 @@ class NeedsYou(Exception):
         self.facts = facts
 
 
-class Stopped(Exception):
+class Stopped(NotAFailure):
     """The row was stopped or removed from outside while the run was working."""
 
 
-class Skip(Exception):
+class Skip(NotAFailure):
     """A step raises this to be passed over; its message is the reason shown, and the run goes on."""
 
     def __init__(self, reason: str, facts: dict[str, Any] | None = None) -> None:
