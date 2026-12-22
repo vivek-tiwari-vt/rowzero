@@ -13,7 +13,7 @@ from app.schemas.profile import ControllableLever, SchemaProfile
 from app.services.access import Viewer, can_see, is_owner
 from app.services.activity import record
 from app.services.counterfactual import constraint_columns
-from app.services.profiler import profile_frame, redact_row
+from app.services.profiler import TableRefused, check_size, off_loop, profile_frame, redact_row
 from app.services.workspaces import Conflict, Rejected, summary
 
 MAX_ANCHORS = 32
@@ -88,7 +88,11 @@ async def create_workspace(
         # A 409 would tell the visitor that somebody else's business exists.
         slug = f"{slug[:33]}_{secrets.token_hex(3)}"
 
-    profile = profile_frame(frame, target_column=config.target_column)
+    try:
+        check_size(len(frame), len(frame.columns))
+    except TableRefused as error:
+        raise Rejected(str(error)) from error
+    profile = await off_loop(profile_frame, frame, config.target_column)
     kinds = {column.name: column.kind for column in profile.columns}
     for role, name in (("target", config.target_column), ("value-at-risk", config.value_at_risk_column)):
         if name not in kinds:
@@ -107,7 +111,7 @@ async def create_workspace(
     for column in profile.columns:
         column.description = config.column_descriptions.get(column.name, "")
 
-    rows = records(frame)
+    rows = await off_loop(records, frame)
     labels = [
         str(row[config.target_column]) if row[config.target_column] is not None else None for row in rows
     ]

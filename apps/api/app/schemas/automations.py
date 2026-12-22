@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.schemas.profile import Contract, LeverValue
+from app.schemas.profile import Contract, LeverValue, SentValue
 
 ConditionField = Literal[
     "problem", "at_stake_usd", "fix_cost_usd", "worth_usd", "certainty", "unusual_score", "column"
@@ -22,7 +22,7 @@ class Condition(Contract):
     field: ConditionField
     column: str | None = Field(default=None, max_length=80)
     op: Operator
-    value: LeverValue
+    value: SentValue
 
     @model_validator(mode="after")
     def fits(self) -> Self:
@@ -63,7 +63,7 @@ class AutomationOut(AutomationCreate):
 
 
 class AutomationOrder(Contract):
-    ids: list[UUID]
+    ids: list[UUID] = Field(max_length=1000)
 
 
 class StopSwitch(Contract):

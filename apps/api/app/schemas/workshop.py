@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.api import ConfusionMatrix
-from app.schemas.profile import Contract, Job, LeverValue
+from app.schemas.profile import Contract, Job, LeverValue, Name, SentRow
 
 Family = Literal[
     "nvidia_tabular",
@@ -180,12 +180,12 @@ class GoLive(Contract):
     """`model_id` None gives the job back to the built-in NVIDIA model."""
 
     job: Job
-    target: str
+    target: Name
     model_id: UUID | None
 
 
 class PredictRequest(Contract):
-    row: dict[str, Any]
+    row: SentRow
 
 
 class PredictOut(Contract):

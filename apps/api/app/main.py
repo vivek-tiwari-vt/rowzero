@@ -36,7 +36,7 @@ from app.routes import (
     workshop,
     workspaces,
 )
-from app.routes.deps import RateLimited, SameOrigin
+from app.routes.deps import BodyLimit, RateLimited, SameOrigin
 from app.services import activity, logs
 from app.services.access import Forbidden
 from app.services.accounts import SignInFailed, remove_expired_demo_teams
@@ -212,6 +212,7 @@ def create_app(
     app.state.screen_limiter = SlidingWindowLimiter(SCREENS_PER_15M)
     app.state.ask_limiter = SlidingWindowLimiter(60, window_s=3600)
     origins = [origin.strip() for origin in config.cors_origins.split(",") if origin.strip()]
+    app.add_middleware(BodyLimit)
     app.add_middleware(SameOrigin, allowed=origins)
     app.add_middleware(
         CORSMiddleware,

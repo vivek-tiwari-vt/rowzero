@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.schemas.profile import Contract
+from app.schemas.profile import Contract, Name
 from app.schemas.workshop import Outcome
 
 OwnAiKind = Literal["sort", "write"]
@@ -71,7 +71,7 @@ class OwnAiCreate(Contract):
     name: str = Field(min_length=2, max_length=60)
     kind: OwnAiKind
     goal: str = Field(min_length=10, max_length=400)
-    answers: list[str] = Field(default_factory=list, max_length=20)
+    answers: list[Name] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
     def _answers_fit_kind(self) -> "OwnAiCreate":
@@ -128,7 +128,7 @@ class Gather(Contract):
     dataset: str | None = Field(default=None, pattern=HUB_NAME)
     question_column: str | None = Field(default=None, max_length=120)
     answer_column: str | None = Field(default=None, max_length=120)
-    only_answers: list[str] = Field(default_factory=list, max_length=20)
+    only_answers: list[Name] = Field(default_factory=list, max_length=20)
     rows: int = Field(default=300, ge=10, le=1000)
     may_use: bool = False
 

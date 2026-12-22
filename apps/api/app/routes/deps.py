@@ -6,17 +6,22 @@ from urllib.parse import urlsplit
 import pandas as pd
 from fastapi import Depends, Request, Response
 from starlette.datastructures import Headers, UploadFile
+from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.schemas.accounts import Permission
 from app.services.access import Viewer, require
 from app.services.accounts import GUEST_DAYS, digest, identify, new_token
-from app.services.profiler import read_table
+from app.services.profiler import TableRefused, off_loop, read_table
 from app.services.rate_limiter import SlidingWindowLimiter
 from app.services.workspaces import Rejected
 
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+# Next.js passes on no more than this of a body.
+MAX_BODY_BYTES = 10 * 1024 * 1024
+MAX_JSON_BYTES = 1024 * 1024
+# A file, with room left for the form around it.
+MAX_UPLOAD_BYTES = MAX_BODY_BYTES - 64 * 1024
 SESSION_COOKIE = "rz_session"
 GUEST_COOKIE = "rz_guest"
 
@@ -111,6 +116,51 @@ class SameOrigin:
         await self.app(scope, receive, send)
 
 
+class BodyLimit:
+    """Answers 413 to a request body over the limit, by its stated length and again while it is read."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = Headers(scope=scope)
+        upload = headers.get("content-type", "").startswith("multipart/")
+        limit = MAX_BODY_BYTES if upload else MAX_JSON_BYTES
+        refusal = JSONResponse(
+            {"detail": f"The request is larger than {limit // (1024 * 1024)} MB."}, status_code=413
+        )
+        stated = headers.get("content-length", "")
+        if stated.isdigit() and int(stated) > limit:
+            await refusal(scope, receive, send)
+            return
+        read, refused = 0, False
+
+        async def counted():
+            nonlocal read, refused
+            if refused:
+                return {"type": "http.disconnect"}
+            message = await receive()
+            read += len(message.get("body", b""))
+            if read > limit:
+                refused = True
+                await refusal(scope, receive, send)
+                return {"type": "http.disconnect"}
+            return message
+
+        async def unless_refused(message) -> None:
+            if not refused:
+                await send(message)
+
+        try:
+            await self.app(scope, counted, unless_refused)
+        except ClientDisconnect:
+            if not refused:
+                raise
+
+
 class RateLimited(Exception):
     def __init__(self, limit: int, wait_s: float) -> None:
         self.limit = limit
@@ -156,8 +206,8 @@ async def uploaded(form: Any) -> tuple[bytes, str]:
     return data, file.filename or ""
 
 
-def table(data: bytes, filename: str) -> pd.DataFrame:
+async def table(data: bytes, filename: str) -> pd.DataFrame:
     try:
-        return read_table(data, filename)
-    except ValueError as error:
+        return await off_loop(read_table, data, filename)
+    except TableRefused as error:
         raise Rejected(str(error)) from error

@@ -1,10 +1,18 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 ColumnKind = Literal["id", "numeric", "categorical", "timestamp", "free_text"]
 PiiKind = Literal["email", "phone", "ssn", "card"]
 LeverValue = str | int | float
+# A name, a label or a value as a visitor may send it.
+MAX_NAME = 200
+Name = Annotated[str, StringConstraints(max_length=MAX_NAME)]
+SentValue = Name | int | float
+MAX_LEVERS = 8
+MAX_COLUMNS = 200
+# One row as a visitor sends it; the size of its values is held by the limit on the request body.
+SentRow = Annotated[dict[Name, Any], Field(max_length=MAX_COLUMNS)]
 
 
 # Here, below every schema that names it, so that none has to import the workshop's.
@@ -44,12 +52,12 @@ class SchemaProfile(Contract):
 
 
 class LeverOption(Contract):
-    value: LeverValue
+    value: SentValue
     direct_cost_usd: float = Field(ge=0)
     friction_rate: float = Field(ge=0, le=1)
-    constraint_expr: str = "True"
+    constraint_expr: Name = "True"
 
 
 class ControllableLever(Contract):
-    column: str
-    options: list[LeverOption] = Field(min_length=2)
+    column: Name
+    options: list[LeverOption] = Field(min_length=2, max_length=8)

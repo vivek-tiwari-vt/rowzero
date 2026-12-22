@@ -1,15 +1,28 @@
+import asyncio
+import csv
 import hashlib
 import hmac
 import io
 import math
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
-from app.schemas.profile import ColumnKind, ColumnProfile, PiiKind, SchemaProfile
+from app.schemas.profile import MAX_COLUMNS, ColumnKind, ColumnProfile, PiiKind, SchemaProfile
 
 MAX_ROWS = 100_000
+MAX_TEXT_CHARS = 10_000
+# What a table may take in memory once its packing is undone.
+MAX_UNPACKED_BYTES = 200 * 1024 * 1024
+BATCH_ROWS = 100
+# At most this many tables are read or profiled at once in the whole process.
+TABLES_AT_ONCE = ThreadPoolExecutor(2, thread_name_prefix="tables")
 MAX_LEVER_OPTIONS = 8
 MAX_LISTED_VALUES = 10
 MAX_CATEGORIES = 50
@@ -47,15 +60,119 @@ def is_card(value: str) -> bool:
     return digits.isdigit() and 13 <= len(digits) <= 19 and luhn_valid(digits)
 
 
+class TableRefused(ValueError):
+    """A table that is too large or cannot be read. The message is for the person who uploaded it."""
+
+
+async def off_loop[T](work: Callable[..., T], *args: Any) -> T:
+    """Runs table work away from the event loop."""
+    return await asyncio.get_running_loop().run_in_executor(TABLES_AT_ONCE, work, *args)
+
+
+def check_size(rows: int, columns: int) -> None:
+    if rows > MAX_ROWS:
+        raise TableRefused(f"The table has {rows:,} rows or more; the limit is {MAX_ROWS:,}.")
+    if columns > MAX_COLUMNS:
+        raise TableRefused(f"The table has more than {MAX_COLUMNS} columns.")
+
+
+def too_much_text() -> TableRefused:
+    return TableRefused(f"A text in the table is longer than {MAX_TEXT_CHARS:,} characters.")
+
+
+def too_large() -> TableRefused:
+    return TableRefused(f"Unpacked, the table is larger than {MAX_UNPACKED_BYTES // (1024 * 1024)} MB.")
+
+
+def read_csv(data: bytes) -> pd.DataFrame:
+    # Every line is checked before pandas builds anything from it.
+    try:
+        rows = 0
+        for line in csv.reader(io.TextIOWrapper(io.BytesIO(data), encoding="utf-8-sig", newline="")):
+            if not line:
+                continue
+            rows += 1
+            check_size(rows - 1, len(line))
+            if max(map(len, line)) > MAX_TEXT_CHARS:
+                raise too_much_text()
+    except csv.Error as error:  # the module's own field limit is far above ours
+        raise too_much_text() from error
+    return pd.read_csv(io.BytesIO(data), nrows=MAX_ROWS + 1)
+
+
+def is_text(kind: pa.DataType) -> bool:
+    if pa.types.is_dictionary(kind):
+        kind = kind.value_type
+    return (
+        pa.types.is_string(kind)
+        or pa.types.is_large_string(kind)
+        or pa.types.is_binary(kind)
+        or pa.types.is_large_binary(kind)
+    )
+
+
+def read_parquet(data: bytes) -> pd.DataFrame:
+    """A few hundred bytes of Parquet can unpack to gigabytes, so the file's own figures are checked first,
+    then the rows are read in small batches with text kept packed, and only then converted."""
+    described = pq.ParquetFile(io.BytesIO(data))
+    meta, schema = described.metadata, described.schema_arrow
+    check_size(meta.num_rows, len(schema))
+    groups = [meta.row_group(index) for index in range(meta.num_row_groups)]
+    if sum(group.total_byte_size for group in groups) > MAX_UNPACKED_BYTES:
+        raise too_large()
+    if any(pa.types.is_nested(field.type) for field in schema):
+        raise TableRefused("A column of the table holds lists or structures. Give each value its own column.")
+    wide = [field.type.byte_width for field in schema if pa.types.is_fixed_size_binary(field.type)]
+    if sum(wide) * meta.num_rows > MAX_UNPACKED_BYTES:
+        raise too_large()
+    # This packing stores a text as "the start of the one before, plus", which hides its real size.
+    if any(
+        "DELTA_BYTE_ARRAY" in group.column(column).encodings
+        for group in groups
+        for column in range(group.num_columns)
+    ):
+        raise TableRefused("This way of packing a Parquet file is not read. Save it again, or send a CSV.")
+    texts = [field.name for field in schema if is_text(field.type)]
+    batches, rows, unpacked = [], 0, 0
+    reader = pq.ParquetFile(io.BytesIO(data), read_dictionary=texts)
+    for batch in reader.iter_batches(batch_size=BATCH_ROWS):
+        rows += batch.num_rows
+        check_size(rows, batch.num_columns)
+        for column in batch.columns:
+            if not (pa.types.is_dictionary(column.type) and is_text(column.type)):
+                unpacked += column.nbytes
+                continue
+            is_string = column.type.value_type in (pa.string(), pa.large_string())
+            lengths = (pc.utf8_length if is_string else pc.binary_length)(column.dictionary)
+            if (pc.max(lengths).as_py() or 0) > MAX_TEXT_CHARS:
+                raise too_much_text()
+            unpacked += pc.sum(lengths.take(column.indices)).as_py() or 0
+        if unpacked > MAX_UNPACKED_BYTES:
+            raise too_large()
+        batches.append(batch)
+    return to_frame(pa.Table.from_batches(batches, schema=reader.schema_arrow))
+
+
+def to_frame(table: pa.Table) -> pd.DataFrame:
+    """The checked table as pandas holds it, with the packed text columns as plain text again."""
+    for index, field in enumerate(table.schema):
+        if pa.types.is_dictionary(field.type):
+            plain = field.type.value_type
+            table = table.set_column(index, field.with_type(plain), table.column(index).cast(plain))
+    return table.to_pandas()
+
+
 def read_table(data: bytes, filename: str) -> pd.DataFrame:
-    if filename.lower().endswith(".parquet"):
-        frame = pd.read_parquet(io.BytesIO(data))
-    elif filename.lower().endswith(".csv"):
-        frame = pd.read_csv(io.BytesIO(data))
-    else:
-        raise ValueError(f"Unsupported file type for {filename!r}: upload a .csv or .parquet file.")
-    if len(frame) > MAX_ROWS:
-        raise ValueError(f"{filename!r} has {len(frame)} rows; the limit is {MAX_ROWS}.")
+    kind = filename.lower().rpartition(".")[2]
+    if kind not in ("csv", "parquet"):
+        raise TableRefused("This file type is not read: upload a .csv or .parquet file.")
+    try:
+        frame = read_parquet(data) if kind == "parquet" else read_csv(data)
+    except TableRefused:
+        raise
+    except (ValueError, TypeError, OSError, pa.ArrowException) as error:
+        raise TableRefused(f"The file could not be read as {kind.upper()}.") from error
+    check_size(len(frame), len(frame.columns))
     return frame
 
 

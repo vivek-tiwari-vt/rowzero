@@ -54,7 +54,7 @@ from app.services.automations import save_orders
 from app.services.counterfactual import candidates, constraint_holds, rank
 from app.services.gpu_client import WorkerRejected, WorkerUnavailable
 from app.services.own_ai import store
-from app.services.profiler import profile_frame, redact_row
+from app.services.profiler import off_loop, profile_frame, redact_row
 from app.services.scoring import (
     Meter,
     evaluate,
@@ -119,6 +119,7 @@ async def list_workspaces(request: Request, who: Who) -> list[WorkspaceSummary]:
 @router.post("", status_code=201)
 async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     """Creates a workspace from JSON (settings plus `rows`) or a multipart form (`config` JSON plus `file`)."""
+    limit_forensics(request)
     if request.headers.get("content-type", "").startswith("application/json"):
         config = WorkspaceCreate.model_validate_json(await request.body())
         if config.database_uri is None and not config.rows:
@@ -127,7 +128,11 @@ async def create(request: Request, who: Keeper) -> WorkspaceCreated:
     else:
         form = await request.form()
         config = WorkspaceCreate.model_validate_json(str(form.get("config", "")))
-        frame = pd.DataFrame() if config.database_uri is not None else table(*await uploaded(form))
+        if config.database_uri is None:
+            limit_scores(request)
+            frame = await table(*await uploaded(form))
+        else:
+            frame = pd.DataFrame()
     state = request.app.state
     async with state.sessions() as session:
         created = await create_workspace(
@@ -167,7 +172,7 @@ async def decisions(
     request: Request,
     who: Who,
     waiting: bool = False,
-    after: str | None = None,
+    after: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> DecisionPage:
     """The business's orders, newest first; with `waiting`, only those a person must decide."""
@@ -256,8 +261,9 @@ async def ingest(slug: str, request: Request, _: DataAdder) -> IngestResponse:
         limit_forensics(request)
         draft = await draft_from_image(request.app.state.llm, data, mime, pii_key(request))
         return IngestResponse(kind="image", draft=draft)
-    frame = table(data, filename)
-    profile = profile_frame(frame)
+    limit_scores(request)
+    frame = await table(data, filename)
+    profile = await off_loop(profile_frame, frame)
     return IngestResponse(
         kind="table",
         schema_profile=profile,
