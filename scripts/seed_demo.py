@@ -1,17 +1,18 @@
-"""Fills a demo profile by driving a running RowZero API: scored rows, approved actions and stored Arena runs. Safe to run again: it tops up and never duplicates. Standard library only.
+"""Fills a demo profile by driving a running RowZero API: settings, scored rows, a person's answers, stored Arena runs and two model improvement runs. Safe to run again: it tops up and never duplicates. Standard library only.
 
 uv run --python 3.12 scripts/seed_demo.py [--api URL] [--rows N] [--budgets 4,8,16,32]
 """
 
 import argparse
 import json
+import random
 import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-APPROVABLE = ("awaiting_approval", "shadow_logged")
-MAX_APPROVALS = 6
+TEMPLATES = Path(__file__).resolve().parents[1] / "datasets" / "templates" / "generated"
 STALL_S = 120
 ARENA_TIMEOUT_S = 900
 
@@ -37,17 +38,166 @@ def parse_sse(lines):
             data.append(line[5:].removeprefix(" "))
 
 
-def decisions_to_approve(decisions: list[dict], executed: int, limit: int = MAX_APPROVALS) -> list[dict]:
-    """The newest decisions still waiting for approval, unless the workspace already has `limit` executed."""
-    if executed >= limit:
-        return []
-    waiting = [d for d in decisions if d["execution_status"] in APPROVABLE and d["recommended_action"]]
-    return sorted(waiting, key=lambda d: d["created_at"], reverse=True)[:limit]
-
-
 def budgets_to_run(budgets: list[int], runs: list[dict]) -> list[int]:
     stored = {run["anchor_count"] for run in runs}
     return [budget for budget in budgets if budget not in stored]
+
+
+def rule(outcome: str, field: str, op: str, value, column: str | None = None) -> dict:
+    return {"outcome": outcome, "conditions": [{"field": field, "column": column, "op": op, "value": value}]}
+
+
+# Per business: how much it may do alone, and what a person there would add to that (docs/08 section 3).
+SETTINGS = {
+    "fintech_checkout": (
+        "autonomous",
+        25,
+        [
+            rule("ask_person", "at_stake_usd", "over", 250),
+            rule("ask_person", "column", "is", "enterprise", "account_tier"),
+        ],
+    ),
+    "nebius_gpu_finops": (
+        "autonomous",
+        25,
+        [rule("ask_person", "problem", "is", "preemption_sla_violation_risk")],
+    ),
+    "saas_churn_guard": ("autonomous", 250, [rule("ask_person", "certainty", "under", 0.6)]),
+    "supply_chain_tariff": (
+        "autonomous",
+        200,
+        [rule("ask_person", "column", "is", "HS-3002-BIO", "hs_tariff_code")],
+    ),
+    "cnc_yield_guard": ("autonomous", 200, [rule("ask_person", "unusual_score", "over", 0.5)]),
+    # A hospital is always asked, so its rule may only hold things back.
+    "clinical_readmission": ("copilot", 25, [rule("note_only", "certainty", "under", 0.5)]),
+}
+WORKSHOP = ("fintech_checkout", "supply_chain_tariff")
+SEED = "rowzero-week"
+# A person leaves this many waiting; the model's own workflow starts by itself at 10 corrections.
+LEFT_WAITING, CORRECTED = (5, 12), (3, 5)
+
+
+def answers_for(waiting: list[dict], endings: dict[str, str], safe: list[str], seed: str) -> list[tuple]:
+    """What a person answers: (decision id, approve or decline, the right problem when they correct it).
+
+    The seed picks which orders, never their results; the answer follows how the order truly ended.
+    Nothing is answered once no more than 12 wait.
+    """
+    chance = random.Random(seed)
+    if len(waiting) <= LEFT_WAITING[1]:
+        return []
+    in_order = sorted(waiting, key=lambda d: (d["created_at"], d["id"]))
+    answered = chance.sample(in_order, len(in_order) - chance.randint(*LEFT_WAITING))
+    wrong = [
+        d for d in answered if endings.get(d["external_row_id"], d["predicted_class"]) != d["predicted_class"]
+    ]
+    corrected = {d["id"] for d in chance.sample(wrong, min(len(wrong), chance.randint(*CORRECTED)))}
+    return [
+        (
+            d["id"],
+            "decline" if endings.get(d["external_row_id"]) in safe else "approve",
+            endings[d["external_row_id"]] if d["id"] in corrected else None,
+        )
+        for d in answered
+    ]
+
+
+def every_decision(api: str, slug: str, waiting: bool = False) -> list[dict]:
+    found, after = [], ""
+    while True:
+        query = f"?limit=100&waiting={str(waiting).lower()}" + (f"&after={after}" if after else "")
+        page = call(api, "GET", f"/workspaces/{slug}/decisions{query}")
+        found += page["decisions"]
+        after = page["next"]
+        if not after:
+            return found
+
+
+def apply_settings(api: str, slug: str) -> None:
+    mode, limit, rules = SETTINGS[slug]
+    policy = call(api, "GET", f"/workspaces/{slug}")["policy"]
+    if (policy["execution_mode"], policy["auto_approve_max_cost_usd"]) != (mode, limit):
+        body = {"execution_mode": mode, "auto_approve_max_cost_usd": limit}
+        call(api, "PUT", f"/workspaces/{slug}/policy", body)
+    have = [
+        (r["outcome"], [(c["field"], c["column"], c["op"], c["value"]) for c in r["conditions"]])
+        for r in call(api, "GET", f"/workspaces/{slug}/automations")
+    ]
+    for wanted in rules:
+        key = (
+            wanted["outcome"],
+            [(c["field"], c["column"], c["op"], c["value"]) for c in wanted["conditions"]],
+        )
+        if key not in have:
+            call(api, "POST", f"/workspaces/{slug}/automations", wanted)
+    print(f"  settings: {mode}, limit ${limit}, {len(rules)} rule(s)")
+
+
+def answer_waiting(api: str, slug: str) -> None:
+    template = json.loads((TEMPLATES / f"{slug}.json").read_text(encoding="utf-8"))
+    endings = {str(row[template["id_column"]]): row[template["target_column"]] for row in template["stream"]}
+    waiting = every_decision(api, slug, waiting=True)
+    answers = answers_for(waiting, endings, template["safe_classes"], f"{SEED}:{slug}")
+    worse = 0
+    for decision_id, verb, label in answers:
+        body = {"action_index": 0} if verb == "approve" else None
+        call(api, "POST", f"/decisions/{decision_id}/{verb}", body)
+        if label:
+            lift = call(api, "POST", f"/decisions/{decision_id}/feedback", {"corrected_label": label})
+            worse += (
+                None not in (lift["f1_before"], lift["f1_after"]) and lift["f1_after"] < lift["f1_before"]
+            )
+    verbs = [verb for _, verb, _ in answers]
+    print(
+        f"  answers: {verbs.count('approve')} approved, {verbs.count('decline')} declined, "
+        f"{sum(label is not None for *_, label in answers)} corrected ({worse} made the model worse)"
+    )
+
+
+def improve(api: str, slug: str) -> None:
+    """One finished run of "keep my models fresh"; a run that asks is told yes."""
+    runs = [r for r in call(api, "GET", f"/workspaces/{slug}/workflow-runs") if r["kind"] == "improve_models"]
+    if any(run["status"] == "done" for run in runs):
+        return
+    open_runs = [r for r in runs if r["status"] in ("running", "needs_you")]
+    run = (
+        open_runs[0]
+        if open_runs
+        else call(api, "POST", f"/workspaces/{slug}/workflows/improve_models/run", {})
+    )
+    deadline = time.monotonic() + ARENA_TIMEOUT_S
+    while run["status"] in ("running", "needs_you"):
+        if run["status"] == "needs_you":
+            run = call(api, "POST", f"/workflow-runs/{run['id']}/answer", {"go": True})
+        if time.monotonic() > deadline:
+            raise SystemExit(f"{slug}: the improvement run did not finish in {ARENA_TIMEOUT_S} s.")
+        time.sleep(1)
+        run = call(api, "GET", f"/workflow-runs/{run['id']}")
+    exam = next((s["facts"].get("results", []) for s in run["steps"] if s["name"] == "final_exam"), [])
+    scores = ", ".join(
+        f"{r['job']}: new model {r['new']:.1f}, live {r['live']:.1f} ({r['outcome']})"
+        for r in exam
+        if None not in (r["new"], r["live"])
+    )
+    print(f"  improvement run: {run['status']}. {scores}")
+
+
+def holdings(api: str, slug: str) -> tuple:
+    decisions = every_decision(api, slug)
+    status = [d["execution_status"] for d in decisions]
+    runs = call(api, "GET", f"/workspaces/{slug}/workflow-runs")
+    return (
+        slug,
+        len(decisions),
+        status.count("auto_executed"),
+        status.count("approved"),
+        status.count("declined"),
+        sum(d["ground_truth_label"] is not None for d in decisions),
+        status.count("awaiting_approval"),
+        len(call(api, "GET", f"/workspaces/{slug}/arena/runs")),
+        sum(run["status"] == "done" for run in runs),
+    )
 
 
 def call(api: str, method: str, path: str, body: dict | None = None, timeout: float = 60):
@@ -100,13 +250,6 @@ def fill_rows(api: str, slug: str, target: int) -> dict:
     return call(api, "GET", f"/workspaces/{slug}")
 
 
-def approve(api: str, slug: str, detail: dict) -> None:
-    chosen = decisions_to_approve(detail["recent_decisions"], detail["kpis"]["actions_executed"])
-    for decision in chosen:
-        call(api, "POST", f"/decisions/{decision['id']}/approve", {"action_index": 0})
-    print(f"  approve: {len(chosen)} approved" if chosen else "  approve: nothing to do")
-
-
 def run_arena(api: str, slug: str, budget: int) -> bool:
     body = {"anchor_count": budget, "test_rows": 100, "include_zero_day": True}
     while True:
@@ -148,7 +291,7 @@ def arena(api: str, slug: str, budgets: list[int]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--api", default="http://localhost:8000/api/v1")
-    parser.add_argument("--rows", type=int, default=100)
+    parser.add_argument("--rows", type=int, default=160)
     parser.add_argument("--budgets", default="4,8,16,32")
     parser.add_argument("--workspaces", default="", help="comma-separated slugs, default all")
     parser.add_argument("--skip-arena", action="store_true")
@@ -161,22 +304,33 @@ def main() -> None:
     unknown = set(wanted) - set(slugs)
     if unknown:
         raise SystemExit(f"No such workspace: {', '.join(sorted(unknown))}. Available: {', '.join(slugs)}.")
-    table = []
+    started = time.monotonic()
     for slug in wanted or slugs:
         print(slug)
-        detail = fill_rows(api, slug, args.rows)
-        approve(api, slug, detail)
+        if slug in SETTINGS:
+            apply_settings(api, slug)
+        fill_rows(api, slug, args.rows)
+        if slug in SETTINGS:
+            answer_waiting(api, slug)
         if not args.skip_arena:
             arena(api, slug, budgets)
-        detail = call(api, "GET", f"/workspaces/{slug}")
-        runs = call(api, "GET", f"/workspaces/{slug}/arena/runs")
-        enabled = sum(anchor["is_enabled"] for anchor in detail["anchors"])
-        table.append(
-            (slug, detail["kpis"]["rows_scored"], detail["kpis"]["actions_executed"], enabled, len(runs))
-        )
+        if slug in WORKSHOP:
+            improve(api, slug)
+    table = [holdings(api, slug) for slug in wanted or slugs]
+    print(f"Done in {time.monotonic() - started:.0f} s.")
 
-    header = ("workspace", "rows scored", "executed", "anchors", "stored runs")
-    widths = [max(len(str(row[i])) for row in [header, *table]) for i in range(5)]
+    header = (
+        "workspace",
+        "orders",
+        "alone",
+        "approved",
+        "declined",
+        "corrected",
+        "waiting",
+        "comparisons",
+        "runs",
+    )
+    widths = [max(len(str(row[i])) for row in [header, *table]) for i in range(len(header))]
     for row in [header, *table]:
         print("  ".join(str(cell).ljust(width) for cell, width in zip(row, widths, strict=True)))
 

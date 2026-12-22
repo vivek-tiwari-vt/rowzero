@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy import select
 
-from app.models.entities import DataVersion, StreamDecision, TrainedModel, WorkspaceRow
+from app.models.entities import DataVersion, StreamDecision, TrainedModel
 from app.schemas.workflows import WorkflowSettings
 from app.schemas.workshop import GoLive, TrialChange
 from app.services.context_bundle import feature_kinds
@@ -26,7 +26,7 @@ from app.services.workshop.exam import (
 )
 from app.services.workshop.live import live_models, refit, scorer_for
 from app.services.workshop.pool import Pool, Task, collect, key, prepare
-from app.services.workspaces import Rejected, active_policy
+from app.services.workspaces import Rejected, active_policy, ending, replayed_rows
 
 TRIAL_ORDERS = 200
 TRIAL_EXAMPLES = 20
@@ -248,21 +248,15 @@ async def trial_run(context: Context) -> dict[str, Any]:
         decisions = [d for d in decisions if key(d.masked_payload, kinds) not in learned]
         if not decisions:
             return facts
-        outcomes = dict(
-            (
-                await session.execute(
-                    select(WorkspaceRow.external_row_id, WorkspaceRow.ground_truth_label).where(
-                        WorkspaceRow.workspace_id == workspace.id, WorkspaceRow.split == "stream"
-                    )
-                )
-            ).all()
-        )
+        replayed = await replayed_rows(session, workspace)
         scorer, bundle = await scorer_for(session, workspace, policy, context.engine.gpu, trial=models)
     bundle = bundle.model_copy(update={"workspace_id": f"workshop:{workspace.slug}"})
     rows = [decision.masked_payload for decision in decisions]
     scores = await score_features(scorer, bundle, rows, Meter(), persist=False)
     for decision, score in zip(decisions, scores, strict=True):
-        truth = decision.ground_truth_label or outcomes.get(decision.external_row_id)
+        truth = ending(
+            decision.ground_truth_label, decision.external_row_id, decision.masked_payload, replayed
+        )
         before, after = decision.predicted_class, score.predicted_class
         facts["orders"] += 1
         facts["right_before"] += before == truth

@@ -82,6 +82,8 @@ class WorkspaceSummary(Contract):
     is_stopped: bool
     # Every stored fix that waits for a person, however old.
     waiting: int
+    # A demo business that everyone shares: its orders are made up, its checks are real.
+    is_sample: bool
 
 
 class AnchorOut(Contract):

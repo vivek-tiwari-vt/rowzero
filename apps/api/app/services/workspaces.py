@@ -26,7 +26,7 @@ from app.schemas.api import (
     WorkspaceSummary,
 )
 from app.schemas.gpu import GPUContextBundle
-from app.services.access import Viewer, can_see
+from app.services.access import Viewer, can_see, is_public
 from app.services.activity import utc
 from app.services.context_bundle import build_bundle
 
@@ -287,4 +287,21 @@ async def summary(session: AsyncSession, workspace: Workspace, is_yours: bool = 
         is_yours=is_yours,
         is_stopped=workspace.is_stopped,
         waiting=await _count(session, *_orders(workspace, waiting=True)),
+        is_sample=is_public(workspace),
     )
+
+
+async def replayed_rows(session: AsyncSession, workspace: Workspace) -> dict[str, WorkspaceRow]:
+    """The stored rows that replayed orders come from, by order name."""
+    return {row.external_row_id: row for row in await rows_of(session, workspace, "stream")}
+
+
+def ending(answered: str | None, order: str, payload: dict, replayed: dict[str, WorkspaceRow]) -> str | None:
+    """How an order truly ended: what a person answered, else what is stored with the row it replays.
+
+    A row of the same name with other values is another order.
+    """
+    if answered:
+        return answered
+    row = replayed.get(order)
+    return row.ground_truth_label if row and row.masked_payload == payload else None

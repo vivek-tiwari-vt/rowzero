@@ -83,9 +83,11 @@ gen-api-types:
 	cd apps/api && UPDATE_OPENAPI=1 $(UV) --extra dev pytest tests/test_openapi_snapshot.py -q
 	cd apps/web && npm run gen:api
 
-# Fills a demo profile through a running API (pass SEED_ARGS='--rows 60 --skip-arena' to change it).
+# Fills a demo profile through a running API, then lays its orders over the past week in the API's database
+# (DATABASE_URL). SEED_ARGS='--rows 60 --skip-arena' changes the first, SPREAD_ARGS='--now <ISO time>' the second.
 demo-seed:
 	$(UV) scripts/seed_demo.py $(SEED_ARGS)
+	cd apps/api && PYTHONPATH=. $(UV) python ../../scripts/spread_week.py $(SPREAD_ARGS)
 
 test-e2e:
 	cd apps/web && npx playwright test

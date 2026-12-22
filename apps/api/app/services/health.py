@@ -117,6 +117,9 @@ class Health:
                     .order_by(HealthSample.created_at)
                 )
             )
+            worked = await session.scalar(
+                select(HealthSample.id).where(mine, HealthSample.state.in_(UP)).limit(1)
+            )
             since = None
             if samples:
                 last = Reading(part, samples[-1].state, samples[-1].latency_ms)
@@ -130,6 +133,9 @@ class Health:
             else:
                 live = live or {reading.part: reading for reading in await self.check(now)}
                 last = live[part]
+            if last.state not in UP:
+                # "down" is a part that worked and stopped; one that never worked was never connected.
+                last = last._replace(state="down" if worked else "not_connected")
             detail = DETAIL[last.state]
             if part == "storage" and last.state in UP:
                 # The worker only says which store is set up; nothing reads or writes it for this check.

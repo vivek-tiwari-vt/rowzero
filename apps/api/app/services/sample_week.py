@@ -1,0 +1,182 @@
+"""Lays the orders of the demo businesses over the past week. Only times change, never a duration.
+
+Health samples, uptime, response times and model scores are not touched: they stay what was measured.
+"""
+
+import json
+import random
+import uuid
+from bisect import bisect_left
+from collections import defaultdict
+from datetime import datetime, timedelta
+from itertools import accumulate
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.entities import (
+    Activity,
+    AnchorRow,
+    Delivery,
+    PracticeOrder,
+    Span,
+    StreamDecision,
+    WorkflowRun,
+    Workspace,
+)
+from app.services.activity import utc
+from app.services.workshop.pool import CORRECTIONS
+
+# Just under seven days, so that no step is already older than the seven the record keeps.
+WINDOW = timedelta(days=6, hours=20)
+ALREADY_SPREAD = timedelta(days=1)
+SEED = "rowzero-week"
+
+
+def hours(quiet: float, **busy: tuple[range, float]) -> list[float]:
+    """How many orders each UTC hour of a day gets, in proportion."""
+    day = [quiet] * 24
+    for span, weight in busy.values():
+        for hour in span:
+            day[hour] = weight
+    return day
+
+
+ALL_DAY = hours(1, office=(range(8, 18), 3))
+RHYTHMS = {
+    # A shop: most in the evening.
+    "fintech_checkout": hours(1, day=(range(9, 17), 3), evening=(range(17, 23), 7)),
+    # Jobs are queued by day and again as a night batch.
+    "nebius_gpu_finops": hours(2, work=(range(9, 19), 5), night=(range(22, 24), 4)),
+    "saas_churn_guard": hours(0.3, office=(range(8, 18), 4)),
+    "supply_chain_tariff": hours(1.5, arrivals=(range(4, 12), 4)),
+    # A factory: two full shifts and a thin night shift, with a dip at each change.
+    "cnc_yield_guard": hours(
+        1.5, early=(range(6, 14), 5), late=(range(14, 22), 4), change=(range(13, 15), 2)
+    ),
+    "clinical_readmission": hours(0.3, morning=(range(8, 14), 5), afternoon=(range(14, 19), 3)),
+}
+
+
+def lay(lags: list[timedelta], now: datetime, rhythm: list[float], seed: str) -> list[datetime]:
+    """New times for orders given in the order they were scored, the newest within the last hour.
+
+    `lags` says for each how long after it the latest thing that belongs to it happened; none of that may
+    land after `now`, so an order with a long lag sits that far back. No order overtakes another.
+    """
+    chance = random.Random(seed)
+    start, end = now - WINDOW, now - timedelta(minutes=chance.uniform(2, 20))
+    edges = [start]
+    while edges[-1] < end:
+        next_hour = edges[-1].replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        edges.append(min(next_hour, end))
+    spans = list(zip(edges, edges[1:], strict=False))
+    weights = [rhythm[a.hour] * (b - a).total_seconds() for a, b in spans]
+    totals = list(accumulate(weights))
+    times = []
+    for number in range(len(lags)):
+        mark = (number + chance.random()) / len(lags) * totals[-1]
+        index = min(bisect_left(totals, mark), len(spans) - 1)
+        a, b = spans[index]
+        times.append(a + (b - a) * (1 - (totals[index] - mark) / weights[index]))
+    following = end
+    if times:
+        times[-1] = end
+    for number in reversed(range(len(times))):
+        following = times[number] = min(times[number], following, now - lags[number])
+    return times
+
+
+async def spread(session: AsyncSession, now: datetime) -> dict[str, int]:
+    """Moves the orders of every demo business, with all that belongs to them. The caller commits.
+
+    Returns how many orders moved in each. A business whose orders already span more than a day has had
+    its week laid out, or has a real history, and is left alone.
+    """
+    demos = await session.scalars(
+        select(Workspace)
+        .where(Workspace.owner_team_id.is_(None), Workspace.owner_guest_hash.is_(None))
+        .order_by(Workspace.slug)
+    )
+    moved = {}
+    for workspace in demos.all():
+        orders = list(
+            await session.scalars(
+                select(StreamDecision)
+                .where(StreamDecision.workspace_id == workspace.id)
+                .order_by(StreamDecision.created_at, StreamDecision.id)
+            )
+        )
+        moved[workspace.slug] = 0
+        # shortcut: a demo seeded over more than a day is never spread; rebuild its database first.
+        if len(orders) < 2 or utc(orders[-1].created_at) - utc(orders[0].created_at) > ALREADY_SPREAD:
+            continue
+        belongs = await belongings(session, workspace, orders)
+        lags = []
+        for order in orders:
+            latest = [getattr(row, name) for row, name in belongs[order.id]]
+            made = utc(order.created_at)
+            lags.append(max([utc(at) - made for at in latest if at] + [timedelta()]))
+        rhythm = RHYTHMS.get(workspace.industry_template, ALL_DAY)
+        times = lay(lags, now, rhythm, f"{SEED}:{workspace.slug}")
+        for order, time in zip(orders, times, strict=True):
+            shift = time - utc(order.created_at)
+            for row, name in [(order, "created_at"), *belongs[order.id]]:
+                if at := getattr(row, name):
+                    setattr(row, name, utc(at) + shift)
+        moved[workspace.slug] = len(orders)
+    return moved
+
+
+async def belongings(
+    session: AsyncSession, workspace: Workspace, orders: list[StreamDecision]
+) -> dict[uuid.UUID, list[tuple[object, str]]]:
+    """For each order, every (row, time column) that moves with it, its own `created_at` aside."""
+    ids = {order.id for order in orders}
+    found: dict[uuid.UUID, list[tuple[object, str]]] = defaultdict(list)
+    for order in orders:
+        found[order.id].append((order, "acted_at"))
+
+    def take(order_id: uuid.UUID, row: object, *names: str) -> None:
+        found[order_id] += [(row, name) for name in names]
+
+    async def rows(table: type, *wanted: object) -> list:
+        return list(await session.scalars(select(table).where(table.workspace_id == workspace.id, *wanted)))
+
+    for delivery in await rows(Delivery):
+        take(delivery.decision_id, delivery, "created_at", "updated_at")
+
+    # A trace of one order's request (checking, approving, correcting) is that order's.
+    traces = {order.trace_id: order.id for order in reversed(orders) if order.trace_id}
+    for line in await rows(Activity, Activity.decision_id.is_not(None)):
+        if line.decision_id in ids:
+            take(line.decision_id, line, "created_at")
+            if line.trace_id:
+                traces.setdefault(line.trace_id, line.decision_id)
+    # A workflow run that answered many orders belongs to none of them.
+    for run in await rows(WorkflowRun):
+        traces.pop(run.trace_id, None)
+    for span in await rows(Span, or_(Span.decision_id.is_not(None), Span.trace_id.is_not(None))):
+        order_id = span.decision_id if span.decision_id in ids else traces.get(span.trace_id)
+        if order_id:
+            take(order_id, span, "created_at", "started_at")
+
+    # A practice order holds the latest fix started on the order of that name.
+    started = {order.external_row_id: order.id for order in orders if order.executed_action}
+    for practice in await rows(PracticeOrder):
+        if practice.external_row_id in started:
+            take(started[practice.external_row_id], practice, "created_at", "updated_at")
+
+    # A correction keeps no order id: it is the one a person answered with these values and this answer.
+    answered = defaultdict(list)
+    for order in orders:
+        if order.ground_truth_label:
+            answered[json.dumps(order.masked_payload, sort_keys=True), order.ground_truth_label].append(
+                order.id
+            )
+    corrections = await rows(AnchorRow, AnchorRow.source.in_(CORRECTIONS))
+    for anchor in sorted(corrections, key=lambda a: (utc(a.created_at), a.id)):
+        same = answered[json.dumps(anchor.row_payload, sort_keys=True), anchor.assigned_label]
+        if same:
+            take(same.pop(0), anchor, "created_at")
+    return found

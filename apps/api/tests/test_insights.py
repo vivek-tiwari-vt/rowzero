@@ -357,3 +357,32 @@ async def test_two_thousand_orders(api: Api) -> None:
     reply = await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")
     print(f"\ninsights over 2,000 orders: {(time.perf_counter() - started) * 1000:.0f} ms")  # noqa: T201
     assert reply.status_code == 200 and reply.json()["orders"] == 2000
+
+
+async def test_an_ending_counts_once_the_order_is_a_day_old_or_a_person_answered(api: Api) -> None:
+    for _ in range(12):
+        await api.app.state.streams.step(FINTECH)
+    newest = (await api.client.get(f"{V1}/workspaces/{FINTECH}/decisions")).json()["decisions"][0]
+    answer = {"corrected_label": "legitimate"}
+
+    async def known() -> tuple[int, int]:
+        figures = (await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")).json()
+        return figures["known_outcomes"], sum(bin["known"] for bin in figures["certainty"])
+
+    assert await known() == (0, 0)
+    assert (await api.client.post(f"{V1}/decisions/{newest['id']}/feedback", json=answer)).status_code == 200
+    assert await known() == (1, 1)
+
+    async with api.app.state.sessions() as session:
+        await session.execute(update(StreamDecision).values(created_at=datetime.now(UTC) - timedelta(days=2)))
+        await session.commit()
+    assert await known() == (12, 12)
+
+    # A business with no endings at all: only what a person said is known, and nothing is right or wrong.
+    async with api.app.state.sessions() as session:
+        await session.execute(update(WorkspaceRow).values(ground_truth_label=None))
+        await session.execute(update(StreamDecision).values(ground_truth_label=None))
+        await session.commit()
+    figures = (await api.client.get(f"{V1}/workspaces/{FINTECH}/insights")).json()
+    assert figures["known_outcomes"] == 0
+    assert all(bin["known"] == 0 and bin["right"] is None for bin in figures["certainty"])
