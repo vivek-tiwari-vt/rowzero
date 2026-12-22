@@ -157,14 +157,15 @@ async def test_waiting_gives_only_those_a_person_must_decide(api: Api) -> None:
             )
         )
         await session.commit()
-    await add_orders(api, [START], "awaiting_approval", slug=other)
+    ((_, elsewhere),) = await add_orders(api, [START], "awaiting_approval", slug=other)
 
     first = await get_page(api, waiting=True, limit=2)
     rest = await get_page(api, waiting=True, limit=2, after=first["next"])
 
     assert [d["id"] for d in first["decisions"] + rest["decisions"]] == newest_first(waiting)
     assert first["total"] == rest["total"] == 3 and rest["next"] is None
-    assert (await get_page(api))["total"] == 9
+    unfiltered = await get_page(api)
+    assert unfiltered["total"] == 9 and str(elsewhere) not in [d["id"] for d in unfiltered["decisions"]]
     detail = (await api.client.get(f"{V1}/workspaces/{SLUG}")).json()
     assert detail["recent_decisions"] == (await get_page(api))["decisions"]
     summaries = (await api.client.get(f"{V1}/workspaces")).json()
