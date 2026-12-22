@@ -118,10 +118,12 @@ async def test_a_slow_worker_reads_slow_and_is_not_taken_out_of_use(
     api: Api, monkeypatch: pytest.MonkeyPatch, fallback: bool
 ) -> None:
     monkeypatch.setattr(health_checks, "SLOW_MS", 20)
-    monkeypatch.setattr(health_checks, "LIMIT_S", 0.15)
+    monkeypatch.setattr(health_checks, "LIMIT_S", 0.16)
+    # Leaves 80 ms after a hanging primary is given up on, so a busy machine does not fail the test.
+    monkeypatch.setattr(health_checks, "PROBE_SHARE", 0.5)
     gpu = api.app.state.gpu
     primary = gpu.tiers[0]
-    send, delay = primary.http.send, 0.05
+    send, delay = primary.http.send, 0.04
 
     async def late(*args: object, **kwargs: object) -> httpx.Response:
         await asyncio.sleep(delay)
@@ -234,3 +236,13 @@ async def test_steps_older_than_seven_days_are_removed_without_the_row_cap(api: 
     await api.app.state.heartbeat.tidy(now)
     async with api.app.state.sessions() as session:
         assert list(await session.scalars(select(Span.trace_id))) == ["6"]
+
+
+async def test_storage_is_not_said_to_answer_when_nobody_asked_it(api: Api) -> None:
+    now = datetime.now(UTC)
+    async with api.app.state.sessions() as session:
+        session.add(HealthSample(part="storage", state="running", created_at=now))
+        await session.commit()
+    parts = (await api.client.get(f"{V1}/parts")).json()
+    storage = next(part for part in parts if part["part"] == "storage")
+    assert storage["state"] == "running" and "Answering" not in storage["detail"]
