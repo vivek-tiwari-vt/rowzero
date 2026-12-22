@@ -206,12 +206,16 @@ async def _move(
     )
     if not await is_idle(session, workspace, now) or await session.scalar(open_run.limit(1)):
         return False
-    newest = await session.scalar(
-        select(func.max(StreamDecision.created_at)).where(StreamDecision.workspace_id == workspace.id)
-    )
-    # Cheap, before everything is loaded: a visitor's order of the last day rules a move out.
-    if now - utc(newest) < timedelta(days=1):
-        return False
+    # Cheap, before everything is loaded: an order, or anything done to one, within a day rules a move out.
+    for newest in (
+        select(func.max(StreamDecision.created_at)).where(StreamDecision.workspace_id == workspace.id),
+        select(func.max(Activity.created_at)).where(
+            Activity.workspace_id == workspace.id, Activity.decision_id.is_not(None)
+        ),
+    ):
+        at = await session.scalar(newest)
+        if at and now - utc(at) < timedelta(days=1):
+            return False
     # Moved orders are recent again, so the cap has to apply before the move.
     if originals:
         await drop_old(session, workspace, originals, now, moving=True)

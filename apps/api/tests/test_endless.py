@@ -462,8 +462,11 @@ async def test_orders_that_look_alike_and_ended_differently_are_both_learned(api
     async with api.app.state.sessions() as session:
         workspace = await business(session)
         pool = await collect(session, workspace, await active_policy(session, workspace))
-    ended = {r.label for r in pool.rows if r.origin == "known_outcome"}
-    assert {one.ground_truth_label, two.ground_truth_label} <= ended
+    wanted = key(one.masked_payload, pool.kinds)
+    ended = [
+        r.label for r in pool.rows if r.origin == "known_outcome" and key(r.values, pool.kinds) == wanted
+    ]
+    assert sorted(ended) == sorted([one.ground_truth_label, two.ground_truth_label])
 
 
 async def test_notes_that_came_again_are_gathered_once(api: Api) -> None:
