@@ -28,17 +28,18 @@ interface Props<T extends string> {
 /** The tab list only; the caller renders the panel (role="tabpanel"). Arrow keys move between tabs. */
 export function Tabs<T extends string>({ items, value, onChange, label, className }: Props<T>) {
   const group = useId();
-  const move = (event: KeyboardEvent, step: number) => {
+  const move = (event: KeyboardEvent<HTMLElement>, step: number) => {
     event.preventDefault();
     const at = items.findIndex((item) => item.value === value);
-    const next = items[(at + step + items.length) % items.length];
-    if (next) onChange(next.value);
+    const to = (at + step + items.length) % items.length;
+    if (items[to]) onChange(items[to].value);
+    event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[to]?.focus();
   };
   return (
     <div
       role="tablist"
       aria-label={label}
-      className={cn("flex h-toolbar items-stretch gap-2 border-b", className)}
+      className={cn("box-content flex h-toolbar items-stretch gap-2 border-b", className)}
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") move(event, 1);
         if (event.key === "ArrowLeft") move(event, -1);
