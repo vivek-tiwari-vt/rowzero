@@ -4,7 +4,7 @@ from itertools import zip_longest
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import AnchorRow, Policy, Workspace, WorkspaceRow
@@ -18,6 +18,8 @@ from app.services.workspaces import Conflict, Rejected, summary
 
 MAX_ANCHORS = 32
 VALIDATION_ROWS = 40
+# For each guest or team.
+MAX_BUSINESSES = 10
 STREAM_ROWS_KEPT = 2000
 
 
@@ -79,6 +81,15 @@ async def create_workspace(
             "connects to a host a visitor names. Upload a CSV or Parquet file instead."
             if not allow_external_db_uri
             else "This build has no database connector. Upload a CSV or Parquet file instead."
+        )
+    owner = (
+        Workspace.owner_team_id == viewer.team.id
+        if viewer.team
+        else Workspace.owner_guest_hash == viewer.guest_hash
+    )
+    if await session.scalar(select(func.count()).select_from(Workspace).where(owner)) >= MAX_BUSINESSES:
+        raise Rejected(
+            f"You have {MAX_BUSINESSES} businesses, which is the most. Remove one before adding another."
         )
     slug = config.slug
     taken_by = await session.scalar(select(Workspace).where(Workspace.slug == slug))

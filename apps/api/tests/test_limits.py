@@ -2,6 +2,7 @@
 
 import io
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -9,10 +10,12 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from sqlalchemy import select
 from test_api_endpoints import sse_events
 
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
+from app.models.entities import Activity, Policy, Workspace
 from app.schemas.api import LlmUsage, WorkspaceCreate
 from app.services import profiler
 from app.services.gpu_client import GpuClient, gpu_client_from_urls
@@ -303,3 +306,82 @@ def test_compose_opens_only_the_web_server_to_other_machines() -> None:
     assert [port for port in published if not port.startswith("127.0.0.1:")] == ["3000:3000"]
     assert compose.count("restart: unless-stopped") == 6
     assert "POSTGRES_PASSWORD: rowzero" not in compose and "rowzero:rowzero@" not in compose
+
+
+async def test_a_guest_holds_ten_businesses_and_ten_own_ais(api: Api) -> None:
+    for number in range(10):
+        assert (await add_business(api, f"mine_{number}")).status_code == 201
+    refused = await add_business(api, "one_more")
+    assert (refused.status_code, "Remove one" in refused.json()["detail"]) == (422, True)
+
+    body = {"name": "Sorter", "kind": "sort", "goal": "Sort customer messages.", "answers": ["a", "b"]}
+    path = f"{ROUTES}/mine_0/own-ai"
+    first = await api.client.post(path, json=body)
+    assert first.status_code == 201, first.text
+    for _ in range(9):
+        assert (await api.client.post(path, json=body)).status_code == 201
+    for url, sent in ((path, body), (f"/api/v1/own-ai/{first.json()['id']}/copy", None)):
+        refused = await api.client.post(url, json=sent)
+        assert (refused.status_code, "Remove one" in refused.json()["detail"]) == (422, True)
+
+
+async def test_the_writes_without_a_limit_now_have_one(api: Api) -> None:
+    assert (await add_business(api, "mine")).status_code == 201
+    own = await api.client.post(
+        f"{ROUTES}/mine/own-ai",
+        json={"name": "Sorter", "kind": "sort", "goal": "Sort customer messages.", "answers": ["a", "b"]},
+    )
+    path = f"/api/v1/own-ai/{own.json()['id']}"
+    api.app.state.score_limiter.limit = api.app.state.forensics_limiter.limit = 0
+    rows = {"rows": [{"question": "Where is it?", "answer": "a"}]}
+    for reply in (
+        await api.client.put(f"{ROUTES}/mine/policy", json={"risk_threshold": 0.5}),
+        await api.client.post(f"{path}/copy"),
+        await api.client.post(f"{path}/examples", json=rows),
+        await add_business(api, "more"),
+    ):
+        assert reply.status_code == 429
+
+
+async def versions(api: Api, slug: str) -> list[int]:
+    async with api.app.state.sessions() as session:
+        query = select(Policy.version).join(Workspace).where(Workspace.slug == slug).order_by(Policy.version)
+        return list(await session.scalars(query))
+
+
+async def test_old_versions_of_the_rules_go_but_not_one_that_is_named(api: Api, templates) -> None:
+    demo = next(t for t in templates if t.slug == "fintech_checkout")
+    path = f"{ROUTES}/fintech_checkout"
+
+    async def change(number: int) -> None:
+        body = {"risk_threshold": 0.4 + number / 10_000}
+        assert (await api.client.put(f"{path}/policy", json=body)).status_code == 200
+
+    for number in range(2):
+        await change(number)
+    # Version 3 is now named by a stored order.
+    assert (await api.client.post(f"{path}/score", json={"rows": demo.stream[:1]})).status_code == 200
+    for number in range(2, 62):
+        await change(number)
+    assert await versions(api, "fintech_checkout") == [1, 3, *range(14, 64)]
+
+
+async def test_a_guests_business_that_nobody_opened_for_14_days_is_removed(api: Api) -> None:
+    assert (await add_business(api, "idle")).status_code == 201
+    assert (await add_business(api, "opened")).status_code == 201
+    created = datetime.now(UTC)
+    async with api.app.state.sessions() as session:
+        for activity in await session.scalars(select(Activity)):
+            activity.created_at = created - timedelta(days=20)
+        for workspace in await session.scalars(
+            select(Workspace).where(Workspace.slug.in_(("idle", "opened")))
+        ):
+            workspace.created_at = created - timedelta(days=20)
+        await session.commit()
+    assert (await api.client.get(f"{ROUTES}/opened")).status_code == 200
+    await api.app.state.heartbeat.beat(created)
+    assert (await api.client.get(f"{ROUTES}/idle")).status_code == 404
+    assert (await api.client.get(f"{ROUTES}/opened")).status_code == 200
+    assert (await api.client.get(f"{ROUTES}/fintech_checkout")).status_code == 200
+    await api.app.state.heartbeat.beat(created + timedelta(days=15))
+    assert (await api.client.get(f"{ROUTES}/opened")).status_code == 404

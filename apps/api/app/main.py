@@ -48,6 +48,7 @@ from app.services.deliveries import Sender
 from app.services.gpu_client import GpuClient, WorkerRejected, WorkerUnavailable, gpu_client_from_urls
 from app.services.health import Health
 from app.services.heartbeat import Heartbeat
+from app.services.idle_businesses import remove_idle
 from app.services.nebius_llm import OWN_AI, LlmReplyInvalid, LlmUnavailable, NebiusLLM
 from app.services.own_ai import ready_made
 from app.services.own_ai.bucket import Bucket
@@ -188,6 +189,9 @@ def create_app(
         async def restore_idle_demos(now: datetime) -> None:
             await restore_idle(state.sessions, config.datasets_dir, now, state.workflows)
 
+        async def remove_idle_businesses(now: datetime) -> None:
+            await remove_idle(state.own, state.workflows, state.gpu, end_work, now)
+
         async def business_slugs() -> set[str]:
             async with state.sessions() as session:
                 return set(await session.scalars(select(Workspace.slug)))
@@ -198,6 +202,7 @@ def create_app(
         state.heartbeat.jobs += [
             expire_demo_teams,
             restore_idle_demos,
+            remove_idle_businesses,
             state.workflows.due,
             state.own.rentals.beat,
             state.sender.beat,

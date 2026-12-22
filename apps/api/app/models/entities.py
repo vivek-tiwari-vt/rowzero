@@ -134,6 +134,15 @@ class Workspace(Row):
     is_stopped: Mapped[bool] = mapped_column(default=False)
 
 
+class GuestVisit(Row):
+    """When a guest last opened a business of their own: one nobody opens or changes is removed."""
+
+    __tablename__ = "guest_visits"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), unique=True)
+    seen_at: Mapped[datetime]
+
+
 class Policy(Row):
     __tablename__ = "policies"
     __table_args__ = (

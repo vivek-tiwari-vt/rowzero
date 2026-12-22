@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.models.entities import OwnAi, WorkflowRun
-from app.routes.deps import Keeper, Who, limit_forensics, needs, take
+from app.routes.deps import Keeper, Who, limit_forensics, limit_scores, needs, take
 from app.schemas.own_ai import (
     Ask,
     AskOut,
@@ -62,7 +62,8 @@ async def create_own(slug: str, body: OwnAiCreate, deps: Deps, who: Keeper) -> O
 
 
 @router.post("/own-ai/{own_id}/copy", status_code=201)
-async def copy_own(own_id: UUID, deps: Deps, who: Keeper) -> OwnAiOut:
+async def copy_own(own_id: UUID, request: Request, deps: Deps, who: Keeper) -> OwnAiOut:
+    limit_scores(request)
     async with deps.sessions() as session:
         original, workspace = await get_owned(session, OwnAi, own_id, who)
         own = await store.copy(session, who, original, workspace)
@@ -96,7 +97,10 @@ async def list_examples(
 
 
 @router.post("/own-ai/{own_id}/examples", status_code=201)
-async def add_examples(own_id: UUID, body: ExamplesIn, deps: Deps, who: Keeper) -> ExamplePage:
+async def add_examples(
+    own_id: UUID, body: ExamplesIn, request: Request, deps: Deps, who: Keeper
+) -> ExamplePage:
+    limit_scores(request)
     async with deps.sessions() as session:
         own, workspace = await get_owned(session, OwnAi, own_id, who, change=True)
         await store.typed(deps, session, who, own, workspace, body.rows)
