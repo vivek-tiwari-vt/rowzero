@@ -15,6 +15,8 @@ None of these has been used with a real key yet. The times are estimates.
 | 5 | Nebius Tracing | `NEBIUS_TRACING_KEY`, with `NEBIUS_PROJECT_ID` and `NEBIUS_REGION` | A copy of every step's timing in Nebius | See Nebius's price page | `make check-apps` |
 | 6 | Hugging Face | none: a team connects its token in Train your own AI. `SECRETS_KEY` must be set first | Base models and data that ask for a licence, and fewer refusals when many people look | Free | Open a gated model there |
 
+Where they are made: [Token Factory](https://tokenfactory.nebius.com), [Composio](https://dashboard.composio.dev) (its [key permissions](https://docs.composio.dev/reference/authenticating-to-composio/project-api-key-permissions)), [Tavily](https://app.tavily.com), Nebius AI Cloud: [service account key](https://docs.nebius.com/iam/service-accounts/authorized-keys), [bucket key](https://docs.nebius.com/iam/service-accounts/access-keys), [tracing key](https://docs.nebius.com/iam/authorization/static-keys) with the service Observability, and [Hugging Face](https://huggingface.co/settings/tokens).
+
 ## 2. Composio
 
 1. Make new accounts that hold nothing else: Google, GitHub, Slack. Whoever has the Composio key can do what these accounts allowed.
