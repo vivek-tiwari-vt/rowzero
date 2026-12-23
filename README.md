@@ -6,7 +6,7 @@ It learns from a small set of examples whose answer is known (each sample busine
 
 The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothing has been run with a Nebius Token Factory key or a Nebius AI Cloud project.
 
-<!-- public link -->
+**Try it:** https://diastolic-unpropitiable-freddie.ngrok-free.dev (no sign-in; the link service first shows its own notice, press “Visit Site”). It runs on a laptop for now, so it is up only while that is on.
 
 ## What to look at first
 
