@@ -87,6 +87,7 @@ Facts checked against the official rules on 2026-12-20 (`docs/07` section 3). Ch
 - [ ] A run with a real Token Factory key, and Nemotron visible in the demo
 - [ ] Public demo link that stays up to 9 April 2027
 - [ ] Public YouTube video under 3 minutes whose audio says how Nebius AI Cloud and Token Factory are used. It claims only what was run
+- [ ] Judges' account in Devpost's private testing notes, never in this repository. Nothing needs it: every demo business opens without signing in. A new host has a new database, so make it again there
 - [ ] Write-up addresses the four criteria
 
 ## 7. References
