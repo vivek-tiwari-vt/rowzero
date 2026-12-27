@@ -50,6 +50,7 @@ services:
       GPU_WORKER_FALLBACK_URL: ""
       GPU_TIMEOUT_S: "120"
       PUBLIC_DEMO_MODE: "true"
+      BUNDLED_DEMO_SORTER: "true"
       ALLOW_EXTERNAL_DB_URI: "false"
       COMPOSIO_API_KEY: ""
       TAVILY_API_KEY: ""

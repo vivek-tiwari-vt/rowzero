@@ -88,7 +88,7 @@ def test_healthy_http_alone_does_not_qualify(health: dict, part: str, field: str
         check.check_health(health)
 
 
-@pytest.mark.parametrize("failure", ["", "cpu", "quantiles", "probability"])
+@pytest.mark.parametrize("failure", ["", "cpu", "quantiles", "probability", "no-exam"])
 def test_probes_are_read_only_and_require_actual_cuda_scores(health: dict, monkeypatch, failure: str) -> None:
     seen = set()
 
@@ -96,6 +96,13 @@ def test_probes_are_read_only_and_require_actual_cuda_scores(health: dict, monke
         if path == "/health":
             assert method == "GET"
             return health
+        if path == "/own-ai/sort-freight-messages/card":
+            assert method == "GET"
+            return {
+                "way": "simple",
+                "answers": ["paperwork", "route", "billing"],
+                "exam_rows": 0 if failure == "no-exam" else 18,
+            }
         assert method == "POST" and path.endswith("/what-if")
         slug = path.split("/")[2]
         seen.add(slug)

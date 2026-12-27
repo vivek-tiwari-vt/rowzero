@@ -6,7 +6,7 @@ import { Section } from "@/components/ui/Section";
 import type { Loaded } from "@/hooks/useOwnAi";
 import type { ColorKey, LadderRow } from "@/lib/charts";
 import { integer } from "@/lib/format";
-import { examFinding, learnedBy, scoresFinding, sourceFinding, guessLines, storyHeight, storyRows } from "@/lib/own-ai/findings";
+import { count, examFinding, learnedBy, scoresFinding, sourceFinding, guessLines, storyHeight, storyRows } from "@/lib/own-ai/findings";
 import { shownModel } from "@/lib/own-ai/state";
 import { SOURCES, WAYS } from "@/lib/own-ai/words";
 import { ByAnswerCard } from "./ByAnswerCard";
@@ -29,8 +29,11 @@ export function Results({ all }: { all: readonly Loaded[] }) {
   const byAnswer = only ? Object.entries(only.exam.by_answer).map(([label, value]) => ({ id: label, label, value })) : [];
   // One alone: a row for each score it has, as high as the bars beside them.
   const ladder = only ? storyRows(only.exam, only.model, false) : scores;
+  const line = only
+    ? `${only.own.name} learned from ${count(only.model.learned_from, "example")}. Its exam had ${count(only.exam.rows, "question")}.${only.model.referee?.outcome === "caution" ? " Check the referee’s warning before relying on the score." : ""}`
+    : "Each AI's exam, and what it learns from.";
   return (
-    <Section title="How they did" line={only ? `${only.own.name} is the one AI here that has sat an exam.` : "Each AI's exam, and what it learns from."}>
+    <Section title="How they did" line={line}>
       <CardRow columns={2}>
         {scores.length ? (
           <ChartCard

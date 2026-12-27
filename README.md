@@ -16,7 +16,7 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
 3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
 4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
-5. **Train your own AI** (`/app/own-ai`) lets you [train and download a freight sorter](#train-and-download-a-freight-sorter) with the included examples. A separate customer-message demo at `/ai/sort-customer-messages` needs a dataset from Hugging Face to load first.
+5. **Train your own AI** (`/app/own-ai`) lets you [train and download a freight sorter](#train-and-download-a-freight-sorter) with the included examples. The [Nebius profile](docs/11-NEBIUS.md) includes a ready-made example at `/ai/sort-freight-messages`. The default development stack loads a separate customer-message demo at `/ai/sort-customer-messages` from Hugging Face.
 6. **Behind the scenes** (`/app/record`): every run step by step, how fast it was, and which parts are running.
 
 ## What it does

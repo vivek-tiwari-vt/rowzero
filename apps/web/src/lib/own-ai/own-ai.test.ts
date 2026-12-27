@@ -135,6 +135,8 @@ assert.equal(visitorNote(null), "Its source states no licence.");
 assert.equal(sizeClass(360e6), "Small, 360\u00a0million");
 assert.deepEqual(parsePasted(`${"x".repeat(4001)} | billing`), { rows: [], bad: [], long: [1] });
 assert.match(byAnswerFinding([{ label: "a", value: 50 }, { label: "b", value: 90 }]), /“a”, 50/);
+assert.equal(byAnswerFinding([{ label: "a", value: 100 }, { label: "b", value: 100 }]), "2 answers scored 100 out of 100");
+assert.match(byAnswerFinding([{ label: "a", value: 50 }, { label: "b", value: 50.2 }, { label: "c", value: 90 }]), /2 answers share/);
 
 assert.equal(waysLine(["simple"], null), "Word counting.");
 assert.equal(waysLine(["simple", "trained"], null), "Word counting, and a model of your own (not chosen yet).");

@@ -78,7 +78,12 @@ export function scoresFinding(rows: readonly { label: string; value: number }[])
 
 export function byAnswerFinding(rows: readonly { label: string; value: number }[]): string {
   const low = rows.reduce<{ label: string; value: number } | null>((worst, row) => (!worst || row.value < worst.value ? row : worst), null);
-  return low ? `It does worst on “${low.label}”, ${Math.round(low.value)} out of 100` : "No answer has a score of its own";
+  if (!low) return "No answer has a score of its own";
+  const score = Math.round(low.value);
+  const tied = rows.filter((row) => Math.round(row.value) === score).length;
+  if (tied === rows.length) return `${count(tied, "answer")} scored ${score} out of 100`;
+  if (tied > 1) return `${tied} answers share the lowest score, ${score} out of 100`;
+  return `It does worst on “${low.label}”, ${score} out of 100`;
 }
 
 type Guessed = { guess_score: number | null };

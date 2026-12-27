@@ -394,6 +394,25 @@ def banking(request: httpx.Request) -> httpx.Response:
     )
 
 
+async def test_bundled_sorter_is_ready_on_first_request_without_a_provider(
+    settings: Settings, gpu: GpuClient
+):
+    settings.bundled_demo_sorter = True
+    async with running(settings, gpu) as api:
+        guest = browser(api)
+        [project] = (await guest.get(f"{V1}/workspaces/{DEMO}/own-ai")).json()
+        assert project["is_ready_made"] and project["slug"] == "sort-freight-messages"
+        assert project["live_way"] == "simple" and project["examples"] == 90
+        seen = (await guest.get(f"{V1}/own-ai/{project['id']}")).json()
+        assert not seen["credits"] and not seen["models"][0]["can_download"]
+        assert seen["models"][0]["referee"]["outcome"] == "caution"
+        reply = await guest.post(
+            f"{V1}/own-ai/{project['slug']}/ask", json={"question": "The carrier has cancelled the lane"}
+        )
+        assert reply.json()["answer"] == "route"
+        assert not api.app.state.own.tasks
+
+
 async def test_the_ready_made_project_is_open_to_everyone_and_can_only_be_looked_at(
     settings: Settings, gpu: GpuClient
 ) -> None:

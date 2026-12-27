@@ -1,7 +1,4 @@
-"""The two ready-made projects of the demo seed (spec 9.3): real text from Hugging Face.
-
-They arrive beside start-up, and what did not come is tried again until both are there.
-"""
+"""Use a bundled fictional sorter for a repeatable demo, or import the public projects in the background."""
 
 import asyncio
 import logging
@@ -23,6 +20,16 @@ logger = logging.getLogger(__name__)
 ROUNDS = 3
 # Minutes to wait after the first, second, third and every later failed attempt.
 WAITS = (1, 3, 10, 60)
+
+FREIGHT = {
+    "business": "fintech_checkout",
+    "slug": "sort-freight-messages",
+    "name": "Sort freight messages",
+    "kind": "sort",
+    "goal": "Route the shop's shipping messages. These fictional examples repeat phrases, so the score is for practice.",
+    "answers": ["paperwork", "route", "billing"],
+    "file": "freight-messages.txt",
+}
 
 PROJECTS = (
     {
@@ -60,7 +67,7 @@ PROJECTS = (
 
 
 class ReadyMade:
-    """One per process. `beat` starts an attempt when one is due, and never waits for it."""
+    """Hub downloads run in the background. The bundled sorter is ready before the first request."""
 
     def __init__(self, own_ai: Own) -> None:
         self.own_ai = own_ai
@@ -75,6 +82,11 @@ class ReadyMade:
 
     async def beat(self, now: datetime) -> None:
         if self.done or (self.task and not self.task.done()) or (self.due and now < self.due):
+            return
+        if self.own_ai.settings.bundled_demo_sorter:
+            # An immediate visitor must see the fitted example even when the Hub is unreachable.
+            await _bring(self.own_ai, self.hub, FREIGHT)
+            self.done = True
             return
         self.task = asyncio.create_task(self._attempt(now))
         self.own_ai.tasks.add(self.task)
@@ -117,8 +129,19 @@ async def _bring(own_ai: Own, hub: HubClient, project: dict) -> None:
         logger.warning("The ready-made project %s is left out: no such demo business.", project["slug"])
         return
     answers = project["answers"]
-    # No session is held while Hugging Face is read.
-    pairs = await hub.dataset_rows(project["dataset"], *project["columns"], answers, project["rows"])
+    if filename := project.get("file"):
+        lines = (own_ai.settings.datasets_dir / filename).read_text(encoding="utf-8").splitlines()
+        pairs = [(message, label) for message, label in (line.rsplit(" | ", 1) for line in lines)]
+        source, credit = "typed", None
+    else:
+        # No session is held while Hugging Face is read.
+        pairs = await hub.dataset_rows(project["dataset"], *project["columns"], answers, project["rows"])
+        source = "hugging_face"
+        credit = {
+            "title": project["dataset"],
+            "address": f"https://huggingface.co/datasets/{project['dataset']}",
+            "licence": project["licence"],
+        }
     async with own_ai.sessions() as session:
         workspace = await session.get(Workspace, business)
         own = OwnAi(
@@ -127,12 +150,7 @@ async def _bring(own_ai: Own, hub: HubClient, project: dict) -> None:
         )
         session.add(own)
         await session.flush()
-        credit = {
-            "title": project["dataset"],
-            "address": f"https://huggingface.co/datasets/{project['dataset']}",
-            "licence": project["licence"],
-        }
-        await store.add_examples(own_ai, session, SYSTEM, own, workspace, pairs, "hugging_face", credit)
+        await store.add_examples(own_ai, session, SYSTEM, own, workspace, pairs, source, credit)
         await store.apply_check(own_ai, session, own)
         if own.kind == "sort":
             await _open_with_simple(own_ai, session, own, workspace)

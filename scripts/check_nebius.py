@@ -65,8 +65,10 @@ def check_config(config: dict) -> None:
     web = services["web"]["build"]["args"]
     check_origin(web["SITE_URL"])
     require(
-        web["REQUIRE_HTTPS"] == "true" and web["SITE_URL"] == api["CORS_ORIGINS"],
-        "The web and API must share one public HTTPS origin.",
+        web["REQUIRE_HTTPS"] == "true"
+        and web["SITE_URL"] == api["CORS_ORIGINS"]
+        and api["BUNDLED_DEMO_SORTER"] == "true",
+        "The web and API must share one public HTTPS origin with the bundled sorter enabled.",
     )
     require(
         all(p.get("host_ip") == "127.0.0.1" for s in services.values() for p in s.get("ports", [])),
@@ -145,6 +147,13 @@ def check_health(health: dict) -> None:
 def probe(api: str) -> None:
     """A what-if request exercises authorization, sync, prediction and rescore without starting a fix."""
     check_health(call(api, "GET", "/health"))
+    card = call(api, "GET", "/own-ai/sort-freight-messages/card")
+    require(
+        card["way"] == "simple"
+        and card["exam_rows"] > 0
+        and set(card["answers"]) == {"paperwork", "route", "billing"},
+        "The bundled freight sorter is unavailable or has no exam.",
+    )
     templates = json.loads((TEMPLATES / "manifest.json").read_text())["templates"]
     require(len(templates) == 6, "Expected all six sample businesses.")
     for entry in templates:

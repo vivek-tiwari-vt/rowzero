@@ -625,3 +625,7 @@ The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at 
 ### 2026-12-27 — A portable text sorter
 - Allow an owner with training permission to download an evaluated word-counting model without publishing its question page. Capture the source licences with the model and recheck the saved results. Only package fixed file names and the fields needed to run and interpret the model.
 - Compare the gap between the two best scores with the same small floating-point tolerance in the API and the standalone runner. Otherwise rounding at the learned cutoff changes whether a person is asked to review a message.
+
+### 2026-12-27 — A first visit without external sample downloads
+- The customer-message import timed out during a browser run. Use the 90 bundled fictional freight messages for Playwright and the Nebius profile. Fit and examine the sample before the first request. Keep the original import path for development.
+- Display the training and exam sizes and the referee's caution. Show tied scores without naming a worst category. Check that the public example has an exam as part of the VM probe.

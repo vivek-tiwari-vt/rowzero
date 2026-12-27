@@ -54,7 +54,7 @@ make nebius-seed
 make nebius-check
 ```
 
-The API lists models during startup. The [probe](../scripts/check_nebius.py) goes through the web proxy, checks configured model IDs and scores a what-if request in each sample business. It checks primary CUDA telemetry, allocated VRAM, class probabilities and applicable quantiles. Seeding writes fictional orders in the fresh database. It skips Arena and Workshop to avoid replacing the GPU scorer. Both probes must pass. Neither test proves a language model produced a useful answer.
+The API lists models during startup. The [probe](../scripts/check_nebius.py) goes through the web proxy, checks the bundled sorter and its exam, checks configured model IDs and scores a what-if request in each sample business. It checks primary CUDA telemetry, allocated VRAM, class probabilities and applicable quantiles. Seeding writes fictional orders in the fresh database. It skips Arena and Workshop to avoid replacing the GPU scorer. Both probes must pass. Neither test proves a language model produced a useful answer.
 
 **The next command spends Token Factory credits.** Run it once only after checking the remaining allowance.
 
@@ -67,6 +67,14 @@ The [evaluator](../apps/api/evals/run.py) uses a separate temporary database and
 The profile allows an estimated $0.10 per UTC day for general app calls. Each evaluation starts a **separate** ledger with its own allowance at the configured daily rate. Multiple runs, midnight UTC, provider retries and other workloads can all change actual spend. Check the provider's usage. The application cannot stop the VM.
 
 For public access test `/watch`, `/app/orders`, `/app/record` and a verified report from a clean signed-out browser on desktop and mobile. Compare two fictional inputs that should change the answer. Save the Git revision, UTC times, region, device, model IDs, response times, verified query and measured charges. Avoid recording tokens, private data or full environment dumps. Share a URL only after confirming access for the entire judging period.
+
+Try `/ai/sort-freight-messages` without signing in. This CPU classifier runs on the VM and uses 90 bundled fictional messages. It requires no language call. After verifying the site, set `ROWZERO_ORIGIN` to the site's HTTPS origin and compare the browser result with this request. Both should answer `route`.
+
+```bash
+curl -fsS "${ROWZERO_ORIGIN:?Set the verified HTTPS origin}/api/v1/own-ai/sort-freight-messages/ask" \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"The carrier has cancelled the lane"}'
+```
 
 For an independent training check, use [the included freight messages](../README.md#train-and-download-a-freight-sorter). Run the ZIP on the VM with `python3 -I -S predict.py "The carrier has cancelled the lane"`. Check that a second visitor cannot download the model. Open the fictional model to users and compare the same question through the supplied HTTP example. This page allows anonymous questions. Use the ZIP for a private integration. This test trains a text classifier on the VM's CPU. It provides no evidence of a LoRA run or a private managed endpoint.
 

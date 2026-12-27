@@ -46,6 +46,7 @@ const servers: WebServer[] = [
     url: `http://localhost:${API}/api/v1/health`,
     env: {
       ...NO_KEYS,
+      BUNDLED_DEMO_SORTER: "true",
       DATABASE_URL: `sqlite+aiosqlite:///${database}`,
       GPU_WORKER_URL: `http://localhost:${WORKER}`,
       CORS_ORIGINS: baseURL,

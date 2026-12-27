@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     nebius_base_url: str = "https://api.tokenfactory.nebius.com/v1"
     database_url: str = "postgresql+asyncpg://rowzero:rowzero@localhost:5433/rowzero"
     datasets_dir: Path = REPO_ROOT / "datasets"
+    bundled_demo_sorter: bool = False
     pii_hash_secret: str = "rowzero-local-dev"
     nebius_fast_model_id: str = ""
     nebius_reasoning_model_id: str = ""
