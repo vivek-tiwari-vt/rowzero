@@ -179,6 +179,22 @@ async def test_a_refused_request_is_not_retried_on_the_fallback(
     assert other.contexts == {}
 
 
+@pytest.mark.parametrize("code", ["tlp_class_limit", "unknown"])
+async def test_only_a_known_class_limit_gets_a_specific_safe_error(
+    worker: Worker, templates: list[SeedTemplate], code: str
+) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, headers={"X-RowZero-Error": code}, json={"detail": "private example"})
+
+    first = Tier("primary", httpx.AsyncClient(transport=httpx.MockTransport(refuse), base_url="http://w"))
+    client = GpuClient([first, tier("fallback", worker)], score_timeout_s=3.0)
+    with pytest.raises(WorkerRejected) as caught:
+        await client.sync(bundle_of(templates[0]))
+    assert ("up to 8 classes" in str(caught.value)) == (code == "tlp_class_limit")
+    assert "private example" not in str(caught.value) + caught.value.for_record
+    assert worker.contexts == {} and first.down_until == 0
+
+
 async def test_the_engine_is_the_one_that_answered_the_orders(gpu: GpuClient, worker: Worker) -> None:
     """A probe asks the first worker even while the second one answers, so it only fills an empty name."""
     await gpu.probe(2.0)

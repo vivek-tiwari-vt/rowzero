@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.config import Settings
+from app.services.nebius_llm import completion_evidence, token_cost
 
 V1 = "/api/v1"
 CASES_PATH = Path(__file__).with_name("cases.json")
@@ -48,9 +49,21 @@ class CaseResult(BaseModel):
     split: Split
     passed: bool
     reasons: list[str]
+    model: str | None = None
+    returned_models: list[str | None] = []
+    usage_complete: bool = False
     calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+
+    def confirms(self, model: str | None) -> bool:
+        """The API's selected model and each SDK reply must agree."""
+        return (
+            bool(model)
+            and self.model == model
+            and self.calls > 0
+            and self.returned_models == [model] * self.calls
+        )
 
 
 def load_cases(datasets_dir: Path, path: Path = CASES_PATH) -> list[Case]:
@@ -141,8 +154,10 @@ async def request_for(
 
 
 async def run_case(client: httpx.AsyncClient, app: FastAPI, case: Case) -> CaseResult:
-    base = {"id": case.id, "kind": case.kind, "split": case.split}
-    response = await request_for(client, app, case, app.state.settings.datasets_dir)
+    with completion_evidence() as replies:
+        response = await request_for(client, app, case, app.state.settings.datasets_dir)
+    models = [model for model, _ in replies]
+    base = {"id": case.id, "kind": case.kind, "split": case.split, "returned_models": models}
     if isinstance(response, str):
         return CaseResult(**base, passed=False, reasons=[response])
     if response.status_code != 200:
@@ -150,13 +165,12 @@ async def run_case(client: httpx.AsyncClient, app: FastAPI, case: Case) -> CaseR
             **base, passed=False, reasons=[f"HTTP {response.status_code}: {response.json().get('detail')}"]
         )
     body = response.json()
-    if case.kind == "forensics":
-        passed, reasons = score_forensics(body)
-        usage = body["usage"]
-    else:
-        passed, reasons = score_vision(body["draft"], case)
-        usage = body["draft"]["usage"]
-    return CaseResult(**base, passed=passed, reasons=reasons, **usage)
+    output = body if case.kind == "forensics" else body["draft"]
+    passed, reasons = score_forensics(output) if case.kind == "forensics" else score_vision(output, case)
+    usage = output["usage"]
+    model = output.get("model")
+    complete = bool(replies) and len(replies) == usage["calls"] and all(counted for _, counted in replies)
+    return CaseResult(**base, passed=passed, reasons=reasons, model=model, usage_complete=complete, **usage)
 
 
 async def run_cases(client: httpx.AsyncClient, app: FastAPI, cases: list[Case]) -> list[CaseResult]:
@@ -175,12 +189,11 @@ def summarise(results: list[CaseResult], settings: Settings, health: dict[str, A
         groups[f"{result.kind}/{result.split}"].append(result)
     prompt = sum(result.prompt_tokens for result in results)
     completion = sum(result.completion_tokens for result in results)
-    priced = settings.llm_input_usd_per_mtok or settings.llm_output_usd_per_mtok
-    cost = (
-        (prompt * settings.llm_input_usd_per_mtok + completion * settings.llm_output_usd_per_mtok) / 1_000_000
-        if priced
-        else None
-    )
+    # This estimates uncached token cost. An error or missing usage makes the run total unknown.
+    prices = (settings.llm_input_usd_per_mtok, settings.llm_output_usd_per_mtok)
+    cost = None
+    if results and all(r.usage_complete and r.confirms(r.model) for r in results):
+        cost = token_cost(prices, prompt, completion)
     return {
         "models": {
             "fast": health["nebius_token_factory"]["fast_model"],

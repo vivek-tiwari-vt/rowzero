@@ -216,7 +216,7 @@ async def test_an_endpoint_sleeps_after_fifteen_quiet_minutes_and_after_two_hour
     [machine] = world.cloud.machines.values()
     machine.state = "running"
     await world.beat(timedelta(minutes=30))
-    assert (await world.one()).address == "203.0.113.7:8000"
+    assert (await world.one()).address == "https://endpoint.nebius.cloud"
     for _ in range(8):
         await world.rentals.touch(world.now, rental.id)
         await world.beat(timedelta(minutes=10))

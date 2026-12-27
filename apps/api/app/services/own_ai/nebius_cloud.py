@@ -13,6 +13,7 @@ from typing import Literal, Protocol
 from pydantic import SecretStr
 
 from app.config import Settings
+from app.services.nebius_llm import managed_endpoint
 
 State = Literal["starting", "running", "done", "failed", "stopped"]
 Kind = Literal["job", "endpoint"]
@@ -23,16 +24,6 @@ SERVING_IMAGE = "vllm/vllm-openai:v0.18.0-cu130"
 SERVING_PORT = 8000
 # `timeout` alone does not cover fetching a sign-in token, which by default may take 15 minutes.
 WITHIN = {"timeout": 20, "auth_timeout": 20}
-# gpu -> platform. Only the L40S platform and preset are confirmed by the documentation. The other four names are
-# not: a wrong one is refused as `NoPreset` before anything is started. Their presets are read from Nebius.
-PLATFORMS = {
-    "l40s": "gpu-l40s-a",
-    "rtx6000": "gpu-rtx6000",
-    "h100": "gpu-h100-sxm",
-    "h200": "gpu-h200-sxm",
-    "b200": "gpu-b200-sxm",
-}
-PRESETS = {"gpu-l40s-a": "1gpu-8vcpu-32gb"}
 STATES: dict[str, State] = {
     "STATE_UNSPECIFIED": "starting",
     "PROVISIONING": "starting",
@@ -155,11 +146,12 @@ def _translated(*, gone_is_fine: bool = False) -> Iterator[None]:
 def _remote(resource: object, kind: Kind) -> Remote:
     status = resource.status
     details = status.state_details
-    endpoints = list(status.public_endpoints)
+    # Wait for the managed URL before sending the endpoint's bearer token.
+    address = next((url for url in map(managed_endpoint, status.public_endpoints) if url), None)
     return Remote(
         STATES.get(status.state.name, "starting"),
         (details.code or None) if details else None,
-        endpoints[0] if endpoints else None,
+        address,
         resource.metadata.id,
         resource.metadata.name,
         kind,
@@ -188,20 +180,19 @@ class NebiusCloud:
         self._sdk = SDK(user_agent_prefix="rowzero/3.0", **sign_in)
         self._ai, self._compute, self._stash, self._metadata = ai, compute, stash, ResourceMetadata
         self._project = settings.nebius_project_id
+        self._region = settings.nebius_region
         self._bucket = settings.nebius_bucket_id
         self._jobs = ai.JobServiceClient(self._sdk)
         self._endpoints = ai.EndpointServiceClient(self._sdk)
-        self._platforms = compute.PlatformServiceClient(self._sdk)
+        self._hardware = ai.HardwareServiceClient(self._sdk)
         self._secrets = stash.SecretServiceClient(self._sdk)
 
-    async def _preset(self, platform: str) -> str:
-        """The smallest one-GPU preset of a platform."""
-        if platform in PRESETS:
-            return PRESETS[platform]
+    async def _selector(self, gpu: str) -> str:
+        """Require one on-demand GPU of the approved kind in this project and region."""
         try:
             with _translated():
-                listed = await self._platforms.list(
-                    self._compute.ListPlatformsRequest(parent_id=self._project, page_size=100), **WITHIN
+                listed = await self._hardware.list(
+                    self._ai.ListHardwareRequest(parent_id=self._project, region=self._region), **WITHIN
                 )
         except Refused:
             raise
@@ -209,21 +200,25 @@ class NebiusCloud:
             # Nothing has been asked to start yet, so this is no lost answer.
             raise Refused("PlatformsUnknown") from error
         for item in listed.items:
-            if item.metadata.name == platform:
-                one = [preset for preset in item.spec.presets if preset.resources.gpu_count == 1]
-                if one:
-                    return min(one, key=lambda preset: preset.resources.vcpu_count).name
+            if (
+                item.selector == f"{gpu}:1"
+                and item.gpu_model == gpu
+                and item.gpu_count == 1
+                and self._ai.Hardware__PurchasingMode.PAYG in item.purchasing_modes
+            ):
+                # L40S bills CPU and RAM separately. Only the 8 vCPU Intel offer is priced.
+                if gpu == "l40s" and (item.payg_vcpu, item.payg_memory_gib) != (8, 32):
+                    raise Refused("NoPreset")
+                return item.selector
         raise Refused("NoPreset")
 
     async def _machine(self, types: object, prefix: str, spec: JobSpec | EndpointSpec) -> dict[str, object]:
         """What a job and an endpoint ask for in the same way."""
-        platform = PLATFORMS[spec.gpu]
         secret_ref = getattr(types, f"{prefix}__MysteryBoxSecretRef")
         variable = getattr(types, f"{prefix}__EnvironmentVariable")
         disk = getattr(types, f"{prefix}__DiskSpec")
         return {
-            "platform": platform,
-            "preset": await self._preset(platform),
+            "gpu": [await self._selector(spec.gpu)],
             "disk": disk(
                 type=self._compute.DiskSpec__DiskType.NETWORK_SSD, size_bytes=spec.disk_gb * 1024**3
             ),
@@ -307,7 +302,7 @@ class NebiusCloud:
             await self._jobs.cancel(self._ai.CancelJobRequest(id=remote_id), **WITHIN)
 
     async def stop_endpoint(self, remote_id: str) -> None:
-        """Deletes it: a stopped endpoint keeps its disk, and a new start gets a new name anyway."""
+        """Delete this endpoint because each new rental creates its own."""
         with _translated(gone_is_fine=True):
             await self._endpoints.delete(self._ai.DeleteEndpointRequest(id=remote_id), **WITHIN)
 

@@ -1,7 +1,7 @@
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -10,6 +10,8 @@ from adapters.policy_predicates import parse_policy
 from adapters.tabular_foundation import Engine
 from checkpoint_store import CheckpointStore
 from contracts import (
+    ENGINE_CUDA,
+    TLP_MAX_CLASSES,
     ContextSyncResponse,
     FitPredictRequest,
     FitPredictResponse,
@@ -32,6 +34,10 @@ class UnknownWorkspace(LookupError):
 
 class StaleContext(LookupError):
     pass
+
+
+class TlpClassLimit(ValueError):
+    """The CUDA classifier cannot read this many distinct target labels."""
 
 
 class Overdue(RuntimeError):
@@ -71,7 +77,16 @@ class Worker:
     def _build(self, bundle: GPUContextBundle) -> ScoringContext:
         return ScoringContext.build(bundle, with_predicates=not self.engine.reads_policy_text)
 
+    def _check_labels(self, labels: Iterable[str | float]) -> None:
+        if self.engine.label == ENGINE_CUDA and (count := len(set(labels))) > TLP_MAX_CLASSES:
+            raise TlpClassLimit(
+                f"Kumo-Labs TLP on CUDA supports up to {TLP_MAX_CLASSES} observed classes. "
+                f"These examples contain {count}. Group related classes or use the CPU worker."
+            )
+
     def _fit(self, context: ScoringContext) -> float:
+        # Check before a fit can evict the current business, including on first use after a restore.
+        self._check_labels(context.labels)
         started = time.perf_counter()
         self.engine.fit(context)
         self.live_key = context.key
@@ -144,6 +159,8 @@ class Worker:
         """Learns and answers on a second engine under its own lock, and stores nothing. The engine holds the
         rows until the next check or until a workspace is dropped."""
         with turn(self.check_lock, give_up_at):
+            if request.task == "classification":
+                self._check_labels(request.answers)
             if self.checker is None:
                 self.checker = self.engine.spare()
             started = time.perf_counter()

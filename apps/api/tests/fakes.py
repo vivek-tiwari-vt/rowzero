@@ -139,7 +139,7 @@ class FakeCloud:
                 del self.cancelling[remote_id]
         if m.is_deleted:
             return Remote("stopped", "NotFound", kind=m.kind)
-        address = "203.0.113.7:8000" if m.kind == "endpoint" and m.state == "running" else None
+        address = "https://endpoint.nebius.cloud" if m.kind == "endpoint" and m.state == "running" else None
         finished = m.ended if m.kind == "job" and self.has_finish_times else None
         return Remote(m.state, m.code, address, remote_id, m.name, m.kind, finished)
 

@@ -48,6 +48,55 @@ dev: seed
 gpu-up:
 	$(COMPOSE) -f docker-compose.nebius-gpu.yml up --build -d
 
+# Full stack on a single Nebius GPU VM. Keep this separate from the development .env and volumes.
+NEBIUS_ENV ?= .env.nebius.local
+DOCKER_COMPOSE ?= docker compose
+NEBIUS_PROJECT = --project-name rowzero-nebius -f docker-compose.yml -f docker-compose.nebius.yml
+NEBIUS_STACK = $(DOCKER_COMPOSE) $(NEBIUS_PROJECT) --env-file "$(NEBIUS_ENV)"
+# Standalone CUDA tests use in-memory objects. They never need the API service or any credentials.
+NEBIUS_TEST_STACK = env -i PATH="$$PATH" HOME="$$HOME" SITE_URL=https://example.invalid NEBIUS_API_KEY=offline \
+	POSTGRES_PASSWORD=offline-password-fixture S3_ACCESS_KEY_ID=offline-store \
+	S3_SECRET_ACCESS_KEY=offline-storage-fixture WORKER_TOKEN=offline-only-worker-token-fixture \
+	PII_HASH_SECRET=offline-only-pii-hash-secret-fixture $(DOCKER_COMPOSE) $(NEBIUS_PROJECT) --env-file /dev/null
+.PHONY: nebius-dry-run nebius-init nebius-config nebius-cuda nebius-up nebius-seed nebius-check nebius-nvidia nebius-stop
+
+# Validate the actual Compose merge without loading a user's environment or contacting a daemon.
+nebius-dry-run:
+	@$(NEBIUS_TEST_STACK) config --format json | python3 scripts/check_nebius.py --config
+
+nebius-init: nebius-dry-run
+	@python3 scripts/check_nebius.py --init
+
+nebius-config:
+	@$(NEBIUS_STACK) config --format json | python3 scripts/check_nebius.py --config
+
+# Run before starting the persistent worker so that only one copy of the weights occupies VRAM.
+nebius-cuda: nebius-dry-run
+	@running="$$($(NEBIUS_TEST_STACK) ps --status running -q gpu_worker)" && test -z "$$running" || { echo "Could not confirm an idle worker. Run this check on a fresh VM."; exit 1; }
+	@$(NEBIUS_TEST_STACK) build gpu_worker
+	@$(NEBIUS_TEST_STACK) run --rm --no-deps -T gpu_worker python -m pytest tests -v -m cuda --log-cli-level=INFO
+
+nebius-up: nebius-config
+	$(NEBIUS_STACK) up --build -d --wait --wait-timeout 1800
+
+nebius-seed: nebius-config
+	$(NEBIUS_STACK) exec -T api python /workspace/scripts/seed_demo.py --api http://127.0.0.1:8000/api/v1 --rows 60 --skip-arena --skip-workshop
+	$(NEBIUS_STACK) exec -T api python /workspace/scripts/spread_week.py --api http://127.0.0.1:8000/api/v1
+
+nebius-check: nebius-config
+	python3 scripts/check_nebius.py
+
+# Billable Token Factory evaluation on the VM. Keep its temporary database separate from the demo.
+nebius-nvidia: nebius-config
+	$(NEBIUS_STACK) run --rm --no-deps -T -e WORKER_TOKEN= -e PYTHONPATH=/app:/worker \
+	  -v "$(CURDIR)/datasets:/datasets:ro" -v "$(CURDIR)/services/gpu_worker:/worker:ro" \
+	  -v "$(CURDIR)/apps/api/evals:/app/evals:ro" -v "$(CURDIR)/apps/api/evals/reports:/app/evals/reports:rw" \
+	  api python -m evals.run --require-nvidia
+
+# Stops only containers. Compute and storage are billed separately by Nebius.
+nebius-stop:
+	$(NEBIUS_STACK) stop
+
 test-api:
 	cd apps/api && $(UV) --extra dev pytest tests -v
 

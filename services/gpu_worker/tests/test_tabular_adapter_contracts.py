@@ -11,9 +11,11 @@ from contracts import (
     ENGINE_CUDA,
     ENGINE_FALLBACK,
     MAX_CLASSES,
+    TLP_MAX_CLASSES,
     GPUBatchScoreRequest,
     GPUContextBundle,
 )
+from worker import TlpClassLimit
 
 FAILOVER_BUDGET_MS = 3000
 WHAT_IF_ROWS = 64
@@ -58,10 +60,14 @@ def as_matrix(response) -> np.ndarray:
     return np.array([list(row.class_probabilities.values()) for row in response.scores])
 
 
-@pytest.mark.parametrize("class_count", [2, 5, MAX_CLASSES])
+@pytest.mark.parametrize("class_count", [2, 5, TLP_MAX_CLASSES, MAX_CLASSES])
 def test_class_payloads_give_valid_probabilities(worker, class_count):
     payload = synthetic_payload(class_count)
     bundle = GPUContextBundle.model_validate(payload)
+    if worker.engine.label == ENGINE_CUDA and class_count > TLP_MAX_CLASSES:
+        with pytest.raises(TlpClassLimit):
+            worker.sync(bundle)
+        return
     worker.sync(bundle)
     rows = [anchor["row_data"] for anchor in payload["anchors"]]
     response = score(worker, bundle.workspace_id, rows)

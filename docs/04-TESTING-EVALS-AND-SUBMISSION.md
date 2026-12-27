@@ -1,6 +1,6 @@
 # Testing, evals and submission: RowZero 3.0
 
-All Python runs through the `Makefile`, which uses `uv run --python 3.12` (never the system `python3`). No test needs a key: outside services are stand-ins.
+Use the `Makefile` and `uv run --python 3.12` for the Python suites. They use stand-ins for external providers. [Nebius deployment checks](./11-NEBIUS.md) use a standard-library host probe and the interpreters inside the images. Only the live deployment and provider checks require credentials.
 
 ## 1. Server
 
@@ -53,6 +53,7 @@ What each screen is covered by: [`docs/FEATURE_MAP.md`](./FEATURE_MAP.md).
 | Command | What it does |
 |---|---|
 | `make eval-llm` | Runs `apps/api/evals/cases.json` against Token Factory with `NEBIUS_API_KEY`. Writes accuracy, tokens and cost to `apps/api/evals/reports/`, prints group results and exits with status 1 if any case failed. The harness is tested without a key in `test_llm_evals.py`. |
+| `make nebius-nvidia` | Billable, isolated evaluation. Requires the exact NVIDIA model in the list, selection and each reply, complete usage and every case passing. Each invocation has a fresh spending ledger. [Runbook](./11-NEBIUS.md) |
 | `make bench`, `make bench-kumo` | rewrite [`docs/BENCHMARK_RESULTS.md`](./BENCHMARK_RESULTS.md): XGBoost against RowZero with 4 to 32 labelled rows, latency and cost. The language-model lane and the GPU tier have not been run |
 | `make measure-coverage` | how often a worthwhile fix is found, into `docs/measurements/` |
 | `make check-apps` | one real call to each outside part that is set up in `.env` |
@@ -60,7 +61,7 @@ What each screen is covered by: [`docs/FEATURE_MAP.md`](./FEATURE_MAP.md).
 
 ## 6. Submission
 
-Facts checked against the official rules on 2026-12-20 (`docs/07` section 3). Check the rules again before submitting.
+Checked against the [official rules](https://nebiusaibuilderhackathon.devpost.com/rules) on 2026-12-27. Check again before submitting.
 
 **Deadline: Thursday 11 March 2027, 12:00 PT.** Judging runs to 9 April 2027.
 
@@ -73,15 +74,15 @@ Facts checked against the official rules on 2026-12-20 (`docs/07` section 3). Ch
 | Potential Impact | the six businesses, Results |
 | Quality of the Idea | a fix priced and started before the order goes wrong |
 
-**Prizes.** The rules allow one main prize and one bonus prize per project (`docs/08`, section on prizes). We aim at the Grand Prize and enter for all three bonus prizes; at most one can be won.
+**Prizes.** Section 8 allows one overall prize and at most one bonus per project. Overall prizes pay $20,000, $15,000 and $10,000. Grand Prize plus NVIDIA would be $25,000 cash. Enter a bonus category only after demonstrating the qualifying functionality in the submitted version.
 
 | Bonus prize | What exists now | Open |
 |---|---|---|
 | Best Use of NVIDIA (needs meaningful use of Nemotron 3.5 Super VL) | the order report, picture to table and judging of written answers are built for it; KumoTabular runs on CPU | a real Nemotron call, with a Token Factory key |
-| Tavily | a daily search of official sites that may offer a rule, tested against stand-ins | one real search (`make check-apps`) |
-| Composio | four fixed actions, tested against stand-ins | one real message per app (`make check-apps`) |
+| Tavily ($5,000 in credits) | a daily search of official sites that may offer a rule, tested against stand-ins | demonstrate a live search and its effect in the app |
+| Composio (one year of Pro and $4,000 in credits) | four fixed actions, tested against stand-ins | demonstrate an authorized runtime action in a test destination |
 
-- [ ] Each bonus prize ticked on Devpost
+- [ ] Each demonstrated bonus selected and explained on Devpost
 - [ ] Submitted on Devpost before the deadline
 - [ ] Public repository with `LICENSE` at the root; GitHub's About shows Apache-2.0
 - [ ] Hosted inference calls Nebius Token Factory directly; the core AI compute runs on Nebius AI Cloud

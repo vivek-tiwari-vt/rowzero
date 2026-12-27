@@ -13,6 +13,10 @@ ENV API_PROXY_TARGET=$API_PROXY_TARGET
 # The public address, for the picture of shared links. Also read when building.
 ARG SITE_URL=http://localhost:3000
 ENV SITE_URL=$SITE_URL
+ARG REQUIRE_HTTPS=false
+RUN if [ "$REQUIRE_HTTPS" = true ]; then \
+    node -e 'const url = new URL(process.env.SITE_URL); if (url.protocol !== "https:" || url.origin !== process.env.SITE_URL) throw Error("SITE_URL must be an HTTPS origin without a path or trailing slash")'; \
+    fi
 RUN npm run build
 
 EXPOSE 3000

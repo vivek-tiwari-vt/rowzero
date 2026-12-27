@@ -30,9 +30,9 @@ from app.services.own_ai.rentals import EndpointSpec, JobSpec, Rentals, connect,
 from app.services.workspaces import Rejected
 
 BASE = "HuggingFaceTB/SmolLM2-360M-Instruct"
-# L40S is $1.548 an hour (docs.nebius.com, read 2026-12-21); the rest is a dear allowance for a 100 GiB disk.
+# The 8 vCPU, 32 GiB L40S estimate is $1.549/h rounded up, plus room for a 100 GiB disk.
 USD_PER_HOUR = Decimal("1.57")
-# The job's own time limit at Nebius is then one hour, so this is the most it can cost.
+# The job requests a one-hour provider timeout. Verify the actual charges separately.
 JOB_USD = USD_PER_HOUR
 # About half an hour of the endpoint that serves what the job trained; it is stopped when this is reached.
 ENDPOINT_USD = Decimal("0.75")

@@ -616,3 +616,8 @@ The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at 
 - Preserve the sign of query results and of money, percentages and other numbers in claims. A report that reverses a loss into a gain must fail verification. Make a failed evaluation visible to the calling process.
 - Keep generated data only after a paired comparison on real rows. A mean increase can hide worse performance on a rare class. Use the checks in [the platform spec](./09-PLATFORM-SPEC.md#63-made-up-rows) for each table model and blend. For text, approval belongs only to the word-counting model that was tested in this run. Keep generated examples out of prompt and GPU training.
 - A required CUDA run must fail on a missing or broken GPU setup. Automatic CPU selection can still skip CUDA-only tests.
+
+### 2026-12-27 — Single-VM Nebius rehearsal
+- Retire the laptop tunnel. Keep the complete application and scorer on one Nebius AI Cloud VM. Check Compose offline and verify CUDA separately before installing a Token Factory key. The [runbook](./11-NEBIUS.md) separates each of these checks from public availability and provider billing.
+- Seeding may replace the primary worker with a Workshop winner. Skip Workshop and Arena during this rehearsal and verify all six businesses before and after loading orders. Reject more than eight observed labels on the CUDA classifier before fitting.
+- Require the exact Super VL model on each reply in a strict evaluation. Isolate the temporary database from live resources and report incomplete usage as unknown. Disable extra rentals in the VM profile. In the optional training service, look up current hardware selectors and refuse an L40S shape outside the quoted configuration. Use managed HTTPS endpoints for inference.

@@ -325,6 +325,9 @@ def main() -> None:
     parser.add_argument("--budgets", default="4,8,16,32")
     parser.add_argument("--workspaces", default="", help="comma-separated slugs, default all")
     parser.add_argument("--skip-arena", action="store_true")
+    parser.add_argument(
+        "--skip-workshop", action="store_true", help="keep the current scoring engine for verification"
+    )
     args = parser.parse_args()
     api, budgets = args.api.rstrip("/"), [int(part) for part in args.budgets.split(",")]
 
@@ -345,7 +348,7 @@ def main() -> None:
             answer_waiting(api, slug)
         if not args.skip_arena:
             arena(api, slug, budgets)
-        if slug in WORKSHOP:
+        if slug in WORKSHOP and not args.skip_workshop:
             improve(api, slug)
     table = [holdings(api, slug) for slug in wanted or slugs]
     print(f"Done in {time.monotonic() - started:.0f} s.")

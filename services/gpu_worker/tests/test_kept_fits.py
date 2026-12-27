@@ -9,13 +9,15 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from adapters import tabular_foundation
 from checkpoint_store import CheckpointStore, MemoryObjects
 from conftest import SLUGS, bundle_for, rows_of
-from contracts import ENGINE_CPU, GPUBatchScoreRequest, GPUContextBundle
+from contracts import ENGINE_CPU, ENGINE_CUDA, GPUBatchScoreRequest, GPUContextBundle
+from server import create_app
 from test_tabular_adapter_contracts import synthetic_payload
 from worker import UnknownWorkspace, Worker
 
@@ -131,6 +133,42 @@ def test_an_engine_with_room_for_one_fits_at_every_turn_as_before(fake_sdm):
     assert names_kept(worker) == ["b"]
     # The GPU tier holds the model itself, never a copy with a second context.
     assert next(iter(worker.engine.kept.values()))[1] is worker.engine.classifier
+
+
+def test_tlp_counts_observed_labels_before_evicting_or_starting_a_second_model(fake_sdm):
+    worker = worker_on(tabular_foundation.KumoEngine(cuda=True))
+    with TestClient(create_app(worker)) as client:
+        eight = synthetic_payload(8) | {"class_descriptions": synthetic_payload(10)["class_descriptions"]}
+        synced = client.post("/context/sync", json=eight)
+        assert synced.status_code == 200 and synced.json()["engine_used"] == ENGINE_CUDA
+        assert synced.json()["unobserved_classes"] == ["class_8", "class_9"]
+        nine = synthetic_payload(9)
+        check = {
+            "task": "classification",
+            "column_kinds": nine["column_kinds"],
+            "rows": [a["row_data"] for a in nine["anchors"]],
+            "answers": [a["label"] for a in nine["anchors"]],
+            "ask": ROWS,
+        }
+        for path, body in (("/context/sync", nine), ("/fit-predict", check)):
+            refused = client.post(path, json=body)
+            assert refused.status_code == 422 and refused.headers["X-RowZero-Error"] == "tlp_class_limit"
+            assert "8 observed classes" in refused.json()["detail"]
+        assert worker.checker is None
+        assert names_kept(worker) == worker.held() == [eight["workspace_id"]]
+        assert Model.fits == ["classification"]
+        amounts = check | {"task": "regression", "answers": list(range(len(check["rows"])))}
+        assert client.post("/fit-predict", json=amounts).status_code == 200
+
+
+def test_tlp_refuses_a_ten_class_cpu_checkpoint_only_when_scored(keeping):
+    bundle = GPUContextBundle.model_validate(synthetic_payload(10))
+    assert keeping.sync(bundle).engine_used == ENGINE_CPU
+    worker = Worker(tabular_foundation.KumoEngine(cuda=True), keeping.store)
+    with TestClient(create_app(worker)) as client:
+        assert worker.held() == [bundle.workspace_id]
+        response = client.post("/score", json={"workspace_id": bundle.workspace_id, "rows": ROWS})
+        assert response.status_code == 422 and response.headers["X-RowZero-Error"] == "tlp_class_limit"
 
 
 def test_a_changed_bundle_is_fitted_again_and_takes_the_old_ones_place(keeping):

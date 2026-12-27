@@ -47,7 +47,8 @@ def _gpu(name: GpuName, memory_gb: int, peak: float, usd: float, *regions: str) 
 
 PRICES = Prices(
     gpus=(
-        _gpu("l40s", 48, 366, 1.548, "eu-north1"),
+        # Intel L40S with 8 vCPUs and 32 GiB costs $1.5484 per hour, rounded up.
+        _gpu("l40s", 48, 366, 1.549, "eu-north1"),
         _gpu("rtx6000", 96, 500, 1.80, "us-central1", "uk-south2", "eu-south1"),
         _gpu("h100", 80, 990, 4.50, "eu-north1"),
         _gpu("h200", 141, 990, 5.40, "eu-north1", "eu-north2", "eu-west1", "us-central1"),

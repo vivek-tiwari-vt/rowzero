@@ -10,7 +10,6 @@ import grpc
 import pytest
 from nebius.api.nebius.ai import v1 as ai
 from nebius.api.nebius.common.v1 import ResourceMetadata
-from nebius.api.nebius.compute import v1 as compute
 from pydantic import SecretStr
 
 from app.config import Settings
@@ -52,11 +51,26 @@ class Service:
     create = get = cancel = delete = list = _call
 
 
+def offer(
+    gpu: str, count: int = 1, mode: ai.Hardware__PurchasingMode = ai.Hardware__PurchasingMode.PAYG
+) -> ai.Hardware:
+    return ai.Hardware(selector=f"{gpu}:{count}", gpu_model=gpu, gpu_count=count, purchasing_modes=[mode])
+
+
 @pytest.fixture
 async def cloud() -> AsyncIterator[NebiusCloud]:
     made = NebiusCloud(
-        Settings(_env_file=None, nebius_iam_token="t", nebius_project_id="project-1", nebius_bucket_id="b-1")
+        Settings(
+            _env_file=None,
+            nebius_iam_token="t",
+            nebius_project_id="project-1",
+            nebius_region="eu-north1",
+            nebius_bucket_id="b-1",
+        )
     )
+    l40s = offer("l40s")
+    l40s.payg_vcpu, l40s.payg_memory_gib = 8, 32
+    made._hardware = Service(ai.ListHardwareResponse(items=[l40s]))
     yield made
     await made.aclose()
 
@@ -77,7 +91,11 @@ async def test_a_job_is_asked_for_once_with_its_folder_and_limits(cloud: NebiusC
     assert WITHIN["auth_timeout"] == 20
     assert (request.metadata.parent_id, request.metadata.name) == ("project-1", "rowzero-job-1")
     asked = request.spec
-    assert (asked.platform, asked.preset, asked.restart_attempts) == ("gpu-l40s-a", "1gpu-8vcpu-32gb", 0)
+    [(lookup, limits)] = cloud._hardware.calls
+    assert isinstance(lookup, ai.ListHardwareRequest)
+    assert (lookup.parent_id, lookup.region, limits) == ("project-1", "eu-north1", WITHIN)
+    assert list(asked.gpu) == ["l40s:1"]
+    assert (asked.platform, asked.preset, asked.restart_attempts) == ("", "", 0)
     assert asked.timeout.total_seconds() == 3600
     assert asked.args == "/run_data/in/train.py /run_data"
     assert (asked.volumes[0].source, asked.volumes[0].source_path) == ("b-1", "runs/r1")
@@ -92,6 +110,8 @@ async def test_an_endpoint_serves_the_adapter_behind_its_token(cloud: NebiusClou
     assert await cloud.start_endpoint(ENDPOINT) == "e-1"
     [(request, options)] = service.calls
     assert options == {"retries": 0, **WITHIN}
+    assert list(request.spec.gpu) == ["l40s:1"]
+    assert not request.spec.platform and not request.spec.preset
     assert request.spec.volumes[0].mode == ai.EndpointSpec__VolumeMount__Mode.READ_ONLY
     assert request.spec.auth_token == "sesame" and [p.container_port for p in request.spec.ports] == [8000]
     assert request.spec.args == (
@@ -176,31 +196,75 @@ async def test_every_page_of_our_machines_is_listed_and_no_one_elses(cloud: Nebi
 
 
 async def test_an_endpoint_is_read_and_deleted(cloud: NebiusCloud) -> None:
-    up = ai.EndpointStatus(state=ai.EndpointStatus__State.RUNNING, public_endpoints=["203.0.113.7:8000"])
+    address = "https://example.nebius.cloud"
+    up = ai.EndpointStatus(
+        state=ai.EndpointStatus__State.RUNNING,
+        public_endpoints=[
+            "203.0.113.7:8000",
+            "http://203.0.113.7:8000",
+            "tls://example:443",
+            "https://wrong.example.net",
+            f"{address}/",
+        ],
+    )
     cloud._endpoints = Service(named(ai.Endpoint, "e1", "rowzero-endpoint-a", status=up))
     remote = await cloud.endpoint_state("e1")
-    assert (remote.state, remote.address) == ("running", "203.0.113.7:8000")
+    assert (remote.state, remote.address) == ("running", address)
     await cloud.stop_endpoint("e1")
     assert cloud._endpoints.calls[-1][0].id == "e1"
     assert [options for _, options in cloud._endpoints.calls] == [WITHIN, WITHIN]
 
 
-async def test_the_preset_of_another_gpu_is_the_smallest_with_one_of_it(cloud: NebiusCloud) -> None:
-    presets = [
-        compute.Preset(name=name, resources=compute.PresetResources(gpu_count=gpus, vcpu_count=vcpus))
-        for name, gpus, vcpus in (("8gpu", 8, 128), ("1gpu-big", 1, 40), ("1gpu-small", 1, 16))
-    ]
-    platform = compute.Platform(
-        metadata=ResourceMetadata(name="gpu-h100-sxm"), spec=compute.PlatformSpec(presets=presets)
+async def test_endpoint_waits_for_https_instead_of_sending_credentials_in_cleartext(
+    cloud: NebiusCloud,
+) -> None:
+    up = ai.EndpointStatus(
+        state=ai.EndpointStatus__State.RUNNING, public_endpoints=["203.0.113.7:8000", "http://example"]
     )
-    cloud._platforms = Service(compute.ListPlatformsResponse(items=[platform]))
-    assert await cloud._preset("gpu-h100-sxm") == "1gpu-small"
+    cloud._endpoints = Service(named(ai.Endpoint, "e1", "rowzero-endpoint-a", status=up))
+    assert (await cloud.endpoint_state("e1")).address is None
+
+
+async def test_only_the_approved_gpu_count_model_and_purchase_mode_can_start(cloud: NebiusCloud) -> None:
+    cloud._hardware.answer.items.extend(
+        [offer("h100", count=8), offer("h100", mode=ai.Hardware__PurchasingMode.PVM_MARKET)]
+    )
+    cloud._jobs = jobs = Service(SimpleNamespace(resource_id="job-1"))
+    spec = JobSpec(gpu="h100", run="r", disk_gb=50)
     with pytest.raises(Refused) as refused:
-        await cloud._preset("gpu-h200-sxm")
-    assert refused.value.code == "NoPreset"
-    assert cloud._platforms.calls[0][1] == WITHIN
-    # A list that cannot be read is certain to have started nothing.
-    cloud._platforms = Service(failing(grpc.StatusCode.UNAVAILABLE))
+        await cloud.start_job(spec)
+    assert refused.value.code == "NoPreset" and jobs.calls == []
+    cloud._hardware.answer.items.append(offer("h100"))
+    assert await cloud.start_job(spec) == "job-1"
+    [(request, _)] = jobs.calls
+    assert list(request.spec.gpu) == ["h100:1"]
+
+
+async def test_no_endpoint_starts_if_the_project_does_not_offer_its_gpu(cloud: NebiusCloud) -> None:
+    cloud._hardware = Service(ai.ListHardwareResponse(items=[]))
+    cloud._endpoints = endpoints = Service(SimpleNamespace(resource_id="e-1"))
+    with pytest.raises(Refused) as refused:
+        await cloud.start_endpoint(ENDPOINT)
+    assert refused.value.code == "NoPreset" and endpoints.calls == []
+
+
+@pytest.mark.parametrize("vcpu,memory", [(0, 0), (8, 0), (0, 32), (16, 96), (16, 32), (8, 64)])
+async def test_unpriced_l40s_offers_cannot_start_a_job_or_endpoint(
+    cloud: NebiusCloud, vcpu: int, memory: int
+) -> None:
+    [item] = cloud._hardware.answer.items
+    item.payg_vcpu, item.payg_memory_gib = vcpu, memory
+    cloud._jobs = jobs = Service(SimpleNamespace(resource_id="job-1"))
+    cloud._endpoints = endpoints = Service(SimpleNamespace(resource_id="e-1"))
+    with pytest.raises(Refused, match="NoPreset"):
+        await cloud.start_job(JobSpec(gpu="l40s", run="r", disk_gb=50))
+    with pytest.raises(Refused, match="NoPreset"):
+        await cloud.start_endpoint(ENDPOINT)
+    assert jobs.calls == endpoints.calls == []
+
+
+async def test_a_failed_hardware_lookup_is_refused_before_creation(cloud: NebiusCloud) -> None:
+    cloud._hardware = Service(failing(grpc.StatusCode.UNAVAILABLE))
     cloud._jobs = jobs = Service(SimpleNamespace(resource_id="job-1"))
     with pytest.raises(Refused) as refused:
         await cloud.start_job(JobSpec(gpu="h100", run="r", disk_gb=1))

@@ -1,0 +1,121 @@
+# One GPU VM, behind a host HTTPS proxy. Merge after docker-compose.yml with Compose 2.24.4+.
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+
+  objectstore:
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+
+  gpu_worker:
+    platform: linux/amd64
+    build:
+      dockerfile: Dockerfile.cuda
+    environment:
+      GPU_EXECUTION_BACKEND: cuda
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN}
+      HF_HOME: /cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - hf_cache:/cache/huggingface
+      - ./datasets/templates/generated:/workspace/datasets/templates/generated:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request
+          from contracts import ENGINE_CUDA
+          h = json.load(urllib.request.urlopen("http://127.0.0.1:8090/health", timeout=3))
+          sys.exit(not (h["status"] == "ok" and h["engine_used"] == ENGINE_CUDA
+                        and h["device_name"] and h["vram_mb"] > 0 and h["reads_policy_text"]
+                        and h["checkpoint_store"].startswith("s3://")))
+      # The first boot downloads the model. A successful check ends the grace period early.
+      start_period: 20m
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    environment:
+      GPU_WORKER_FALLBACK_URL: ""
+      GPU_TIMEOUT_S: "120"
+      PUBLIC_DEMO_MODE: "true"
+      ALLOW_EXTERNAL_DB_URI: "false"
+      COMPOSIO_API_KEY: ""
+      TAVILY_API_KEY: ""
+      NEBIUS_TRACING_KEY: ""
+      PII_HASH_SECRET: ${PII_HASH_SECRET:?set PII_HASH_SECRET}
+      NEBIUS_API_KEY: ${NEBIUS_API_KEY:?set NEBIUS_API_KEY}
+      NEBIUS_BASE_URL: https://api.tokenfactory.nebius.com/v1
+      NEBIUS_FAST_MODEL_ID: nvidia/Nemotron-3_5-Lightning
+      NEBIUS_REASONING_MODEL_ID: nvidia/Nemotron-3.5-Super-VL
+      LLM_SPEND_LIMIT_USD_PER_DAY: ${LLM_SPEND_LIMIT_USD_PER_DAY:-0.10}
+      TOKEN_SPEND_LIMIT_USD_PER_DAY: ${TOKEN_SPEND_LIMIT_USD_PER_DAY:-0}
+      ARENA_SPEND_LIMIT_USD_PER_DAY: ${ARENA_SPEND_LIMIT_USD_PER_DAY:-0}
+      # This VM already has a GPU. Keep the API from managing or renting any other machines.
+      GPU_SPEND_LIMIT_USD: "0"
+      NEBIUS_PROJECT_ID: ""
+      NEBIUS_REGION: ""
+      NEBIUS_INSTALLATION: ""
+      NEBIUS_SERVICE_ACCOUNT_ID: ""
+      NEBIUS_PUBLIC_KEY_ID: ""
+      NEBIUS_PRIVATE_KEY_PATH: ""
+      NEBIUS_IAM_TOKEN: ""
+      NEBIUS_BUCKET_ID: ""
+      NEBIUS_BUCKET_NAME: ""
+      NEBIUS_S3_KEY_ID: ""
+      NEBIUS_S3_SECRET: ""
+      CORS_ORIGINS: ${SITE_URL:?set SITE_URL to the public HTTPS origin}
+      TRUSTED_PROXY_HOPS: "1"
+      PYTHONPATH: /app
+    # Omit the base file's mount of the project's private key.
+    volumes: !override
+      - ./datasets:/workspace/datasets:ro
+      - ./services/trainer:/services/trainer:ro
+      - ./scripts:/workspace/scripts:ro
+    depends_on:
+      gpu_worker:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request
+          h = json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=3))
+          w = h["gpu_worker"]
+          sys.exit(not (h["status"] == "ok" and w["connected"] and w["tier"] == "primary"
+                        and w["engine_used"] == "kumo-tlp+kumo-tabular-large-cuda" and w["vram_mb"] > 0))
+      start_period: 2m
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      args:
+        REQUIRE_HTTPS: "true"
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/watch"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  hf_cache:

@@ -1,6 +1,7 @@
 FROM pytorch/pytorch:2.7.0-cuda12.6-cudnn9-runtime
 
-WORKDIR /app
+# Keep the repository layout for the on-VM CUDA checks against the mounted seed datasets.
+WORKDIR /workspace/services/gpu_worker
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git curl build-essential && \

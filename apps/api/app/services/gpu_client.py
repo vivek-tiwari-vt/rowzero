@@ -65,8 +65,14 @@ def checked(response: httpx.Response) -> httpx.Response:
     if response.status_code >= 500:
         response.raise_for_status()
     if response.status_code >= 400:
-        # The worker's own words may repeat the rows that were sent, so only the status is kept.
+        # The worker's own words may repeat private rows. Only translate known error codes.
         logger.warning("The model worker refused a request with status %s", response.status_code)
+        if response.status_code == 422 and response.headers.get("X-RowZero-Error") == "tlp_class_limit":
+            raise WorkerRejected(
+                "Kumo-Labs TLP on CUDA supports up to 8 classes in the examples. "
+                "Group related classes or use the CPU worker.",
+                for_record="status 422 tlp_class_limit",
+            )
         raise WorkerRejected(
             "The scoring engine could not use this request.",
             for_record=f"status {response.status_code}",

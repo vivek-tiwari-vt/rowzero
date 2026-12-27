@@ -1,0 +1,10 @@
+*
+!*.py
+!adapters/
+!tests/
+!pytest.ini
+!requirements*.txt
+**/__pycache__/
+**/.env*
+**/*.pem
+**/*.key

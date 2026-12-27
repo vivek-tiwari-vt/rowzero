@@ -4,11 +4,9 @@ RowZero watches a business's orders (or patients, jobs, shipments), says which o
 
 It learns from a small set of examples whose answer is known (each sample business starts with 32), plus rules written in plain words. The six businesses are online shop checkout, freight and customs, hospital discharge, software subscriptions, a cloud computing bill and precision machining.
 
-The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothing has been run with a Nebius Token Factory key or a Nebius AI Cloud project.
+**[Run the full stack on a Nebius GPU VM](./docs/11-NEBIUS.md)**. Start with `make nebius-dry-run` to check the deployment configuration without keys or charges. CPU scoring has been tested. Live CUDA scoring, Token Factory calls and cloud training still need verification. There is no active public demo URL yet.
 
 **[Run RowZero locally](#run-it-yourself)** with the included sample data. No account or API key is needed for the walkthrough.
-
-**[Try the public preview](https://diastolic-unpropitiable-freddie.ngrok-free.dev/watch)** while the demo laptop is online. Choose “Visit Site” if ngrok shows a notice. Use fictional data only. This shared preview can go offline. The [local instructions](#run-it-yourself) work independently of the link.
 
 ## What to look at first
 
@@ -18,7 +16,7 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
 3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
 4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
-5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. Once the public dataset has loaded, the [sample message sorter](https://diastolic-unpropitiable-freddie.ngrok-free.dev/ai/sort-customer-messages) runs on CPU without a key.
+5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. Once the public dataset has loaded, the sample message sorter at `/ai/sort-customer-messages` runs on CPU without a key.
 6. **Behind the scenes** (`/app/record`): every run step by step, how fast it was, and which parts are running.
 
 ## What it does
@@ -52,7 +50,7 @@ In **Model workshop → The data**, compare scores with and without generated ro
 | Scoring orders and pricing fixes | NVIDIA KumoTabular, small | [`services/gpu_worker/adapters/tabular_foundation.py`](./services/gpu_worker/adapters/tabular_foundation.py) | Runs now, on CPU |
 | One of the models compared in Model workshop | NVIDIA KumoTabular, small | [`services/gpu_worker/worker.py`](./services/gpu_worker/worker.py) | Runs now, on CPU |
 | Scoring that reads the rules in words | NVIDIA Kumo-Labs TLP and KumoTabular, large | [`services/gpu_worker/Dockerfile.cuda`](./services/gpu_worker/Dockerfile.cuda) | Written, never run on a GPU |
-| Scoring worker on a GPU machine | Nebius AI Cloud GPU VM | [`docker-compose.nebius-gpu.yml`](./docker-compose.nebius-gpu.yml) | Written, never run there |
+| Web app, API, storage and scoring on one machine | Nebius AI Cloud GPU VM | [Full deployment](./docker-compose.nebius.yml) · [Checks](./scripts/check_nebius.py) | Compose configuration checked offline, pending a live run |
 | "What happened here?" report, table from a picture, second AI that judges written answers | NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory | [`apps/api/app/services/forensics_agent.py`](./apps/api/app/services/forensics_agent.py) | Waits for a key, never run with one |
 | Written screens, own AI by instructions, written examples, the language model in the comparison | NVIDIA Nemotron 3.5 Lightning, on Nebius Token Factory | [`apps/api/app/services/screens.py`](./apps/api/app/services/screens.py) | Waits for a key, never run with one |
 | Calls to the language model | Nebius Token Factory through the `openai` SDK, no router | [`apps/api/app/services/nebius_llm.py`](./apps/api/app/services/nebius_llm.py) | Waits for a key, never run with one |
@@ -155,6 +153,7 @@ Both have been tested against stand-ins only, never with a real key. [`docs/10`]
 - [`docs/08-REDESIGN-PLAN.md`](./docs/08-REDESIGN-PLAN.md): the redesign plan of 2026-12-21
 - [`docs/09-PLATFORM-SPEC.md`](./docs/09-PLATFORM-SPEC.md): accounts, record, automations, workshop, own AI, outside apps, limits
 - [`docs/10-KEYS.md`](./docs/10-KEYS.md): which key switches on what, and where it comes from
+- [`docs/11-NEBIUS.md`](./docs/11-NEBIUS.md) covers deployment, budget limits, NVIDIA verification and shutdown.
 - [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md): measured results
 - [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md): every screen and what tests it
 - [`AGENTS.md`](./AGENTS.md): rules for coding agents

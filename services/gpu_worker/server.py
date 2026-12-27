@@ -21,7 +21,7 @@ from contracts import (
     GPUBatchScoreResponse,
     GPUContextBundle,
 )
-from worker import Overdue, StaleContext, UnknownWorkspace, Worker
+from worker import Overdue, StaleContext, TlpClassLimit, UnknownWorkspace, Worker
 
 TRACE_ID = re.compile(r"[0-9a-f]{32}")
 logger = logging.getLogger("uvicorn.error")
@@ -82,6 +82,12 @@ def create_app(worker: Worker | None = None) -> FastAPI:
         return JSONResponse(
             {"detail": "The worker was busy until the caller stopped waiting, so nothing was done."},
             status_code=503,
+        )
+
+    @app.exception_handler(TlpClassLimit)
+    async def too_many_labels(request: Request, error: TlpClassLimit) -> JSONResponse:
+        return JSONResponse(
+            {"detail": str(error)}, status_code=422, headers={"X-RowZero-Error": "tlp_class_limit"}
         )
 
     @app.get("/health")

@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,20 @@ SCRIPT = Path(__file__).resolve().parents[1] / "seed_demo.py"
 spec = importlib.util.spec_from_file_location("seed_demo", SCRIPT)
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
+
+
+@pytest.mark.parametrize("skip", [True, False])
+def test_cloud_seeding_keeps_the_engine_under_test(monkeypatch, skip: bool) -> None:
+    slug = "supply_chain_tariff"
+    improved = []
+    monkeypatch.setattr(sys, "argv", ["seed_demo", "--skip-arena"] + (["--skip-workshop"] if skip else []))
+    monkeypatch.setattr(seed, "call", lambda *_: [{"slug": slug}])
+    for name in ("check_health", "clear_the_way", "apply_settings", "fill_rows", "answer_waiting"):
+        monkeypatch.setattr(seed, name, lambda *_: None)
+    monkeypatch.setattr(seed, "improve", lambda api, slug: improved.append(slug))
+    monkeypatch.setattr(seed, "holdings", lambda *_: (slug, 60, 0, 0, 0, 0, 0, 0, 0))
+    seed.main()
+    assert improved == ([] if skip else [slug])
 
 
 def test_sse_lines_become_events_across_blank_lines_and_crlf() -> None:

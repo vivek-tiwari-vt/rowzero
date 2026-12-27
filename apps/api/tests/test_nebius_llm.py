@@ -10,6 +10,7 @@ from app.services.nebius_llm import (
     LlmReplyInvalid,
     LlmUnavailable,
     NebiusLLM,
+    ask_own_model,
     image_part,
     normalize_slug,
     parse_json,
@@ -231,3 +232,39 @@ async def test_a_failing_call_is_reported_as_unavailable() -> None:
 def test_an_image_travels_as_a_base64_data_url() -> None:
     part = image_part(b"\x89PNG-bytes", "image/png")
     assert part == {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORy1ieXRlcw=="}}
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "203.0.113.7:8000",
+        "http://endpoint.nebius.cloud",
+        "https://",
+        "https://user@endpoint.nebius.cloud",
+        "https://endpoint.nebius.cloud.invalid",
+        "https://evilnebius.cloud",
+        "https://endpoint.nebius.cloud:bad",
+        "https://endpoint.nebius.cloud?query=1",
+        "https://endpoint.nebius.cloud#fragment",
+    ],
+)
+async def test_a_legacy_endpoint_never_gets_the_token(address: str) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: pytest.fail("unexpected call"))
+    ) as client:
+        with pytest.raises(LlmUnavailable, match="HTTPS"):
+            await ask_own_model(address, "test-key", client, "Sort it", "Where?", 20)
+
+
+async def test_an_owned_model_uses_its_managed_https_endpoint(token_factory: ScriptedTokenFactory) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://endpoint.nebius.cloud/v1/chat/completions"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return token_factory.handle(request)
+
+    token_factory.replies.append({"content": "location"})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        assert (
+            await ask_own_model("https://endpoint.nebius.cloud/", "test-key", client, "Sort it", "Where?", 20)
+            == "location"
+        )

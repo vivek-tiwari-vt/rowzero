@@ -2,6 +2,7 @@ import json
 import re
 from functools import partial
 
+import httpx
 import pytest
 
 from app.config import REPO_ROOT
@@ -97,6 +98,9 @@ async def test_the_runner_reports_accuracy_per_split_and_token_cost(
             token_factory.replies.append({"content": json.dumps(DRAFT)})
     results = await run_cases(api_with_llm.client, api_with_llm.app, cases)
     assert [r.passed for r in results if r.kind == "forensics"] == [True] * 3 + [False] * 3
+    assert all(
+        r.model == run.NVIDIA_MODEL and r.returned_models == [run.NVIDIA_MODEL] * r.calls for r in results
+    )
 
     health = (await api_with_llm.client.get(f"{V1}/health")).json()
     settings = api_with_llm.app.state.settings
@@ -126,7 +130,7 @@ async def test_runner_prints_the_report_and_fails_if_a_case_fails(
 ) -> None:
     case = CASE if passed else CASE.model_copy(update={"target_column": "wrong"})
     token_factory.replies.append({"content": json.dumps(DRAFT)})
-    monkeypatch.setattr(run, "Settings", lambda **_: settings)
+    monkeypatch.setattr(run, "EvalSettings", lambda **_: settings)
     monkeypatch.setattr(run, "create_app", partial(run.create_app, llm=token_factory.llm()))
     monkeypatch.setattr(run, "load_cases", lambda _: [case])
     monkeypatch.setattr(run, "REPORTS", tmp_path)
@@ -137,3 +141,142 @@ async def test_runner_prints_the_report_and_fails_if_a_case_fails(
     assert ("FAIL v" in output) is not passed
     [report] = tmp_path.glob("*.json")
     assert json.loads(report.read_text())["results"][0]["passed"] is passed
+
+
+def test_eval_uses_only_token_factory_settings_from_the_host(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "fixture.env"
+    path.write_text(
+        "NEBIUS_API_KEY=from-file\nNEBIUS_INSTALLATION=real\nNEBIUS_IAM_TOKEN=fake\n"
+        "GPU_SPEND_LIMIT_USD=50\nTAVILY_API_KEY=fake\nDATABASE_URL=production\n"
+        "DATASETS_DIR=/private-data\nNEBIUS_REASONING_MODEL_ID=from-file\n"
+    )
+    monkeypatch.delenv("NEBIUS_REASONING_MODEL_ID", raising=False)
+    monkeypatch.setenv("NEBIUS_API_KEY", "from-process")
+    monkeypatch.setenv("COMPOSIO_API_KEY", "fake")
+    monkeypatch.setenv("NEBIUS_TRACING_KEY", "fake")
+    monkeypatch.setenv("NEBIUS_PROJECT_ID", "real")
+    monkeypatch.setenv("LLM_SPEND_LIMIT_USD_PER_DAY", "0.13")
+    config = run.EvalSettings(_env_file=path, database_url="test", heartbeat_s=0)
+    assert config.nebius_api_key == "from-process" and config.nebius_reasoning_model_id == "from-file"
+    assert config.llm_spend_limit_usd_per_day == 0.13
+    assert config.database_url == "test" and config.datasets_dir == REPO_ROOT / "datasets"
+    assert not config.nebius_project_id and not config.nebius_installation and not config.nebius_iam_token
+    assert not config.is_nebius_connected and config.gpu_spend_limit_usd == 0
+    assert not config.tavily_api_key and not config.composio_api_key and not config.nebius_tracing_key
+
+
+async def test_the_local_worker_still_works_with_a_process_token(monkeypatch) -> None:
+    monkeypatch.setenv("WORKER_TOKEN", "test-key")
+    gpu = run.in_process_gpu()
+    try:
+        assert (await gpu.tiers[0].http.get("/context")).status_code == 200
+    finally:
+        await gpu.aclose()
+
+
+@pytest.mark.parametrize("limit", [0, -1, float("nan"), float("inf")])
+async def test_invalid_limits_stop_before_contacting_token_factory(monkeypatch, settings, limit) -> None:
+    settings.llm_spend_limit_usd_per_day = limit
+    monkeypatch.setattr(run, "EvalSettings", lambda **_: settings)
+    monkeypatch.setattr(run, "create_app", lambda *a, **kw: pytest.fail("unexpected contact"))
+    assert await run.main(require_nvidia=True) == 2
+
+
+async def test_untrusted_token_factory_hosts_and_invalid_prices_stop_before_contact(
+    monkeypatch, settings
+) -> None:
+    monkeypatch.setattr(run, "EvalSettings", lambda **_: settings)
+    monkeypatch.setattr(run, "create_app", lambda *a, **kw: pytest.fail("unexpected contact"))
+    settings.llm_input_usd_per_mtok = -0.01
+    assert await run.main() == 2
+    settings.nebius_base_url = "https://unrelated.nebius.cloud/v1"
+    assert await run.main(require_nvidia=True) == 2
+
+
+@pytest.fixture
+def eval_app(monkeypatch, tmp_path, settings, token_factory):
+    monkeypatch.setattr(run, "EvalSettings", lambda **_: settings)
+    monkeypatch.setattr(run, "load_cases", lambda _: [CASE])
+    monkeypatch.setattr(run, "REPORTS", tmp_path)
+    llm = token_factory.llm()
+    monkeypatch.setattr(run, "create_app", partial(run.create_app, llm=llm))
+    return llm
+
+
+@pytest.mark.parametrize("force_override", [True, False])
+async def test_nvidia_cannot_be_replaced_or_forced_when_unlisted(
+    eval_app, token_factory, force_override, tmp_path
+) -> None:
+    token_factory.models.remove(run.NVIDIA_MODEL)
+    if force_override:
+        eval_app.overrides["reasoning"] = run.NVIDIA_MODEL
+    assert await run.main(require_nvidia=True) == 2
+    assert not token_factory.requests and not list(tmp_path.glob("*.json"))
+
+
+@pytest.mark.parametrize("limit", [0.1, 100])
+async def test_nvidia_report_verifies_replies_and_caps_estimated_spend(
+    eval_app, settings, token_factory, tmp_path, limit
+) -> None:
+    settings.llm_spend_limit_usd_per_day = limit
+    settings.llm_input_usd_per_mtok = 999
+    token_factory.replies.append({"content": json.dumps(DRAFT)})
+    assert await run.main(require_nvidia=True) == 0
+    [report] = tmp_path.glob("*.json")
+    data = json.loads(report.read_text())
+    summary = data["summary"]
+    assert summary["required_model"] == run.NVIDIA_MODEL
+    assert summary["token_factory_url"] == "https://api.tokenfactory.nebius.com/v1"
+    assert summary["estimated_limit_usd"] == eval_app.daily.limit_usd == min(limit, 1.0)
+    assert summary["cost_usd"] == pytest.approx((100 * 0.30 + 20 * 0.90) / 1e6)
+    assert data["results"][0]["returned_models"] == [run.NVIDIA_MODEL]
+
+
+async def test_a_low_limit_blocks_generation(eval_app, settings, token_factory) -> None:
+    settings.llm_spend_limit_usd_per_day = 0.00001
+    assert await run.main(require_nvidia=True) == 1
+    assert not token_factory.requests
+
+
+@pytest.mark.parametrize("changes", [{"model": "fallback"}, {"model": None}, {"choices": []}])
+async def test_nvidia_needs_the_right_model_on_the_actual_reply(
+    monkeypatch, settings, token_factory, tmp_path, changes
+) -> None:
+    reply = token_factory.handle
+
+    def alter(request: httpx.Request) -> httpx.Response:
+        response = reply(request)
+        if request.url.path.endswith("/models"):
+            return response
+        return httpx.Response(200, json=response.json() | changes)
+
+    monkeypatch.setattr(token_factory, "handle", alter)
+    token_factory.replies.append({"content": json.dumps(DRAFT)})
+    monkeypatch.setattr(run, "EvalSettings", lambda **_: settings)
+    monkeypatch.setattr(run, "create_app", partial(run.create_app, llm=token_factory.llm()))
+    monkeypatch.setattr(run, "load_cases", lambda _: [CASE])
+    monkeypatch.setattr(run, "REPORTS", tmp_path)
+    assert await run.main(require_nvidia=True) == 1
+    [report] = tmp_path.glob("*.json")
+    data = json.loads(report.read_text())
+    assert data["summary"]["cost_usd"] is None
+    assert not data["results"][0]["passed"]
+
+
+async def test_empty_results_are_never_a_pass(monkeypatch, eval_app, tmp_path) -> None:
+    async def empty(*_):
+        return []
+
+    monkeypatch.setattr(run, "run_cases", empty)
+    assert await run.main(require_nvidia=True) == 1
+    assert not list(tmp_path.glob("*.json"))
+    monkeypatch.setattr(run, "load_cases", lambda _: [])
+    assert await run.main(require_nvidia=True) == 2
+
+
+def test_a_nominal_pass_without_complete_evidence_does_not_confirm_the_model() -> None:
+    result = CaseResult(id="v", kind="vision", split="dev", passed=True, reasons=[], model=run.NVIDIA_MODEL)
+    assert not result.confirms(run.NVIDIA_MODEL)
+    result.calls = 2
+    result.returned_models = ["fallback", run.NVIDIA_MODEL]
+    assert not result.confirms(run.NVIDIA_MODEL)

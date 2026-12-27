@@ -5,7 +5,9 @@ import json
 import logging
 import math
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any, Literal
@@ -21,6 +23,7 @@ from openai import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import NEBIUS_HOST_SUFFIXES
 from app.schemas.api import LlmUsage, TokenFactoryHealth
 from app.services.budget import Budget
 from app.services.own_ai.prices import PRICES, token_prices
@@ -49,6 +52,18 @@ ARENA = "arena"
 IMAGE_TOKENS = 4000
 UNANSWERED = "Nebius Token Factory did not answer. Try again in a minute."
 logger = logging.getLogger(__name__)
+_EVIDENCE: ContextVar[list[tuple[str | None, bool]] | None] = ContextVar("completion_evidence", default=None)
+
+
+@contextmanager
+def completion_evidence() -> Iterator[list[tuple[str | None, bool]]]:
+    """Capture SDK model IDs and whether token usage was reported, never prompts or answers."""
+    replies: list[tuple[str | None, bool]] = []
+    token = _EVIDENCE.set(replies)
+    try:
+        yield replies
+    finally:
+        _EVIDENCE.reset(token)
 
 
 class LlmUnavailable(RuntimeError):
@@ -193,6 +208,7 @@ class NebiusLLM:
         self.base_url = base_url
         self.overrides = {"fast": fast_override, "reasoning": reasoning_override}
         self.models: dict[str, str | None] = {"fast": None, "reasoning": None}
+        self.listed_models: frozenset[str] = frozenset()
         self.connected = False
         self.prices = (0.0, 0.0)
         """For a model that is not on the price list: dollars per million tokens; 0 and 0 means not set."""
@@ -227,6 +243,7 @@ class NebiusLLM:
         except OpenAIError:
             return False
         model_ids = [model.id for model in listed.data]
+        self.listed_models = frozenset(model_ids)
         self.models = {
             "fast": pick_model(model_ids, FAST_PRIORITY, self.overrides["fast"]),
             "reasoning": pick_model(model_ids, REASONING_PRIORITY, self.overrides["reasoning"]),
@@ -341,6 +358,13 @@ class NebiusLLM:
                 # The error's own text may repeat the prompt, so only its kind is logged.
                 logger.warning("A Token Factory call failed: %s (%s)", type(error).__name__, status)
                 raise LlmUnavailable(UNANSWERED, for_record=f"{type(error).__name__} ({status})") from error
+            if (observed := _EVIDENCE.get()) is not None:
+                counts = completion.usage
+                observed.append(
+                    (completion.model, bool(counts and counts.prompt_tokens and counts.completion_tokens))
+                )
+            if not completion.choices:
+                raise LlmReplyInvalid("Token Factory returned no answer.")
             usage.calls += 1
             step.set(finish_reason=completion.choices[0].finish_reason)
             self._count(step, usage, request["model"], completion.usage, worst, feature)
@@ -420,6 +444,23 @@ class NebiusLLM:
             await self.client.close()
 
 
+def managed_endpoint(address: str) -> str | None:
+    """Reject legacy bare IPs and untrusted hosts before sending a model's bearer token."""
+    try:
+        endpoint = httpx.URL(address)
+    except httpx.InvalidURL:
+        return None
+    if (
+        endpoint.scheme != "https"
+        or not endpoint.host.endswith(NEBIUS_HOST_SUFFIXES)
+        or endpoint.userinfo
+        or endpoint.query
+        or endpoint.fragment
+    ):
+        return None
+    return str(endpoint).rstrip("/")
+
+
 async def ask_own_model(
     address: str, token: str, http: httpx.AsyncClient, prompt: str, question: str, max_tokens: int
 ) -> str:
@@ -427,8 +468,11 @@ async def ask_own_model(
 
     `http` is the caller's to close. Raises `LlmUnavailable` while the endpoint does not answer.
     """
+    endpoint = managed_endpoint(address)
+    if not endpoint:
+        raise LlmUnavailable("The model needs a managed HTTPS endpoint.")
     client = AsyncOpenAI(
-        base_url=f"{address if '://' in address else 'http://' + address}/v1",
+        base_url=f"{endpoint}/v1",
         api_key=token,
         http_client=http,
         timeout=60,

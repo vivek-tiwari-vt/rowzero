@@ -6,6 +6,8 @@ ENGINE_CUDA = "kumo-tlp+kumo-tabular-large-cuda"
 ENGINE_CPU = "kumo-tabular-small-cpu"
 ENGINE_FALLBACK = "cpu-dev-fallback"
 MAX_CLASSES = 10
+# SDM 0.4.0 KumoLabsTLP limits the labels in its context, not the number of descriptions.
+TLP_MAX_CLASSES = 8
 MAX_ROWS = 128
 MIN_ANCHORS = 2
 MAX_LEARN_ROWS = 400
@@ -41,7 +43,7 @@ class GPUContextBundle(Contract):
         classes = set(self.class_descriptions)
         if len(classes) > MAX_CLASSES:
             raise ValueError(
-                f"{len(classes)} classes were sent; the limit is {MAX_CLASSES} (Kumo-Labs TLP). "
+                f"{len(classes)} classes were sent; the limit is {MAX_CLASSES} for a workspace. "
                 f"Keep the {MAX_CLASSES - 1} most frequent classes and bucket the rest into 'other_review'."
             )
         if not set(self.safe_classes) <= classes:

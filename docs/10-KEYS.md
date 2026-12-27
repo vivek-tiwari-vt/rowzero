@@ -1,6 +1,8 @@
 # Keys: what each one switches on
 
-Everything in the app works without a key, or says "Not connected". This page is for the person who runs an installation: which key switches on what, where it comes from, and how to check it. Put keys in `.env` only. That file is never committed. Restart the API after a change (`make api`, or `podman compose up -d api`).
+Parts that need a key say "Not connected" without one. For development use a private `.env` and restart the API after a change. For the isolated [Nebius deployment](./11-NEBIUS.md) use `.env.nebius.local` on the VM. Never commit either file.
+
+The amounts below are application estimates. Provider billing is independent. Both evaluation commands use a fresh temporary database each time. They do not share the running app's ledger or any previous evaluation's allowance. Review the account before each run.
 
 None of these has been used with a real key yet. The times are estimates.
 
@@ -8,10 +10,10 @@ None of these has been used with a real key yet. The times are estimates.
 
 | | Key | Settings in `.env` | What it switches on | Cost and limit | Check it with |
 |---|---|---|---|---|---|
-| 1 | Nebius Token Factory | `NEBIUS_API_KEY` | "What happened here?", a table from a picture, screens written from a question, an AI by instructions, the second AI that judges answers, the language model in "Does it work?" | Per word read and written. At most $1.00 a day for all of it (`LLM_SPEND_LIMIT_USD_PER_DAY`) and $2.00 a day for Train your own AI (`TOKEN_SPEND_LIMIT_USD_PER_DAY`) | `make eval-llm` |
+| 1 | Nebius Token Factory | `NEBIUS_API_KEY` | "What happened here?", a table from a picture, screens written from a question, an AI by instructions, the second AI that judges answers, the language model in "Does it work?" | Default estimates of $1.00 a day across general calls (`LLM_SPEND_LIMIT_USD_PER_DAY`) and $2.00 a day for Train your own AI (`TOKEN_SPEND_LIMIT_USD_PER_DAY`). The VM profile uses lower limits. | `make eval-llm` |
 | 2 | Composio, with throwaway accounts | `COMPOSIO_API_KEY`, `ORDER_SHEET_ID`, `TODO_REPO`, `CALENDAR_ID`, `CHAT_CHANNEL` | A started fix really changes a sheet, opens a to-do, adds a calendar entry and posts a message | Free plan. At most 20 an hour and 75 a day for each app | `make check-apps` |
 | 3 | Tavily | `TAVILY_API_KEY` | A daily look at official sites, which may offer a rule | Free plan. One search a day for each topic | `make check-apps` |
-| 4 | Nebius AI Cloud | the settings under "4." below | Training a model of your own on a rented GPU, and opening it to users | Off until `GPU_SPEND_LIMIT_USD` is above 0. That is the most all rented machines together may ever cost | `make smoke-train` |
+| 4 | Nebius AI Cloud | the settings under "4." below | Training a model of your own on a rented GPU, and opening it to users | Off until `GPU_SPEND_LIMIT_USD` is above 0. This limits RowZero's estimated rental spend. The VM hosting the application is billed separately. | `make smoke-train` |
 | 5 | Nebius Tracing | `NEBIUS_TRACING_KEY`, with `NEBIUS_PROJECT_ID` and `NEBIUS_REGION` | A copy of every step's timing in Nebius | See Nebius's price page | `make check-apps` |
 | 6 | Hugging Face | none: a team connects its token in Train your own AI. `SECRETS_KEY` must be set first | Base models and data that ask for a licence, and fewer refusals when many people look | Free | Open a gated model there |
 
@@ -34,7 +36,7 @@ Where they are made: [Token Factory](https://tokenfactory.nebius.com), [Composio
 | `NEBIUS_INSTALLATION` | A short name (a-z, 0-9, up to 12) for this installation. The server stops every machine with its name that its database does not know, so never use one name twice |
 | `NEBIUS_SERVICE_ACCOUNT_ID`, `NEBIUS_PUBLIC_KEY_ID`, `NEBIUS_PRIVATE_KEY_PATH` | A service account and its key. `NEBIUS_IAM_TOKEN` works instead, for a few hours |
 | `NEBIUS_BUCKET_ID`, `NEBIUS_BUCKET_NAME`, `NEBIUS_S3_KEY_ID`, `NEBIUS_S3_SECRET` | The bucket that training files go through |
-| `GPU_SPEND_LIMIT_USD` | The most it may ever spend |
+| `GPU_SPEND_LIMIT_USD` | Total application allowance for estimated rental costs |
 
 The project also needs GPU quota. Then let one team rent, and make the first real run. It asks for the most you accept to pay:
 

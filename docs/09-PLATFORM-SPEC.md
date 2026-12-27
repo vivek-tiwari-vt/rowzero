@@ -302,7 +302,7 @@ Suggested to start with: `HuggingFaceTB/SmolLM2-360M-Instruct`, `Qwen/Qwen3-1.7B
 
 | GPU | Memory | Peak (BF16) | Per hour | Regions |
 |---|---|---|---|---|
-| L40S (8 vCPU, 32 GiB) | 48 GB | 366 TFLOPS | $1.548 | eu-north1 |
+| L40S Intel (8 vCPU, 32 GiB) | 48 GB | 366 TFLOPS | $1.549 (rounded up from $1.5484) | eu-north1 |
 | RTX PRO 6000 | 96 GB | 500 | $1.80 | us-central1, uk-south2, eu-south1 |
 | H100 | 80 GB | 990 | $4.50 | eu-north1 |
 | H200 | 141 GB | 990 | $5.40 | eu-north1, eu-north2, eu-west1, us-central1 |

@@ -56,20 +56,20 @@ def test_every_price_says_when_and_where_it_was_read():
 
 def test_worked_by_hand():
     # 1,000 examples of 450 characters: 150 tokens each on the high side, 100 on the low side.
-    # 4.02e9 weights, 3 rounds, L40S at $1.548 an hour, 366 TFLOPS peak.
+    # 4.02e9 weights, 3 rounds, L40S at $1.549 an hour, 366 TFLOPS peak.
     #   training work, high: 6 * 4.02e9 * 150,000 * 3 = 1.0854e16
-    #     at 10% of peak (3.66e13/s): 296.6 s = $0.1275, shown as $0.13
+    #     at 10% of peak (3.66e13/s): 296.6 s = $0.1276, shown as $0.13
     #   training work, low: 6 * 4.02e9 * 100,000 * 3 = 7.236e15
     #     at 40% of peak (1.464e14/s): 49.4 s = $0.0213, shown as $0.03
     #   getting ready: 300 + 8.04e9/1e9 = 308.04 s = $0.1325 -> $0.14
-    #                  1200 + 8.04e9/1e8 = 1280.4 s = $0.5505 -> $0.56
+    #                  1200 + 8.04e9/1e8 = 1280.4 s = $0.5509 -> $0.56
     #   exam: 2 * 300 answers of 30 characters = 18,000 characters
     #                  4,000 tokens / 400 = 10 s = $0.0043 -> $0.01
     #                  6,000 tokens / 20 = 300 s = $0.129 -> $0.13
     #   disk: 100 + 4 * 8.04e9 / 2^30 = 129.95 GiB at $0.071 a month of 730 hours
     #                  367.5 s -> $0.0013 -> $0.01;  1877 s -> $0.0066 -> $0.01
     #   total: low 0.14+0.03+0.01+0.01 = 0.19, high 0.56+0.13+0.13+0.01 = 0.83, limit 0.90.
-    #   worst: one hour of GPU and disk is $1.561 -> $1.57, more than the limit.
+    #   worst: one hour of GPU and disk is $1.562 -> $1.57, more than the limit.
     result = cost(model(4_020_000_000), work(), choose(rounds=3))
     by_part = {line.part: (line.low_usd, line.high_usd) for line in result.lines}
     assert by_part == {
@@ -107,7 +107,7 @@ def test_measured_speed_replaces_the_band():
     assert line.basis == "measured" and fast.speed_basis == "measured" != plain.speed_basis
     # Same GPU, same work: 0.2 * 1.25 on the low side, 0.2 * 0.75 on the high side.
     seconds_high = 6 * 10e9 * (2000 * 4000 / 3) * 10 / (366e12 * 0.15)
-    assert line.high_usd == pytest.approx(seconds_high * 1.548 / 3600, abs=0.011)
+    assert line.high_usd == pytest.approx(seconds_high * 1.549 / 3600, abs=0.011)
 
 
 def test_a_cheaper_or_faster_gpu_can_be_chosen():
@@ -215,5 +215,5 @@ def test_minutes_and_the_cost_of_staying_open():
     result = cost(model(4_020_000_000), work(), choose(rounds=3))
     assert result.chosen.low_minutes == pytest.approx(367.5 / 60, abs=0.02)
     assert result.chosen.high_minutes == pytest.approx(1876.9 / 60, abs=0.02)
-    # $1.548 and 129.95 GiB of disk an hour is $1.5606; a day is $37.46.
-    assert (result.open_per_hour_usd, result.open_per_day_usd) == (1.57, 37.46)
+    # $1.549 plus 129.95 GiB of disk comes to $1.5616 per hour or $37.48 per day.
+    assert (result.open_per_hour_usd, result.open_per_day_usd) == (1.57, 37.48)
