@@ -50,8 +50,10 @@ test("train an AI of your own the simple way, from examples to a page a user can
   await open.click();
   const key = page.getByRole("dialog", { name: "Your new access key" });
   const address = page.getByRole("link", { name: "Open its page" });
-  await expect(key.or(address)).toBeVisible({ timeout: 60_000 });
+  // The page link can already be visible behind the one-time key dialog.
+  await expect(key.or(address).first()).toBeVisible({ timeout: 60_000 });
   if (await key.isVisible()) await key.getByRole("button", { name: "Close" }).click();
+  await expect(address).toBeVisible();
   if (!isMobile) await expectClean(browser, baseURL!, page.url(), await page.context().storageState());
   await address.click();
   await expect(page).toHaveURL(/\/ai\//);
