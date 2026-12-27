@@ -12,7 +12,7 @@ import type { ApiError } from "@/lib/api/errors";
 import type { Insights } from "@/lib/api/types";
 import { CHART_HEIGHT } from "@/lib/charts";
 import { riskFinding, troubleFinding } from "@/lib/findings/orders";
-import { usd } from "@/lib/format";
+import { integer, usd } from "@/lib/format";
 import { problemOf, rowName } from "@/lib/labels";
 import { FINE, isChoosing, matches, type Chosen } from "@/lib/orders/filter";
 import { useWorkspace } from "@/state/workspace";
@@ -99,7 +99,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
         waiting={insights ? null : { kind: "rows" }}
         words={{
           finding: insights ? troubleFinding(problems, noun, chosen.dots ? inDots.length : undefined) : "",
-          shows: `What kind of trouble${chosen.dots ? `, among the chosen dots` : ""}.`,
+          shows: `What kind of trouble${chosen.dots ? " among the chosen dots" : ""}, by count and dollars at stake.`,
           howToRead: `One bar for each problem. The longer, the more ${noun.many}. Choose a bar to filter the table; choose it again to let go.`,
           source: counted,
           table: { head: ["Problem", noun.many, "At stake, $"], rows: problems.map((row) => [row.name, row.orders, Math.round(row.atStake)]) },
@@ -107,7 +107,7 @@ export const OrderCharts = memo(function OrderCharts({ context, insights, error,
       >
         {(size) => (
           <BarRows
-            rows={problems.map((row) => ({ id: row.id, label: row.name, value: row.orders, color: context.colorOf(row.id), note: `${usd(row.atStake)} at stake` }))}
+            rows={problems.map((row) => ({ id: row.id, label: row.name, value: row.orders, color: context.colorOf(row.id), figure: `${integer(row.orders)} · ${usd(row.atStake)}` }))}
             fills
             format="count"
             chosen={chosen.problem === null ? undefined : new Set([chosen.problem])}

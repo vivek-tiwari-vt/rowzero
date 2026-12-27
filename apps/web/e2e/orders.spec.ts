@@ -10,7 +10,9 @@ test("filter the orders by a chart, open one, change a value and put it back", a
   const trouble = page.locator("figure[data-chart]").filter({ hasText: "What kind of trouble" });
   const summary = page.getByText(/in this table · .* flagged/);
   const before = await summary.innerText();
-  await trouble.locator("button[data-mark]").first().click();
+  const firstProblem = trouble.locator("button[data-mark]").first();
+  await expect(firstProblem).toHaveText(/\d[\d,]* · \$[\d,]+/);
+  await firstProblem.click();
   const chosen = page.getByRole("status").filter({ hasText: / chosen/ });
   await expect(chosen).toBeVisible();
   await expect(summary).not.toHaveText(before);

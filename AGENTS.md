@@ -32,7 +32,7 @@ RowZero flags orders that are about to go wrong, prices each fix, and starts it 
 
 ## Current Status
 
-2026-12-27 UTC. Signed query figures are checked in reports. Workshop and the text sorter now compare generated examples against real-only training before using them. The Orders summary follows chart filters. Browser setup fills all six demo businesses in its own database.
+2026-12-27 UTC. Signed query figures are checked in reports. Workshop and the text sorter now compare generated examples against real-only training before using them. Orders shows counts and dollars at stake for each problem. Its table summary follows chart filters. Browser setup fills all six demo businesses in its own database.
 
 - Verified local CPU scoring, a public preview with the sample message sorter, and separate checks for PostgreSQL concurrency, S3-compatible recovery and cached Kumo CPU predictions. The preview depends on a running laptop.
 - Next, verify the eight CUDA tests with `GPU_EXECUTION_BACKEND=cuda` on NVIDIA hardware. Capture real Nebius inference and training evidence before claiming cloud support. Arrange stable access for judging. See [testing and submission](docs/04-TESTING-EVALS-AND-SUBMISSION.md).
