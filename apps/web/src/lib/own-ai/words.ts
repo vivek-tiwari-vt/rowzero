@@ -5,7 +5,7 @@ import { integer } from "../format.ts";
 export type Way = OwnModelOut["way"];
 
 export const WAYS: Record<Way, { name: string; real: string; does: string }> = {
-  simple: { name: "Word counting", real: "TF-IDF and logistic regression", does: "Learns which words go with which answer. Free, and runs here without a rented machine." },
+  simple: { name: "Word counting", real: "TF-IDF and logistic regression", does: "Learns which words go with which answer. Runs here without a rented machine." },
   instructions: { name: "Written instructions", real: "Nemotron 3.5 Lightning on Nebius Token Factory", does: "Rewrites its instructions until they do well. Costs cents, and needs the Token Factory key." },
   trained: { name: "A model of your own", real: "LoRA fine-tuning on an NVIDIA GPU at Nebius", does: "Trains a model you choose on a rented graphics card. Needs a Nebius project." },
 };
@@ -105,7 +105,7 @@ export function waysLine(ways: readonly Way[], base: string | null | undefined):
 export const HOW_STEPS = [
   { id: "job", name: "Say the job", text: "You write what it should do. It sets the job up." },
   { id: "examples", name: "Gather examples", text: "You add texts with their answers. It cleans them." },
-  { id: "price", name: "See the price", text: "Word counting is free. A model of your own needs a rented Nebius graphics card: you see the price before anything is rented." },
+  { id: "price", name: "See the price", text: "Word counting is free with your own examples. You see the cost before asking for extra examples or renting a Nebius graphics card." },
   { id: "train", name: "Train", text: "You approve. It trains while you watch." },
   { id: "exam", name: "Sit a sealed exam", text: "It answers examples it never saw. A referee checks the score." },
   { id: "open", name: "Open it to users", text: "You open it. It gets a page where people ask it." },

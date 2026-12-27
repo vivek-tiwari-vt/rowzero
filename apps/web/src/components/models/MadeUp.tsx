@@ -6,7 +6,7 @@ import { Section } from "@/components/ui/Section";
 import type { DataVersion } from "@/lib/api/types";
 import { formatAs, integer } from "@/lib/format";
 import { columnName, type IndustryWords } from "@/lib/labels";
-import { binText, mapGroups } from "@/lib/models/data";
+import { binText, madeUpDecision, mapGroups, toldApart } from "@/lib/models/data";
 
 const MOST_COLUMNS = 6;
 
@@ -28,28 +28,27 @@ export function MadeUp({ version, words, classes, safe, column: guessed }: Props
   const listed = version.map.some((point) => !point.problem) ? [...keys, ""] : keys;
   // The columns that differ most are the ones worth looking at.
   const columns = [...(made?.columns ?? [])].sort((a, b) => a.match - b.match).slice(0, MOST_COLUMNS);
-  const apart = made ? Math.round(made.told_apart * 100) : 0;
   const shown = (key: string, isMadeUp: boolean) => version.map.filter((point) => point.problem === key && (point.origin === "made_up") === isMadeUp).length;
   return (
-    <Section title="Made-up rows against real ones" line="Extra rows made like the real ones. They are used only where they raised the score.">
+    <Section title="Made-up rows against real ones" line="A higher average score alone is not enough. The gain must hold up across checks on real rows.">
       {made ? (
         <div className="num flex max-w-prose flex-col gap-1 text-base">
           <p>
-            {integer(made.rows)} made-up rows. A model could tell them apart from real ones {apart} times in 100; 50 would be a coin flip.
+            {integer(made.rows)} made-up {made.rows === 1 ? "row" : "rows"}. {toldApart(made.rows, made.told_apart)}
           </p>
           <p className="text-secondary">
-            {made.used ? "They helped, so they were used" : "They did not help, so they were left out"}: {Math.round(made.score_without)} out of 100 without them, {Math.round(made.score_with)} with them. Exact copies of real rows: {integer(made.exact_copies)}.
+            {madeUpDecision(made.used)} It scored {formatAs("decimal", made.score_without)} out of 100 without them and {formatAs("decimal", made.score_with)} with them in the checks. Exact copies of real rows: {integer(made.exact_copies)}.
           </p>
         </div>
       ) : (
-        <p className="text-base text-secondary">No made-up row was needed for version {version.number}.</p>
+        <p className="text-base text-secondary">No comparison with made-up rows is available for version {version.number}.</p>
       )}
       <ChartCard
         height={300}
         empty={dots.length ? null : "Rows will be placed here, like ones near each other."}
         words={{
           finding: hollow ? `${integer(dots.length - hollow)} real rows and ${integer(hollow)} made-up ones, side by side` : `${integer(dots.length)} real rows, the similar ones together`,
-          shows: `Each dot is a row; similar rows sit together.${hollow ? " Hollow dots are made up, filled ones are real." : " No made-up row was kept, so none is shown."}`,
+          shows: `Each dot is a row. Similar rows sit together.${hollow ? " Hollow dots are made up, filled ones are real." : " Only real rows are shown."}`,
           howToRead: `Only closeness means anything; there are no axes. Colour is ${isValue ? "the value it learned to guess" : "the problem"}.`,
           source: `${integer(dots.length)} rows of version ${version.number}.`,
           table: { head: [isValue ? "Value" : "Problem", "Real", "Made up"], rows: listed.map((key) => [nameAt(key), shown(key, false), shown(key, true)]) },

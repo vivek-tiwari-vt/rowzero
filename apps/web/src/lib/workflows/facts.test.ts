@@ -59,6 +59,22 @@ assert.deepEqual(readStep(step("find_waiting", { waiting: 0, at_stake_usd: 0 }),
 assert.deepEqual(readStep(step("check_parts", { parts: { api: "running", ai: "not_connected" } }), words).lines, ["The one connected part answered."]);
 assert.equal(readStep(step("collect_rows", full.collect_rows), words).chart?.type, "split");
 
+// A gain can be too small or too uneven to use. Only the stored decision settles it.
+assert.match(readStep(step("make_rows", full.make_rows), words).lines[1], /left the extra rows out/);
+assert.match(readStep(step("make_rows", { rows: 50, used: true }), words).lines[1], /learned from the extra rows/);
+assert.match(readStep(step("make_rows", { rows: 50, used: null }), words).lines[1], /will decide/);
+assert.match(readStep(step("make_rows", { rows: 4, told_apart: 0.5 }), words).lines[2], /not measured/);
+assert.match(readStep(step("make_rows", { rows: 5, told_apart: 0.5 }), words).lines[2], /scored 50/);
+const written = { written: 20, dropped: 3, disagreed: 2, by_reason: { second_ai_disagrees: 2 } };
+assert.deepEqual(readStep(step("write_examples", { ...written, used: true }), words).lines, [
+  "Wrote 20 examples and dropped 3 in the first checks.",
+  "A second AI gave a different answer for 2 of the dropped examples.",
+  "Word counting used the examples that passed the checks.",
+]);
+assert.match(readStep(step("write_examples", { ...written, used: false }), words).lines.at(-1)!, /Word counting left all the extra examples out/);
+assert.deepEqual(readStep(step("write_examples", { written: 10 }), words).lines, ["Wrote 10 examples."]);
+assert.doesNotMatch(readStep(step("write_examples", full.write_examples), words).lines.join(" "), /different answer/);
+
 const run = (id: string, steps: WorkflowStep[], over: Partial<WorkflowRun> = {}): WorkflowRun => ({ id, kind: "clear_queue", workspace_slug: "s", trigger: "button", started_by: { kind: "guest", is_you: true }, status: "done", started_at: "2026-12-20T10:00:00Z", finished_at: "2026-12-20T10:00:02Z", trace_id: `t${id}`, steps, ...over });
 
 const asking = run("1", [step("plan_fixes", full.plan_fixes), step("start_fixes", { started: 0, cost_usd: 5, worth_usd: 80 }, "needs_you")], { status: "needs_you" });

@@ -18,7 +18,7 @@ import { useOrder } from "@/hooks/useOrder";
 import { useOrderContext } from "@/hooks/useOrderContext";
 import { useRemembered } from "@/hooks/useRemembered";
 import { orderTitle } from "@/lib/orders/describe";
-import { chooseDots, chooseProblem, isChoosing, matches, NOTHING_CHOSEN, problemKey, type Chosen } from "@/lib/orders/filter";
+import { chooseDots, chooseProblem, isChoosing, matches, NOTHING_CHOSEN, problemKey, tableSummary, type Chosen } from "@/lib/orders/filter";
 import { pageAt, pageName } from "@/lib/pages";
 import { useStream } from "@/state/stream";
 import { useWorkspace } from "@/state/workspace";
@@ -93,7 +93,7 @@ function Orders({ slug }: { slug: string }) {
             />
             <Section
               title={`Latest ${noun.many}`}
-              line={rows.length ? `${(insights?.points.length ?? 0) > rows.length ? `The ${rows.length} newest of ${insights!.points.length}` : "Newest first"}, live. The charts count all of them.` : undefined}
+              line={rows.length ? tableSummary(shown) : undefined}
               actions={
                 <div className="flex flex-wrap gap-4">
                   <Switch checked={every === "1"} onChange={(on) => setEvery(on ? "1" : "0")}>

@@ -42,27 +42,30 @@ export function ModelStep({ own, choices, onChange, hasKey, me, isDone, running 
             </li>
           ))}
         </ul>
-        {choices.ways.some((way) => way !== "simple") ? (
-          <div className="flex max-w-prose flex-wrap gap-2">
+        <div className="flex max-w-prose flex-col gap-2 sm:flex-row">
+          {choices.ways.some((way) => way !== "simple") ? (
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-dense">
               Rounds of training
               <Select label="Rounds of training" options={ROUNDS} value={String(choices.rounds)} onChange={(value) => onChange({ ...choices, rounds: Number(value) })} />
             </label>
-            {own.kind === "sort" ? (
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-dense">
-                Extra examples written by NVIDIA&apos;s Nemotron
-                <Select
-                  label="Extra written examples"
-                  options={WRITTEN}
-                  value={String(choices.written_examples)}
-                  disabled={hasKey === false}
-                  onChange={(value) => onChange({ ...choices, written_examples: Number(value) })}
-                />
-              </label>
-            ) : null}
-          </div>
-        ) : null}
-        {choices.ways.includes("trained") ? <HubPicker ownId={own.id} rounds={choices.rounds ?? 3} written={choices.written_examples ?? 0} signal={`${own.examples}`} base={choices.base ?? null} me={me} onPick={(base) => onChange({ ...choices, base, gpu: null })} /> : null}
+          ) : null}
+          {own.kind === "sort" && choices.ways.includes("simple") ? (
+            <label className="flex min-w-0 flex-1 flex-col gap-1 text-dense">
+              Extra examples for word counting
+              <Select
+                label="Extra examples for word counting"
+                options={WRITTEN}
+                value={String(choices.written_examples)}
+                disabled={hasKey !== true}
+                onChange={(value) => onChange({ ...choices, written_examples: Number(value) })}
+              />
+              <span className="text-secondary">
+                {hasKey === false ? "Nebius Token Factory is not connected." : hasKey === null ? "Checking the Token Factory connection." : "You pay for Nemotron to write them even if the checks rule them out. Only word counting can use them, after a clear gain on real examples."}
+              </span>
+            </label>
+          ) : null}
+        </div>
+        {choices.ways.includes("trained") ? <HubPicker ownId={own.id} rounds={choices.rounds ?? 3} signal={`${own.examples}`} base={choices.base ?? null} me={me} onPick={(base) => onChange({ ...choices, base, gpu: null })} /> : null}
       </div>
     </Step>
   );

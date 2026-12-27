@@ -2,6 +2,7 @@
 
 import json
 import random
+from collections import Counter
 
 import httpx
 import numpy as np
@@ -12,7 +13,8 @@ from sklearn.metrics import f1_score
 
 from app.schemas.gpu import FitPredictRequest
 from app.services.gpu_client import GpuClient, Tier, WorkerRejected
-from app.services.workshop.checks import FamilyResult, fit_model, pick, summed, train_job
+from app.services.workshop import checks
+from app.services.workshop.checks import FamilyResult, fit_model, helps_in_round, pick, summed, train_job
 from app.services.workshop.exam import (
     answered,
     fingerprint,
@@ -66,11 +68,66 @@ async def test_the_picked_model_beats_always_guessing_the_commonest_problem(api:
     assert result.map and len(result.map) <= 300
     blend = next(f for f in result.families if f.family == "blend")
     assert blend.with_made_up is not None
-    assert result.made_up.used == (result.made_up.score_with > result.made_up.score_without)
+    assert result.made_up.used == result.uses_made_up == result.recipe["made_up"]
+    assert result.check.value == (
+        result.made_up.score_with if result.uses_made_up else result.made_up.score_without
+    )
 
     task = prepare(pool, "problem", pool.policy.target_column)
     again = await refitted(task, result, api.app.state.gpu)
     assert fingerprint(answered(task, again)) == result.fingerprint
+
+
+def test_a_positive_average_alone_cannot_justify_made_up_rows() -> None:
+    classes = ["fine", "bad"]
+    truth = ["fine"] * 20 + ["bad"] * 5
+    baseline = ["fine"] * 10 + ["bad"] * 15
+    gains = [5.0] * 5
+    assert helps_in_round(classes, truth, baseline, truth, gains)
+    assert not helps_in_round(classes, truth, baseline, truth, [0.1] * 5)
+    assert not helps_in_round(classes, truth, baseline, truth, [50, 0, 0, 0, 0])
+    assert not helps_in_round(classes, truth[1:], baseline[1:], truth[1:], gains)
+    sparse = ["fine", *truth[:-1]]
+    assert not helps_in_round(classes, sparse, baseline, sparse, gains)
+    assert not helps_in_round([*classes, "missing"], truth, baseline, truth, gains)
+    # A better overall score cannot pay for missing a case in a rare class.
+    assert not helps_in_round(classes, truth, baseline, [*truth[:-1], "fine"], gains)
+
+
+def test_numeric_gains_must_also_reduce_the_total_miss() -> None:
+    truth = [0.0] * 25
+    baseline = [1.0] * 25
+    assert helps_in_round([], truth, baseline, truth, [5.0] * 5)
+    assert not helps_in_round([], truth, baseline, [30.0, *truth[1:]], [5, 5, 5, 5, 0])
+
+
+@pytest.mark.parametrize("both_rounds", [True, False])
+async def test_every_round_must_improve_including_for_blends(
+    gpu: GpuClient, monkeypatch: pytest.MonkeyPatch, both_rounds: bool
+) -> None:
+    # A controlled predictor gets the first augmented round right. The real-only one always says fine.
+    attempts = Counter()
+
+    async def build(family, task, gpu, rows, answers):
+        extra = len(rows) > 24  # 30 rows, 24 per training fold
+        attempts[family] += int(extra)
+        succeeds = extra and (both_rounds or attempts[family] <= 5)
+
+        class Predictor:
+            async def answers(self, ask):
+                return np.array([[0, 1] if succeeds and row["colour"] == "blue" else [1, 0] for row in ask])
+
+        return Predictor()
+
+    monkeypatch.setattr(checks, "build", build)
+    result = await train_job(make_pool(separable(30)), "problem", "problem", gpu)
+    assert any(f.family == "blend" for f in result.families)
+    for family in result.families:
+        assert family.with_made_up.value > family.without_made_up.value
+        assert family.uses_made_up is both_rounds
+        assert family.check == (family.with_made_up if both_rounds else family.without_made_up)
+    assert result.recipe["made_up"] is result.made_up.used is both_rounds
+    assert result.training_rows == 30 + (result.made_up.rows if both_rounds else 0)
 
 
 async def test_the_pick_never_looks_at_the_exam_answers(gpu: GpuClient) -> None:
@@ -91,6 +148,16 @@ async def test_the_pick_never_looks_at_the_exam_answers(gpu: GpuClient) -> None:
     assert honest.family != "logistic" and planted.exam.score < 100
     assert planted.recipe == honest.recipe
     assert [f.check for f in planted.families] == [f.check for f in honest.families]
+
+
+async def test_old_recipes_keep_their_original_training_inputs(gpu: GpuClient) -> None:
+    rows = [({"amount": i, "colour": "a"}, "fine" if i < 15 else "bad") for i in range(30)]
+    task = prepare(make_pool(rows), "problem", "problem")
+    recipe = {"family": "stand_in", "made_up": True, "most": 5, "classes": task.classes}
+    old = await fit_model(task, task.rows, task.answers, recipe, gpu)
+    current = await fit_model(task, task.rows, task.answers, recipe | {"distinct": True}, gpu)
+    assert len(old.rows) == 40
+    assert len(current.rows) == 30
 
 
 class Seen(httpx.AsyncBaseTransport):
@@ -229,6 +296,14 @@ def test_the_simpler_family_wins_within_one_point() -> None:
 
     assert pick([result("boosted_trees", 80.9), result("logistic", 80)]).family == "logistic"
     assert pick([result("boosted_trees", 81.1), result("logistic", 80)]).family == "boosted_trees"
+
+
+def test_simplicity_never_favours_made_up_rows_over_an_equal_or_better_real_fit() -> None:
+    simpler = FamilyResult("logistic", summed([85]), summed([90]), uses_made_up=True)
+    for score in (90, 90.5):
+        real = FamilyResult("boosted_trees", summed([score]), None)
+        assert pick([simpler, real]) is real
+    assert pick([simpler, FamilyResult("boosted_trees", summed([88]), None)]) is simpler
 
 
 @settings(deadline=None)

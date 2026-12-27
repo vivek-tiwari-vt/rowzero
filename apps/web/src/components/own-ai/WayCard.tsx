@@ -23,7 +23,7 @@ export function WayCard({ way, ownId, choices, signal, why, onToggle }: Props) {
   const base = choices.base ?? null;
   // Asked also while it cannot be chosen: the price needs no key, only the run does.
   const asks = way !== "simple" && (way !== "trained" || base !== null);
-  const { estimate, isStale, error } = useEstimate(ownId, asks ? { ways: [way], base: way === "trained" ? base : null, rounds: choices.rounds, written_examples: choices.written_examples, gpu: way === "trained" ? choices.gpu : null } : null, signal);
+  const { estimate, isStale, error } = useEstimate(ownId, asks ? { ways: [way], base: way === "trained" ? base : null, rounds: choices.rounds, written_examples: 0, gpu: way === "trained" ? choices.gpu : null } : null, signal);
   return (
     <Card className={cn("relative h-full gap-2", checked && "border-accent bg-accent-soft")}>
       <label className={cn("flex items-center gap-2 text-base font-semibold after:absolute after:inset-0", why === null ? "cursor-pointer" : "cursor-not-allowed")}>
@@ -33,7 +33,7 @@ export function WayCard({ way, ownId, choices, signal, why, onToggle }: Props) {
       </label>
       <p className="text-dense text-secondary">{why ?? WAYS[way].does}</p>
       <p className="text-micro text-secondary">{WAYS[way].real}</p>
-      <p className="num mt-auto pt-2 text-base font-medium">{wayPrice(way, isStale ? null : estimate, base, error !== null)}</p>
+      <p className="num mt-auto pt-2 text-base font-medium">{way === "simple" && choices.written_examples > 0 ? "Extra examples priced below" : wayPrice(way, isStale ? null : estimate, base, error !== null)}</p>
     </Card>
   );
 }

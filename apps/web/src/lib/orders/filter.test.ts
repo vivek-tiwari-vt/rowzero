@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chooseDots, chooseProblem, isChoosing, matches, NOTHING_CHOSEN, problemKey } from "./filter.ts";
+import { chooseDots, chooseProblem, isChoosing, matches, NOTHING_CHOSEN, problemKey, tableSummary } from "./filter.ts";
+
+test("the order summary counts folded rows and only actual starts, within the selection", () => {
+  const statuses = ["no_action", "no_viable_action", "shadow_logged", "awaiting_approval", "auto_executed", "approved", "declined"] as const;
+  const rows = statuses.map((execution_status) => ({ execution_status }));
+  assert.equal(tableSummary(rows), "7 in this table · 6 flagged · 1 waiting · 2 fixes started · 1 declined");
+  assert.equal(tableSummary(rows.slice(5)), "2 in this table · 2 flagged · 0 waiting · 1 fix started · 1 declined");
+});
 
 test("both choices narrow together and each can be let go", () => {
   assert.ok(matches(NOTHING_CHOSEN, "a", "x"));

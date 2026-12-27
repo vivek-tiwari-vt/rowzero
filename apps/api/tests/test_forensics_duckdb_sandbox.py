@@ -303,13 +303,42 @@ def test_numbers_are_read_out_of_text_and_nested_values() -> None:
     ] == [
         ("$3,142.50", 3142.5, 2, False),
         ("12%", 12.0, 0, True),
-        ("-7", 7.0, 0, False),
+        ("-7", -7.0, 0, False),
     ]
     assert sorted(numbers_in([{"a": [1, "note: 3 retries", None, True], "b": {"c": -2.5}}])) == [
+        -2.5,
         1.0,
-        2.5,
         3.0,
     ]
+    assert numbers_in(["Net:−$200, rate:−.125, adjustment: $ – 1,000"]) == [-200, -0.125, -1000]
+
+
+@pytest.mark.parametrize(
+    ("cell", "correct", "reversed_sign"),
+    [
+        (-200, "-$200", "$200"),
+        (200, "+$200", "−$200"),
+        (-1234.5, "$-1,234.50", "$+1,234.50"),
+        ("−$200.00", "($200.00)", "+$200"),
+        (-0.125, "−12.5%", "12.5%"),
+        (0.125, "12.5%", "-12.5%"),
+        ("-0.0000000001", "-0.0000000001", "0.0000000001"),
+    ],
+)
+def test_the_sign_must_match_in_metrics_and_prose(
+    sandbox: ForensicsSandbox, cell: float | str, correct: str, reversed_sign: str
+) -> None:
+    entry = sandbox.run_readonly_sql(f"SELECT {cell!r} AS change", "Change")
+    metric = MetricDraft(label="Change", formatted_value=correct, query_hash=entry.query_hash)
+    told = draft(headline=f"Change of {correct}.", verified_metrics=[metric])
+    verified, rejected, ungrounded = verify_brief(told, sandbox.ledger, [])
+    assert len(verified) == 1 and not rejected and not ungrounded
+
+    told.headline = f"Change of {reversed_sign}."
+    assert verify_brief(told, sandbox.ledger, [])[2] == [reversed_sign]
+    metric.formatted_value = reversed_sign
+    verified, rejected, _ = verify_brief(told, sandbox.ledger, [])
+    assert not verified and len(rejected) == 1
 
 
 @given(

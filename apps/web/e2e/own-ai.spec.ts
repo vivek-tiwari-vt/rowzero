@@ -27,9 +27,19 @@ test("train an AI of your own the simple way, from examples to a page a user can
   await page.getByRole("button", { name: "Add 60 examples" }).click();
   await expect(page.getByText("60 examples added.")).toBeVisible();
 
+  const extras = page.getByRole("combobox", { name: "Extra examples for word counting" });
+  await expect(extras).toBeDisabled();
+  await expect(extras).toHaveValue("0");
+
   // The GPU step is refused, and says why.
   // The whole card is the target, so the input under it takes no click of its own.
   await page.locator("label", { hasText: "A model of your own" }).click();
+  const simple = page.locator("label", { hasText: "Word counting" }).filter({ has: page.getByRole("checkbox") });
+  await simple.click();
+  await expect(extras).toHaveCount(0);
+  await simple.click();
+  await expect(extras).toBeDisabled();
+  await expect(extras).toHaveValue("0");
   await expect(page.getByText(/No Nebius project is connected|not set a spending limit|fits no graphics card/).first()).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Leave out the model of your own" }).click();
   await page.getByRole("button", { name: "Train it, for $0.00" }).click();

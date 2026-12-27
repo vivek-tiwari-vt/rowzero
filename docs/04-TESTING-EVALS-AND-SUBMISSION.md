@@ -24,7 +24,7 @@ A few tests measure speed and want the machine to themselves: `-k "quickly or un
 | `make test-gpu-kumo` | the same on NVIDIA KumoTabular small, on CPU |
 | `make test-trainer` | `services/trainer/tests` (downloads torch and transformers) |
 
-The tests marked `s3` need `make infra-up`. On a Nebius GPU machine, in `services/gpu_worker`: `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda`. That has not been run.
+The tests marked `s3` need `make infra-up`. Use `make test-api-pg` for the PostgreSQL concurrency tests and `make test-gpu-kumo` for the cached versus fresh NVIDIA predictions. On a Nebius GPU machine with the model dependencies installed, run `GPU_EXECUTION_BACKEND=cuda pytest tests -v -m cuda` in `services/gpu_worker`. A missing device or a model that fails to load fails this command. With automatic selection a CPU worker skips the CUDA tests. A successful local CPU run does not establish GPU readiness.
 
 ## 3. Web
 
@@ -41,7 +41,8 @@ Install the browser once: `cd apps/web && npm install && npx playwright install 
 
 `make test-e2e` (`cd apps/web && npx playwright test`). On 2026-12-22 all of it passed against a filled week of sample orders: 21 journeys on desktop, 19 on phone, 345 page checks and 26 chart tests (`charts.spec.ts`, which needs the development server).
 
-- It starts its own worker (port 8190), API (8100, on a temporary SQLite file, with every key emptied) and production web build (3100). Set `E2E_BASE_URL` to test a running stack instead.
+- It starts its own worker (port 8190), API (8100, on a temporary SQLite file, with provider keys emptied) and production web build (3100). Setup runs the existing demo seeder with a target of 60 orders per business, including the workshop runs and a week of sample dates. The screen checks in [docs/03 §1.1](./03-DESIGN-SYSTEM-AND-FRONTEND.md#11-how-full-a-screen-is) depend on that filled state. The public example text projects need access to Hugging Face. Set `E2E_BASE_URL` to test an existing test stack instead. Setup leaves that stack unseeded and journeys can change its data.
+- The production build deliberately omits the chart development page. Run `make web` locally, then `cd apps/web && E2E_BASE_URL=http://localhost:3000 npx playwright test charts.spec.ts --project=desktop` for those checks.
 - Projects: `walk` loads each page once in both themes and sizes, `judge` checks what it collected (`checks`, `axe`, `finish`, `density`), `desktop` (1440 by 900) and `phone` (390 by 844) run the journeys.
 - Run one project with `npx playwright test --project=desktop`.
 
@@ -51,7 +52,7 @@ What each screen is covered by: [`docs/FEATURE_MAP.md`](./FEATURE_MAP.md).
 
 | Command | What it does |
 |---|---|
-| `make eval-llm` | runs `apps/api/evals/cases.json` (order reports and pictures, split into dev and held out) against Token Factory and writes a report with accuracy, tokens and cost to `apps/api/evals/reports/`. Needs `NEBIUS_API_KEY`; there is no report yet. The harness is tested without a key (`test_llm_evals.py`) |
+| `make eval-llm` | Runs `apps/api/evals/cases.json` against Token Factory with `NEBIUS_API_KEY`. Writes accuracy, tokens and cost to `apps/api/evals/reports/`, prints group results and exits with status 1 if any case failed. The harness is tested without a key in `test_llm_evals.py`. |
 | `make bench`, `make bench-kumo` | rewrite [`docs/BENCHMARK_RESULTS.md`](./BENCHMARK_RESULTS.md): XGBoost against RowZero with 4 to 32 labelled rows, latency and cost. The language-model lane and the GPU tier have not been run |
 | `make measure-coverage` | how often a worthwhile fix is found, into `docs/measurements/` |
 | `make check-apps` | one real call to each outside part that is set up in `.env` |

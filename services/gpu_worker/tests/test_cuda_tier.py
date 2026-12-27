@@ -4,7 +4,6 @@ import logging
 
 import pytest
 
-from adapters.tabular_foundation import select_engine
 from checkpoint_store import CheckpointStore, MemoryObjects
 from conftest import SLUGS, bundle_for, load_template, rows_of
 from contracts import ENGINE_CUDA, GPUBatchScoreRequest
@@ -16,11 +15,9 @@ log = logging.getLogger("cuda-tier")
 
 
 @pytest.fixture(scope="module")
-def cuda_worker():
-    try:
-        engine = select_engine("cuda")
-    except RuntimeError as error:
-        pytest.skip(str(error))
+def cuda_worker(engine):
+    if engine.label != ENGINE_CUDA:
+        pytest.skip(f"CUDA unavailable, auto selected {engine.label}")
     return Worker(engine, CheckpointStore(MemoryObjects()))
 
 

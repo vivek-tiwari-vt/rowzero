@@ -124,9 +124,9 @@ export function useEstimate(id: string, choices: TrainChoices | null, signal: st
 }
 
 /** What training from each of these models would cost, by name. The last answers stay, marked stale, while new ones are asked for. */
-export function useEstimates(id: string, bases: readonly string[], rounds: number, written: number, signal: string) {
-  const key = JSON.stringify([id, bases, rounds, written, signal]);
-  const one = (base: string) => estimateOwnAi(id, { ways: ["trained"], base, rounds, written_examples: written, gpu: null }).catch(() => null);
+export function useEstimates(id: string, bases: readonly string[], rounds: number, signal: string) {
+  const key = JSON.stringify([id, bases, rounds, signal]);
+  const one = (base: string) => estimateOwnAi(id, { ways: ["trained"], base, rounds, written_examples: 0, gpu: null }).catch(() => null);
   const load = useLoad(async () => ({ key, all: Object.fromEntries(await Promise.all(bases.map(async (base) => [base, await one(base)] as const))) }), key);
   return { estimates: load.data?.all ?? null, isStale: load.data?.key !== key };
 }

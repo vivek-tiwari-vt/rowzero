@@ -7,6 +7,7 @@ import { formatAs, integer, ms } from "../format.ts";
 import { stepTime } from "../layout/timeline.ts";
 import { columnName, problemOf, type IndustryWords } from "../labels/index.ts";
 import { capital } from "../labels/text.ts";
+import { madeUpDecision, toldApart } from "../models/data.ts";
 import { modelName, within } from "../models/words.ts";
 import { money as cents } from "../own-ai/cost.ts";
 import { OWN_READERS, ownQuestion } from "../own-ai/steps.ts";
@@ -95,10 +96,8 @@ const READERS: Partial<Record<StepName, (facts: Facts, words: IndustryWords) => 
   make_rows: (f) => {
     const rows = num(f.rows);
     if (rows === null) return { lines: [] };
-    if (!rows) return { lines: ["Made up no row."] };
-    const used = f.used === true ? "They raised the score, so they are used." : f.used === false ? "They did not raise the score, so they are left out." : "Whether they help is known after learning.";
-    const apart = num(f.told_apart);
-    return { lines: [`Made up ${count(rows, "row")} like the real ones.`, used, ...(apart === null ? [] : [`A model trying to tell them from real rows scored ${apart <= 1 ? Math.round(apart * 100) : Math.round(apart)} out of 100; 50 is a guess.`])] };
+    if (!rows) return { lines: ["No made-up rows to try."] };
+    return { lines: [`Made up ${count(rows, "row")} like the real ones.`, madeUpDecision(f.used), toldApart(rows, num(f.told_apart))] };
   },
   train_models: (f) => {
     const done = num(f.done);

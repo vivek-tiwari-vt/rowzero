@@ -29,3 +29,10 @@ RowZero flags orders that are about to go wrong, prices each fix, and starts it 
 7. All times in UTC. Never commit `.env` or a key.
 8. A screen change updates `docs/FEATURE_MAP.md` in the same commit; a box in `docs/06` is ticked only after its tests pass.
 9. Containers: Podman or Docker. Postgres is on host port 5433. Never restart the Podman machine without asking.
+
+## Current Status
+
+2026-12-27 UTC. Signed query figures are checked in reports. Workshop and the text sorter now compare generated examples against real-only training before using them. The Orders summary follows chart filters. Browser setup fills all six demo businesses in its own database.
+
+- Verified local CPU scoring, a public preview with the sample message sorter, and separate checks for PostgreSQL concurrency, S3-compatible recovery and cached Kumo CPU predictions. The preview depends on a running laptop.
+- Next, verify the eight CUDA tests with `GPU_EXECUTION_BACKEND=cuda` on NVIDIA hardware. Capture real Nebius inference and training evidence before claiming cloud support. Arrange stable access for judging. See [testing and submission](docs/04-TESTING-EVALS-AND-SUBMISSION.md).

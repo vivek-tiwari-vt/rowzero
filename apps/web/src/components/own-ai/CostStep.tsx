@@ -139,7 +139,7 @@ export function CostStep({ own, spent, choices, onChange, actions, hasKey, hasRu
                 {button.label}
               </Button>
               {simpleOnly ? (
-                <Button variant="quiet" onClick={() => choose(withWays(choices, ["simple"]))}>
+                <Button variant="quiet" onClick={() => choose({ ...withWays(choices, ["simple"]), written_examples: 0 })}>
                   Use word counting only, for $0.00
                 </Button>
               ) : null}

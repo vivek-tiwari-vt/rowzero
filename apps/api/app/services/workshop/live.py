@@ -164,7 +164,9 @@ async def reader_bundle(
         pool = replace(await collect(session, workspace, policy), rows=kept)
         task = prepare(pool, row.job, row.target)
         real = [r.values for r in kept]
-        more, labels = enlarged(task, real, task.answers, row.recipe["most"])
+        more, labels = enlarged(
+            task, real, task.answers, row.recipe["most"], distinct=row.recipe.get("distinct", False)
+        )
         anchors += [
             anchor(values, label)
             for values, label in zip(more[len(real) :], labels[len(real) :], strict=True)

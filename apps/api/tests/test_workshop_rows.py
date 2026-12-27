@@ -113,6 +113,9 @@ def test_made_up_rows_stay_inside_their_problem_and_repeat_with_the_seed(rows) -
     values, answers = [r for r, _ in rows], [a for _, a in rows]
     more, their = made_up.make(KINDS, values, answers, False, never)
     assert (more, their) == made_up.make(KINDS, values, answers, False, never)
+    generated = {key(row, KINDS) for row in more}
+    assert len(generated) == len(more)
+    assert generated.isdisjoint(key(row, KINDS) for row in values)
     for row, problem in zip(more, their, strict=True):
         real = [r for r, a in rows if a == problem]
         known = [r["amount"] for r in real if r["amount"] is not None]
@@ -122,9 +125,17 @@ def test_made_up_rows_stay_inside_their_problem_and_repeat_with_the_seed(rows) -
 
 
 def test_made_up_amounts_come_with_amounts_from_the_real_range() -> None:
-    values = [{"amount": i, "colour": "a"} for i in range(30)]
+    values = [{"amount": i / 10, "colour": "a"} for i in range(30)]
     more, amounts = made_up.make(KINDS, values, [2.0 * i for i in range(30)], True, never)
     assert more and all(0 <= a <= 58 for a in amounts)
+
+
+def test_exhausted_integer_range_only_generates_copies_for_old_recipes() -> None:
+    values = [{"amount": i, "colour": "a"} for i in range(30)]
+    amounts = [2.0 * i for i in range(30)]
+    assert made_up.make(KINDS, values, amounts, True, never) == ([], [])
+    original, _ = made_up.make(KINDS, values, amounts, True, never, distinct=False)
+    assert len(original) == 30 and all(row in values for row in original)
 
 
 def test_a_planted_wrong_answer_is_flagged_and_a_planted_copy_removed() -> None:
@@ -223,7 +234,7 @@ def test_the_report_tells_identical_rows_from_clearly_different_ones() -> None:
 
 def test_room_for_made_up_rows_is_shared_evenly_between_the_problems() -> None:
     answers = ["fine", "bad"] * 190
-    values = [{"amount": i, "colour": "a"} for i in range(380)]
+    values = [{"amount": i / 10, "colour": "a"} for i in range(380)]
     most = made_up.most_per_problem(answers, numeric=False)
     _, theirs = made_up.make(KINDS, values, answers, False, never, most)
     assert (theirs.count("fine"), theirs.count("bad")) == (10, 10)

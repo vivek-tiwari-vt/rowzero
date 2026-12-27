@@ -611,3 +611,8 @@ The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at 
 ### 2026-12-22 — Contrast: three colour tokens moved
 - Light `--series-2` `#c49800` to `#ae8700`, so dots, keys and bars in it reach 3:1 on white. `validate_palette.js` passes all checks in number order; own-AI charts now use that order, because the darker yellow is hard to tell from `series-4`.
 - Light `--text-muted` lightness 0.52 to 0.51 (muted words on a chosen row, 4.5:1). Dark `--accent` 0.50 to 0.52 (ticked box, switch and focus ring in a popover, 3:1).
+
+### 2026-12-27 — Evidence for reports and generated examples
+- Preserve the sign of query results and of money, percentages and other numbers in claims. A report that reverses a loss into a gain must fail verification. Make a failed evaluation visible to the calling process.
+- Keep generated data only after a paired comparison on real rows. A mean increase can hide worse performance on a rare class. Use the checks in [the platform spec](./09-PLATFORM-SPEC.md#63-made-up-rows) for each table model and blend. For text, approval belongs only to the word-counting model that was tested in this run. Keep generated examples out of prompt and GPU training.
+- A required CUDA run must fail on a missing or broken GPU setup. Automatic CPU selection can still skip CUDA-only tests.

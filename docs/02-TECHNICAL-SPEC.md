@@ -75,7 +75,7 @@ The best three with a gain above zero are kept, ties to the cent going to the lo
 
 Without a key `/health` says not connected and these features say why. Every call is counted against a daily dollar limit ([docs/09, section 12](./09-PLATFORM-SPEC.md#12-limits)).
 
-**The order report** (`forensics_agent.py`, `forensics_sandbox.py`). Recent orders and examples are copied, masked, into an in-memory DuckDB with outside access off and settings locked. Only a single `SELECT` statement runs; at most 200 rows, 5 s, 12 queries. Each figure in the report must name a query that ran and be found in its rows; figures that are not are sent back once, and then the prose is withheld. Numbers written as words or with a suffix (`3.1k`) are not checked. The same rule for written screens is in [docs/09, section 8](./09-PLATFORM-SPEC.md#8-screens-written-by-ai).
+**The order report** (`forensics_agent.py`, `forensics_sandbox.py`). Recent orders and examples are copied, masked, into an in-memory DuckDB with outside access off and settings locked. Each query runs a single `SELECT` statement with limits of 200 rows, 5 s and 12 queries per report. Each reported metric must name a query that ran and match its result at the displayed precision, including its sign. In prose, figures can also come from the decision facts. A result of −200 supports `-$200` and `($200)`, never `+$200`. Unsupported prose gets one retry before it is withheld. This check establishes numeric support only. It cannot verify the meaning of a sentence, and misses numbers written as words or with a suffix (`3.1k`). For written screens see [docs/09, section 8](./09-PLATFORM-SPEC.md#8-screens-written-by-ai).
 
 ## 5. Tables
 

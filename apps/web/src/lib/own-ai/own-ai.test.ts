@@ -123,6 +123,11 @@ assert.equal(checked("beats_start", "better", null, "caution"), "Nothing was ask
 
 assert.equal(withWays({ ways: ["instructions"], rounds: 3, written_examples: 500 }, ["simple"]).written_examples, 0);
 assert.equal(withWays({ ways: ["simple"], rounds: 3, written_examples: 100 }, ["simple", "instructions"]).written_examples, 100);
+const mixed = withWays({ ways: ["simple"], rounds: 3, written_examples: 100 }, ["simple", "trained"]);
+assert.equal(withWays(mixed, ["simple"]).written_examples, 100);
+assert.equal(withWays(mixed, ["trained"]).written_examples, 0);
+assert.equal(withWays(mixed, ["instructions"]).written_examples, 0);
+assert.equal(withWays(withWays(mixed, ["trained"]), ["simple", "trained"]).written_examples, 0);
 assert.equal(spentMoney(1.297), "$1.29");
 assert.equal(estimatedAndSpent({ estimated_low_usd: 0.4, estimated_high_usd: 1.25, spent_usd: 0.61 }), "Estimated $0.40 to $1.25, it cost $0.61");
 assert.equal(estimatedAndSpent({ estimated_low_usd: null, estimated_high_usd: null, spent_usd: 0 }), null);

@@ -8,9 +8,12 @@ test("filter the orders by a chart, open one, change a value and put it back", a
   await page.goto(`/app/orders?ws=${slug}`);
 
   const trouble = page.locator("figure[data-chart]").filter({ hasText: "What kind of trouble" });
+  const summary = page.getByText(/in this table · .* flagged/);
+  const before = await summary.innerText();
   await trouble.locator("button[data-mark]").first().click();
   const chosen = page.getByRole("status").filter({ hasText: / chosen/ });
   await expect(chosen).toBeVisible();
+  await expect(summary).not.toHaveText(before);
 
   await page.locator("main [data-order] button").first().click();
   await expect(page).toHaveURL(/order=/);

@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import uuid
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -35,7 +36,7 @@ from app.services.own_ai.instructions import (
     tune_score,
 )
 from app.services.own_ai.rentals import CloudError, JobSpec
-from app.services.own_ai.scoring import macro_f1
+from app.services.own_ai.scoring import by_answer, macro_f1, verdict
 from app.services.workflows.engine import Context, Engine, Kind, NeedsYou, Skip, Stopped
 from app.services.workspaces import Conflict, NotFound, Rejected, get_owned
 
@@ -44,6 +45,10 @@ NO_ANSWER = (Rejected, LlmUnavailable)
 TRAIN_SCRIPT = REPO_ROOT / "services" / "trainer" / "train.py"
 NO_KEY = "This needs a Token Factory key."
 STOP_SWITCH = "The stop switch is on."
+MIN_TUNE = 20
+MIN_LEARN_PER_ANSWER = 10
+MIN_TUNE_PER_ANSWER = 5
+MIN_GAIN = 1.0  # macro-F1 points out of 100
 
 
 class CostChanged(Conflict):
@@ -177,18 +182,30 @@ async def set_exam_aside(context: Context) -> dict[str, Any]:
 
 
 async def write_examples(context: Context) -> dict[str, Any]:
-    """Written examples are used only when they raise the tune score of the word-counting model."""
+    """Only the simple sorter can use examples validated by its own paired comparison."""
     own_ai, choices = context.engine.own, _choices(context)
     if not choices.written_examples:
         raise Skip("No written examples were asked for.")
+    if "simple" not in choices.ways:
+        raise Skip("Only the simple sorter can test extra examples against the same model without them.")
     if not own_ai.lm.llm.connected:
         raise Skip(NO_KEY)
     async with context.engine.sessions() as session:
         own = await _own(context, session)
         parts = await store.parts_of(session, own)
+        room = store.MAX_EXAMPLES - len(await store.examples_of(session, own))
     if own.kind != "sort":
         raise Skip("Written examples can only be tested on a sorting job.")
+    if room <= 0:
+        raise Skip("There is no room for more examples.")
+    if not _enough_real(parts, own.answers):
+        raise Skip(
+            f"Extra examples need {MIN_TUNE} real validation rows in total and at least "
+            f"{MIN_LEARN_PER_ANSWER} learning and {MIN_TUNE_PER_ANSWER} validation rows per answer."
+        )
     try:
+        if own_ai.lm.llm.model("fast") == own_ai.lm.llm.model("reasoning"):
+            raise Skip("A different model must check the written answers.")
         with _paying(context):
             made, disagreed = await second_ai.write_examples(
                 own_ai.lm,
@@ -196,55 +213,65 @@ async def write_examples(context: Context) -> dict[str, Any]:
                 own.goal,
                 own.answers,
                 shown_examples(parts.learn),
-                choices.written_examples,
+                min(choices.written_examples, room),
             )
     except NO_ANSWER as error:
         raise Skip(str(error)) from error
+    agreed = [row for row in made if row.id not in disagreed]
     async with own_ai.heavy:
-        clean = await asyncio.to_thread(examples.scrubbed, made, own_ai.settings.pii_hash_secret.encode())
+        clean = await asyncio.to_thread(examples.scrubbed, agreed, own_ai.settings.pii_hash_secret.encode())
         kept, by_reason = await asyncio.to_thread(
             examples.screen_written, clean, parts.learn, parts.tune + parts.exam
         )
-        used = bool(kept) and await asyncio.to_thread(_raises_tune, parts, kept, own.answers)
+        used = await asyncio.to_thread(_raises_tune, parts, kept, own.answers)
+    if len(agreed) < len(made):
+        by_reason["second_ai_disagrees"] = len(made) - len(agreed)
     if used:
+        accepted = [
+            OwnExample(
+                own_ai_id=own.id, question=row.question, answer=row.answer, source="made_up", part="learn"
+            )
+            for row in kept
+        ]
         async with context.engine.sessions() as session:
-            for row in kept:
-                differs = row.id in disagreed
-                session.add(
-                    OwnExample(
-                        own_ai_id=own.id,
-                        question=row.question,
-                        answer=row.answer,
-                        source="made_up",
-                        part="learn",
-                        state="flagged" if differs else "kept",
-                        found=["second_ai_disagrees"] if differs else [],
-                    )
-                )
+            session.add_all(accepted)
             await session.commit()
+        context.state["simple_written"] = [str(row.id) for row in accepted]
     return {
         "asked": choices.written_examples,
         "written": len(made),
         "dropped": sum(by_reason.values()),
         "by_reason": by_reason,
-        "disagreed": len(disagreed & {row.id for row in kept}),
+        "disagreed": len(made) - len(agreed),
         "used": used,
     }
 
 
+def _enough_real(parts: examples.Split, answers: list[str]) -> bool:
+    """Check support before paying for generation. The exam never participates."""
+    learn = Counter(r.answer for r in parts.learn if r.source != "made_up")
+    tune = Counter(r.answer for r in parts.tune if r.source != "made_up")
+    return (
+        learn.total() == len(parts.learn)
+        and tune.total() == len(parts.tune) >= MIN_TUNE
+        and all(learn[a] >= MIN_LEARN_PER_ANSWER and tune[a] >= MIN_TUNE_PER_ANSWER for a in answers)
+    )
+
+
 def _raises_tune(parts: examples.Split, written: list[examples.Row], answers: list[str]) -> bool:
-    truth = {row.id: row.answer for row in parts.tune}
-    if not truth:
+    """Require a material paired gain without trading away any class's F1."""
+    if not written or not _enough_real(parts, answers) or any(row.answer not in answers for row in written):
         return False
+    truth = {row.id: row.answer for row in parts.tune}
     questions = [row.question for row in parts.tune]
-    scores = [
-        macro_f1(
-            truth,
-            dict(zip(truth, ways.fit(learn, parts.tune, answers).answer_many(questions), strict=True)),
-        )
+    before, after = [
+        dict(zip(truth, ways.fit(learn, parts.tune, answers).answer_many(questions), strict=True))
         for learn in (parts.learn, parts.learn + written)
     ]
-    return scores[1] > scores[0]
+    if macro_f1(truth, after) - macro_f1(truth, before) < MIN_GAIN:
+        return False
+    old, new = by_answer(truth, before), by_answer(truth, after)
+    return all(new[a] >= old[a] for a in answers) and verdict(truth, before, after) == "better"
 
 
 async def score_before(context: Context) -> dict[str, Any]:
@@ -280,7 +307,7 @@ async def agree_cost(context: Context) -> dict[str, Any]:
         own = await _own(context, session)
         if own.kind == "write" and not own_ai.lm.llm.connected:
             raise Skip("A writing job is judged by the second AI. " + NO_KEY)
-        # The written examples are already among the examples that are counted.
+        # Generation has already been paid for. The GPU sees only real examples.
         final = choices.model_copy(update={"written_examples": 0})
         estimate, _ = await store.cost(own_ai, session, context.actor, own, final)
     if not estimate.can_rent:
@@ -349,7 +376,8 @@ async def _rent(context: Context) -> uuid.UUID:
         token = None
         if judged.fit == "needs_account":
             token = await own_ai.hub_token(session, context.actor)
-        longest = max(len(row.answer) for row in parts.learn + parts.tune + parts.exam)
+        # Never use the sealed answers to choose a generation limit.
+        longest = max(len(row.answer) for row in parts.learn + parts.tune)
         recipe = {
             "base": choices.base,
             "revision": revision,
@@ -510,13 +538,23 @@ async def pick_best(context: Context) -> dict[str, Any]:
     left_out: dict[str, str] = {}
     fitted_before = context.state.get("models", {})  # a restart runs this step again
     if "simple" in choices.ways and "simple" not in fitted_before:
+        learn = parts.learn
+        if ids := context.state.get("simple_written"):
+            async with context.engine.sessions() as session:
+                written = {
+                    str(r.id): store.as_row(r)
+                    for r in await store.examples_of(session, own)
+                    if r.source == "made_up" and r.state == "kept" and r.part == "learn"
+                }
+            # Use exactly the batch and order tested in this run, including after a restart.
+            learn = learn + [written[i] for i in ids]
         async with context.engine.training, own_ai.heavy:
-            fitted = await asyncio.to_thread(ways.fit, parts.learn, parts.tune, own.answers)
+            fitted = await asyncio.to_thread(ways.fit, learn, parts.tune, own.answers)
         said = dict(
             zip((r.id for r in parts.tune), fitted.answer_many([r.question for r in parts.tune]), strict=True)
         )
         async with context.engine.sessions() as session:
-            model = await store.new_model(session, own, "simple", {"model": fitted.dump()}, parts.learn)
+            model = await store.new_model(session, own, "simple", {"model": fitted.dump()}, learn)
             if parts.tune:
                 tune["simple"] = model.results["tune"] = macro_f1({r.id: r.answer for r in parts.tune}, said)
             await session.commit()

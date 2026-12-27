@@ -83,7 +83,7 @@ def rows_of(slug: str, split: str) -> list[dict[str, Any]]:
 
 
 def pytest_report_header() -> str:
-    return f"engine under test: {select_engine(os.environ.get('GPU_EXECUTION_BACKEND', 'auto')).label}"
+    return f"GPU_EXECUTION_BACKEND={os.environ.get('GPU_EXECUTION_BACKEND', 'auto')}"
 
 
 @pytest.fixture(scope="session")

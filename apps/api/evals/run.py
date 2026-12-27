@@ -39,7 +39,7 @@ def write_report(results: list[CaseResult], summary: dict, folder: Path) -> Path
 
 def print_table(summary: dict) -> None:
     print(f"{'group':<20}{'cases':>6}{'passed':>8}{'accuracy':>10}")
-    for name, row in {"overall": summary["overall"]} | summary["by_group"].items():
+    for name, row in ({"overall": summary["overall"]} | summary["by_group"]).items():
         print(f"{name:<20}{row['cases']:>6}{row['passed']:>8}{row['accuracy']:>10.2f}")
     print(f"tokens: {summary['prompt_tokens']} prompt, {summary['completion_tokens']} completion")
     print(f"cost_usd: {summary['cost_usd']}  models: {summary['models']}")
@@ -73,7 +73,7 @@ async def main() -> int:
     print_table(summary)
     print_failures(results)
     print(f"report: {report}")
-    return 0
+    return 0 if all(result.passed for result in results) else 1
 
 
 if __name__ == "__main__":

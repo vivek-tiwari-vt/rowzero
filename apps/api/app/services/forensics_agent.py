@@ -15,7 +15,12 @@ from app.services.nebius_llm import LlmReplyInvalid, NebiusLLM, image_part, pars
 
 MAX_TOOL_ROUNDS = 6
 MAX_QUERIES = 12
-NUMBER = re.compile(r"(?<![\w.:/-])[-+]?\$?\d[\d,]*(?:\.\d+)?%?(?![\w:/-]|\.\d)")
+# Only parentheses around a dollar amount denote a loss. A share in prose like "(33%)" is positive.
+NUMBER = re.compile(
+    r"(?P<accounting>\(\s*(?=\$))?"
+    r"(?P<prefix>[+−–-]\s*\$\s*|\$\s*(?:[+−–-]\s*)?|(?<![\w./−–-])(?<!\d:)(?:[+−–-]\s*)?)"
+    r"(?P<digits>\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?P<percent>%?)(?(accounting)\s*\))(?![\w:/−–-]|\.\d)"
+)
 WITHHELD = "Narrative withheld: it cited figures that no query in this session supports."
 DECISION_COLUMNS = (
     "external_row_id",
@@ -78,9 +83,10 @@ def cited_numbers(text: str) -> list[tuple[str, float, int, bool]]:
     """Each number written in the text: its wording, its value, the decimals shown, and whether it is a percentage."""
     found = []
     for match in NUMBER.finditer(text):
-        token = match.group()
-        digits = token.strip("+-$%").replace(",", "")
-        found.append((token, float(digits), len(digits.partition(".")[2]), token.endswith("%")))
+        digits = match["digits"].replace(",", "")
+        negative = match["accounting"] or any(sign in match["prefix"] for sign in "-−–")
+        value = -float(digits) if negative else float(digits)
+        found.append((match.group(), value, len(digits.partition(".")[2]), bool(match["percent"])))
     return found
 
 
@@ -92,7 +98,7 @@ def numbers_in(values: Iterable[Any]) -> list[float]:
             continue
         if isinstance(value, int | float):
             if math.isfinite(value):
-                numbers.append(abs(float(value)))
+                numbers.append(float(value))
         elif isinstance(value, str):
             numbers.extend(number for _, number, _, _ in cited_numbers(value))
         elif isinstance(value, dict):
@@ -106,7 +112,12 @@ def is_grounded(value: float, decimals: int, is_percent: bool, known: list[float
     """True when a known number rounds to the cited one at the decimals shown (a percentage may be a 0-1 share)."""
     tolerance = 0.5 * 10**-decimals + 1e-9
     scales = (1.0, 100.0) if is_percent else (1.0,)
-    return any(abs(number * scale - value) <= tolerance for number in known for scale in scales)
+    return any(
+        abs(number * scale - value) <= tolerance
+        for number in known
+        if value == 0 or (number < 0) == (value < 0)
+        for scale in scales
+    )
 
 
 def verify_brief(

@@ -13,7 +13,7 @@ from sklearn.model_selection import KFold, RepeatedKFold, RepeatedStratifiedKFol
 from app.schemas.workshop import Exam, Family, Finding, Job, MadeUpReport, MapPoint, Score, Verdict
 from app.services.gpu_client import GpuClient
 from app.services.workshop import made_up
-from app.services.workshop.clean import clean, exam_copy
+from app.services.workshop.clean import RARE_ROWS, clean, exam_copy
 from app.services.workshop.exam import (
     answered,
     built_in_answers,
@@ -44,6 +44,8 @@ MIN_ROWS = 12
 FOLDS = 5
 ROUNDS = 2
 SIMPLER_WITHIN = 1.0
+MIN_GAIN = 2.0
+MIN_CHECK_ROWS = 25
 BLEND_OF = 3
 ORDER: tuple[Family, ...] = (
     "nvidia_tabular",
@@ -68,10 +70,7 @@ class FamilyResult:
     without_made_up: Score
     with_made_up: Score | None
     engines: set[str] = field(default_factory=set)
-
-    @property
-    def uses_made_up(self) -> bool:
-        return self.with_made_up is not None and self.with_made_up.value > self.without_made_up.value
+    uses_made_up: bool = False
 
     @property
     def check(self) -> Score:
@@ -109,15 +108,44 @@ def summed(scores: list[float]) -> Score:
 
 
 def pick(families: list[FamilyResult]) -> FamilyResult:
-    """The highest average; within one point the family that comes first in ORDER."""
+    """Prefer simplicity within one point, but never let that put augmentation above a better real fit."""
     top = max(f.check.value for f in families)
-    close = [f for f in families if f.check.value >= top - SIMPLER_WITHIN]
+    best_real = max(f.without_made_up.value for f in families)
+    close = [
+        f
+        for f in families
+        if f.check.value >= top - SIMPLER_WITHIN and (not f.uses_made_up or f.check.value > best_real)
+    ]
     return min(close, key=lambda f: ORDER.index(f.family))
 
 
-def enlarged(task: Task, rows: list[dict], answers: list[Any], most: int) -> tuple[list, list]:
+def helps_in_round(classes: list[str], truth: list, real: list, augmented: list, gains: list[float]) -> bool:
+    """Paired out-of-fold answers from one round. Repeats never count as extra evidence."""
+    if len(truth) < MIN_CHECK_ROWS or len(gains) != FOLDS:
+        return False
+    if sum(gain > 0 for gain in gains) <= FOLDS // 2 or np.mean(gains) < MIN_GAIN:
+        return False
+    if not classes:
+        # A score clipped at zero can hide a large miss on a single order.
+        return bool(np.abs(np.subtract(truth, augmented)).sum() < np.abs(np.subtract(truth, real)).sum())
+    counts = Counter(truth)
+    if any(counts[name] < RARE_ROWS for name in classes):
+        return False
+
+    def found(said: list) -> Counter:
+        return Counter(t for t, s in zip(truth, said, strict=True) if t == s)
+
+    # On identical test rows, fewer correct answers for a class means lower recall.
+    return found(augmented) >= found(real)
+
+
+def enlarged(
+    task: Task, rows: list[dict], answers: list[Any], most: int, *, distinct: bool = True
+) -> tuple[list, list]:
     """Real rows, then up to `most` made-up ones per problem, made from these rows only."""
-    more, their_answers = made_up.make(task.kinds, rows, answers, task.numeric, exam_copy(task), most)
+    more, their_answers = made_up.make(
+        task.kinds, rows, answers, task.numeric, exam_copy(task), most, distinct=distinct
+    )
     return rows + more, answers + their_answers
 
 
@@ -137,7 +165,9 @@ async def fit_model(task: Task, rows: list[Row], answers: list[Any], recipe: dic
         return await asyncio.to_thread(Trained, recipe["family"], task.trained_kinds, real, None, [])
     if recipe["made_up"]:
         most = recipe.get("most", made_up.most_per_problem(answers, task.numeric))
-        real, answers = await asyncio.to_thread(enlarged, task, real, answers, most)
+        real, answers = await asyncio.to_thread(
+            enlarged, task, real, answers, most, distinct=recipe.get("distinct", False)
+        )
     if recipe["family"] == "blend":
         return Blend([await build(family, task, gpu, real, answers) for family in recipe["members"]])
     return await build(recipe["family"], task, gpu, real, answers)
@@ -209,8 +239,22 @@ async def checked(
                     progress(done, total, family, task.job)
 
     def result(family: Family) -> FamilyResult:
-        with_made_up = summed(scores[family, True]) if (family, True) in scores else None
-        return FamilyResult(family, summed(scores[family, False]), with_made_up)
+        baseline = scores[family, False]
+        extra = scores.get((family, True))
+        result = FamilyResult(family, summed(baseline), summed(extra) if extra else None)
+        if not extra:
+            return result
+        for start in range(0, len(extra), first_round):
+            batch = slice(start, start + first_round)
+            truth = [answers[i] for _, test in folds[batch] for i in test]
+            real, augmented = (
+                answered(task, np.concatenate(out[family, made][batch])) for made in (False, True)
+            )
+            gains = [a - b for a, b in zip(extra[batch], baseline[batch], strict=True)]
+            if not helps_in_round(task.classes, truth, real, augmented, gains):
+                return result
+        result.uses_made_up = True
+        return result
 
     name = reader_name(engines)
     results = [result(family) for family, _ in plan if family != "nvidia_tabular" or name]
@@ -298,10 +342,17 @@ async def train_job(
 
     members: list[Family] = []
     misses: dict[Family, list[float]] = {}
-    # Decided once from all the rows, so every fold and the final fit make the same number per problem.
+    # Every fold and the final fit have the same cap. Removing copies can leave fewer rows.
     most = 0 if job == "new_kind" else made_up.most_per_problem(answers, task.numeric)
     if per_problem is not None:
         most = min(most, per_problem)
+    more, more_answers = [], []
+    if most:
+        more, more_answers = await asyncio.to_thread(
+            made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task), most
+        )
+        if not more:
+            most = 0
     if job == "new_kind":
         families, usual = await check_new_kind(task, rows, answers, progress)
     else:
@@ -311,6 +362,8 @@ async def train_job(
         uses_made_up = winner.uses_made_up
         recipe: dict[str, Any] = {"family": winner.family, "made_up": uses_made_up, "classes": task.classes}
         recipe["most"] = most
+        if uses_made_up:
+            recipe["distinct"] = True
         if winner.family == "blend":
             recipe["members"] = members
         if job == "new_kind":
@@ -333,20 +386,16 @@ async def train_job(
     report = None
     added: list[dict] = []
     added_answers: list[Any] = []
-    if most:
-        more, more_answers = await asyncio.to_thread(
-            made_up.make, task.kinds, rows, answers, task.numeric, exam_copy(task), most
+    if more and winner.with_made_up:
+        report = await asyncio.to_thread(
+            made_up.report,
+            task.trained_kinds,
+            rows,
+            more,
+            winner.without_made_up.value,
+            winner.with_made_up.value,
+            uses_made_up,
         )
-        if more and winner.with_made_up:
-            report = await asyncio.to_thread(
-                made_up.report,
-                task.trained_kinds,
-                rows,
-                more,
-                winner.without_made_up.value,
-                winner.with_made_up.value,
-                uses_made_up,
-            )
         if uses_made_up:
             added, added_answers = more, more_answers
     # A made-up row has an answer but no problem of its own, so a job over names is drawn by its answers.

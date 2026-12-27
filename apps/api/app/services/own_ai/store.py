@@ -534,9 +534,14 @@ def change_example(row: OwnExample, body: ExampleChange, key: bytes) -> None:
 # Checking, splitting and testing.
 
 
+def _real(rows: Sequence[OwnExample]) -> list[OwnExample]:
+    """Never let a previous run's generated questions displace real rows or change a later split."""
+    return [r for r in rows if r.state != "removed" and r.source != "made_up"]
+
+
 async def apply_check(own_ai: Own, session: AsyncSession, own: OwnAi) -> dict[str, object]:
-    """The checks of 9.3 over every example that was not removed. The caller commits."""
-    stored = [r for r in await examples_of(session, own) if r.state != "removed"]
+    """The checks of 9.3 on the real examples. The caller commits."""
+    stored = _real(await examples_of(session, own))
     if len(stored) > MAX_EXAMPLES:
         raise Rejected(f"An own AI holds up to {MAX_EXAMPLES} examples.")
     async with own_ai.heavy:
@@ -561,7 +566,7 @@ async def apply_check(own_ai: Own, session: AsyncSession, own: OwnAi) -> dict[st
 async def apply_split(own_ai: Own, session: AsyncSession, own: OwnAi) -> dict[str, object]:
     """Gives every example its part and seals the exam. The caller commits."""
     stored = await examples_of(session, own)
-    kept = [as_row(r) for r in stored if r.state != "removed"]
+    kept = [as_row(r) for r in _real(stored)]
     async with own_ai.heavy:
         parts = await asyncio.to_thread(examples.split, kept, own.kind, own.answers)
     where = {
@@ -582,9 +587,10 @@ async def apply_split(own_ai: Own, session: AsyncSession, own: OwnAi) -> dict[st
 
 
 async def parts_of(session: AsyncSession, own: OwnAi) -> examples.Split:
+    """The real split. Only the simple sorter adds the rows approved for its current run."""
     parts = examples.Split([], [], [])
-    for example in await examples_of(session, own):
-        if example.part and example.state != "removed":
+    for example in _real(await examples_of(session, own)):
+        if example.part:
             getattr(parts, example.part).append(as_row(example))
     for rows in (parts.learn, parts.tune, parts.exam):
         rows.sort(key=lambda row: row.id)
@@ -617,7 +623,8 @@ async def new_model(
         exam_seal=own.exam_seal,
     )
     if own.kind == "sort":
-        counts = learned_by_answer(own, await examples_of(session, own))
+        # Compare all candidates with the same guess based on real examples.
+        counts = learned_by_answer(own, _real(await examples_of(session, own)))
         model.results = model.results | {"learned_answers": counts}
     session.add(model)
     await session.flush()
@@ -747,7 +754,7 @@ async def exam_answers(
 
 
 async def workload(session: AsyncSession, own: OwnAi) -> Workload:
-    rows = [r for r in await examples_of(session, own) if r.state != "removed" and r.answer]
+    rows = [r for r in _real(await examples_of(session, own)) if r.answer]
     count = len(rows)
     exam = min(round(0.2 * count), examples.MAX_EXAM)
     tune = round(0.1 * count)
@@ -800,6 +807,8 @@ async def cost(
         if choices.gpu and choices.gpu not in fits:
             raise Rejected("The model does not fit on that GPU in this region.")
     work = await workload(session, own)
+    if own.kind != "sort" or "simple" not in choices.ways:
+        choices = choices.model_copy(update={"written_examples": 0})
     speeds = await measured_speeds(session)
     worked = estimate(model, work, choices, speeds=speeds, region=own_ai.region, cannot_rent=None)
     if "trained" not in choices.ways:

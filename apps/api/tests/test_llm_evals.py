@@ -1,9 +1,11 @@
 import json
 import re
+from functools import partial
 
 import pytest
 
 from app.config import REPO_ROOT
+from evals import run
 from evals.harness import (
     CASES_PATH,
     Case,
@@ -116,3 +118,22 @@ def test_a_report_is_written_under_a_utc_stamp_with_summary_and_results(tmp_path
     assert re.fullmatch(r"\d{8}T\d{6}Z\.json", report.name) and report.parent == tmp_path
     body = json.loads(report.read_text())
     assert body["summary"] == {"overall": {"cases": 1}} and body["results"][0]["id"] == "a"
+
+
+@pytest.mark.parametrize("passed", [True, False])
+async def test_runner_prints_the_report_and_fails_if_a_case_fails(
+    passed: bool, monkeypatch, tmp_path, capsys, settings, token_factory: ScriptedTokenFactory
+) -> None:
+    case = CASE if passed else CASE.model_copy(update={"target_column": "wrong"})
+    token_factory.replies.append({"content": json.dumps(DRAFT)})
+    monkeypatch.setattr(run, "Settings", lambda **_: settings)
+    monkeypatch.setattr(run, "create_app", partial(run.create_app, llm=token_factory.llm()))
+    monkeypatch.setattr(run, "load_cases", lambda _: [case])
+    monkeypatch.setattr(run, "REPORTS", tmp_path)
+
+    assert await run.main() == (0 if passed else 1)
+    output = capsys.readouterr().out
+    assert "overall" in output and "vision/dev" in output
+    assert ("FAIL v" in output) is not passed
+    [report] = tmp_path.glob("*.json")
+    assert json.loads(report.read_text())["results"][0]["passed"] is passed

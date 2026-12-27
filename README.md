@@ -6,7 +6,9 @@ It learns from a small set of examples whose answer is known (each sample busine
 
 The demo runs on CPU. It is ready for a Nebius GPU but has not run on one. Nothing has been run with a Nebius Token Factory key or a Nebius AI Cloud project.
 
-**Try it:** https://diastolic-unpropitiable-freddie.ngrok-free.dev (no sign-in; the link service first shows its own notice, press “Visit Site”). It runs on a laptop for now, so it is up only while that is on.
+**[Run RowZero locally](#run-it-yourself)** with the included sample data. No account or API key is needed for the walkthrough.
+
+**[Try the public preview](https://diastolic-unpropitiable-freddie.ngrok-free.dev/watch)** while the demo laptop is online. Choose “Visit Site” if ngrok shows a notice. Use fictional data only. This shared preview can go offline. The [local instructions](#run-it-yourself) work independently of the link.
 
 ## What to look at first
 
@@ -16,7 +18,7 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
 3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
 4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
-5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. One ready-made project sorts customer messages and needs no key and no GPU.
+5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. Once the public dataset has loaded, the [sample message sorter](https://diastolic-unpropitiable-freddie.ngrok-free.dev/ai/sort-customer-messages) runs on CPU without a key.
 6. **Behind the scenes** (`/app/record`): every run step by step, how fast it was, and which parts are running.
 
 ## What it does
@@ -38,6 +40,10 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 | Team and roles, Your account | Invite people, give roles, manage sessions and notifications |
 
 There is also a public site (front page, six businesses, how it works, words explained, status, your data, for developers, what changed). [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) lists every screen.
+
+### When extra examples help
+
+In **Model workshop → The data**, compare scores with and without generated rows. RowZero keeps real training rows alone if the improvement is small, inconsistent or costs recall on any class. The simple text sorter checks generated questions against real validation questions before using them. A paid request to write examples can still cost tokens when the sorter leaves them out. [Table checks](./docs/09-PLATFORM-SPEC.md#63-made-up-rows) · [Text checks](./docs/09-PLATFORM-SPEC.md#93-examples)
 
 ## How Nebius and NVIDIA are used
 
@@ -61,7 +67,7 @@ If `structured-data-models` is not installed (`make worker`), a simple stand-in 
 
 ## How it was measured
 
-Source: [`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md), written by `make bench` and `make bench-kumo`, run on 2026-12-21 UTC. Six made-up data sets, 150 test orders each. The last 35% of them follow a new rule: a kind of trouble the examples did not show. RowZero is compared with XGBoost, the usual tool for tables. The score is out of 100, higher is better, averaged over the six (it is the file's Macro-F1 times 100). These figures measure the scoring engines only.
+[`docs/BENCHMARK_RESULTS.md`](./docs/BENCHMARK_RESULTS.md) records the `make bench` and `make bench-kumo` runs on 2026-12-21 UTC. Six made-up data sets have 150 test orders each. The last 35% follow a changed rule. [Some starting examples also come from the changed regime](./datasets/templates/generate_all.py#L133-L146). RowZero is compared with XGBoost. The score is out of 100, higher is better, averaged over the six (Macro-F1 times 100). These figures measure the scoring engines only.
 
 | Labelled examples | XGBoost | RowZero, NVIDIA KumoTabular on CPU | RowZero, stand-in model | KumoTabular plus 4 corrections | Stand-in plus 4 corrections |
 |---|---|---|---|---|---|
@@ -90,7 +96,7 @@ make seed-check        # the sample data is as generated
 make dev               # builds and starts everything
 ```
 
-Open `http://localhost:3000`. The first start downloads images and NVIDIA's model weights, so it needs the internet.
+Open [the walkthrough](http://localhost:3000/watch). The first start downloads images and NVIDIA's model weights, so it needs the internet. Check [the local API](http://localhost:3000/api/v1/health) for `status: ok` and the scoring engine name. Token Factory stays disconnected without a key.
 
 To fill the businesses with a week of sample orders, run this in a second terminal:
 

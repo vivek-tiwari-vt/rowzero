@@ -1,4 +1,5 @@
 import type { Decision } from "../api/types.ts";
+import { integer } from "../format.ts";
 
 export const FINE = "fine";
 
@@ -12,6 +13,23 @@ export function problemKey(order: Pick<Decision, "execution_status" | "predicted
 
 /** Fine and nothing to do: what may be folded away. */
 export const isOrdinary = (order: Pick<Decision, "execution_status">): boolean => order.execution_status === "no_action";
+
+/** Count the loaded rows matching the charts, including ordinary orders folded into a single line. */
+export function tableSummary(orders: readonly Pick<Decision, "execution_status">[]): string {
+  let flagged = 0;
+  let waiting = 0;
+  let started = 0;
+  let declined = 0;
+  for (const order of orders) {
+    if (isOrdinary(order)) continue;
+    flagged++;
+    const status = order.execution_status;
+    if (status === "awaiting_approval") waiting++;
+    if (status === "auto_executed" || status === "approved") started++;
+    if (status === "declined") declined++;
+  }
+  return `${integer(orders.length)} in this table · ${integer(flagged)} flagged · ${integer(waiting)} waiting · ${integer(started)} ${started === 1 ? "fix" : "fixes"} started · ${integer(declined)} declined`;
+}
 
 /** What the two linked charts have chosen. */
 export interface Chosen {

@@ -33,10 +33,15 @@ def make(
     numeric: bool,
     copied: Callable[[dict[str, Any], Any], bool],
     most: int = MOST_FOR_NUMBERS,
+    *,
+    distinct: bool = True,
 ) -> tuple[list[dict[str, Any]], list[Any]]:
     """New rows from `rows`, per problem (all together for a number answer), at most `most` for each,
     leaving out those `copied` names."""
     rng = np.random.default_rng(SEED)
+    # Old model recipes must reproduce their original rows, including repeats, when refitted.
+    inputs = {name: kind for name, kind in kinds.items() if kind != "free_text"}
+    seen = {key(row, inputs) for row in rows} if distinct else set()
     groups: dict[Any, list[int]] = {}
     for i, answer in enumerate(answers):
         groups.setdefault(None if numeric else answer, []).append(i)
@@ -58,6 +63,11 @@ def make(
             said = drawn[-1][n] if numeric else answer
             if copied(row, said):
                 continue
+            if distinct:
+                identity = key(row, inputs)
+                if identity in seen:
+                    continue
+                seen.add(identity)
             made_rows.append(row)
             made_answers.append(said)
     return made_rows, made_answers

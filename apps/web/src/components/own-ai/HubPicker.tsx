@@ -14,7 +14,6 @@ import { ModelTable, type Offered } from "./ModelTable";
 interface Props {
   ownId: string;
   rounds: number;
-  written: number;
   /** Changes when the examples do. */
   signal: string;
   base: string | null;
@@ -22,7 +21,7 @@ interface Props {
   onPick: (name: string) => void;
 }
 
-export function HubPicker({ ownId, rounds, written, signal, base, me, onPick }: Props) {
+export function HubPicker({ ownId, rounds, signal, base, me, onPick }: Props) {
   const [text, setText] = useState("");
   const search = useModelSearch();
   const chosen = useHubModel(base);
@@ -33,7 +32,7 @@ export function HubPicker({ ownId, rounds, written, signal, base, me, onPick }: 
   const first: Offered[] = SUGGESTED.map((name, index) => ({ name, model: suggested?.[index] }));
   const more: Offered[] = [...(base && !isListed ? [{ name: base, model: chosen.model ?? (chosen.error ? null : undefined) }] : []), ...(found ?? []).map((model) => ({ name: model.name, model }))];
   const usable = [...first, ...more].flatMap(({ name, model }) => (model && model.fit !== "cannot" ? [name] : []));
-  const { estimates, isStale } = useEstimates(ownId, usable, rounds, written, signal);
+  const { estimates, isStale } = useEstimates(ownId, usable, rounds, signal);
   const max = Math.max(0, ...Object.values(estimates ?? {}).map((one) => (one?.chosen ? one.high_usd : 0)));
   const sizes = first.map(({ name, model }) => {
     const price = estimates?.[name]?.chosen ? estimates[name] : null;

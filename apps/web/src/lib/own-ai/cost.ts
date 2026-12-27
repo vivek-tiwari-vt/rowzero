@@ -8,10 +8,10 @@ export const money = (value: number): string => usd(value, 2);
 /** Money already used, rounded down like the bar beside it, so "used" never reads as the limit before it is. */
 export const spentMoney = (value: number): string => money(centsDown(value));
 
-/** Word counting writes no examples, so a number chosen for another way must not stay behind and be paid for. */
+/** Only word counting can use extra examples. Turning it off also cancels the paid request. */
 export function withWays(choices: TrainChoices, ways: TrainChoices["ways"]): TrainChoices {
-  const isFree = ways.every((way) => way === "simple");
-  return { ...choices, ways, gpu: null, written_examples: isFree ? 0 : choices.written_examples };
+  const keepWritten = choices.ways.includes("simple") && ways.includes("simple");
+  return { ...choices, ways, gpu: null, written_examples: keepWritten ? choices.written_examples : 0 };
 }
 
 /** "Estimated $0.40 to $1.25, it cost $0.61", once both are known. */

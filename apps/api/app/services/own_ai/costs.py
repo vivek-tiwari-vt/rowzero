@@ -90,8 +90,8 @@ def _on_gpu(
     """The GPU job's lines on one GPU, and its (low, high) seconds."""
     weights = model.weights
     file_bytes = model.file_bytes or 2 * weights
-    written_chars = choices.written_examples * work.learning_chars / max(work.learning_examples, 1)
-    train_chars = work.learning_chars + written_chars
+    # Only the simple sorter has a paired test for generated examples. The GPU always learns from real rows.
+    train_chars = work.learning_chars
     answers = 2 * (work.tune_examples + work.exam_examples) * work.answer_chars
     shares = SPEED_SHARE if measured is None else (measured * 1.25, measured * 0.75)
     seconds = []
@@ -143,8 +143,8 @@ def estimate(
     """The cost of `choices` on these examples, on the chosen GPU, else the one with the lowest high side.
 
     `speeds` holds the share of peak speed measured on finished jobs. `cannot_rent` comes from the rental
-    rules and is passed through. Once written examples are counted in `examples`, pass
-    `choices.written_examples=0`. When the model fits no GPU of the region, `chosen` is None and
+    rules and is passed through. Once examples have been written, pass `choices.written_examples=0`
+    to leave out that charge. When the model fits no GPU of the region, `chosen` is None and
     `hub.judge_model` says why.
     """
     speeds = speeds or {}
@@ -182,7 +182,8 @@ def estimate(
     if picked:
         disk_gib = DISK_GIB + 4 * (model.file_bytes or 2 * model.weights) / 2**30
         hour = picked[1].price.usd + disk_gib * prices.disk.usd
-    written_chars = choices.written_examples * examples.learning_chars / max(examples.learning_examples, 1)
+    written = 0 if trains else choices.written_examples
+    written_chars = written * examples.learning_chars / max(examples.learning_examples, 1)
     measured = picked is not None and picked[1].name in speeds
     every_price = [gpu.price for gpu in prices.gpus] + [
         prices.lightning_in,
@@ -193,7 +194,7 @@ def estimate(
     ]
     return Estimate(
         base=choices.base if "trained" in choices.ways else None,
-        learning_examples=examples.learning_examples + choices.written_examples,
+        learning_examples=examples.learning_examples + written,
         learning_tokens=math.ceil((examples.learning_chars + written_chars) / CHARS_PER_TOKEN[1]),
         memory_needed_gb=memory_needed_gb(model.weights) if trains else None,
         chosen=picked[0] if picked else None,

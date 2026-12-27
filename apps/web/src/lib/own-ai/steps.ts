@@ -38,11 +38,14 @@ export const OWN_READERS: Partial<Record<StepName, (facts: Facts) => Reading>> =
   write_examples: (f) => {
     const written = num(f.written);
     if (written === null) return { lines: [] };
+    const dropped = num(f.dropped);
+    // Older runs marked disagreements without removing them.
+    const rejected = num(entries(f.by_reason).find(([reason]) => reason === "second_ai_disagrees")?.[1]);
     return {
       lines: [
-        `Wrote ${count(written, "example")} and dropped ${integer(num(f.dropped) ?? 0)}.`,
-        f.used === true ? "They raised the score, so they are used." : "They did not raise the score, so they are left out.",
-        ...(num(f.disagreed) ? [`A second AI disagrees with ${integer(num(f.disagreed)!)} of them; they are marked.`] : []),
+        `Wrote ${count(written, "example")}${dropped === null ? "" : ` and dropped ${integer(dropped)} in the first checks`}.`,
+        ...(rejected ? [`A second AI gave a different answer for ${integer(rejected)} of the dropped examples.`] : []),
+        ...(f.used === true ? ["Word counting used the examples that passed the checks."] : f.used === false ? ["Word counting left all the extra examples out."] : []),
       ],
     };
   },

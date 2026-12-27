@@ -4,6 +4,19 @@ import type { LegendItem } from "../charts.ts";
 import { problemOf, valueText, type IndustryWords } from "../labels/index.ts";
 import { classIdentity, classToken, type SeriesKey } from "../palette.ts";
 
+/** A small or uneven gain can fail the checks even when the average score goes up. */
+export function madeUpDecision(used: unknown): string {
+  if (used === true) return "The chosen model learned from the extra rows.";
+  if (used === false) return "The chosen model left the extra rows out.";
+  return "The checks will decide whether to use the extra rows.";
+}
+
+/** Below five extra rows the server returns a placeholder of 0.5 instead of running five checks. */
+export function toldApart(rows: number, score: number | null): string {
+  if (rows < 5 || score === null) return "How easily a model could tell the rows apart was not measured.";
+  return `A model trying to tell them apart from real rows scored ${Math.round(score <= 1 ? score * 100 : score)} out of 100. A guess scores 50.`;
+}
+
 export interface MapGroups {
   /** The map is of a learned column: its groups are that column's values, not the business's problems. */
   isValue: boolean;
