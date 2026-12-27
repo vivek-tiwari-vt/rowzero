@@ -194,6 +194,24 @@ async def wake(own_id: UUID, deps: Deps, who: Who) -> OwnAiOut:
     return await get_own(own_id, deps, who)
 
 
+@router.get(
+    "/own-models/{own_model_id}/download",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def download_model(own_model_id: UUID, request: Request, deps: Deps, who: Trainer) -> Response:
+    limit_scores(request)
+    data = await store.download_model(deps, own_model_id, who)
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": 'attachment; filename="rowzero-sorter.zip"',
+        },
+    )
+
+
 @router.post("/own-models/{own_model_id}/claim")
 async def claim(own_model_id: UUID, body: Claim, deps: Deps, who: Who) -> ClaimVerdict:
     async with deps.sessions() as session:

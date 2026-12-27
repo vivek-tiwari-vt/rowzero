@@ -360,6 +360,8 @@ Blocked means it cannot be opened to users, by anyone. The report is stored with
 - The endpoint runs vLLM with the LoRA from the bucket, behind a token only our server has. Scores come from the training job and users meet the endpoint, so before opening it answers 20 exam questions again: `sort` needs 19 the same as stored, `write` 18 that are nearly the same text (character patterns, cosine 0.8). Otherwise it stays closed and says why.
 - Earlier versions can be put back.
 
+The owner of a checked word-counting sorter can also take a private copy before opening it to users. Download requires `train_models`, known permitted sources and a passing or cautionary referee report. RowZero repeats the exam checks and compares predictions to the recorded answers before packaging. The ZIP contains a standard-library Python runner, model JSON, an aggregate report with source credits and instructions. It omits the training recipe, individual exam rows and endpoint credentials. The vocabulary itself can contain private phrases. Offline copies cannot be revoked. [Try the freight example](../README.md#train-and-download-a-freight-sorter)
+
 ### 9.9 Addresses
 
 | Method and address | |
@@ -370,6 +372,7 @@ Blocked means it cannot be opened to users, by anyone. The report is stored with
 | `POST /own-ai/{id}/train` `TrainStart` (the cost was approved here; refused with the new estimate when it no longer matches) | `WorkflowRunOut` |
 | `POST /own-ai/{id}/live` `OwnGoLive`, `POST …/sleep`, `POST …/wake` | `OwnAiOut` |
 | `POST /own-models/{id}/claim` `Claim` | `ClaimVerdict` |
+| `GET /own-models/{id}/download` | `application/zip` when eligible. The model response includes `can_download`. |
 | `POST /own-ai/{slug}/ask` `Ask`, `POST …/thumbs` `Thumbs`, `GET /own-ai/{slug}/card` | `AskOut`, `OwnAiCard` |
 | `GET /hub/models?search&owner`, `GET /hub/models/{owner}/{name}`, `GET /hub/datasets?search`, `GET /hub/datasets/{owner}/{name}` | `HubModel`, `HubDataset` |
 | `GET /spending`, `POST /spending/stop-all`; `GET/PUT/DELETE /team/hugging-face` | `Spending`, `HubAccountOut` |

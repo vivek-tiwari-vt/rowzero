@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { readyTeam } from "./support/app";
 import { expectClean } from "./support/load";
@@ -13,7 +14,7 @@ const EXAMPLES = Object.entries(TOPICS)
   .flatMap(([answer, things]) => things.flatMap((thing) => ASKS.map((ask) => `${ask} ${thing}? | ${answer}`)))
   .join("\n");
 
-test("train an AI of your own the simple way, from examples to a page a user can ask", async ({ page, browser, baseURL, isMobile }) => {
+test("train an AI of your own the simple way, download the sorter and open its page", async ({ page, browser, baseURL, isMobile }) => {
   test.setTimeout(600_000);
   const slug = await readyTeam(page);
   await page.goto(`/app/own-ai?ws=${slug}`);
@@ -22,6 +23,8 @@ test("train an AI of your own the simple way, from examples to a page a user can
   await page.getByRole("textbox", { name: /The answers it chooses from/ }).fill(Object.keys(TOPICS).join("\n"));
   await page.getByRole("button", { name: "Create it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Message sorter" })).toBeVisible();
+  const sorter = page.getByRole("link", { name: /^Download sorter/ });
+  await expect(sorter).toHaveCount(0);
 
   await page.getByRole("textbox", { name: /Type or paste examples/ }).fill(EXAMPLES);
   await page.getByRole("button", { name: "Add 60 examples" }).click();
@@ -47,6 +50,17 @@ test("train an AI of your own the simple way, from examples to a page a user can
   // It always asks before it is opened, at the top of the page.
   const open = page.getByRole("button", { name: /^Open it( to users)?$/ });
   await expect(open).toBeVisible({ timeout: 240_000 });
+
+  // The private download works before the sorter has a public page.
+  await expect(sorter).toHaveAccessibleDescription(/Keep the ZIP private.*words from your training examples.*README\.md/);
+  const waiting = page.waitForEvent("download");
+  await sorter.click();
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe("rowzero-sorter.zip");
+  const zip = await readFile(await download.path());
+  expect(zip.readUInt32LE(0)).toBe(0x04034b50);
+  for (const file of ["model.json", "predict.py", "README.md", "report.json"]) expect(zip.includes(file)).toBe(true);
+
   await open.click();
   const key = page.getByRole("dialog", { name: "Your new access key" });
   const address = page.getByRole("link", { name: "Open its page" });

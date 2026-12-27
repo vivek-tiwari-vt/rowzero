@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.services.own_ai import ways
+from app.services.own_ai import portable, ways
 from app.services.own_ai.examples import Row
 from app.services.workspaces import Rejected
 
@@ -81,3 +81,20 @@ def test_unknown_words_are_not_called_clear():
     model = ways.fit(rows(90, 1), rows(30, 2), [*TOPICS])
     assert model.margin > 0
     assert model.answer("zzzz qqqq")[2] is False
+
+
+@pytest.mark.parametrize("labels", [("refund", "delivery"), tuple(TOPICS)])
+def test_download_matches_runtime_on_tune_boundary_and_unseen_text(tmp_path, labels):
+    tune = rows(30, 2, labels)
+    model = ways.fit(rows(90, 1, labels), tune, labels)
+    weights = tmp_path / "model.json"
+    weights.write_text(model.dump(), encoding="utf-8")
+    downloaded = portable.Sorter(weights)
+    for question in [r.question for r in tune] + ["a", "8", "pay  now", "茶", "📦", "¿Pago?", "मदद"]:
+        label, scores, clear = model.answer(question)
+        result = downloaded.predict(question)
+        assert result["label"] == label
+        assert result["scores"] == pytest.approx(scores, abs=1e-12)
+        assert result["review"] is (not clear)
+    assert portable.clear_lead(0.03362538004675153, 0.03362538004675164)
+    assert not portable.clear_lead(0.03362, 0.033625)

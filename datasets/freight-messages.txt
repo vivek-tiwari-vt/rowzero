@@ -1,0 +1,90 @@
+New case - certificate of origin is missing | paperwork
+New case - need the customs declaration | paperwork
+New case - bill of lading has an error | paperwork
+New case - send the invoice copy | paperwork
+New case - need a signed packing list | paperwork
+New case - export documents were rejected | paperwork
+Warehouse reports - certificate of origin is missing | paperwork
+Warehouse reports - need the customs declaration | paperwork
+Warehouse reports - bill of lading has an error | paperwork
+Warehouse reports - send the invoice copy | paperwork
+Warehouse reports - need a signed packing list | paperwork
+Warehouse reports - export documents were rejected | paperwork
+Supplier says - certificate of origin is missing | paperwork
+Supplier says - need the customs declaration | paperwork
+Supplier says - bill of lading has an error | paperwork
+Supplier says - send the invoice copy | paperwork
+Supplier says - need a signed packing list | paperwork
+Supplier says - export documents were rejected | paperwork
+Please help - certificate of origin is missing | paperwork
+Please help - need the customs declaration | paperwork
+Please help - bill of lading has an error | paperwork
+Please help - send the invoice copy | paperwork
+Please help - need a signed packing list | paperwork
+Please help - export documents were rejected | paperwork
+Our customer says - certificate of origin is missing | paperwork
+Our customer says - need the customs declaration | paperwork
+Our customer says - bill of lading has an error | paperwork
+Our customer says - send the invoice copy | paperwork
+Our customer says - need a signed packing list | paperwork
+Our customer says - export documents were rejected | paperwork
+New case - loading dock is closed | route
+New case - vessel is delayed | route
+New case - truck missed the pickup window | route
+New case - carrier has cancelled the lane | route
+New case - rail line is blocked | route
+New case - driver needs another route | route
+Warehouse reports - loading dock is closed | route
+Warehouse reports - vessel is delayed | route
+Warehouse reports - truck missed the pickup window | route
+Warehouse reports - carrier has cancelled the lane | route
+Warehouse reports - rail line is blocked | route
+Warehouse reports - driver needs another route | route
+Supplier says - loading dock is closed | route
+Supplier says - vessel is delayed | route
+Supplier says - truck missed the pickup window | route
+Supplier says - carrier has cancelled the lane | route
+Supplier says - rail line is blocked | route
+Supplier says - driver needs another route | route
+Please help - loading dock is closed | route
+Please help - vessel is delayed | route
+Please help - truck missed the pickup window | route
+Please help - carrier has cancelled the lane | route
+Please help - rail line is blocked | route
+Please help - driver needs another route | route
+Our customer says - loading dock is closed | route
+Our customer says - vessel is delayed | route
+Our customer says - truck missed the pickup window | route
+Our customer says - carrier has cancelled the lane | route
+Our customer says - rail line is blocked | route
+Our customer says - driver needs another route | route
+New case - charge was duplicated | billing
+New case - unexpected handling fee | billing
+New case - payment has not arrived | billing
+New case - freight rate is incorrect | billing
+New case - refund is pending | billing
+New case - credit balance is wrong | billing
+Warehouse reports - charge was duplicated | billing
+Warehouse reports - unexpected handling fee | billing
+Warehouse reports - payment has not arrived | billing
+Warehouse reports - freight rate is incorrect | billing
+Warehouse reports - refund is pending | billing
+Warehouse reports - credit balance is wrong | billing
+Supplier says - charge was duplicated | billing
+Supplier says - unexpected handling fee | billing
+Supplier says - payment has not arrived | billing
+Supplier says - freight rate is incorrect | billing
+Supplier says - refund is pending | billing
+Supplier says - credit balance is wrong | billing
+Please help - charge was duplicated | billing
+Please help - unexpected handling fee | billing
+Please help - payment has not arrived | billing
+Please help - freight rate is incorrect | billing
+Please help - refund is pending | billing
+Please help - credit balance is wrong | billing
+Our customer says - charge was duplicated | billing
+Our customer says - unexpected handling fee | billing
+Our customer says - payment has not arrived | billing
+Our customer says - freight rate is incorrect | billing
+Our customer says - refund is pending | billing
+Our customer says - credit balance is wrong | billing

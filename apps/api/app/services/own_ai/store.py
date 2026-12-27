@@ -50,7 +50,7 @@ from app.schemas.record import ActivityKind
 from app.services.access import Viewer, is_public
 from app.services.activity import record, utc
 from app.services.nebius_llm import LlmUnavailable
-from app.services.own_ai import examples, referee, scoring, ways
+from app.services.own_ai import download, examples, referee, scoring, ways
 from app.services.own_ai.bucket import Bucket
 from app.services.own_ai.costs import Workload, estimate
 from app.services.own_ai.examples import Row
@@ -221,7 +221,7 @@ async def endpoint_of(session: AsyncSession, model_id: uuid.UUID) -> Rental | No
     )
 
 
-def model_out(model: OwnModel, own: OwnAi) -> OwnModelOut:
+def model_out(model: OwnModel, own: OwnAi, rows: Sequence[OwnExample]) -> OwnModelOut:
     results = model.results
     spent = results.get("spent_usd")
     return OwnModelOut(
@@ -235,6 +235,7 @@ def model_out(model: OwnModel, own: OwnAi) -> OwnModelOut:
         exam=OwnExam.model_validate(results["exam"]) if "exam" in results else None,
         guess_score=results.get("guess_score"),
         is_old_exam=model.exam_seal is not None and model.exam_seal != own.exam_seal,
+        can_download=not is_ready_made(own) and download.credits_for(own, model, rows) is not None,
         referee=RefereeReport.model_validate(model.referee) if model.referee else None,
         estimated_low_usd=results.get("estimated_low_usd"),
         estimated_high_usd=results.get("estimated_high_usd"),
@@ -265,7 +266,7 @@ async def own_out(session: AsyncSession, own: OwnAi) -> OwnAiOut:
         by_check=Counter(check for r in rows for check in r.found),
         learned_by_answer=learned_by_answer(own, rows),
         seal=own.exam_seal,
-        models=[model_out(m, own) for m in models],
+        models=[model_out(m, own, rows) for m in models],
         live_id=live.id if live else None,
         awake=await awake(session, own, live),
         asked=own.asked,
@@ -624,8 +625,14 @@ async def new_model(
     )
     if own.kind == "sort":
         # Compare all candidates with the same guess based on real examples.
-        counts = learned_by_answer(own, _real(await examples_of(session, own)))
+        rows = await examples_of(session, own)
+        counts = learned_by_answer(own, _real(rows))
         model.results = model.results | {"learned_answers": counts}
+        if way == "simple":
+            # Removing examples later must not remove this version's attribution or restrictions.
+            used = {row.id for row in learned}
+            selected = [row for row in rows if row.state != "removed" or str(row.id) in used]
+            model.recipe["sources"] = download.sources(selected)
     session.add(model)
     await session.flush()
     return model
@@ -703,6 +710,23 @@ async def referee_model(own_ai: Own, kind: str, model: OwnModel) -> RefereeRepor
     if report.outcome == "blocked":
         model.status = "blocked"
     return report
+
+
+async def download_model(deps: Own, model_id: uuid.UUID, who: Viewer) -> bytes:
+    """Only the owner may take a local copy. Release the connection before rechecking the exam."""
+    async with deps.sessions() as session:
+        model = await session.get(OwnModel, model_id)
+        if model is None:
+            raise NotFound(f"Nothing has the id {model_id}.")
+        own, _ = await get_owned(session, OwnAi, model.own_ai_id, who, change=True)
+        credits = download.credits_for(own, model, await examples_of(session, own))
+    if credits is None:
+        raise Rejected("Download needs a tested simple sorter with source licences that allow sharing.")
+    report = await referee_model(deps, own.kind, model)
+    if report.outcome == "blocked":
+        raise Rejected("The saved exam could not be verified. Train this sorter again.")
+    async with deps.heavy:
+        return await asyncio.to_thread(download.bundle, model, report, credits)
 
 
 async def claim(

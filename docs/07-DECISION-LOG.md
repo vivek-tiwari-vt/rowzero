@@ -621,3 +621,7 @@ The two `[EDIT THIS: ...]` blocks were received unedited. Both were answered at 
 - Retire the laptop tunnel. Keep the complete application and scorer on one Nebius AI Cloud VM. Check Compose offline and verify CUDA separately before installing a Token Factory key. The [runbook](./11-NEBIUS.md) separates each of these checks from public availability and provider billing.
 - Seeding may replace the primary worker with a Workshop winner. Skip Workshop and Arena during this rehearsal and verify all six businesses before and after loading orders. Reject more than eight observed labels on the CUDA classifier before fitting.
 - Require the exact Super VL model on each reply in a strict evaluation. Isolate the temporary database from live resources and report incomplete usage as unknown. Disable extra rentals in the VM profile. In the optional training service, look up current hardware selectors and refuse an L40S shape outside the quoted configuration. Use managed HTTPS endpoints for inference.
+
+### 2026-12-27 — A portable text sorter
+- Allow an owner with training permission to download an evaluated word-counting model without publishing its question page. Capture the source licences with the model and recheck the saved results. Only package fixed file names and the fields needed to run and interpret the model.
+- Compare the gap between the two best scores with the same small floating-point tolerance in the API and the standalone runner. Otherwise rounding at the learned cutoff changes whether a person is asked to review a message.

@@ -68,6 +68,8 @@ The profile allows an estimated $0.10 per UTC day for general app calls. Each ev
 
 For public access test `/watch`, `/app/orders`, `/app/record` and a verified report from a clean signed-out browser on desktop and mobile. Compare two fictional inputs that should change the answer. Save the Git revision, UTC times, region, device, model IDs, response times, verified query and measured charges. Avoid recording tokens, private data or full environment dumps. Share a URL only after confirming access for the entire judging period.
 
+For an independent training check, use [the included freight messages](../README.md#train-and-download-a-freight-sorter). Run the ZIP on the VM with `python3 -I -S predict.py "The carrier has cancelled the lane"`. Check that a second visitor cannot download the model. Open the fictional model to users and compare the same question through the supplied HTTP example. This page allows anonymous questions. Use the ZIP for a private integration. This test trains a text classifier on the VM's CPU. It provides no evidence of a LoRA run or a private managed endpoint.
+
 ## Stop and reconcile
 
 Run `make nebius-stop` to stop the containers. **Then stop the specific VM in the Nebius console** or use `nebius compute instance stop --id <VM_ID>` from an authenticated control machine. Verify the VM shows **Stopped**. Linux shutdown may cause an automatic reboot with continued charges. [VM stop instructions](https://docs.nebius.com/compute/virtual-machines/stop-start)

@@ -263,6 +263,7 @@ class OwnModelOut(Contract):
     guess_score: float | None
     """What always giving the most common answer scores on the same exam; "sort" jobs only."""
     is_old_exam: bool
+    can_download: bool
     referee: RefereeReport | None
     estimated_low_usd: float | None
     estimated_high_usd: float | None

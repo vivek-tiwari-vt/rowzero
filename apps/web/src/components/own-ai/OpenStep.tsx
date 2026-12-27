@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { useFocusSoon } from "@/hooks/useFocusSoon";
 import type { OwnActions } from "@/hooks/useOwnAi";
 import type { Me, OwnAiOut, OwnModelOut, WorkflowRun } from "@/lib/api/types";
+import { ownModelDownloadUrl } from "@/lib/api/url";
 import { money } from "@/lib/own-ai/cost";
 import { blockedBy, sourceNote } from "@/lib/own-ai/licence";
 import { hourPrice, isOpenable, shownModel, type Main } from "@/lib/own-ai/state";
@@ -32,6 +33,7 @@ export function OpenStep({ own, run, actions, me, isPrimary: main, canChange, is
   const offer = shown && isOpenable(shown) ? shown : null;
   const model = live ?? offer;
   const others = own.models.filter((one) => one !== model && isOpenable(one));
+  const sorters = canChange && me?.can.includes("train_models") ? own.models.filter((one) => one.can_download) : [];
   const forbidden = canChange ? blockedBy(own.credits) : undefined;
   const failed = open.error ?? sleep.error ?? wake.error;
   const whyOpen = (one: OwnModelOut) => refusal(me, one.way === "trained" ? "spend_money" : "train_models");
@@ -107,6 +109,18 @@ export function OpenStep({ own, run, actions, me, isPrimary: main, canChange, is
             : null}
           {failed ? <p role="alert" className="text-dense text-critical">{failed.detail}</p> : null}
           <KeyDialog slug={own.slug} accessKey={open.data?.access_key ?? null} isWaiting={open.data !== null && open.data.modelId !== own.live_id} onClose={open.reset} />
+        </div>
+      ) : null}
+      {sorters.length ? (
+        <div className="flex max-w-prose flex-col items-start gap-1">
+          <p id="sorter-download-note" className="text-dense text-secondary">
+            Keep the ZIP private. Its vocabulary contains words from your training examples. Unzip it and open README.md to see how to run the sorter with Python.
+          </p>
+          {sorters.map((sorter) => (
+            <a key={sorter.id} className="lone-link underline" href={ownModelDownloadUrl(sorter.id)} download aria-describedby="sorter-download-note">
+              Download sorter (ZIP), try {sorter.number}
+            </a>
+          ))}
         </div>
       ) : null}
     </Step>

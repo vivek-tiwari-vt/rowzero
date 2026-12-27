@@ -16,7 +16,7 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 2. **Home** (`/app`): what needs you, what happened, the money at stake, and what it did on its own.
 3. **Needs your OK** (`/app/inbox`): fixes that wait for a person. Read why, then approve or decline one.
 4. **Orders** (`/app/orders`): open an order. See why it was flagged, change a value, compare the fixes, and tell it what really happened.
-5. **Train your own AI** (`/app/own-ai`): build a small AI for one job. Once the public dataset has loaded, the sample message sorter at `/ai/sort-customer-messages` runs on CPU without a key.
+5. **Train your own AI** (`/app/own-ai`) lets you [train and download a freight sorter](#train-and-download-a-freight-sorter) with the included examples. A separate customer-message demo at `/ai/sort-customer-messages` needs a dataset from Hugging Face to load first.
 6. **Behind the scenes** (`/app/record`): every run step by step, how fast it was, and which parts are running.
 
 ## What it does
@@ -30,7 +30,7 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 | Ask for a screen | Build a chart, open a ready-made screen, or have one written from a question (needs a key) |
 | Automations | Choose how much it may do alone, write rules, stop everything, run three whole jobs step by step |
 | Model workshop | Clean the data, train several kinds of model, compare them on an exam, put the winner to work |
-| Train your own AI | Gather examples, see the cost, train, test, and open the AI to users |
+| Train your own AI | Gather examples, see the cost, train, test, download an eligible text sorter or open a page for users |
 | Connected apps | See where started fixes go and the exact text each app gets |
 | Add your data | Try it on your own CSV or Parquet file (up to 9 MB) |
 | Does it work? | Compare it with XGBoost, see where it loses, run the recovery drill |
@@ -38,6 +38,23 @@ No sign-in is needed for any of these. The orders are sample orders laid over th
 | Team and roles, Your account | Invite people, give roles, manage sessions and notifications |
 
 There is also a public site (front page, six businesses, how it works, words explained, status, your data, for developers, what changed). [`docs/FEATURE_MAP.md`](./docs/FEATURE_MAP.md) lists every screen.
+
+## Train and download a freight sorter
+
+This example uses 90 fictional messages. It needs no paid model calls. On the [Nebius deployment](./docs/11-NEBIUS.md), the API trains this classifier on the VM's CPU.
+
+1. Open `/app/own-ai`. Name a new sorting job **Freight desk** and give it the goal “Sort a freight message by the team's next step.” Enter `paperwork`, `route` and `billing`, one answer per line.
+2. Create it. Paste all lines of [freight-messages.txt](./datasets/freight-messages.txt) into **Type or paste examples**. Choose **Add 90 examples**.
+3. Use **Word counting** with zero extra examples. Train, then read the exam and referee's checks. The messages reuse phrases across splits. The exam is small and cannot establish performance on real shipments.
+4. Under **Who may use it?**, choose **Download sorter**. Unzip the archive. From the extracted directory run the following with Python 3.10 or newer.
+
+```bash
+python3 predict.py "The carrier has cancelled the lane"
+```
+
+The runner returns a label, scores and a `review` flag. Route uncertain cases to a person. Keep the file private because its vocabulary can contain words and phrases from training. Changing the online model cannot recall existing copies. The ZIP includes integration instructions, weights and a report.
+
+If you choose to open a model to users, RowZero also gives it a page and an HTTP example. Anyone who knows the public page address can ask questions without a key. Use fictional data there. Downloads require training permission on the owning project. The ZIP supports eligible evaluated word-counting sorters only.
 
 ### When extra examples help
 

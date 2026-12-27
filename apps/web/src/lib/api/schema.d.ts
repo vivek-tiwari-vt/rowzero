@@ -878,6 +878,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/own-models/{own_model_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Model */
+        get: operations["download_model_api_v1_own_models__own_model_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parts": {
         parameters: {
             query?: never;
@@ -3876,6 +3893,8 @@ export interface components {
         OwnModelOut: {
             /** Base */
             base: string | null;
+            /** Can Download */
+            can_download: boolean;
             /**
              * Created At
              * Format: date-time
@@ -6883,6 +6902,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimVerdict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_model_api_v1_own_models__own_model_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                own_model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */

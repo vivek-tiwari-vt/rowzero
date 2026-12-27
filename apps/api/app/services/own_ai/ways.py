@@ -15,6 +15,7 @@ from sklearn.linear_model import LogisticRegression
 
 from app.schemas.own_ai import OwnAiKind
 from app.services.own_ai.examples import Row
+from app.services.own_ai.portable import clear_lead
 from app.services.workspaces import Rejected
 
 FEATURES = 20_000
@@ -51,7 +52,7 @@ class Simple:
     def answer(self, question: str) -> tuple[str, dict[str, float], bool]:
         """The best answer, the chance of each, and whether it is well ahead of the next."""
         chances = self.chances_many([question])[0]
-        return max(chances, key=chances.get), chances, _lead(chances) >= self.margin
+        return max(chances, key=chances.get), chances, clear_lead(_lead(chances), self.margin)
 
     def dump(self) -> str:
         """Plain JSON, so reading a stored model can never run code."""
